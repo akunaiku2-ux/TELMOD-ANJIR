@@ -87,6 +87,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -223,10 +224,12 @@ fun InAppPdfViewer(
     val activity = remember(context) { context.findActivity() }
     val view = LocalView.current
     val scope = rememberCoroutineScope()
+    val passwordProtectedText = stringResource(R.string.pdf_password_protected)
+    val corruptErrorText = stringResource(R.string.pdf_corrupt_error)
 
     var localFile by remember(file.id) { mutableStateOf<File?>(null) }
-    var downloadDone by remember(file.id) { mutableStateOf(0L) }
-    var downloadTotal by remember(file.id) { mutableStateOf(file.sizeBytes.coerceAtLeast(1L)) }
+    var downloadDone by remember(file.id) { mutableLongStateOf(0L) }
+    var downloadTotal by remember(file.id) { mutableLongStateOf(file.sizeBytes.coerceAtLeast(1L)) }
     var errorMessage by remember(file.id) { mutableStateOf<String?>(null) }
     var isPasswordError by remember(file.id) { mutableStateOf(false) }
 
@@ -292,15 +295,15 @@ fun InAppPdfViewer(
                 val ex = result.exceptionOrNull()
                 isPasswordError = ex is SecurityException
                 errorMessage = if (isPasswordError) {
-                    context.getString(R.string.pdf_password_protected)
+                    passwordProtectedText
                 } else {
-                    context.getString(R.string.pdf_corrupt_error)
+                    corruptErrorText
                 }
             }
         } catch (_: CancellationException) {
             // Cancelled by user navigating back.
         } catch (t: Throwable) {
-            errorMessage = t.message ?: context.getString(R.string.pdf_corrupt_error)
+            errorMessage = t.message ?: corruptErrorText
         }
     }
 

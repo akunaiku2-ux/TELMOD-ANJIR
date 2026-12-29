@@ -111,3 +111,38 @@ Also verified from prior audit baseline: zero `Math.multiplyHigh` (`minSdk = 26`
 - No physical `arm64-v8a` device or emulator is available here for end-to-end validation of live Telegram DCs, `BiometricPrompt`, Android TV D-pad focus, SAF `DocumentsProvider` streaming (`onRead` returns `ENOTCONN` when remote MTProto stream is offline), or `ACTION_SEND`/`magnet:` handoff from external apps.
 - BitTorrent DHT remains honestly disabled (tracker-only HTTP/HTTPS/UDP).
 - Release APK signing requires configuring `my-upload-key.jks` + `KEYSTORE_PATH`/`STORE_PASSWORD`/`KEY_PASSWORD` locally and running R8 without container timeout.
+
+---
+
+## 6. Clean-Room Parity Audit Pass (`teldrive v2.0.21` + `Mahmud0808/TeleDrive`)
+
+Full parity matrix recorded in `docs/GAP-AUDIT.md`. Temporary reference clones under `/tmp/refs/` have been deleted (`ls: cannot access '/tmp/refs': No such file or directory`), and no reference files exist inside the workspace.
+
+### Changes Implemented
+| ID | File:Line | Summary |
+| :--- | :--- | :--- |
+| G-01 | `core/engine/src/main/kotlin/vaultline/engine/DriveEngine.kt:479,1305,1308,1345` | Wired `transferWaitQueue` + `transferDispatchLock` to enforce `settings.parallelFiles.coerceIn(1, 6)` |
+| G-02 | `core/engine/src/main/kotlin/vaultline/engine/EnginePolicies.kt:24-30`, `TelegramOperations.kt:589` | Batched `uploadSaveFilePart` / `uploadSaveBigFilePart` RPCs by `clampUploadThreads(settings.uploadThreads)` (`1..16`) while keeping stream reads & hashes sequential |
+| G-03 | `core/engine/src/main/kotlin/vaultline/engine/EnginePolicies.kt:32`, `TelegramOperations.kt:588` | Sized upload `ByteBudget` with `clampBufferBudgetBytes(settings.bufferBudgetMib)` (`16..256 MiB`) |
+| G-04 | `core/engine/src/main/kotlin/vaultline/engine/DriveEngine.kt:299,1971`, `app/src/main/java/com/example/platform/BackgroundWorkers.kt:35` | Added `drainPendingDeletes()` (no-op under `readOnlyMode`) and periodic 6h `TrashPurgeWorker` |
+| G-05 | `app/src/main/java/com/example/platform/BackgroundWorkers.kt:13,54-55` | Evaluated real `BatteryManager.BATTERY_PROPERTY_CAPACITY` and charging state in `BackupScheduleWorker` |
+| A-01 | `core/engine/src/main/kotlin/vaultline/engine/EnginePolicies.kt:14`, `DriveEngine.kt:298,1961` | Added clean-room `ProxyFailoverPolicy.selectNext` + `rotateToNextProxy()` |
+| Test | `core/engine/src/test/kotlin/vaultline/engine/GapAuditFixesTest.kt` | Unit tests covering `ProxyFailoverPolicy` rotation/wrap-around and `TransferConcurrencyPolicy` clamping (2 tests) |
+| Lint | `app/src/main/java/com/example/ui/viewers/InAppPdfViewer.kt:90,225-230,295-303` | Hoisted `stringResource(...)` out of `LaunchedEffect` to fix 3 `LocalContextGetResourceValueCall` lint errors and switched progress counters to `mutableLongStateOf` |
+
+### Fresh Verification Evidence (Latest Pass)
+- **Unit & Robolectric Tests (`./gradlew test --console=plain` + `:app:testDebugUnitTest`):** **115 tests, 0 failures, 0 errors, 0 skipped** (includes `GapAuditFixesTest`, `NaturalSortAndFolderRollupTest`, `MtprotoAuditRegressionTest`, `ClientAuditRegressionTest`, `MainActivityIntentAndServiceTest`)
+- **Android Lint (`./gradlew :app:lintDebug --console=plain`):** `BUILD SUCCESSFUL` — **0 errors, 102 warnings**
+- **Debug APK (`app/build/outputs/apk/debug/app-debug.apk`):**
+  - Build: `./gradlew :app:assembleDebug` -> `BUILD SUCCESSFUL`
+  - Size: `34,612,995` bytes (`33.01 MiB`)
+  - SHA-256: `d515afa16735469d04dadfda8489a603d8c011f5eee821ac4e3fff65498ca355`
+  - Signature (`apksigner verify --verbose`): `Verifies` (APK Signature Scheme v2: `true`, signers: `1`)
+  - Alignment (`zipalign -c -P 16 4`): `zipalign 16KB OK`
+  - Native `.so` libraries (ELF64 `PT_LOAD`):
+    - `lib/arm64-v8a/libandroidx.graphics.path.so`: `p_align=['0x4000', '0x4000', '0x4000']` (16 KB OK)
+    - `lib/arm64-v8a/libsqliteJni.so`: `p_align=['0x4000', '0x4000', '0x4000', '0x4000']` (16 KB OK)
+- **Static Hygiene:** **0 hits** for `TODO(`, `FIXME`, empty `onClick = {}`, `android.webkit`, `WebView`, `usesCleartextTraffic="true"`, `Math.multiplyHigh`, and **0 Material 2 imports** (excluding `androidx.compose.material.icons.*`).
+- **Release APK (`:app:assembleRelease`):** Still **NOT BUILT / NOT VERIFIED** (no `my-upload-key.jks` or `KEYSTORE_PATH`/`STORE_PASSWORD`/`KEY_PASSWORD` env vars in container; prior R8 run timed out).
+- **Live DC / Physical Device:** `UNVERIFIED` in this cloud container (no emulator, ADB, or Telegram DC credentials).
+

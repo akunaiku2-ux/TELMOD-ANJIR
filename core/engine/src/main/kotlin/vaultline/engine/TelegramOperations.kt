@@ -11,10 +11,15 @@ package vaultline.engine
  */
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonObject
@@ -40,6 +45,7 @@ import vaultline.model.FileDetail
 import vaultline.model.FileItem
 import vaultline.model.FilePartRecord
 import vaultline.model.JobState
+import vaultline.model.Redactor
 import vaultline.model.SyncStatus
 import vaultline.model.TransferJob
 import vaultline.model.Uuids
@@ -452,28 +458,38 @@ class TelegramDriveOps(
                             BotStatus.HEALTHY
                         },
                         onFailure = { err ->
-                            database.updateBotStatus(bot.botId, BotStatus.REVOKED, null, err.message)
+                            val safeMsg = Redactor.redact(err.message ?: "Bot authorization failed").take(200)
+                            database.updateBotStatus(bot.botId, BotStatus.REVOKED, null, safeMsg)
                             BotStatus.REVOKED
                         },
                     )
                 }
-                msg.contains("ACCESS_TOKEN_INVALID") || msg.contains("TOKEN_INVALID") -> {
-                    database.updateBotStatus(bot.botId, BotStatus.REVOKED, null, e.rpcMessage)
+                msg.contains("ACCESS_TOKEN_INVALID") || msg.contains("ACCESS_TOKEN_EXPIRED") || msg.contains("TOKEN_INVALID") -> {
+                    database.updateBotStatus(bot.botId, BotStatus.REVOKED, null, Redactor.redact(e.rpcMessage).take(200))
+                    BotStatus.REVOKED
+                }
+                msg.contains("USER_DEACTIVATED_BAN") -> {
+                    database.updateBotStatus(bot.botId, BotStatus.BANNED, null, Redactor.redact(e.rpcMessage).take(200))
+                    BotStatus.BANNED
+                }
+                msg.contains("USER_DEACTIVATED") -> {
+                    database.updateBotStatus(bot.botId, BotStatus.REVOKED, null, Redactor.redact(e.rpcMessage).take(200))
                     BotStatus.REVOKED
                 }
                 msg.contains("FLOOD_WAIT_") -> {
                     val waitSec = Regex("FLOOD_WAIT_(\\d+)").find(msg)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 60L
-                    database.updateBotStatus(bot.botId, BotStatus.COOLDOWN, System.currentTimeMillis() + waitSec * 1000L, e.rpcMessage)
+                    database.updateBotStatus(bot.botId, BotStatus.COOLDOWN, System.currentTimeMillis() + waitSec * 1000L, Redactor.redact(e.rpcMessage).take(200))
                     BotStatus.COOLDOWN
                 }
                 else -> {
-                    database.updateBotStatus(bot.botId, BotStatus.COOLDOWN, System.currentTimeMillis() + 30_000L, e.rpcMessage)
+                    database.updateBotStatus(bot.botId, BotStatus.COOLDOWN, System.currentTimeMillis() + 30_000L, Redactor.redact(e.rpcMessage).take(200))
                     BotStatus.COOLDOWN
                 }
             }
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
-            database.updateBotStatus(bot.botId, BotStatus.COOLDOWN, System.currentTimeMillis() + 30_000L, t.message)
+            val safeMsg = Redactor.redact(t.message ?: t.javaClass.simpleName).take(200)
+            database.updateBotStatus(bot.botId, BotStatus.COOLDOWN, System.currentTimeMillis() + 30_000L, safeMsg)
             BotStatus.COOLDOWN
         }
     }
@@ -569,65 +585,89 @@ class TelegramDriveOps(
                     val ownerKind = if (useBotId != null) "bot" else "user"
                     val ownerId = useBotId ?: userId
 
+                    val partBudget = ByteBudget(TransferConcurrencyPolicy.clampBufferBudgetBytes(settings.bufferBudgetMib))
+                    val uploadThreads = TransferConcurrencyPolicy.clampUploadThreads(settings.uploadThreads)
+                    val progressLock = Mutex()
+                    val botFallbackLock = Mutex()
                     try {
-                        for (sliceIdx in 0 until sliceCount) {
+                        var sliceIdx = 0
+                        while (sliceIdx < sliceCount) {
                             currentCoroutineContext().ensureActive()
-                            val expectedBytes = minOf(
-                                TransferPlanner.SLICE_SIZE_BYTES.toLong(),
-                                (partLen - sliceIdx.toLong() * TransferPlanner.SLICE_SIZE_BYTES).coerceAtLeast(0L),
-                            ).toInt()
-                            val buf = if (expectedBytes == 0) ByteArray(0) else readExactUpTo(input, expectedBytes)
-                            if (buf.isNotEmpty()) {
-                                shaDigest.update(buf)
-                                md5?.update(buf)
-                            }
-                            if (bitmask.isDone(sliceIdx)) {
-                                cumulativeDone += buf.size
-                                continue
-                            }
-                            byteBudget.withReservation(buf.size.toLong().coerceAtLeast(1L)) {
-                                val fn = if (isBig) {
-                                    ApiFunctions.uploadSaveBigFilePart(tgFileId, sliceIdx, sliceCount, buf)
+                            val batchEnd = minOf(sliceCount, sliceIdx + uploadThreads)
+                            val batch = ArrayList<Pair<Int, ByteArray>>(batchEnd - sliceIdx)
+                            for (idx in sliceIdx until batchEnd) {
+                                val expectedBytes = minOf(
+                                    TransferPlanner.SLICE_SIZE_BYTES.toLong(),
+                                    (partLen - idx.toLong() * TransferPlanner.SLICE_SIZE_BYTES).coerceAtLeast(0L),
+                                ).toInt()
+                                val buf = if (expectedBytes == 0) ByteArray(0) else readExactUpTo(input, expectedBytes)
+                                if (buf.isNotEmpty()) {
+                                    shaDigest.update(buf)
+                                    md5?.update(buf)
+                                }
+                                if (bitmask.isDone(idx)) {
+                                    cumulativeDone += buf.size
                                 } else {
-                                    ApiFunctions.uploadSaveFilePart(tgFileId, sliceIdx, buf)
+                                    batch.add(idx to buf)
                                 }
-                                val ok = try {
-                                    clientPool.invokeWithMigration(
-                                        ownerKind = ownerKind,
-                                        ownerId = ownerId,
-                                        homeDc = homeDc,
-                                        function = fn,
-                                        methodFamily = "upload",
-                                        lane = "up",
-                                        allowExportAuth = ownerKind == "user",
-                                    )
-                                } catch (e: MtprotoRpcException) {
-                                    if (useBotId != null) {
-                                        logger.log("WARN", "Upload", "Bot $useBotId failed slice $sliceIdx (${e.rpcMessage}); retrying with user session")
-                                        useBotId = null
-                                        clientPool.invokeWithMigration(
-                                            ownerKind = "user",
-                                            ownerId = userId,
-                                            homeDc = homeDc,
-                                            function = fn,
-                                            methodFamily = "upload",
-                                            lane = "up",
-                                            allowExportAuth = true,
-                                        )
-                                    } else {
-                                        throw e
-                                    }
+                            }
+                            if (batch.isNotEmpty()) {
+                                coroutineScope {
+                                    batch.map { (idx, buf) ->
+                                        async {
+                                            partBudget.withReservation(buf.size.toLong().coerceAtLeast(1L)) {
+                                                val fn = if (isBig) {
+                                                    ApiFunctions.uploadSaveBigFilePart(tgFileId, idx, sliceCount, buf)
+                                                } else {
+                                                    ApiFunctions.uploadSaveFilePart(tgFileId, idx, buf)
+                                                }
+                                                val botForSlice = botFallbackLock.withLock { useBotId }
+                                                val sliceOwnerKind = if (botForSlice != null) "bot" else "user"
+                                                val sliceOwnerId = botForSlice ?: userId
+                                                val ok = try {
+                                                    clientPool.invokeWithMigration(
+                                                        ownerKind = sliceOwnerKind,
+                                                        ownerId = sliceOwnerId,
+                                                        homeDc = homeDc,
+                                                        function = fn,
+                                                        methodFamily = "upload",
+                                                        lane = "up",
+                                                        allowExportAuth = sliceOwnerKind == "user",
+                                                    )
+                                                } catch (e: MtprotoRpcException) {
+                                                    if (botForSlice != null) {
+                                                        logger.log("WARN", "Upload", "Bot $botForSlice failed slice $idx (${e.rpcMessage}); retrying with user session")
+                                                        botFallbackLock.withLock { useBotId = null }
+                                                        clientPool.invokeWithMigration(
+                                                            ownerKind = "user",
+                                                            ownerId = userId,
+                                                            homeDc = homeDc,
+                                                            function = fn,
+                                                            methodFamily = "upload",
+                                                            lane = "up",
+                                                            allowExportAuth = true,
+                                                        )
+                                                    } else {
+                                                        throw e
+                                                    }
+                                                }
+                                                if (!ok) throw IllegalStateException("Telegram menolak bagian file $idx/$sliceCount")
+                                            }
+                                            progressLock.withLock {
+                                                bitmask.markDone(idx)
+                                                cumulativeDone += buf.size
+                                                database.saveUploadBitmask(job.id, partNo, tgFileId, useBotId, sliceCount, bitmask.toByteArray())
+                                                if (idx % 2 == 0 || idx == sliceCount - 1) {
+                                                    job = job.copy(doneBytes = cumulativeDone, updatedAtMs = System.currentTimeMillis())
+                                                    database.upsertTransferJob(job)
+                                                    onJobUpdate(job)
+                                                }
+                                            }
+                                        }
+                                    }.awaitAll()
                                 }
-                                if (!ok) throw IllegalStateException("Telegram menolak bagian file $sliceIdx/$sliceCount")
                             }
-                            bitmask.markDone(sliceIdx)
-                            database.saveUploadBitmask(job.id, partNo, tgFileId, useBotId, sliceCount, bitmask.toByteArray())
-                            cumulativeDone += buf.size
-                            if (sliceIdx % 2 == 0 || sliceIdx == sliceCount - 1) {
-                                job = job.copy(doneBytes = cumulativeDone, updatedAtMs = System.currentTimeMillis())
-                                database.upsertTransferJob(job)
-                                onJobUpdate(job)
-                            }
+                            sliceIdx = batchEnd
                         }
 
                         val md5Hex = md5?.digest()?.joinToString("") { "%02x".format(it) }.orEmpty()

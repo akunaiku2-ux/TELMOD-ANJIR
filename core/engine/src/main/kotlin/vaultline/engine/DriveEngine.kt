@@ -295,6 +295,8 @@ interface DriveGateway {
     suspend fun upsertProxy(proxy: ProxyItem, secret: String? = null)
     suspend fun deleteProxy(proxyId: String)
     suspend fun probeProxy(proxy: ProxyItem): ProxyProbeResult
+    suspend fun rotateToNextProxy(): ProxyItem? = null
+    suspend fun drainPendingDeletes(): Int = 0
     suspend fun updateSettings(transform: (AppSettingsSnapshot) -> AppSettingsSnapshot)
     suspend fun cacheStats(): CacheStats
     suspend fun clearCache(categories: Set<CacheCategory>)
@@ -474,6 +476,8 @@ class DriveEngine(
     )
 
     private val activeTransferJobs = ConcurrentHashMap<String, Job>()
+    private val transferWaitQueue = java.util.concurrent.ConcurrentLinkedQueue<TransferJob>()
+    private val transferDispatchLock = Any()
     private val activeDownloadJobs = ConcurrentHashMap<String, Job>()
     private val pausedDownloadIds = ConcurrentHashMap.newKeySet<String>()
     private val activeTorrentJobs = ConcurrentHashMap<String, Job>()
@@ -1209,6 +1213,7 @@ class DriveEngine(
     override suspend fun moveItems(ids: List<String>, targetParentId: String?) {
         requireWritable()
         database.moveItems(ids, targetParentId)
+        runCatching { database.recomputeFolderSizes() }
         _events.tryEmit(DriveEvent.CatalogChanged(setOf(targetParentId)))
     }
 
@@ -1242,18 +1247,21 @@ class DriveEngine(
     override suspend fun trash(ids: List<String>) {
         requireWritable()
         database.setTrashState(ids, trashed = true)
+        runCatching { database.recomputeFolderSizes() }
         _events.tryEmit(DriveEvent.CatalogChanged(setOf(null)))
     }
 
     override suspend fun restore(ids: List<String>) {
         requireWritable()
         database.setTrashState(ids, trashed = false)
+        runCatching { database.recomputeFolderSizes() }
         _events.tryEmit(DriveEvent.CatalogChanged(setOf(null)))
     }
 
     override suspend fun purge(ids: List<String>) {
         requireWritable()
         database.purgeItems(ids)
+        runCatching { database.recomputeFolderSizes() }
         val userId = _authState.value.userId
         val homeDc = _authState.value.homeDc ?: 2
         if (userId != null && _settings.value.purgeGraceHours <= 0) {
@@ -1291,9 +1299,22 @@ class DriveEngine(
     }
 
     private fun launchTransferJob(job: TransferJob) {
+        synchronized(transferDispatchLock) {
+            if (_authState.value.userId == null) return
+            activeTransferJobs.remove(job.id)?.cancel()
+            transferWaitQueue.removeAll { it.id == job.id }
+            val maxParallel = _settings.value.parallelFiles.coerceIn(1, 6)
+            if (activeTransferJobs.size >= maxParallel) {
+                transferWaitQueue.offer(job)
+                return
+            }
+            startTransferJobLocked(job)
+        }
+    }
+
+    private fun startTransferJobLocked(job: TransferJob) {
         val uid = _authState.value.userId ?: return
         val homeDc = _authState.value.homeDc ?: 2
-        activeTransferJobs.remove(job.id)?.cancel()
         val launched = scope.launch {
             try {
                 if (job.kind == TransferKind.UPLOAD) {
@@ -1309,10 +1330,21 @@ class DriveEngine(
                     }
                 }
             } finally {
-                activeTransferJobs.remove(job.id)
+                synchronized(transferDispatchLock) {
+                    activeTransferJobs.remove(job.id)
+                    drainTransferQueueLocked()
+                }
             }
         }
         activeTransferJobs[job.id] = launched
+    }
+
+    private fun drainTransferQueueLocked() {
+        val maxParallel = _settings.value.parallelFiles.coerceIn(1, 6)
+        while (activeTransferJobs.size < maxParallel) {
+            val next = transferWaitQueue.poll() ?: break
+            startTransferJobLocked(next)
+        }
     }
 
     override suspend fun enqueueUpload(localUri: String, name: String, sizeBytes: Long, parentId: String?): TransferJob {
@@ -1706,6 +1738,7 @@ class DriveEngine(
             )
             if (imported.verdict != vaultline.model.ImportVerdict.FAILED && staging.exists()) {
                 database.mergeCatalogFrom(staging, backupDir)
+                runCatching { database.recomputeFolderSizes() }
                 _settings.value = database.getSettings()
                 _events.tryEmit(DriveEvent.CatalogChanged(setOf(null)))
             }
@@ -1740,6 +1773,7 @@ class DriveEngine(
             if (imported.verdict != vaultline.model.ImportVerdict.FAILED && staging.exists()) {
                 onProgress("Merging catalog into active vault (preserving session)…")
                 database.mergeCatalogFrom(staging, backupDir)
+                runCatching { database.recomputeFolderSizes() }
                 _settings.value = database.getSettings()
                 _events.tryEmit(DriveEvent.CatalogChanged(setOf(null)))
             }
@@ -1922,6 +1956,28 @@ class DriveEngine(
         val result = ProxyProbe.probe(proxy)
         database.upsertProxy(proxy.copy(lastLatencyMs = result.latencyMs))
         return result
+    }
+
+    override suspend fun rotateToNextProxy(): ProxyItem? {
+        val saved = database.listProxies()
+        val next = ProxyFailoverPolicy.selectNext(saved) ?: return null
+        val activated = next.copy(isActive = true)
+        database.upsertProxy(activated)
+        refreshActiveProxy(resetConnections = true)
+        logger.log("INFO", "ProxyFailover", "Rotated active proxy to ${activated.label} (${activated.kind})")
+        return activated
+    }
+
+    override suspend fun drainPendingDeletes(): Int {
+        if (_settings.value.readOnlyMode) return 0
+        val userId = _authState.value.userId ?: return 0
+        val homeDc = _authState.value.homeDc ?: 2
+        val deleted = telegramOps.executePendingDeletes(userId, homeDc, _settings.value.purgeGraceHours)
+        if (deleted > 0) {
+            runCatching { database.recomputeFolderSizes() }
+            _events.tryEmit(DriveEvent.CatalogChanged(setOf(null)))
+        }
+        return deleted
     }
 
     override suspend fun updateSettings(transform: (AppSettingsSnapshot) -> AppSettingsSnapshot) {

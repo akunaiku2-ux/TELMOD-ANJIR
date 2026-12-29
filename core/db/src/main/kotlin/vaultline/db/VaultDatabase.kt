@@ -44,6 +44,7 @@ import vaultline.model.SelfCheckItem
 import vaultline.model.SelfCheckStatus
 import vaultline.model.ShareItem
 import vaultline.model.SortDirection
+import vaultline.model.NaturalNameComparator
 import vaultline.model.SortField
 import vaultline.model.SortSpec
 import vaultline.model.StorageSummary
@@ -416,6 +417,44 @@ class VaultDatabase(
             ORDER BY CASE WHEN kind = 'folder' THEN 0 ELSE 1 END, $orderCol $dir, id ASC
             LIMIT ? OFFSET ?
         """.trimIndent()
+        if (sort.field == SortField.NAME) {
+            // Pull bounded folder set so natural numeric sorting (e.g. file2 < file10) stays consistent across pages.
+            val naturalCap = 10_000
+            val countSql = "SELECT COUNT(*) FROM files WHERE $where"
+            val totalRows = conn.prepare(countSql).use { stmt ->
+                var idx = 1
+                for (b in binds) idx = bindDynamic(stmt, idx, b)
+                if (stmt.step()) stmt.getLong(0) else 0L
+            }
+            if (totalRows <= naturalCap.toLong()) {
+                val allSql = """
+                    SELECT id, parent_id, name, kind, mime_type, category, size_bytes, updated_at_ms, created_at_ms,
+                           status, trashed_at_ms, is_bookmarked, is_offline_pinned, is_encrypted, view_position_ms, view_duration_ms,
+                           source_origin, encryption_format, encryption_key_id
+                    FROM files
+                    WHERE $where
+                """.trimIndent()
+                val allItems = ArrayList<FileItem>()
+                conn.prepare(allSql).use { stmt ->
+                    var idx = 1
+                    for (b in binds) idx = bindDynamic(stmt, idx, b)
+                    while (stmt.step()) allItems.add(readFileItem(stmt))
+                }
+                val comparator = Comparator<FileItem> { a, b ->
+                    val folderCmp = (if (a.isFolder) 0 else 1).compareTo(if (b.isFolder) 0 else 1)
+                    if (folderCmp != 0) return@Comparator folderCmp
+                    val nameCmp = NaturalNameComparator.compare(a.name, b.name)
+                    val directed = if (sort.direction == SortDirection.DESC) -nameCmp else nameCmp
+                    if (directed != 0) directed else a.id.compareTo(b.id)
+                }
+                allItems.sortWith(comparator)
+                val from = offset.coerceAtMost(allItems.size)
+                val to = (from + safeLimit).coerceAtMost(allItems.size)
+                val pageItems = allItems.subList(from, to).toList()
+                val nextCursor = if (to < allItems.size) to.toString() else null
+                return@withRead Page(pageItems, nextCursor)
+            }
+        }
         val items = ArrayList<FileItem>()
         conn.prepare(sql).use { stmt ->
             var idx = 1
@@ -427,6 +466,38 @@ class VaultDatabase(
         val hasMore = items.size > safeLimit
         val pageItems = if (hasMore) items.subList(0, safeLimit) else items
         Page(pageItems, if (hasMore) (offset + safeLimit).toString() else null)
+    }
+
+    suspend fun recomputeFolderSizes(): Int = withWrite { conn ->
+        val rollupSql = """
+            WITH RECURSIVE direct_totals(folder_id, bytes) AS (
+                SELECT parent_id, SUM(size_bytes)
+                FROM files
+                WHERE status = 'active' AND kind = 'file' AND parent_id IS NOT NULL
+                GROUP BY parent_id
+            ),
+            tree(ancestor_id, bytes, depth) AS (
+                SELECT folder_id, bytes, 0 FROM direct_totals
+                UNION ALL
+                SELECT f.parent_id, t.bytes, t.depth + 1
+                FROM tree t
+                JOIN files f ON f.id = t.ancestor_id
+                WHERE f.status = 'active' AND f.kind = 'folder' AND f.parent_id IS NOT NULL AND t.depth < 64
+            ),
+            totals(folder_id, total_bytes) AS (
+                SELECT ancestor_id, SUM(bytes)
+                FROM tree
+                GROUP BY ancestor_id
+            )
+            UPDATE files
+            SET size_bytes = COALESCE((SELECT total_bytes FROM totals WHERE totals.folder_id = files.id), 0)
+            WHERE status = 'active' AND kind = 'folder'
+              AND size_bytes != COALESCE((SELECT total_bytes FROM totals WHERE totals.folder_id = files.id), 0)
+        """.trimIndent()
+        conn.execSQL(rollupSql)
+        conn.prepare("SELECT changes()").use { stmt ->
+            if (stmt.step()) stmt.getLong(0).toInt() else 0
+        }
     }
 
     suspend fun searchFiles(
@@ -483,6 +554,14 @@ class VaultDatabase(
                 while (stmt.step()) items.add(readFileItem(stmt))
             }
         }
+        items.sortWith(
+            Comparator { a, b ->
+                val folderCmp = (if (a.isFolder) 0 else 1).compareTo(if (b.isFolder) 0 else 1)
+                if (folderCmp != 0) return@Comparator folderCmp
+                val nameCmp = NaturalNameComparator.compare(a.name, b.name)
+                if (nameCmp != 0) nameCmp else a.id.compareTo(b.id)
+            },
+        )
         Page(items)
     }
 

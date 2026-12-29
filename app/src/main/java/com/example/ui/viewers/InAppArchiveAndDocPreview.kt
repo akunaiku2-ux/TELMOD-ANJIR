@@ -13,6 +13,7 @@ import android.graphics.BitmapFactory
 import android.util.Xml
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,16 +22,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.Button
@@ -74,11 +81,29 @@ import org.xmlpull.v1.XmlPullParser
 import vaultline.engine.DriveEngine
 import vaultline.model.CacheCategory
 import vaultline.model.FileItem
+import vaultline.model.NaturalNameComparator
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.ZipInputStream
 
 data class ZipPreviewEntry(val name: String, val sizeBytes: Long)
+
+private class ArchiveTreeNode(
+    val path: String,
+    val label: String,
+    val isFolder: Boolean,
+    var totalBytes: Long = 0L,
+    val children: LinkedHashMap<String, ArchiveTreeNode> = LinkedHashMap(),
+)
+
+private data class ArchiveVisibleRow(
+    val path: String,
+    val label: String,
+    val isFolder: Boolean,
+    val totalBytes: Long,
+    val depth: Int,
+    val expanded: Boolean,
+)
 
 private const val MAX_PREVIEW_ENTRIES = 250
 private const val MAX_TEXT_SNIPPET_BYTES = 128 * 1024
@@ -230,19 +255,83 @@ fun InAppArchiveAndDocPreview(
                     }
                 }
                 if (entries.isNotEmpty()) {
+                    val treeRoot = remember(entries) { buildArchiveTreeNode(entries) }
+                    var expandedFolders by remember(entries) {
+                        mutableStateOf(
+                            treeRoot.children.values
+                                .filter { it.isFolder }
+                                .take(1)
+                                .map { it.path }
+                                .toSet(),
+                        )
+                    }
+                    val visibleRows = remember(treeRoot, expandedFolders) {
+                        flattenArchiveRows(treeRoot, expandedFolders)
+                    }
                     Text(
                         text = stringResource(R.string.archive_contents_count, entries.size),
                         style = MaterialTheme.typography.labelLarge,
                     )
                     LazyColumn(modifier = Modifier.weight(1f)) {
-                        items(entries, key = { it.name }) { entry ->
+                        items(visibleRows, key = { it.path }) { row ->
+                            val rowMod = if (row.isFolder) {
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clickable {
+                                        expandedFolders = if (row.path in expandedFolders) {
+                                            expandedFolders - row.path
+                                        } else {
+                                            expandedFolders + row.path
+                                        }
+                                    }
+                                    .padding(vertical = 8.dp)
+                            } else {
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 9.dp)
+                            }
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = rowMod.padding(start = (row.depth * 16).dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(entry.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Spacer(modifier = Modifier.padding(horizontal = 6.dp))
-                                Text(Formatters.formatBytes(entry.sizeBytes), style = MonoNumericStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (row.isFolder) {
+                                    Icon(
+                                        imageVector = if (row.expanded) Icons.Outlined.ExpandMore else Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = Icons.Outlined.Folder,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                } else {
+                                    Spacer(modifier = Modifier.width(22.dp))
+                                    Icon(
+                                        imageVector = Icons.Outlined.Description,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = row.label,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = if (row.isFolder) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = Formatters.formatBytes(row.totalBytes),
+                                    style = MonoNumericStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                         }
@@ -251,6 +340,60 @@ fun InAppArchiveAndDocPreview(
             }
         }
     }
+}
+
+private fun buildArchiveTreeNode(entries: List<ZipPreviewEntry>): ArchiveTreeNode {
+    val root = ArchiveTreeNode(path = "", label = "", isFolder = true)
+    for (entry in entries) {
+        val parts = entry.name.split('/').filter { it.isNotEmpty() }
+        if (parts.isEmpty()) continue
+        var node = root
+        parts.forEachIndexed { idx, segment ->
+            val isLeaf = idx == parts.lastIndex
+            val childPath = if (node.path.isEmpty()) segment else "${node.path}/$segment"
+            val child = node.children.getOrPut(segment) {
+                ArchiveTreeNode(path = childPath, label = segment, isFolder = !isLeaf)
+            }
+            if (isLeaf) {
+                child.totalBytes = entry.sizeBytes.coerceAtLeast(0L)
+            }
+            node = child
+        }
+    }
+    aggregateNodeBytes(root)
+    return root
+}
+
+private fun aggregateNodeBytes(node: ArchiveTreeNode): Long {
+    if (!node.isFolder) return node.totalBytes
+    var sum = 0L
+    for (child in node.children.values) {
+        sum += aggregateNodeBytes(child)
+    }
+    node.totalBytes = sum
+    return sum
+}
+
+private fun flattenArchiveRows(
+    root: ArchiveTreeNode,
+    expanded: Set<String>,
+    depth: Int = 0,
+    out: MutableList<ArchiveVisibleRow> = ArrayList(),
+): List<ArchiveVisibleRow> {
+    val sorted = root.children.values.sortedWith(
+        Comparator { a, b ->
+            val kindCmp = (if (a.isFolder) 0 else 1).compareTo(if (b.isFolder) 0 else 1)
+            if (kindCmp != 0) kindCmp else NaturalNameComparator.compare(a.label, b.label)
+        },
+    )
+    for (child in sorted) {
+        val isOpen = child.isFolder && child.path in expanded
+        out.add(ArchiveVisibleRow(child.path, child.label, child.isFolder, child.totalBytes, depth, isOpen))
+        if (isOpen) {
+            flattenArchiveRows(child, expanded, depth + 1, out)
+        }
+    }
+    return out
 }
 
 private fun listZipSafely(file: File): List<ZipPreviewEntry> {
