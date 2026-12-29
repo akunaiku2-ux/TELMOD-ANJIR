@@ -32,6 +32,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -42,9 +43,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -763,25 +766,45 @@ private fun PdfPageItem(
             controller.renderPage(pageIndex, widthPx)?.let(onRendered)
         }
     }
+    val isSideways = cached != null && (rotationDeg.roundToInt() % 180) != 0
+    val effectiveAspect = if (cached != null) {
+        val w = cached.width.coerceAtLeast(1).toFloat()
+        val h = cached.height.coerceAtLeast(1).toFloat()
+        if (isSideways) h / w else w / h
+    } else {
+        null
+    }
     Surface(
         color = Color.White,
         shape = RoundedCornerShape(6.dp),
         modifier = Modifier
             .fillMaxWidth()
             .then(
-                if (cached != null) Modifier.aspectRatio(cached.width.toFloat() / cached.height.coerceAtLeast(1).toFloat())
+                if (effectiveAspect != null) Modifier.aspectRatio(effectiveAspect)
                 else Modifier.height(420.dp),
             ),
     ) {
         if (cached != null && !cached.isRecycled) {
-            Image(
-                bitmap = cached.asImageBitmap(),
-                contentDescription = "Page ${pageIndex + 1}",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { rotationZ = rotationDeg },
-            )
+            BoxWithConstraints(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                val imageModifier = if (isSideways) {
+                    Modifier
+                        .requiredSize(width = maxHeight, height = maxWidth)
+                        .graphicsLayer { rotationZ = rotationDeg }
+                } else {
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { rotationZ = rotationDeg }
+                }
+                Image(
+                    bitmap = cached.asImageBitmap(),
+                    contentDescription = "Page ${pageIndex + 1}",
+                    contentScale = ContentScale.Fit,
+                    modifier = imageModifier,
+                )
+            }
         } else {
             Box(contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)

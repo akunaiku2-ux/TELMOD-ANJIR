@@ -92,6 +92,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.media3.exoplayer.ExoPlayer
 import com.example.platform.MediaMimeHelper
 import com.example.platform.MediaStoreSaver
+import com.example.platform.StreamingService
 import com.example.ui.ActiveViewer
 import com.example.ui.AppDestination
 import com.example.ui.UiEffect
@@ -555,6 +556,11 @@ private fun VaultlineRoot(
                     snackbarHostState.showSnackbar(if (effect.loaded) previewLoadedMsg else previewUnavailableMsg)
                 }
                 is UiEffect.OpenStream -> {
+                    val streamName = Uri.parse(effect.url).lastPathSegment
+                        ?.let { Uri.decode(it) }
+                        ?.takeIf { it.isNotBlank() }
+                        ?: "vaultline_stream"
+                    StreamingService.start(activity, streamName)
                     val intent = Intent(Intent.ACTION_VIEW).apply {
                         setDataAndType(Uri.parse(effect.url), effect.mimeType.ifBlank { "*/*" })
                     }
@@ -999,6 +1005,7 @@ private fun VaultlineRoot(
                     onBack = vm::closeActiveViewer,
                     onSavePosition = vm::saveViewPosition,
                     onOpenExternal = {
+                        StreamingService.start(activity, activeViewer.file.name)
                         MediaStoreSaver.openExternalStreamUrl(
                             context = activity,
                             url = activeViewer.streamUrl,

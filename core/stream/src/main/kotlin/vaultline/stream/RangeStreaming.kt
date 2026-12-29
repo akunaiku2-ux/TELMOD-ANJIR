@@ -27,6 +27,8 @@ import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 object UploadGetFileAlignment {
     const val ONE_MIB: Int = 1024 * 1024
@@ -138,11 +140,13 @@ class LoopbackRangeServer(
     private val readerProvider: (String) -> Pair<String, RangeReader>?,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
 ) {
-    private data class TokenEntry(val fileId: String, val fileName: String, val expiresAtMs: Long)
+    private data class TokenEntry(val fileId: String, val fileName: String, @Volatile var expiresAtMs: Long, val ttlMs: Long)
 
     private val rng = SecureRandom()
     private val tokens = ConcurrentHashMap<String, TokenEntry>()
     private val connectionSlots = Semaphore(MAX_CONNECTIONS)
+    private val activeRequests = AtomicInteger(0)
+    private val lastActivityAtMs = AtomicLong(clockMs())
     private val executor = Executors.newCachedThreadPool()
     private var serverSocket: ServerSocket? = null
 
@@ -150,23 +154,30 @@ class LoopbackRangeServer(
     var port: Int = 0
         private set
 
+    fun isServing(): Boolean = serverSocket != null && serverSocket?.isClosed == false && tokens.isNotEmpty()
+    fun isBusy(): Boolean = activeRequests.get() > 0
+    fun lastActivityMs(): Long = lastActivityAtMs.get()
+
     @Synchronized
     fun ensureStarted(): Int {
         if (serverSocket != null && serverSocket?.isClosed == false) return port
         val ss = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
         serverSocket = ss
         port = ss.localPort
+        lastActivityAtMs.set(clockMs())
         executor.execute { acceptLoop(ss) }
         return port
     }
 
     fun createStreamUrl(fileId: String, fileName: String, ttlSeconds: Int = 21_600): String {
-        val clampedTtl = ttlSeconds.coerceIn(60, 86_400)
+        val clampedTtlMs = ttlSeconds.coerceIn(60, 86_400) * 1000L
         val boundPort = ensureStarted()
         val raw = ByteArray(16)
         rng.nextBytes(raw)
         val token = raw.joinToString("") { "%02x".format(it) }
-        tokens[token] = TokenEntry(fileId, fileName, clockMs() + clampedTtl * 1000L)
+        val now = clockMs()
+        tokens[token] = TokenEntry(fileId, fileName, now + clampedTtlMs, clampedTtlMs)
+        lastActivityAtMs.set(now)
         val encodedName = URLEncoder.encode(fileName, StandardCharsets.UTF_8.name()).replace("+", "%20")
         return "http://127.0.0.1:$boundPort/$token/$encodedName"
     }
@@ -201,12 +212,16 @@ class LoopbackRangeServer(
                 continue
             }
             executor.execute {
+                activeRequests.incrementAndGet()
+                lastActivityAtMs.set(clockMs())
                 try {
                     client.soTimeout = 15_000
                     handleClient(client)
                 } catch (_: Throwable) {
                     // Never allow a socket/stream failure to escape onto a pool thread and kill the app process.
                 } finally {
+                    lastActivityAtMs.set(clockMs())
+                    activeRequests.decrementAndGet()
                     runCatching { client.close() }
                     connectionSlots.release()
                 }
@@ -256,10 +271,14 @@ class LoopbackRangeServer(
             writeStatus(out, 403, "Forbidden")
             return
         }
-        if (clockMs() > entry.expiresAtMs) {
+        val nowMs = clockMs()
+        if (nowMs > entry.expiresAtMs) {
             writeStatus(out, 403, "Forbidden")
             return
         }
+        // Extend lease while actively read so long external playback never hits a hard cutoff.
+        entry.expiresAtMs = nowMs + entry.ttlMs
+        lastActivityAtMs.set(nowMs)
         val (resolvedName, rangeReader) = try {
             readerProvider(entry.fileId)
         } catch (_: Throwable) {
@@ -271,14 +290,18 @@ class LoopbackRangeServer(
         }
         val contentType = resolveMimeType(resolvedName.ifBlank { entry.fileName })
         val total = rangeReader.totalSize
+        val etag = computeEtag(entry.fileId, total)
+        val ifRange = headers["if-range"]?.trim()
+        val ifRangeAllowsPartial = ifRange == null || ifRange == etag
         val rangeHeader = headers["range"]
-        if (rangeHeader != null && !rangeHeader.contains(",")) {
+        if (ifRangeAllowsPartial && rangeHeader != null && !rangeHeader.contains(",")) {
             val parsed = parseSingleRange(rangeHeader, total)
             if (parsed == null) {
                 runCatching {
                     out.write(
                         (
                             "HTTP/1.1 416 Range Not Satisfiable\r\n" +
+                                "ETag: $etag\r\n" +
                                 "Content-Range: bytes */$total\r\n" +
                                 "Accept-Ranges: bytes\r\n" +
                                 "Cache-Control: no-store\r\n" +
@@ -296,6 +319,7 @@ class LoopbackRangeServer(
                     (
                         "HTTP/1.1 206 Partial Content\r\n" +
                             "Content-Type: $contentType\r\n" +
+                            "ETag: $etag\r\n" +
                             "Accept-Ranges: bytes\r\n" +
                             "Content-Range: bytes ${parsed.first}-${parsed.last}/$total\r\n" +
                             "Content-Length: $len\r\n" +
@@ -317,6 +341,7 @@ class LoopbackRangeServer(
                 (
                     "HTTP/1.1 200 OK\r\n" +
                         "Content-Type: $contentType\r\n" +
+                        "ETag: $etag\r\n" +
                         "Accept-Ranges: bytes\r\n" +
                         "Content-Length: $total\r\n" +
                         "Cache-Control: no-store\r\n" +
@@ -328,6 +353,13 @@ class LoopbackRangeServer(
         }.onFailure { return }
         if (method == "GET") streamBytes(out, rangeReader, 0L, total)
         runCatching { out.flush() }
+    }
+
+    private fun computeEtag(fileId: String, total: Long): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("$fileId:$total".toByteArray(StandardCharsets.UTF_8))
+        val hex = digest.copyOf(8).joinToString("") { "%02x".format(it) }
+        return "\"$hex\""
     }
 
     private fun streamBytes(out: BufferedOutputStream, reader: RangeReader, start: Long, length: Long) {

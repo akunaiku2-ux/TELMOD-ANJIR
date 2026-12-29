@@ -108,6 +108,7 @@ fun InAppTextViewer(
 
     var loadedBytes by remember(file.id) { mutableLongStateOf(0L) }
     var textBuffer by remember(file.id) { mutableStateOf("") }
+    var pendingUtf8Tail by remember(file.id) { mutableStateOf(ByteArray(0)) }
     var isLoading by remember(file.id) { mutableStateOf(true) }
     var errorMsg by remember(file.id) { mutableStateOf<String?>(null) }
 
@@ -128,9 +129,20 @@ fun InAppTextViewer(
                 val readLen = if (total > 0L) minOf(TEXT_CHUNK_BYTES.toLong(), total - loadedBytes).toInt() else TEXT_CHUNK_BYTES
                 val chunk = engine.readFileRange(file.id, loadedBytes, readLen)
                 if (chunk.isNotEmpty()) {
-                    textBuffer += String(chunk, Charsets.UTF_8)
-                    loadedBytes += chunk.size
+                    val combined = if (pendingUtf8Tail.isEmpty()) chunk else pendingUtf8Tail + chunk
+                    val nextLoaded = loadedBytes + chunk.size
+                    val isEof = total > 0L && nextLoaded >= total
+                    val (completeBytes, nextTail) = splitCompleteUtf8(combined, isEof)
+                    pendingUtf8Tail = nextTail
+                    if (completeBytes.isNotEmpty()) {
+                        textBuffer += String(completeBytes, Charsets.UTF_8)
+                    }
+                    loadedBytes = nextLoaded
                 } else {
+                    if (pendingUtf8Tail.isNotEmpty()) {
+                        textBuffer += String(pendingUtf8Tail, Charsets.UTF_8)
+                        pendingUtf8Tail = ByteArray(0)
+                    }
                     loadedBytes = total.coerceAtLeast(loadedBytes)
                 }
             }.onFailure { err ->
@@ -298,7 +310,7 @@ fun InAppTextViewer(
                 }
                 csvTableMode && isCsv -> {
                     val delim = if (file.name.endsWith(".tsv", ignoreCase = true)) '\t' else ','
-                    val rows = remember(lines, delim) { lines.take(400).map { it.split(delim) } }
+                    val rows = remember(lines, delim) { lines.take(400).map { parseDelimitedLine(it, delim) } }
                     val hScroll = rememberScrollState()
                     LazyColumn(modifier = Modifier.fillMaxSize().horizontalScroll(hScroll)) {
                         itemsIndexed(rows) { rIdx, cols ->
@@ -314,7 +326,7 @@ fun InAppTextViewer(
                             ) {
                                 cols.forEach { cell ->
                                     Text(
-                                        text = cell.trim().removeSurrounding("\""),
+                                        text = cell,
                                         fontSize = fontSizeSp.sp,
                                         fontWeight = if (rIdx == 0) FontWeight.SemiBold else FontWeight.Normal,
                                         modifier = Modifier.width(140.dp),
@@ -365,4 +377,63 @@ fun InAppTextViewer(
             }
         }
     }
+}
+
+internal fun splitCompleteUtf8(bytes: ByteArray, isEof: Boolean): Pair<ByteArray, ByteArray> {
+    if (isEof || bytes.isEmpty()) return bytes to ByteArray(0)
+    val searchStart = (bytes.size - 4).coerceAtLeast(0)
+    var leadIndex = -1
+    for (i in bytes.lastIndex downTo searchStart) {
+        val b = bytes[i].toInt() and 0xFF
+        if ((b and 0xC0) != 0x80) {
+            leadIndex = i
+            break
+        }
+    }
+    if (leadIndex < 0) return bytes to ByteArray(0)
+    val lead = bytes[leadIndex].toInt() and 0xFF
+    val expectedLen = when {
+        (lead and 0x80) == 0 -> 1
+        (lead and 0xE0) == 0xC0 -> 2
+        (lead and 0xF0) == 0xE0 -> 3
+        (lead and 0xF8) == 0xF0 -> 4
+        else -> 1
+    }
+    val available = bytes.size - leadIndex
+    return if (available < expectedLen) {
+        bytes.copyOfRange(0, leadIndex) to bytes.copyOfRange(leadIndex, bytes.size)
+    } else {
+        bytes to ByteArray(0)
+    }
+}
+
+internal fun parseDelimitedLine(line: String, delimiter: Char): List<String> {
+    val result = mutableListOf<String>()
+    val current = StringBuilder()
+    var inQuotes = false
+    var i = 0
+    while (i < line.length) {
+        val ch = line[i]
+        when {
+            ch == '"' && inQuotes -> {
+                if (i + 1 < line.length && line[i + 1] == '"') {
+                    current.append('"')
+                    i++
+                } else {
+                    inQuotes = false
+                }
+            }
+            ch == '"' && current.isEmpty() && !inQuotes -> {
+                inQuotes = true
+            }
+            ch == delimiter && !inQuotes -> {
+                result.add(current.toString().trim())
+                current.setLength(0)
+            }
+            else -> current.append(ch)
+        }
+        i++
+    }
+    result.add(current.toString().trim())
+    return result
 }

@@ -146,15 +146,50 @@ class RangeStreamingTest {
         }
     }
 
+    @Test
+    fun `loopback range server emits etag and honors if range header`() {
+        val payload = "0123456789abcdef".toByteArray(Charsets.UTF_8)
+        val reader = RangeReader(
+            parts = listOf(FilePartRecord("etag1", 1, 1L, 1, plainSize = payload.size.toLong())),
+            fetcher = object : PartChunkFetcher {
+                override fun fetchChunk(part: FilePartRecord, alignedOffset: Long, limit: Int): ByteArray = payload
+            },
+        )
+        val server = LoopbackRangeServer(readerProvider = { id -> if (id == "etag1") "video.mp4" to reader else null })
+        try {
+            val url = server.createStreamUrl("etag1", "video.mp4", 60)
+            val path = url.substringAfter("127.0.0.1:${server.port}")
+            val head = rawHttpRequest(server.port, "HEAD", path, null)
+            val etagLine = head.lineSequence().firstOrNull { it.startsWith("ETag:", ignoreCase = true) }
+                ?: error("Missing ETag header in: $head")
+            val etag = etagLine.substringAfter(':').trim()
+
+            val match = rawHttpRequest(server.port, "GET", path, "bytes=0-3", extraHeaders = mapOf("If-Range" to etag))
+            assertTrue("Expected 206 on matching If-Range, got: $match", match.startsWith("HTTP/1.1 206") && match.endsWith("0123"))
+
+            val mismatch = rawHttpRequest(server.port, "GET", path, "bytes=0-3", extraHeaders = mapOf("If-Range" to "\"stale\""))
+            assertTrue("Expected 200 on mismatched If-Range, got: $mismatch", mismatch.startsWith("HTTP/1.1 200") && mismatch.endsWith("0123456789abcdef"))
+        } finally {
+            server.stop()
+        }
+    }
+
     private fun rawHttpGet(port: Int, path: String, range: String?): String =
         rawHttpRequest(port, "GET", path, range)
 
-    private fun rawHttpRequest(port: Int, method: String, path: String, range: String?): String {
+    private fun rawHttpRequest(
+        port: Int,
+        method: String,
+        path: String,
+        range: String?,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): String {
         Socket("127.0.0.1", port).use { s ->
             val req = buildString {
                 append("$method $path HTTP/1.1\r\n")
                 append("Host: 127.0.0.1:$port\r\n")
                 if (range != null) append("Range: $range\r\n")
+                extraHeaders.forEach { (k, v) -> append("$k: $v\r\n") }
                 append("Connection: close\r\n\r\n")
             }
             s.getOutputStream().write(req.toByteArray(Charsets.US_ASCII))

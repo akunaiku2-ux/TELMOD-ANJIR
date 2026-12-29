@@ -7,7 +7,7 @@
 package com.example.platform
 
 /**
- * Ngejembatani katalog Vaultline ke file manager bawaan Android lewat DocumentsProvider (browse, search, recent, rename, trash, create folder/note). Bagian onRead pada ProxyFileDescriptorCallback masih balikin ENOTCONN dulu ya, belum nyambung ke RangeReader Telegram.
+ * Ngejembatani katalog Vaultline ke file manager bawaan Android lewat DocumentsProvider (browse, search, recent, rename, trash, create folder/note). Callback onRead pada ProxyFileDescriptorCallback sekarang langsung narik byte range dari DriveEngine.readFileRange di thread proxy khusus.
  */
 
 import android.database.Cursor
@@ -25,7 +25,9 @@ import android.system.ErrnoException
 import android.system.OsConstants
 import com.example.R
 import com.example.VaultlineApp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import vaultline.model.EngineError
 import vaultline.model.FileItem
 import java.io.FileNotFoundException
 
@@ -192,7 +194,25 @@ class VaultlineDocumentsProvider : DocumentsProvider() {
             object : ProxyFileDescriptorCallback() {
                 override fun onGetSize(): Long = detail.item.sizeBytes
                 override fun onRead(offset: Long, size: Int, data: ByteArray?): Int {
-                    throw ErrnoException("onRead", OsConstants.ENOTCONN)
+                    if (data == null || size <= 0) return 0
+                    if (detail.item.sizeBytes in 1L..offset) return 0
+                    if (offset < 0L) throw ErrnoException("onRead", OsConstants.EINVAL)
+                    val safeLen = minOf(size, data.size)
+                    val bytes = try {
+                        runBlocking { app.engine.readFileRange(id, offset, safeLen) }
+                    } catch (e: CancellationException) {
+                        throw ErrnoException("onRead", OsConstants.EINTR)
+                    } catch (e: EngineError.AuthRequired) {
+                        throw ErrnoException("onRead", OsConstants.ENOTCONN)
+                    } catch (e: EngineError.NotFound) {
+                        throw ErrnoException("onRead", OsConstants.ENOENT)
+                    } catch (e: Exception) {
+                        throw ErrnoException("onRead", OsConstants.EIO)
+                    }
+                    if (bytes.isEmpty()) return 0
+                    val copied = minOf(bytes.size, safeLen)
+                    System.arraycopy(bytes, 0, data, 0, copied)
+                    return copied
                 }
                 override fun onRelease() = Unit
             },

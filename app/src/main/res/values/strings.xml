@@ -113,6 +113,9 @@
     <string name="transfers_state_cancelled">Cancelled</string>
     <string name="transfer_notification_title">Background transfer active</string>
     <string name="transfer_channel_name">File Transfers</string>
+    <string name="streaming_channel_name">External Media Streaming</string>
+    <string name="streaming_notification_title">Streaming %1$s</string>
+    <string name="streaming_notification_stop">Stop</string>
 
     <string name="tools_title">Control Center</string>
     <string name="tool_auth">Sign in with Telegram</string>

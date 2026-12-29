@@ -243,6 +243,9 @@ interface DriveGateway {
     suspend fun createStreamUrl(fileId: String, ttlSeconds: Int = 21_600): String
     fun revokeStreamUrl(url: String)
     fun revokeAllStreamUrls()
+    fun isRangeServerServing(): Boolean = false
+    fun isStreamingBusy(): Boolean = false
+    fun lastStreamActivityMs(): Long = 0L
     suspend fun readFileRange(fileId: String, offset: Long, length: Int): ByteArray
     suspend fun downloadFileToCache(
         fileId: String,
@@ -1407,6 +1410,10 @@ class DriveEngine(
         rangeServer.revokeAll()
         cachedReaders.clear()
     }
+
+    override fun isRangeServerServing(): Boolean = rangeServer.isServing()
+    override fun isStreamingBusy(): Boolean = rangeServer.isBusy()
+    override fun lastStreamActivityMs(): Long = rangeServer.lastActivityMs()
 
     private suspend fun ensurePartMetadataReady(userId: Long, homeDc: Int, initialDetail: FileDetail): FileDetail {
         val missingParts = initialDetail.parts.filter {

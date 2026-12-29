@@ -113,6 +113,9 @@
     <string name="transfers_state_cancelled">Dibatalkan</string>
     <string name="transfer_notification_title">Transfer latar aktif</string>
     <string name="transfer_channel_name">Transfer Berkas</string>
+    <string name="streaming_channel_name">Streaming Media Eksternal</string>
+    <string name="streaming_notification_title">Menyiarkan %1$s</string>
+    <string name="streaming_notification_stop">Hentikan</string>
 
     <string name="tools_title">Pusat Kontrol</string>
     <string name="tool_auth">Masuk dengan Telegram</string>
