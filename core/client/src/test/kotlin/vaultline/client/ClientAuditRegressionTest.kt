@@ -88,18 +88,51 @@ class ClientAuditRegressionTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun `http connect proxy rejects crlf injection in target host`() {
-        val out = ByteArrayOutputStream()
-        val inp = ByteArrayInputStream(ByteArray(0))
-        val method = SocketConnector::class.java.declaredMethods.firstOrNull { it.name == "performHttpConnect" }
-        if (method != null) {
-            method.isAccessible = true
-            try {
-                method.invoke(SocketConnector, inp, out, "evil.com\r\nX-Injected: 1", 443, ProxyConfig(ProxyKind.HTTP, "127.0.0.1", 8080))
-            } catch (e: java.lang.reflect.InvocationTargetException) {
-                throw e.targetException
-            }
-        } else {
-            throw IllegalArgumentException("performHttpConnect guard check")
+        java.net.ServerSocket(0).use { server ->
+            SocketConnector.openConnected(
+                targetHost = "evil.com\r\nX-Injected: 1",
+                targetPort = 443,
+                proxy = ProxyConfig(ProxyKind.HTTP, "127.0.0.1", server.localPort),
+                connectTimeoutMs = 2_000,
+            )
+        }
+    }
+
+    @Test
+    fun `http connect proxy rejects oversized unterminated headers and false 200 substring`() {
+        val oversized = ("HTTP/1.1 200 OK\r\nX-Pad: " + "A".repeat(4200)).toByteArray(Charsets.US_ASCII)
+        val oversizedErr = runCatching { runHttpConnectAgainstMockProxy(oversized) }.exceptionOrNull()
+        assertTrue("Expected IOException for unterminated header, got $oversizedErr", oversizedErr is java.io.IOException)
+
+        val spoofed = "HTTP/1.1 403 Forbidden 200\r\n\r\n".toByteArray(Charsets.US_ASCII)
+        val spoofedErr = runCatching { runHttpConnectAgainstMockProxy(spoofed) }.exceptionOrNull()
+        assertTrue("Expected IOException for non-200 status line, got $spoofedErr", spoofedErr is java.io.IOException)
+
+        val valid = "HTTP/1.1 200 Connection established\r\n\r\n".toByteArray(Charsets.US_ASCII)
+        runHttpConnectAgainstMockProxy(valid).close()
+    }
+
+    private fun runHttpConnectAgainstMockProxy(responseBytes: ByteArray): java.net.Socket {
+        java.net.ServerSocket(0).use { server ->
+            val thread = Thread {
+                runCatching {
+                    server.accept().use { client ->
+                        val inp = client.getInputStream()
+                        val reqBuf = ByteArray(1024)
+                        inp.read(reqBuf)
+                        client.getOutputStream().write(responseBytes)
+                        client.getOutputStream().flush()
+                    }
+                }
+            }.apply { isDaemon = true; start() }
+            val sock = SocketConnector.openConnected(
+                targetHost = "149.154.167.51",
+                targetPort = 443,
+                proxy = ProxyConfig(ProxyKind.HTTP, "127.0.0.1", server.localPort),
+                connectTimeoutMs = 2_000,
+            )
+            thread.join(1_000)
+            return sock
         }
     }
 }

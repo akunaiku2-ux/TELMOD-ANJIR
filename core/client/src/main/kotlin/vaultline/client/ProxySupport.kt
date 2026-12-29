@@ -52,6 +52,8 @@ data class ProxyConfig(
 }
 
 object SocketConnector {
+    private val HTTP_CONNECT_OK_REGEX = Regex("^HTTP/1\\.[01] 200(?:\\s|$)")
+
     fun openConnected(
         targetHost: String,
         targetPort: Int,
