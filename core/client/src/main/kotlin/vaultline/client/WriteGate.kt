@@ -44,6 +44,7 @@ import vaultline.tl.TL_MESSAGES_SEND_MEDIA
 import vaultline.tl.TL_PING
 import vaultline.tl.TL_PING_DELAY_DISCONNECT
 import vaultline.tl.TL_RPC_DROP_ANSWER
+import vaultline.tl.TL_UPDATES_GET_CHANNEL_DIFFERENCE
 import vaultline.tl.TL_UPLOAD_GET_FILE
 import vaultline.tl.TL_UPLOAD_GET_FILE_HASHES
 import vaultline.tl.TL_UPLOAD_SAVE_BIG_FILE_PART
@@ -72,6 +73,7 @@ object WriteGate {
         TL_CHANNELS_GET_MESSAGES,
         TL_MESSAGES_GET_DIALOGS,
         TL_MESSAGES_GET_HISTORY,
+        TL_UPDATES_GET_CHANNEL_DIFFERENCE,
         TL_UPLOAD_GET_FILE,
         TL_UPLOAD_GET_FILE_HASHES,
         TL_USERS_GET_USERS,

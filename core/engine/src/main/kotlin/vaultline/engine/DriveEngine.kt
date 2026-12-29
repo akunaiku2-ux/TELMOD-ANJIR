@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import vaultline.botpool.BotPoolScheduler
 import vaultline.client.FloodWaitController
@@ -1042,14 +1043,16 @@ class DriveEngine(
             val srpB = info.srpB ?: throw IllegalStateException("Parameter SRP server tidak tersedia.")
             val srpId = info.srpId ?: throw IllegalStateException("ID sesi SRP tidak tersedia.")
 
-            val proof = Srp6a.computeProof(
-                passwordUtf8 = passwordBytes,
-                salt1 = algo.salt1,
-                salt2 = algo.salt2,
-                g = algo.g,
-                pBytes = algo.p,
-                bServerBytes = srpB,
-            )
+            val proof = withContext(Dispatchers.Default) {
+                Srp6a.computeProof(
+                    passwordUtf8 = passwordBytes,
+                    salt1 = algo.salt1,
+                    salt2 = algo.salt2,
+                    g = algo.g,
+                    pBytes = algo.p,
+                    bServerBytes = srpB,
+                )
+            }
             val rawAuth = clientPool.connection("user", 0L, pendingAuthDc, "ctrl")
                 .invoke(ApiFunctions.authCheckPassword(srpId, proof.a, proof.m1), "auth")
             when (val auth = AuthAuthorizationResult.decode(rawAuth)) {
@@ -1953,7 +1956,25 @@ class DriveEngine(
     }
 
     override suspend fun probeProxy(proxy: ProxyItem): ProxyProbeResult {
-        val result = ProxyProbe.probe(proxy)
+        val record = database.getProxyRecord(proxy.id)
+        val config = record?.let { rec ->
+            when (rec.kind) {
+                vaultline.model.ProxyKind.MTPROTO -> ProxyConfig(
+                    kind = rec.kind,
+                    host = rec.host,
+                    port = rec.port,
+                    mtProxySecret = decodeMtProxySecret(rec.secretBytes),
+                )
+                vaultline.model.ProxyKind.SOCKS5, vaultline.model.ProxyKind.HTTP -> ProxyConfig(
+                    kind = rec.kind,
+                    host = rec.host,
+                    port = rec.port,
+                    username = rec.username,
+                    password = rec.secretBytes?.let { String(it, Charsets.UTF_8) },
+                )
+            }
+        }
+        val result = ProxyProbe.probe(proxy, proxyConfig = config)
         database.upsertProxy(proxy.copy(lastLatencyMs = result.latencyMs))
         return result
     }

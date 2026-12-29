@@ -69,6 +69,20 @@ const val TL_AUTH_LOGIN_TOKEN: Int = 0x629f1980
 const val TL_ACCOUNT_PASSWORD: Int = 0x957b50fbL.toInt()
 const val TL_UPDATE_MESSAGE_ID: Int = 0x4e90bfd6
 const val TL_UPDATE_NEW_CHANNEL_MESSAGE: Int = 0x62ba04d9
+const val TL_HELP_APP_CONFIG: Int = 0xdd18782eL.toInt()
+const val TL_HELP_APP_CONFIG_NOT_MODIFIED: Int = 0x7cde641d
+const val TL_JSON_NULL: Int = 0x3f6d7b68
+const val TL_JSON_BOOL: Int = 0xc7345e6aL.toInt()
+const val TL_JSON_NUMBER: Int = 0x2be0dfa4
+const val TL_JSON_STRING: Int = 0xb71e767aL.toInt()
+const val TL_JSON_ARRAY: Int = 0xf7444763L.toInt()
+const val TL_JSON_OBJECT: Int = 0x99c1d49dL.toInt()
+const val TL_JSON_OBJECT_VALUE: Int = 0xc0de1bd9L.toInt()
+const val TL_UPDATES_GET_CHANNEL_DIFFERENCE: Int = 0x03173d78
+const val TL_CHANNEL_MESSAGES_FILTER_EMPTY: Int = 0x94d42ee7L.toInt()
+const val TL_UPDATES_CHANNEL_DIFFERENCE_EMPTY: Int = 0x3e11affb
+const val TL_UPDATES_CHANNEL_DIFFERENCE: Int = 0xd29de13dL.toInt()
+const val TL_UPDATES_CHANNEL_DIFFERENCE_TOO_LONG: Int = 0x15b37781
 
 class RawTlFunction(
     override val constructorId: Int,
@@ -455,7 +469,7 @@ object ApiFunctions {
         w.writeInt(0)
         peer.serialize(w)
         w.writeInt(TL_INPUT_MEDIA_UPLOADED_DOCUMENT)
-        var docFlags = 1 shl 4 // nosound_video
+        var docFlags = 1 shl 4 // force_file (keeps exact uploaded bytes without server re-encoding)
         if (thumbFileId != null) docFlags = docFlags or (1 shl 2) // thumb
         w.writeInt(docFlags)
         if (isBig) {
@@ -587,6 +601,19 @@ object ApiFunctions {
             w.writeVector(ids) { wr, id -> wr.writeInt(id) }
         }
 
+    fun updatesGetChannelDifference(
+        channel: InputChannel,
+        pts: Int,
+        limit: Int = 100,
+        force: Boolean = false,
+    ): TlFunction<ByteArray> = RawTlFunction(TL_UPDATES_GET_CHANNEL_DIFFERENCE) { w ->
+        w.writeInt(if (force) 1 else 0)
+        channel.serialize(w)
+        w.writeInt(TL_CHANNEL_MESSAGES_FILTER_EMPTY)
+        w.writeInt(pts.coerceAtLeast(1))
+        w.writeInt(limit.coerceIn(1, 100_000))
+    }
+
     fun usersGetSelf(): TlFunction<ByteArray> =
         RawTlFunction(TL_USERS_GET_USERS) { w ->
             w.writeVector(listOf(Unit)) { wr, _ -> wr.writeInt(TL_INPUT_USER_SELF) }
@@ -596,4 +623,141 @@ object ApiFunctions {
 sealed interface UploadFileResult {
     class Data(val fileTypeId: Int, val mtime: Int, val bytes: ByteArray) : UploadFileResult
     class CdnRedirect(val dcId: Int) : UploadFileResult
+}
+
+sealed interface TlJsonValue {
+    data object Null : TlJsonValue
+    data class BoolVal(val value: Boolean) : TlJsonValue
+    data class NumberVal(val value: Double) : TlJsonValue
+    data class StringVal(val value: String) : TlJsonValue
+    data class ArrayVal(val items: List<TlJsonValue>) : TlJsonValue
+    data class ObjectVal(val entries: Map<String, TlJsonValue>) : TlJsonValue
+
+    companion object {
+        private const val MAX_DEPTH = 16
+
+        fun decode(reader: TlReader, depth: Int = 0): TlJsonValue {
+            if (depth > MAX_DEPTH) throw TlException.LengthOutOfRange(depth.toLong())
+            return when (val ctor = reader.readInt()) {
+                TL_JSON_NULL -> Null
+                TL_JSON_BOOL -> BoolVal(reader.readBool())
+                TL_JSON_NUMBER -> NumberVal(reader.readDouble())
+                TL_JSON_STRING -> StringVal(reader.readString())
+                TL_JSON_ARRAY -> ArrayVal(reader.readVector { decode(it, depth + 1) })
+                TL_JSON_OBJECT -> {
+                    val pairs = reader.readVector { r ->
+                        val pairCtor = r.readInt()
+                        if (pairCtor != TL_JSON_OBJECT_VALUE) {
+                            throw TlException.UnknownConstructor(pairCtor, "JSONObjectValue")
+                        }
+                        val key = r.readString()
+                        val value = decode(r, depth + 1)
+                        key to value
+                    }
+                    val map = LinkedHashMap<String, TlJsonValue>(pairs.size)
+                    for ((k, v) in pairs) map[k] = v
+                    ObjectVal(map)
+                }
+                else -> throw TlException.UnknownConstructor(ctor, "JSONValue")
+            }
+        }
+    }
+}
+
+sealed interface TgAppConfigResult {
+    data object NotModified : TgAppConfigResult
+    data class Config(
+        val hash: Int,
+        val entries: Map<String, TlJsonValue>,
+    ) : TgAppConfigResult {
+        fun intOrNull(key: String): Int? = when (val v = entries[key]) {
+            is TlJsonValue.NumberVal -> v.value.toInt().takeIf { it > 0 }
+            else -> null
+        }
+
+        val uploadMaxFilePartsDefault: Int
+            get() = intOrNull("upload_max_fileparts_default") ?: 4000
+
+        val uploadMaxFilePartsPremium: Int
+            get() = intOrNull("upload_max_fileparts_premium") ?: 8000
+    }
+
+    companion object {
+        fun decode(bytes: ByteArray): TgAppConfigResult = decode(TlReader(bytes))
+
+        fun decode(reader: TlReader): TgAppConfigResult = when (val ctor = reader.readInt()) {
+            TL_HELP_APP_CONFIG_NOT_MODIFIED -> NotModified
+            TL_HELP_APP_CONFIG -> {
+                val hash = reader.readInt()
+                val json = TlJsonValue.decode(reader)
+                val map = (json as? TlJsonValue.ObjectVal)?.entries ?: emptyMap()
+                Config(hash = hash, entries = map)
+            }
+            else -> throw TlException.UnknownConstructor(ctor, "help.AppConfig")
+        }
+    }
+}
+
+sealed interface ChannelDifferenceResult {
+    data class Empty(
+        val isFinal: Boolean,
+        val pts: Int,
+        val timeoutSeconds: Int?,
+    ) : ChannelDifferenceResult
+
+    data class Diff(
+        val isFinal: Boolean,
+        val pts: Int,
+        val timeoutSeconds: Int?,
+        val documents: List<TgDocumentInfo>,
+        val messageIds: List<Int>,
+    ) : ChannelDifferenceResult
+
+    data class TooLong(
+        val isFinal: Boolean,
+        val timeoutSeconds: Int?,
+        val documents: List<TgDocumentInfo>,
+        val messageIds: List<Int>,
+    ) : ChannelDifferenceResult
+
+    companion object {
+        fun decode(bytes: ByteArray): ChannelDifferenceResult {
+            val reader = TlReader(bytes)
+            val ctor = reader.readInt()
+            val flags = reader.readInt()
+            val isFinal = (flags and 1) != 0
+            return when (ctor) {
+                TL_UPDATES_CHANNEL_DIFFERENCE_EMPTY -> {
+                    val pts = reader.readInt()
+                    val timeout = if ((flags and (1 shl 1)) != 0) reader.readInt() else null
+                    Empty(isFinal = isFinal, pts = pts, timeoutSeconds = timeout)
+                }
+                TL_UPDATES_CHANNEL_DIFFERENCE -> {
+                    val pts = reader.readInt()
+                    val timeout = if ((flags and (1 shl 1)) != 0) reader.readInt() else null
+                    val docs = DriveTlDecoder.extractDocuments(bytes)
+                    val msgIds = DriveTlDecoder.extractMessages(bytes).map { it.id }.distinct()
+                    Diff(
+                        isFinal = isFinal,
+                        pts = pts,
+                        timeoutSeconds = timeout,
+                        documents = docs,
+                        messageIds = msgIds,
+                    )
+                }
+                TL_UPDATES_CHANNEL_DIFFERENCE_TOO_LONG -> {
+                    val timeout = if ((flags and (1 shl 1)) != 0) reader.readInt() else null
+                    val docs = DriveTlDecoder.extractDocuments(bytes)
+                    val msgIds = DriveTlDecoder.extractMessages(bytes).map { it.id }.distinct()
+                    TooLong(
+                        isFinal = isFinal,
+                        timeoutSeconds = timeout,
+                        documents = docs,
+                        messageIds = msgIds,
+                    )
+                }
+                else -> throw TlException.UnknownConstructor(ctor, "updates.ChannelDifference")
+            }
+        }
+    }
 }

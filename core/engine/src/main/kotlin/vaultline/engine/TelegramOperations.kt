@@ -29,6 +29,7 @@ import vaultline.botpool.BotPoolScheduler
 import vaultline.client.FloodWaitController
 import vaultline.client.MtprotoClientPool
 import vaultline.client.MtprotoRpcException
+import vaultline.db.UploadIntentRow
 import vaultline.db.VaultDatabase
 import vaultline.model.AppSettingsSnapshot
 import vaultline.model.BotItem
@@ -57,12 +58,14 @@ import vaultline.sync.SyncOp
 import vaultline.sync.SyncWireFormat
 import vaultline.tl.ApiFunctions
 import vaultline.tl.AuthAuthorizationResult
+import vaultline.tl.ChannelDifferenceResult
 import vaultline.tl.ChatAdminRights
 import vaultline.tl.DriveTlDecoder
 import vaultline.tl.InputChannel
 import vaultline.tl.InputDocumentFileLocation
 import vaultline.tl.InputPeer
 import vaultline.tl.InputUser
+import vaultline.tl.TgAppConfigResult
 import vaultline.tl.TgDocumentInfo
 import vaultline.tl.UploadFileResult
 import vaultline.transfer.ByteBudget
@@ -116,6 +119,73 @@ class TelegramDriveOps(
     private val json = Json { ignoreUnknownKeys = true }
     private val byteBudget = ByteBudget()
     private val merger = DeterministicMerger()
+    @Volatile private var appConfigHash: Int = 0
+    @Volatile private var maxPartsDefault: Int = 4000
+    @Volatile private var maxPartsPremium: Int = 8000
+
+    /**
+     * Fetches Telegram server app configuration (`help.getAppConfig`) using the cached hash
+     * to keep `upload_max_fileparts_default` and `upload_max_fileparts_premium` up to date.
+     */
+    suspend fun refreshAppConfig(userId: Long, homeDc: Int) {
+        try {
+            val raw = clientPool.invokeWithMigration(
+                ownerKind = "user",
+                ownerId = userId,
+                homeDc = homeDc,
+                function = ApiFunctions.helpGetAppConfig(appConfigHash),
+                methodFamily = "help",
+            )
+            when (val decoded = TgAppConfigResult.decode(raw)) {
+                TgAppConfigResult.NotModified -> Unit
+                is TgAppConfigResult.Config -> {
+                    appConfigHash = decoded.hash
+                    maxPartsDefault = decoded.uploadMaxFilePartsDefault.coerceIn(100, 16_000)
+                    maxPartsPremium = decoded.uploadMaxFilePartsPremium.coerceIn(maxPartsDefault, 32_000)
+                    logger.log("INFO", "AppConfig", "Synced upload_max_fileparts default=$maxPartsDefault premium=$maxPartsPremium")
+                }
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            logger.log("WARN", "AppConfig", "help.getAppConfig failed (keeping defaults): ${t.message}")
+        }
+    }
+
+    /**
+     * Fetches incremental updates for a Telegram channel using `updates.getChannelDifference`.
+     * Callers receiving [ChannelDifferenceResult.TooLong] should rescan via `messages.getHistory`.
+     */
+    suspend fun fetchChannelDifference(
+        userId: Long,
+        homeDc: Int,
+        channelId: Long,
+        pts: Int,
+        limit: Int = 100,
+        force: Boolean = false,
+    ): ChannelDifferenceResult {
+        val chHash = resolveChannelAccessHash("user", userId, channelId)
+            ?: throw IllegalStateException("access_hash channel $channelId tidak tersedia untuk getChannelDifference")
+        val raw = clientPool.invokeWithMigration(
+            ownerKind = "user",
+            ownerId = userId,
+            homeDc = homeDc,
+            function = ApiFunctions.updatesGetChannelDifference(
+                channel = InputChannel(channelId, chHash),
+                pts = pts,
+                limit = limit,
+                force = force,
+            ),
+            methodFamily = "updates",
+        )
+        return ChannelDifferenceResult.decode(raw)
+    }
+
+    suspend fun effectivePartSizeBytes(preferredMib: Int): Long {
+        val isPremium = runCatching { database.loadUserProfile()?.isPremium ?: false }.getOrDefault(false)
+        val maxParts = if (isPremium) maxPartsPremium else maxPartsDefault
+        return TransferPlanner.effectivePartSizeBytes(preferredMib, maxParts)
+    }
 
     /**
      * Discovers channels and supergroups on the authenticated user's Telegram account
@@ -548,7 +618,8 @@ class TelegramDriveOps(
             val totalSize = job.sizeBytes
             if (totalSize < 0L) throw IllegalArgumentException("Ukuran file tidak valid: $totalSize")
             val settings = settingsProvider()
-            val partSizeBytes = TransferPlanner.effectivePartSizeBytes(settings.partSizeMib)
+            refreshAppConfig(userId, homeDc)
+            val partSizeBytes = effectivePartSizeBytes(settings.partSizeMib)
             val ranges = if (totalSize == 0L) listOf(0L..-1L) else TransferPlanner.computePartRanges(totalSize, partSizeBytes)
             val fileId = job.fileId ?: Uuids.randomString()
             val uploadedParts = ArrayList<FilePartRecord>(ranges.size)
@@ -635,8 +706,8 @@ class TelegramDriveOps(
                                                         allowExportAuth = sliceOwnerKind == "user",
                                                     )
                                                 } catch (e: MtprotoRpcException) {
-                                                    if (botForSlice != null) {
-                                                        logger.log("WARN", "Upload", "Bot $botForSlice failed slice $idx (${e.rpcMessage}); retrying with user session")
+                                                    if (botForSlice != null && batch.size == 1 && idx == 0 && bitmask.completedCount() == 0) {
+                                                        logger.log("WARN", "Upload", "Bot $botForSlice failed initial slice 0 (${e.rpcMessage}); switching entire part to user session")
                                                         botFallbackLock.withLock { useBotId = null }
                                                         clientPool.invokeWithMigration(
                                                             ownerKind = "user",
@@ -647,6 +718,10 @@ class TelegramDriveOps(
                                                             lane = "up",
                                                             allowExportAuth = true,
                                                         )
+                                                    } else if (botForSlice != null) {
+                                                        logger.log("WARN", "Upload", "Bot $botForSlice failed slice $idx mid-part (${e.rpcMessage}); clearing bitmask to avoid mixing identities under one file_id")
+                                                        database.deleteUploadBitmask(job.id, partNo)
+                                                        throw e
                                                     } else {
                                                         throw e
                                                     }
@@ -673,6 +748,21 @@ class TelegramDriveOps(
                         val md5Hex = md5?.digest()?.joinToString("") { "%02x".format(it) }.orEmpty()
                         val peer = InputPeer.Channel(targetChannel.channelId, channelAccessHash)
                         val mime = guessMimeType(job.name)
+                        val reusableIntent = database.loadReusableUploadIntent(job.id, partNo, targetChannel.channelId)
+                        val intentRandomId = reusableIntent?.randomId ?: rng.nextLong().let { if (it == 0L) 1L else it }
+                        if (reusableIntent == null) {
+                            database.saveUploadIntent(
+                                UploadIntentRow(
+                                    randomId = intentRandomId,
+                                    jobId = job.id,
+                                    partNo = partNo,
+                                    channelId = targetChannel.channelId,
+                                    messageId = null,
+                                    state = "prepared",
+                                    createdAtMs = System.currentTimeMillis(),
+                                ),
+                            )
+                        }
                         val sendFn = ApiFunctions.messagesSendUploadedDocument(
                             peer = peer,
                             fileId = tgFileId,
@@ -680,12 +770,13 @@ class TelegramDriveOps(
                             storedName = storedName,
                             mimeType = mime,
                             isBig = isBig,
-                            randomId = rng.nextLong(),
+                            randomId = intentRandomId,
                             caption = "",
                             md5Checksum = md5Hex,
                         )
                         val sendOwnerKind = if (useBotId != null) "bot" else "user"
                         val sendOwnerId = useBotId ?: userId
+                        database.updateUploadIntentState(intentRandomId, state = "sent")
                         val sendRaw = try {
                             clientPool.invokeWithMigration(
                                 ownerKind = sendOwnerKind,
@@ -696,23 +787,20 @@ class TelegramDriveOps(
                                 allowExportAuth = sendOwnerKind == "user",
                             )
                         } catch (e: MtprotoRpcException) {
+                            database.updateUploadIntentState(intentRandomId, state = "orphaned")
                             if (useBotId != null) {
-                                useBotId = null
-                                clientPool.invokeWithMigration(
-                                    ownerKind = "user",
-                                    ownerId = userId,
-                                    homeDc = homeDc,
-                                    function = sendFn,
-                                    methodFamily = "messages",
-                                    allowExportAuth = true,
-                                )
-                            } else {
-                                throw e
+                                logger.log("WARN", "Upload", "Bot $useBotId failed sendMedia for part $partNo (${e.rpcMessage}); clearing bot bitmask instead of finalizing under wrong identity")
+                                database.deleteUploadBitmask(job.id, partNo)
                             }
+                            throw e
                         }
                         val msgId = DriveTlDecoder.extractMessageIdsFromUpdates(sendRaw).firstOrNull()
                             ?: DriveTlDecoder.extractMessages(sendRaw).firstOrNull()?.id
-                            ?: throw IllegalStateException("Telegram tidak mengembalikan ID pesan setelah upload part $partNo")
+                            ?: run {
+                                database.updateUploadIntentState(intentRandomId, state = "orphaned")
+                                throw IllegalStateException("Telegram tidak mengembalikan ID pesan setelah upload part $partNo")
+                            }
+                        database.updateUploadIntentState(intentRandomId, state = "committed", messageId = msgId)
                         val doc = DriveTlDecoder.extractDocuments(sendRaw).firstOrNull()
                         if (useBotId != null) {
                             database.incrementBotUploadCount(useBotId!!)
@@ -768,6 +856,7 @@ class TelegramDriveOps(
                 runCatching { refreshPartMetadata(userId, homeDc, partsNeedingRefresh) }
             }
             database.deleteJobBitmasks(job.id)
+            database.deleteJobUploadIntents(job.id)
             job = job.copy(
                 fileId = fileId,
                 doneBytes = totalSize,

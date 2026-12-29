@@ -2232,19 +2232,33 @@ class VaultDatabase(
             "SELECT id, kind, host, port, username, secret_sealed FROM proxies WHERE is_active = 1 LIMIT 1",
         ).use { s ->
             if (!s.step()) return@use null
-            val id = s.getText(0)
-            val secretPlain = if (s.isNull(5)) null else runCatching {
-                sealer.unseal(s.getBlob(5), sealer.aad("proxies", "secret_sealed", id))
-            }.getOrNull()
-            ActiveProxyRecord(
-                id = id,
-                kind = ProxyKind.valueOf(s.getText(1).uppercase(Locale.ROOT)),
-                host = s.getText(2),
-                port = s.getLong(3).toInt(),
-                username = if (s.isNull(4)) null else s.getText(4),
-                secretBytes = secretPlain,
-            )
+            readProxyRecord(s)
         }
+    }
+
+    suspend fun getProxyRecord(proxyId: String): ActiveProxyRecord? = withRead { conn ->
+        conn.prepare(
+            "SELECT id, kind, host, port, username, secret_sealed FROM proxies WHERE id = ? LIMIT 1",
+        ).use { s ->
+            s.bindText(1, proxyId)
+            if (!s.step()) return@use null
+            readProxyRecord(s)
+        }
+    }
+
+    private fun readProxyRecord(s: SQLiteStatement): ActiveProxyRecord {
+        val id = s.getText(0)
+        val secretPlain = if (s.isNull(5)) null else runCatching {
+            sealer.unseal(s.getBlob(5), sealer.aad("proxies", "secret_sealed", id))
+        }.getOrNull()
+        return ActiveProxyRecord(
+            id = id,
+            kind = ProxyKind.valueOf(s.getText(1).uppercase(Locale.ROOT)),
+            host = s.getText(2),
+            port = s.getLong(3).toInt(),
+            username = if (s.isNull(4)) null else s.getText(4),
+            secretBytes = secretPlain,
+        )
     }
 
     suspend fun getBotTokenPlain(botId: Long): String? = withRead { conn ->
@@ -2637,6 +2651,122 @@ class VaultDatabase(
         }
     }
 
+    suspend fun deleteUploadBitmask(jobId: String, partNo: Int) = inTransaction { conn ->
+        conn.prepare("DELETE FROM transfer_part_bitmask WHERE job_id = ? AND part_no = ?").use { s ->
+            s.bindText(1, jobId)
+            s.bindLong(2, partNo.toLong())
+            s.step()
+        }
+    }
+
+    suspend fun saveUploadIntent(row: UploadIntentRow) = inTransaction { conn ->
+        conn.prepare(
+            """
+            INSERT INTO upload_intents(random_id, job_id, part_no, channel_id, message_id, state, created_at_ms)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(random_id) DO UPDATE SET
+                job_id = excluded.job_id,
+                part_no = excluded.part_no,
+                channel_id = excluded.channel_id,
+                message_id = excluded.message_id,
+                state = excluded.state
+            """.trimIndent(),
+        ).use { s ->
+            s.bindLong(1, row.randomId)
+            s.bindText(2, row.jobId)
+            s.bindLong(3, row.partNo.toLong())
+            s.bindLong(4, row.channelId)
+            if (row.messageId == null) s.bindNull(5) else s.bindLong(5, row.messageId.toLong())
+            s.bindText(6, row.state)
+            s.bindLong(7, row.createdAtMs)
+            s.step()
+        }
+    }
+
+    suspend fun loadReusableUploadIntent(
+        jobId: String,
+        partNo: Int,
+        channelId: Long,
+    ): UploadIntentRow? = withRead { conn ->
+        conn.prepare(
+            """
+            SELECT random_id, job_id, part_no, channel_id, message_id, state, created_at_ms
+            FROM upload_intents
+            WHERE job_id = ? AND part_no = ? AND channel_id = ? AND state IN ('prepared', 'sent')
+            ORDER BY created_at_ms DESC
+            LIMIT 1
+            """.trimIndent(),
+        ).use { s ->
+            s.bindText(1, jobId)
+            s.bindLong(2, partNo.toLong())
+            s.bindLong(3, channelId)
+            if (!s.step()) return@use null
+            UploadIntentRow(
+                randomId = s.getLong(0),
+                jobId = s.getText(1),
+                partNo = s.getLong(2).toInt(),
+                channelId = s.getLong(3),
+                messageId = if (s.isNull(4)) null else s.getLong(4).toInt(),
+                state = s.getText(5),
+                createdAtMs = s.getLong(6),
+            )
+        }
+    }
+
+    suspend fun updateUploadIntentState(
+        randomId: Long,
+        state: String,
+        messageId: Int? = null,
+    ) = inTransaction { conn ->
+        conn.prepare(
+            """
+            UPDATE upload_intents
+            SET state = ?, message_id = COALESCE(?, message_id)
+            WHERE random_id = ?
+            """.trimIndent(),
+        ).use { s ->
+            s.bindText(1, state)
+            if (messageId == null) s.bindNull(2) else s.bindLong(2, messageId.toLong())
+            s.bindLong(3, randomId)
+            s.step()
+        }
+    }
+
+    suspend fun listUploadIntentsForJob(jobId: String): List<UploadIntentRow> = withRead { conn ->
+        val out = ArrayList<UploadIntentRow>()
+        conn.prepare(
+            """
+            SELECT random_id, job_id, part_no, channel_id, message_id, state, created_at_ms
+            FROM upload_intents
+            WHERE job_id = ?
+            ORDER BY created_at_ms ASC
+            """.trimIndent(),
+        ).use { s ->
+            s.bindText(1, jobId)
+            while (s.step()) {
+                out.add(
+                    UploadIntentRow(
+                        randomId = s.getLong(0),
+                        jobId = s.getText(1),
+                        partNo = s.getLong(2).toInt(),
+                        channelId = s.getLong(3),
+                        messageId = if (s.isNull(4)) null else s.getLong(4).toInt(),
+                        state = s.getText(5),
+                        createdAtMs = s.getLong(6),
+                    ),
+                )
+            }
+        }
+        out
+    }
+
+    suspend fun deleteJobUploadIntents(jobId: String) = inTransaction { conn ->
+        conn.prepare("DELETE FROM upload_intents WHERE job_id = ?").use { s ->
+            s.bindText(1, jobId)
+            s.step()
+        }
+    }
+
     private fun jsonStr(value: String?): String = if (value == null) "null" else json.encodeToString(value)
 }
 
@@ -2681,6 +2811,16 @@ data class UploadBitmaskRow(
     val workerBotId: Long?,
     val sliceCount: Int,
     val bitmask: ByteArray,
+)
+
+data class UploadIntentRow(
+    val randomId: Long,
+    val jobId: String,
+    val partNo: Int,
+    val channelId: Long,
+    val messageId: Int?,
+    val state: String,
+    val createdAtMs: Long,
 )
 
 private data class CacheEntryRow(

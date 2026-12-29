@@ -28,12 +28,24 @@ import vaultline.tl.SetClientDhParams
 import vaultline.tl.SetClientDhParamsAnswer
 import vaultline.tl.TL_BAD_MSG_NOTIFICATION
 import vaultline.tl.TL_BAD_SERVER_SALT
+import vaultline.tl.TL_DESTROY_SESSION_NONE
+import vaultline.tl.TL_DESTROY_SESSION_OK
+import vaultline.tl.TL_FUTURE_SALTS
 import vaultline.tl.TL_GZIP_PACKED
+import vaultline.tl.TL_MSGS_ACK
 import vaultline.tl.TL_MSG_CONTAINER
+import vaultline.tl.TL_MSG_DETAILED_INFO
+import vaultline.tl.TL_MSG_NEW_DETAILED_INFO
+import vaultline.tl.TL_MSG_RESEND_REQ
 import vaultline.tl.TL_NEW_SESSION_CREATED
 import vaultline.tl.TL_PONG
+import vaultline.tl.TL_RPC_ANSWER_DROPPED
+import vaultline.tl.TL_RPC_ANSWER_DROPPED_RUNNING
+import vaultline.tl.TL_RPC_ANSWER_UNKNOWN
+import vaultline.tl.TL_RPC_DROP_ANSWER
 import vaultline.tl.TL_RPC_ERROR
 import vaultline.tl.TL_RPC_RESULT
+import vaultline.tl.MtRpcDropAnswer
 import vaultline.tl.TlReader
 import vaultline.tl.TlWriter
 import java.math.BigInteger
@@ -68,6 +80,7 @@ data class ProtocolError(val code: ProtocolErrorCode, val detail: String)
 sealed interface Input {
     data class Bytes(val data: ByteArray) : Input
     data class Send(val request: OutgoingRequest) : Input
+    data class DropRequest(val requestId: Long) : Input
     data class Tick(val nowMs: Long) : Input
     data object TransportClosed : Input
 }
@@ -140,6 +153,7 @@ class MtprotoSession(
         when (input) {
             is Input.Bytes -> handleIncoming(input.data, out)
             is Input.Send -> handleSend(input.request, out)
+            is Input.DropRequest -> handleDropRequest(input.requestId, out)
             is Input.Tick -> handleTick(input.nowMs, out)
             Input.TransportClosed -> {
                 inflightByMsgId.clear()
@@ -148,6 +162,17 @@ class MtprotoSession(
             }
         }
         return out
+    }
+
+    private fun handleDropRequest(requestId: Long, out: MutableList<Output>) {
+        val msgId = msgIdByRequestId.remove(requestId) ?: return
+        inflightByMsgId.remove(msgId)
+        badMsgRetriesByRequestId.remove(requestId)
+        if (handshakeState != HandshakeState.READY) return
+        val dropBody = TlWriter(16).apply { MtRpcDropAnswer(msgId).serialize(this) }.toByteArray()
+        val dropMsgId = nextOutgoingMsgId()
+        val dropSeqNo = nextSeqNo(contentRelated = false)
+        out.add(Output.Write(encryptMessage(dropMsgId, dropSeqNo, dropBody)))
     }
 
     fun startHandshake(nowMs: Long = clockMs()): List<Output> {
@@ -260,6 +285,10 @@ class MtprotoSession(
         serverNonce = res.serverNonce
         rng.nextBytes(newNonce)
         val pq = MtprotoCrypto.fromUnsignedBytes(res.pq)
+        if (pq <= BigInteger.ONE || pq > MAX_PQ) {
+            failHandshake(ProtocolErrorCode.HANDSHAKE_FAILED, "Server provided out-of-range pq", out)
+            return
+        }
         val (p, q) = PrimeAndFactor.factorizePq(pq)
         val pBytes = MtprotoCrypto.toMinimalUnsignedBytes(p)
         val qBytes = MtprotoCrypto.toMinimalUnsignedBytes(q)
@@ -327,6 +356,7 @@ class MtprotoSession(
         val gBig = BigInteger.valueOf(dhG.toLong())
         var gB: BigInteger
         do {
+            if (dhBBytes.isNotEmpty()) MtprotoCrypto.zeroize(dhBBytes)
             dhBBytes = ByteArray(256)
             rng.nextBytes(dhBBytes)
             gB = gBig.modPow(MtprotoCrypto.fromUnsignedBytes(dhBBytes), dhPrime)
@@ -441,7 +471,10 @@ class MtprotoSession(
         inner.writeRaw(body)
         val minPad = 12
         val rem = (inner.size + minPad) % 16
-        val padLen = minPad + (if (rem == 0) 0 else (16 - rem))
+        val basePad = minPad + (if (rem == 0) 0 else (16 - rem))
+        val maxExtraBlocks = ((1024 - basePad) / 16).coerceAtLeast(0)
+        val extraBlocks = if (maxExtraBlocks > 0) rng.nextInt(minOf(maxExtraBlocks, MAX_RANDOM_PAD_BLOCKS) + 1) else 0
+        val padLen = basePad + (extraBlocks * 16)
         val pad = ByteArray(padLen)
         rng.nextBytes(pad)
         inner.writeRaw(pad)
@@ -449,7 +482,7 @@ class MtprotoSession(
         val msgKey = MtprotoCrypto.computeMsgKey2(key, plain, fromServer = false)
         val keyIv = MtprotoCrypto.deriveKdf2(key, msgKey, fromServer = false)
         val encrypted = MtprotoCrypto.aes256IgeEncrypt(keyIv.key, keyIv.iv, plain)
-        MtprotoCrypto.zeroize(keyIv.key, keyIv.iv)
+        MtprotoCrypto.zeroize(keyIv.key, keyIv.iv, plain, pad)
         return keyId + msgKey + encrypted
     }
 
@@ -498,6 +531,7 @@ class MtprotoSession(
             return
         }
         val body = r.readRaw(msgLen)
+        MtprotoCrypto.zeroize(plain)
         val allowClockWindowBypass = isClockSkewBadMsgForInflight(body)
         if (!recordIncomingMsgId(msgId, out, allowClockWindowBypass = allowClockWindowBypass)) {
             out.add(Output.Fatal(ProtocolError(ProtocolErrorCode.REPLAY_OR_TIME_WINDOW, "Replay or out-of-window msg_id")))
@@ -509,13 +543,27 @@ class MtprotoSession(
         dispatchBody(msgId, body, out)
     }
 
-    private fun isClockSkewBadMsgForInflight(body: ByteArray): Boolean {
-        if (body.size < 20) return false
+    private fun isClockSkewBadMsgForInflight(body: ByteArray, gzipDepth: Int = 0): Boolean {
+        if (body.size < 4) return false
         return runCatching {
             val br = TlReader(body)
-            if (br.readInt() != TL_BAD_MSG_NOTIFICATION) return false
-            val bad = MtBadMsgNotification.decodeBody(br)
-            (bad.errorCode == 16 || bad.errorCode == 17) && inflightByMsgId.containsKey(bad.badMsgId)
+            when (br.readInt()) {
+                TL_BAD_MSG_NOTIFICATION -> {
+                    if (body.size < 20) return@runCatching false
+                    val bad = MtBadMsgNotification.decodeBody(br)
+                    (bad.errorCode == 16 || bad.errorCode == 17) && inflightByMsgId.containsKey(bad.badMsgId)
+                }
+                TL_GZIP_PACKED -> {
+                    if (gzipDepth >= MAX_GZIP_DEPTH) return@runCatching false
+                    val unpacked = GzipCodec.gunzipBounded(br.readBytes())
+                    isClockSkewBadMsgForInflight(unpacked, gzipDepth + 1)
+                }
+                TL_MSG_CONTAINER -> {
+                    val entries = MtContainer.decodeBody(br)
+                    entries.any { entry -> isClockSkewBadMsgForInflight(entry.body, gzipDepth) }
+                }
+                else -> false
+            }
         }.getOrDefault(false)
     }
 
@@ -545,7 +593,22 @@ class MtprotoSession(
                         out.add(Output.Fatal(ProtocolError(ProtocolErrorCode.INVALID_RECORD, "Nested container rejected")))
                         return
                     }
-                    dispatchBody(entry.msgId, entry.body, out, gzipDepth)
+                    if ((entry.msgId and 3L) != 1L && (entry.msgId and 3L) != 3L) {
+                        out.add(Output.Fatal(ProtocolError(ProtocolErrorCode.REPLAY_OR_TIME_WINDOW, "Invalid inner server msg_id parity")))
+                        return
+                    }
+                    if (entry.msgId >= msgId) {
+                        out.add(Output.Fatal(ProtocolError(ProtocolErrorCode.INVALID_RECORD, "Container inner msg_id must be lower than container msg_id")))
+                        return
+                    }
+                    val allowBypass = isClockSkewBadMsgForInflight(entry.body, gzipDepth)
+                    val accepted = recordIncomingMsgId(entry.msgId, out, allowClockWindowBypass = allowBypass)
+                    if (accepted) {
+                        dispatchBody(entry.msgId, entry.body, out, gzipDepth)
+                    }
+                    if ((entry.seqNo and 1) == 1) {
+                        enqueueAck(entry.msgId)
+                    }
                 }
             }
             TL_RPC_RESULT -> {
@@ -588,6 +651,21 @@ class MtprotoSession(
                 val created = MtNewSessionCreated.decodeBody(reader)
                 serverSalt = created.serverSalt
                 out.add(Output.SaltChanged(serverSalt))
+                if (!pendingAckIds.contains(msgId)) {
+                    enqueueAck(msgId)
+                }
+                val staleIds = inflightByMsgId.keys.filter { it < created.firstMsgId }
+                for (oldMsgId in staleIds) {
+                    resendInflight(oldMsgId, out)
+                }
+            }
+            TL_MSG_RESEND_REQ -> {
+                val requestedIds = reader.readVector { it.readLong() }
+                for (oldMsgId in requestedIds) {
+                    if (inflightByMsgId.containsKey(oldMsgId)) {
+                        resendInflight(oldMsgId, out)
+                    }
+                }
             }
             TL_PONG -> {
                 val pongMsgId = reader.readLong()
@@ -600,6 +678,16 @@ class MtprotoSession(
                 }
                 if (pingId == Long.MIN_VALUE) return
             }
+            TL_MSGS_ACK,
+            TL_FUTURE_SALTS,
+            TL_MSG_DETAILED_INFO,
+            TL_MSG_NEW_DETAILED_INFO,
+            TL_RPC_ANSWER_UNKNOWN,
+            TL_RPC_ANSWER_DROPPED_RUNNING,
+            TL_RPC_ANSWER_DROPPED,
+            TL_DESTROY_SESSION_OK,
+            TL_DESTROY_SESSION_NONE,
+            -> Unit
             else -> out.add(Output.Update(body))
         }
     }
@@ -634,9 +722,15 @@ class MtprotoSession(
                 val retrying = resendAllInflight(out, bad.errorCode)
                 out.add(Output.BadMsgNotification(bad.errorCode, bad.badMsgId, retrying))
             }
-            18, 19 -> {
-                sessionId = rng.nextLong()
-                contentSeq = 0
+            18, 19, 34, 35 -> {
+                inflightByMsgId.remove(bad.badMsgId)?.let { removed ->
+                    msgIdByRequestId.remove(removed.requestId)
+                    badMsgRetriesByRequestId.remove(removed.requestId)
+                }
+                if (bad.errorCode == 18 || bad.errorCode == 19) {
+                    sessionId = rng.nextLong()
+                    contentSeq = 0
+                }
                 out.add(Output.BadMsgNotification(bad.errorCode, bad.badMsgId, retrying = false))
                 out.add(Output.Fatal(ProtocolError(ProtocolErrorCode.INVALID_RECORD, "bad_msg_notification code=${bad.errorCode}")))
             }
@@ -724,8 +818,9 @@ class MtprotoSession(
         }
         resumedClockResyncAllowed = false
         if (incomingMsgIdSet.contains(msgId)) return false
-        if (recentIncomingMsgIds.size >= MAX_REPLAY_IDS && msgId < recentIncomingMsgIds.first()) {
-            return false
+        if (recentIncomingMsgIds.size >= MAX_REPLAY_IDS) {
+            val minSeen = recentIncomingMsgIds.minOrNull() ?: Long.MIN_VALUE
+            if (msgId < minSeen) return false
         }
         recentIncomingMsgIds.addLast(msgId)
         incomingMsgIdSet.add(msgId)
@@ -783,5 +878,7 @@ class MtprotoSession(
         const val MAX_PENDING_ACKS: Int = 256
         const val MAX_GZIP_DEPTH: Int = 2
         const val MAX_BAD_MSG_RETRIES: Int = 3
+        const val MAX_RANDOM_PAD_BLOCKS: Int = 8
+        private val MAX_PQ: BigInteger = BigInteger.valueOf(Long.MAX_VALUE)
     }
 }

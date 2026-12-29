@@ -109,14 +109,14 @@ class LiveTestDcSmokeTest {
                 }
             }
             assertTrue("Test DC2 handshake/config failed: $fatal", fatal == null)
-            assertTrue("Expected auth_key creation on Test DC2", authCreated != null)
+            val created = requireNotNull(authCreated) { "Expected auth_key creation on Test DC2" }
             val cfg = requireNotNull(config) { "Timed out waiting for Test DC2 help.getConfig" }
             assertEquals(true, cfg.testMode)
             assertEquals(2, cfg.thisDc)
             assertTrue("Expected dcOptions from Test DC2", cfg.dcOptions.isNotEmpty())
             println(
-                "TEST_DC2_LIVE_OK: authKeyLen=${authCreated!!.authKey.size} " +
-                    "authKeyIdLen=${authCreated!!.authKeyId.size} " +
+                "TEST_DC2_LIVE_OK: authKeyLen=${created.authKey.size} " +
+                    "authKeyIdLen=${created.authKeyId.size} " +
                     "testMode=${cfg.testMode} thisDc=${cfg.thisDc} " +
                     "dcOptions=${cfg.dcOptions.size} layer=$TL_LAYER",
             )

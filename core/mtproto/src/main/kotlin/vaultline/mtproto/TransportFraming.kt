@@ -38,12 +38,16 @@ class ObfuscatedTransport(
 
     fun createInitHeader(): ByteArray {
         val rawSecret = mtProxySecret?.let { s ->
-            if (s.size == 17 && s[0] == 0xdd.toByte()) {
-                s.copyOfRange(1, 17)
-            } else if (s.isNotEmpty() && s[0] == 0xee.toByte()) {
-                throw IllegalArgumentException("FakeTLS (ee) MTProxy secrets are not supported in v1.0")
-            } else {
-                s
+            when {
+                s.isEmpty() -> null
+                s[0] == 0xee.toByte() ->
+                    throw IllegalArgumentException("FakeTLS (ee) MTProxy secrets are not supported in v1.0")
+                s[0] == 0xdd.toByte() && s.size != 17 ->
+                    throw IllegalArgumentException("Invalid dd MTProxy secret size: ${s.size}")
+                s.size == 17 && s[0] == 0xdd.toByte() -> s.copyOfRange(1, 17)
+                s.size < 16 ->
+                    throw IllegalArgumentException("Invalid MTProxy secret size: ${s.size}")
+                else -> s.copyOfRange(0, 16)
             }
         }
         val buf = ByteArray(64)
@@ -74,6 +78,8 @@ class ObfuscatedTransport(
         }
         txCipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(txKey, "AES"), IvParameterSpec(txIv))
         rxCipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(rxKey, "AES"), IvParameterSpec(rxIv))
+        MtprotoCrypto.zeroize(txKey, rxKey, txIv, rxIv, rev)
+        rawSecret?.let { MtprotoCrypto.zeroize(it) }
         initialized = true
         val encrypted = txCipher.update(buf)
         val header = buf.copyOf()
@@ -122,6 +128,10 @@ class ObfuscatedTransport(
 
     fun feed(chunk: ByteArray): List<TransportFrame> {
         check(initialized) { "Call createInitHeader() before decoding frames" }
+        if (chunk.size > MAX_RX_BUFFER_BYTES - rxBuffer.size()) {
+            rxBuffer.reset()
+            throw IllegalStateException("RX buffer exceeded $MAX_RX_BUFFER_BYTES bytes")
+        }
         val plain = rxCipher.update(chunk)
         if (plain != null && plain.isNotEmpty()) {
             rxBuffer.write(plain)
@@ -187,7 +197,7 @@ class ObfuscatedTransport(
         if (len <= 0 || len > MAX_PACKET_BYTES) throw IllegalStateException("Invalid frame length: $len")
         if (avail < 4 + len) return null
         val rawPayload = buf.copyOfRange(offset + 4, offset + 4 + len)
-        if (len == 4) {
+        if (len in 4..19) {
             val code = readLeInt(rawPayload, 0)
             if (isTransportErrorCode(code)) {
                 return TransportFrame.TransportError(code) to (offset + 4 + len)
@@ -212,7 +222,7 @@ class ObfuscatedTransport(
         }
     }
 
-    private fun isTransportErrorCode(code: Int): Boolean = code in -999..-100
+    private fun isTransportErrorCode(code: Int): Boolean = code < 0
 
     private fun isForbiddenInit(buf: ByteArray): Boolean {
         if ((buf[0].toInt() and 0xFF) == 0xEF) return true
@@ -239,6 +249,7 @@ class ObfuscatedTransport(
 
     companion object {
         const val MAX_PACKET_BYTES: Int = 16 * 1024 * 1024
+        const val MAX_RX_BUFFER_BYTES: Int = MAX_PACKET_BYTES + 1024
     }
 }
 
@@ -263,6 +274,10 @@ class AbridgedCodec {
     }
 
     fun feed(chunk: ByteArray): List<TransportFrame> {
+        if (chunk.size > ObfuscatedTransport.MAX_RX_BUFFER_BYTES - rx.size()) {
+            rx.reset()
+            throw IllegalStateException("RX buffer exceeded ${ObfuscatedTransport.MAX_RX_BUFFER_BYTES} bytes")
+        }
         rx.write(chunk)
         val all = rx.toByteArray()
         val frames = ArrayList<TransportFrame>()
@@ -292,7 +307,7 @@ class AbridgedCodec {
                     ((payload[1].toInt() and 0xFF) shl 8) or
                     ((payload[2].toInt() and 0xFF) shl 16) or
                     ((payload[3].toInt() and 0xFF) shl 24)
-                if (code in -999..-100) {
+                if (code < 0) {
                     frames.add(TransportFrame.TransportError(code))
                     offset += hdr + len
                     continue

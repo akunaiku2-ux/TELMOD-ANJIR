@@ -42,7 +42,6 @@ import vaultline.tl.ApiFunctions
 import vaultline.tl.InitConnection
 import vaultline.tl.InvokeWithLayer
 import vaultline.tl.MtPingDelayDisconnect
-import vaultline.tl.MtRpcDropAnswer
 import vaultline.tl.TL_LAYER
 import vaultline.tl.TgAuthExportedResult
 import vaultline.tl.TgDcConfig
@@ -207,19 +206,30 @@ class MtprotoDcConnection(
             function.responseDecoder.decode(TlReader(raw))
         } catch (e: CancellationException) {
             pendingRpcs.remove(reqId)
-            val drop = TlWriter(16).apply { MtRpcDropAnswer(reqId).serialize(this) }.toByteArray()
             actorInbox.trySend(
-                ActorEvent.Outgoing(OutgoingRequest(requestIdGen.getAndIncrement(), drop, contentRelated = false)),
+                ActorEvent.SessionInput(connectionGen.get(), Input.DropRequest(reqId)),
             )
             throw e
         } catch (e: MtprotoRpcException) {
             pendingRpcs.remove(reqId)
-            val action = e.action
-            if (action is RpcAction.FloodWait) {
-                floodWait.record(ownerKey, methodFamily, dcEndpoint.id, action.seconds)
-                throw EngineError.FloodWait(action.seconds)
+            when (val action = e.action) {
+                is RpcAction.FloodWait -> {
+                    floodWait.record(ownerKey, methodFamily, dcEndpoint.id, action.seconds)
+                    throw EngineError.FloodWait(action.seconds)
+                }
+                RpcAction.AuthKeyDuplicated -> {
+                    onLog(
+                        "ERROR",
+                        "MTProto",
+                        "AUTH_KEY_DUPLICATED on DC${dcEndpoint.id} ($ownerKind:$ownerId, test=$useTestDc); deleting key and closing connection",
+                    )
+                    runCatching { sessionStore.delete(ownerKind, ownerId, dcEndpoint.id, useTestDc) }
+                    runCatching { socket?.close() }
+                    actorInbox.trySend(ActorEvent.SessionInput(connectionGen.get(), Input.TransportClosed))
+                    throw e
+                }
+                else -> throw e
             }
-            throw e
         } finally {
             pendingRpcs.remove(reqId)
         }

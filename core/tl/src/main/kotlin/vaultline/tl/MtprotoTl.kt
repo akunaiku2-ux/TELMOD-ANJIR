@@ -42,6 +42,15 @@ const val TL_PING_DELAY_DISCONNECT: Int = 0xf3427b8cL.toInt()
 const val TL_RPC_DROP_ANSWER: Int = 0x58e4a740
 const val TL_GET_FUTURE_SALTS: Int = 0xb921bd04L.toInt()
 const val TL_DESTROY_SESSION: Int = 0xe7512126L.toInt()
+const val TL_DESTROY_SESSION_OK: Int = 0xe22045fcL.toInt()
+const val TL_DESTROY_SESSION_NONE: Int = 0x62d350c9
+const val TL_FUTURE_SALTS: Int = 0xae500895L.toInt()
+const val TL_MSG_DETAILED_INFO: Int = 0x276d3ec6
+const val TL_MSG_NEW_DETAILED_INFO: Int = 0x809db6dfL.toInt()
+const val TL_RPC_ANSWER_UNKNOWN: Int = 0x5e2ad36e
+const val TL_RPC_ANSWER_DROPPED_RUNNING: Int = 0xcd78e586L.toInt()
+const val TL_RPC_ANSWER_DROPPED: Int = 0xa43ad8b7L.toInt()
+const val TL_MSG_RESEND_REQ: Int = 0x7d861a08
 
 object GzipCodec {
     const val MAX_DECOMPRESSED_BYTES: Int = 32 * 1024 * 1024

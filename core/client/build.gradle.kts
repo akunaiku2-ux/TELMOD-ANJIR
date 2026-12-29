@@ -31,3 +31,7 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
 }
+
+tasks.withType<Test>().configureEach {
+  systemProperty("vaultline.liveTestDcProbe", System.getProperty("vaultline.liveTestDcProbe") ?: "false")
+}
