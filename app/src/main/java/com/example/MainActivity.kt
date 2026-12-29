@@ -1,0 +1,1140 @@
+/**
+ * @license
+ * Copyright 2027 Sikik AAAA x CPPxCBBxADB
+ * Apache-2.0
+ * AMAN AAAA KETUAAA
+ */
+package com.example
+
+/**
+ * Shell utama FragmentActivity berbasis Compose edge-to-edge yang ngurusin BiometricPrompt, share intent, FLAG_SECURE, locale override EN/ID, file picker SAF, sampai navigasi adaptif rail/docked bottom bar buat semua layar Vaultline. Lumayan padat di sini karena semua launcher dan routing ngumpul jadi satu, santuy aja bacanya.
+ */
+
+import android.app.PictureInPictureParams
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.util.Rational
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.DisposableEffect
+import androidx.media3.exoplayer.ExoPlayer
+import com.example.platform.MediaMimeHelper
+import com.example.platform.MediaStoreSaver
+import com.example.ui.ActiveViewer
+import com.example.ui.AppDestination
+import com.example.ui.UiEffect
+import com.example.ui.VaultlineViewModel
+import com.example.ui.components.DockedBottomNavBar
+import com.example.ui.components.DockedNavItem
+import com.example.ui.components.VaultFileIcons
+import com.example.ui.components.VaultIcons
+import com.example.ui.components.VaultlineLoadingIndicator
+import com.example.ui.theme.VaultlineExpressiveShapes
+import com.example.ui.viewers.InAppArchiveAndDocPreview
+import com.example.ui.viewers.InAppImageViewer
+import com.example.ui.viewers.InAppMediaPlayer
+import com.example.ui.viewers.InAppPdfViewer
+import com.example.ui.viewers.InAppTextViewer
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.example.ui.screens.AccountsManagerScreen
+import com.example.ui.screens.AddDownloadDialog
+import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.BackupHubScreen
+import com.example.ui.screens.BotsScreen
+import com.example.ui.screens.ChannelScannerSheet
+import com.example.ui.screens.ChannelsScreen
+import com.example.ui.screens.CleanerPermissionsScreen
+import com.example.ui.screens.DiagnosticsAboutScreen
+import com.example.ui.screens.EncryptionWizardScreen
+import com.example.ui.screens.FilesScreen
+import com.example.ui.screens.GalleryScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.ImporterScreen
+import com.example.ui.screens.NoteEditorScreen
+import com.example.ui.screens.ProxiesScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.SharesScreen
+import com.example.ui.screens.SyncInspectorScreen
+import com.example.ui.screens.ToolsHubScreen
+import com.example.ui.screens.TransfersScreen
+import com.example.ui.screens.TrashAndPinsScreen
+import com.example.ui.theme.VaultlineMotion
+import com.example.ui.theme.VaultlineTheme
+import vaultline.model.AccountSummary
+import vaultline.model.FileItem
+import vaultline.model.JobState
+import java.io.File
+import java.util.Locale
+
+private data class TopTabSpec(
+    val dest: AppDestination,
+    val labelRes: Int,
+    val icon: ImageVector,
+    val selectedIcon: ImageVector,
+)
+
+class MainActivity : FragmentActivity() {
+    private val pendingSharedUris = mutableStateOf<List<Uri>>(emptyList())
+    private val pendingMagnet = mutableStateOf<String?>(null)
+    private val pendingTorrentUri = mutableStateOf<Uri?>(null)
+    private val isInPipModeState = mutableStateOf(false)
+    @Volatile private var isVideoViewerActive: Boolean = false
+    @Volatile private var activePlayerRef: ExoPlayer? = null
+    @Volatile private var onForceCloseViewer: (() -> Unit)? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        captureIncomingIntent(intent)
+        val app = application as VaultlineApp
+        app.accountManager.beforeSwitchHook = {
+            withContext(Dispatchers.Main) {
+                runCatching {
+                    activePlayerRef?.stop()
+                    activePlayerRef?.release()
+                    activePlayerRef = null
+                }
+                isVideoViewerActive = false
+                onForceCloseViewer?.invoke()
+            }
+        }
+
+        setContent {
+            val sharedUris = pendingSharedUris.value
+            val incomingMagnet = pendingMagnet.value
+            val incomingTorrentUri = pendingTorrentUri.value
+            val isEngineReady by app.isEngineReady.collectAsStateWithLifecycle()
+            val startupError by app.startupError.collectAsStateWithLifecycle()
+            val activeEngine by app.engineFlow.collectAsStateWithLifecycle()
+            val isLocked by app.isAppLockedFlow.collectAsStateWithLifecycle()
+            val coroutineScope = rememberCoroutineScope()
+
+            val currentEngine = if (isEngineReady) (activeEngine ?: app.engine) else null
+            if (currentEngine == null) {
+                VaultlineTheme {
+                    Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
+                            if (startupError != null) {
+                                Text(
+                                    text = startupError.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                Button(
+                                    onClick = { app.retryStartup() },
+                                    modifier = Modifier.testTag("startup_retry_button"),
+                                ) {
+                                    Text(stringResource(R.string.action_retry))
+                                }
+                            } else {
+                                VaultlineLoadingIndicator()
+                            }
+                        }
+                    }
+                }
+                return@setContent
+            }
+
+            val accounts by app.accounts.collectAsStateWithLifecycle()
+            val activeAccount by app.activeAccount.collectAsStateWithLifecycle()
+
+            key(currentEngine) {
+                val vm: VaultlineViewModel = viewModel(
+                    key = "vm_${activeAccount?.accountId ?: "default"}_${System.identityHashCode(currentEngine)}",
+                    factory = VaultlineViewModel.Factory(currentEngine),
+                )
+                val state by vm.state.collectAsStateWithLifecycle()
+
+                LaunchedEffect(isEngineReady, currentEngine) {
+                    if (isEngineReady) {
+                        vm.refreshAll()
+                        app.accountManager.refreshAccounts()
+                    }
+                }
+
+                LaunchedEffect(state.authState.step, state.authState.userId) {
+                    if (isEngineReady) {
+                        app.accountManager.refreshAccounts()
+                    }
+                }
+
+                LaunchedEffect(state.settings.flagSecureEnabled) {
+                    if (state.settings.flagSecureEnabled) {
+                        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                }
+
+                LaunchedEffect(incomingMagnet, incomingTorrentUri, isEngineReady) {
+                    if (isEngineReady) {
+                        if (!incomingMagnet.isNullOrBlank()) {
+                            vm.stageIncomingMagnet(incomingMagnet)
+                            pendingMagnet.value = null
+                        } else if (incomingTorrentUri != null) {
+                            runCatching {
+                                val (name, _) = queryDisplayNameAndSize(this@MainActivity, incomingTorrentUri)
+                                val bytes = contentResolver.openInputStream(incomingTorrentUri)?.use { it.readBytes() }
+                                if (bytes != null && bytes.isNotEmpty()) {
+                                    vm.stageIncomingTorrent(name, bytes)
+                                }
+                            }
+                            pendingTorrentUri.value = null
+                        }
+                    }
+                }
+
+                LaunchedEffect(sharedUris, isEngineReady) {
+                    if (isEngineReady && sharedUris.isNotEmpty()) {
+                        if (currentEngine.settings.value.readOnlyMode) {
+                            vm.emitMessage(getString(R.string.banner_read_only_title))
+                        } else {
+                            for (uri in sharedUris) {
+                                val (name, size) = queryDisplayNameAndSize(this@MainActivity, uri)
+                                vm.enqueueUpload(uri.toString(), name, size)
+                            }
+                            vm.navigateTo(AppDestination.TRANSFERS, rootTab = true)
+                        }
+                        pendingSharedUris.value = emptyList()
+                    }
+                }
+
+                val localizedConfig = remember(state.settings.languageTag, resources.configuration) {
+                    val locale = if (state.settings.languageTag == "en") Locale.ENGLISH else Locale.forLanguageTag("id")
+                    Configuration(resources.configuration).apply { setLocale(locale) }
+                }
+                val localizedContext = remember(localizedConfig) {
+                    val resContext = createConfigurationContext(localizedConfig)
+                    object : ContextWrapper(this@MainActivity) {
+                        override fun getResources() = resContext.resources
+                        override fun getAssets() = resContext.assets
+                    }
+                }
+
+                CompositionLocalProvider(
+                    LocalConfiguration provides localizedConfig,
+                    LocalContext provides localizedContext,
+                    LocalActivityResultRegistryOwner provides this@MainActivity,
+                    LocalOnBackPressedDispatcherOwner provides this@MainActivity,
+                ) {
+                    VaultlineTheme(
+                        themeMode = state.settings.themeMode,
+                        accentPalette = state.settings.accentPalette,
+                        colorStyle = state.settings.colorStyle,
+                        dynamicColor = state.settings.dynamicColor,
+                    ) {
+                        if (isLocked && state.settings.biometricLockEnabled) {
+                            LockedScreen(
+                                onUnlock = {
+                                    promptBiometric(
+                                        activity = this@MainActivity,
+                                        onSuccess = {
+                                            app.isAppLocked = false
+                                        },
+                                    )
+                                },
+                            )
+                        } else {
+                            VaultlineRoot(
+                                vm = vm,
+                                activity = this@MainActivity,
+                                accounts = accounts,
+                                activeAccountId = activeAccount?.accountId,
+                                isInPipMode = isInPipModeState.value,
+                                onVideoActiveChanged = { isVideoViewerActive = it },
+                                onPlayerHandleChanged = { activePlayerRef = it },
+                                onRegisterForceClose = { onForceCloseViewer = it },
+                                onRequestPip = { tryEnterVideoPip() },
+                                onAddAccount = { name ->
+                                    coroutineScope.launch { app.addAccount(name) }
+                                },
+                                onSwitchAccount = { id ->
+                                    coroutineScope.launch { app.switchAccount(id) }
+                                },
+                                onRemoveAccount = { id, deleteLocal ->
+                                    coroutineScope.launch { app.removeAccount(id, deleteLocal) }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (isVideoViewerActive) {
+            tryEnterVideoPip()
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        isInPipModeState.value = isInPictureInPictureMode
+    }
+
+    private fun tryEnterVideoPip() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isVideoViewerActive && !isInPictureInPictureMode) {
+            runCatching {
+                val params = PictureInPictureParams.Builder()
+                    .setAspectRatio(Rational(16, 9))
+                    .build()
+                enterPictureInPictureMode(params)
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureIncomingIntent(intent)
+    }
+
+    private fun captureIncomingIntent(intent: Intent?) {
+        val magnet = extractIncomingMagnet(intent)
+        val torrent = extractIncomingTorrentUri(intent)
+        val shared = extractSharedUris(intent)
+        if (!magnet.isNullOrBlank()) pendingMagnet.value = magnet
+        if (torrent != null) pendingTorrentUri.value = torrent
+        if (shared.isNotEmpty()) pendingSharedUris.value = shared
+    }
+
+    private fun extractIncomingMagnet(intent: Intent?): String? {
+        if (intent?.action != Intent.ACTION_VIEW) return null
+        val uri = intent.data ?: return null
+        return uri.toString().takeIf { it.startsWith("magnet:", ignoreCase = true) }
+    }
+
+    private fun extractIncomingTorrentUri(intent: Intent?): Uri? {
+        if (intent?.action != Intent.ACTION_VIEW) return null
+        val uri = intent.data ?: return null
+        val mime = intent.type.orEmpty()
+        val path = uri.path.orEmpty()
+        return uri.takeIf {
+            mime.equals("application/x-bittorrent", ignoreCase = true) ||
+                path.endsWith(".torrent", ignoreCase = true)
+        }
+    }
+
+    private fun extractSharedUris(intent: Intent?): List<Uri> {
+        if (intent == null) return emptyList()
+        return when (intent.action) {
+            Intent.ACTION_SEND -> {
+                @Suppress("DEPRECATION")
+                val u = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                listOfNotNull(u)
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                @Suppress("DEPRECATION")
+                intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+            }
+            else -> emptyList()
+        }
+    }
+}
+
+private fun promptBiometric(activity: FragmentActivity, onSuccess: () -> Unit) {
+    val bm = BiometricManager.from(activity)
+    val allowed = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+    if (bm.canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {
+        onSuccess()
+        return
+    }
+    val executor = ContextCompat.getMainExecutor(activity)
+    val prompt = BiometricPrompt(
+        activity,
+        executor,
+        object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                onSuccess()
+            }
+        },
+    )
+    val info = BiometricPrompt.PromptInfo.Builder()
+        .setTitle(activity.getString(R.string.biometric_title))
+        .setAllowedAuthenticators(allowed)
+        .build()
+    prompt.authenticate(info)
+}
+
+@Composable
+private fun LockedScreen(onUnlock: () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Icon(VaultIcons.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+            Text(stringResource(R.string.biometric_title), style = MaterialTheme.typography.headlineSmall)
+            Button(onClick = onUnlock, modifier = Modifier.testTag("biometric_unlock_button")) {
+                Text(stringResource(R.string.biometric_unlock_button))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VaultlineRoot(
+    vm: VaultlineViewModel,
+    activity: FragmentActivity,
+    accounts: List<AccountSummary>,
+    activeAccountId: String?,
+    isInPipMode: Boolean,
+    onVideoActiveChanged: (Boolean) -> Unit,
+    onPlayerHandleChanged: (ExoPlayer?) -> Unit,
+    onRegisterForceClose: (() -> Unit) -> Unit,
+    onRequestPip: () -> Unit,
+    onAddAccount: (String) -> Unit,
+    onSwitchAccount: (String) -> Unit,
+    onRemoveAccount: (String, Boolean) -> Unit,
+) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val thumbsDir = remember(vm.engine) { vm.thumbsDir() }
+
+    DisposableEffect(vm) {
+        onRegisterForceClose { vm.closeActiveViewer() }
+        onDispose {
+            onVideoActiveChanged(false)
+            onPlayerHandleChanged(null)
+        }
+    }
+
+    var pendingDownloadItem by remember { mutableStateOf<FileItem?>(null) }
+    var pickedBackupFolderUri by remember { mutableStateOf<String?>(null) }
+
+    val dumpPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val target = copyUriToTemp(activity, uri, "import_dump.sql")
+            if (target != null) vm.importDump(target)
+        }
+    }
+    val uploadPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val (name, size) = queryDisplayNameAndSize(activity, uri)
+            vm.enqueueUpload(uri.toString(), name, size)
+        }
+    }
+    val downloadCreator = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+        val item = pendingDownloadItem
+        pendingDownloadItem = null
+        if (uri != null && item != null) {
+            vm.enqueueDownload(item, uri.toString())
+        }
+    }
+    val backupFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching {
+                activity.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            pickedBackupFolderUri = uri.toString()
+        }
+    }
+    val errorPrefix = stringResource(R.string.error_generic_prefix)
+    val noPlayerMsg = stringResource(R.string.msg_no_external_player)
+    val exportLogsLabel = stringResource(R.string.action_export_logs)
+    val copiedMsg = stringResource(R.string.msg_copied)
+    val snapshotExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) {
+            val temp = File(activity.cacheDir, "export_${System.currentTimeMillis()}.tdsnap")
+            vm.exportSnapshotToFile(temp) { readyFile ->
+                runCatching {
+                    activity.contentResolver.openOutputStream(uri)?.use { out ->
+                        readyFile.inputStream().use { it.copyTo(out) }
+                    }
+                }.onFailure { err ->
+                    vm.emitMessage("$errorPrefix ${err.message.orEmpty()}")
+                }
+                readyFile.delete()
+            }
+        }
+    }
+    val snapshotImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val temp = copyUriToTemp(activity, uri, "import.tdsnap")
+            if (temp != null) vm.importSnapshot(temp)
+        }
+    }
+
+    val previewLoadedMsg = stringResource(R.string.msg_preview_loaded)
+    val previewUnavailableMsg = stringResource(R.string.msg_preview_unavailable)
+    val savedToDeviceMsg = stringResource(R.string.msg_saved_to_device)
+    val shareTitle = stringResource(R.string.action_share)
+    val openExternalTitle = stringResource(R.string.player_open_with_other)
+
+    LaunchedEffect(Unit) {
+        vm.effects.collect { effect ->
+            when (effect) {
+                is UiEffect.Message -> snackbarHostState.showSnackbar(effect.text)
+                is UiEffect.Error -> snackbarHostState.showSnackbar("$errorPrefix ${effect.text}")
+                is UiEffect.PreviewFeedback -> {
+                    snackbarHostState.showSnackbar(if (effect.loaded) previewLoadedMsg else previewUnavailableMsg)
+                }
+                is UiEffect.OpenStream -> {
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(Uri.parse(effect.url), effect.mimeType.ifBlank { "*/*" })
+                    }
+                    runCatching { activity.startActivity(Intent.createChooser(intent, openExternalTitle)) }
+                        .onFailure { snackbarHostState.showSnackbar(noPlayerMsg) }
+                }
+                is UiEffect.ShareLogFile -> {
+                    runCatching {
+                        val contentUri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", effect.file)
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_STREAM, contentUri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        activity.startActivity(Intent.createChooser(shareIntent, exportLogsLabel))
+                    }.onFailure { err ->
+                        snackbarHostState.showSnackbar("$errorPrefix ${err.message.orEmpty()}")
+                    }
+                }
+            }
+        }
+    }
+
+    val activeTransfers = remember(state.transferJobs) {
+        state.transferJobs.count {
+            it.state == JobState.RUNNING || it.state == JobState.QUEUED || it.state == JobState.PAUSED
+        }
+    }
+    val topLevelTabs = listOf(
+        TopTabSpec(AppDestination.HOME, R.string.nav_home, VaultIcons.Home, VaultIcons.HomeActive),
+        TopTabSpec(AppDestination.FILES, R.string.nav_files, VaultIcons.Files, VaultIcons.FilesActive),
+        TopTabSpec(AppDestination.GALLERY, R.string.nav_gallery, VaultIcons.Gallery, VaultIcons.GalleryActive),
+        TopTabSpec(AppDestination.TRANSFERS, R.string.nav_transfers, VaultIcons.Transfers, VaultIcons.TransfersActive),
+        TopTabSpec(AppDestination.TOOLS, R.string.nav_tools, VaultIcons.Tools, VaultIcons.ToolsActive),
+    )
+    val dockedNavItems = topLevelTabs.map { spec ->
+        DockedNavItem(
+            route = spec.dest,
+            label = stringResource(spec.labelRes),
+            icon = spec.icon,
+            selectedIcon = spec.selectedIcon,
+            testTag = "nav_${spec.dest.name.lowercase()}",
+            badgeCount = if (spec.dest == AppDestination.TRANSFERS) activeTransfers else 0,
+        )
+    }
+    val topOrder = remember { topLevelTabs.map { it.dest } }
+    val isTopLevel = topOrder.contains(state.destination)
+
+    BackHandler(
+        enabled = state.destination != AppDestination.HOME ||
+            state.selectedDetail != null ||
+            state.selectedIds.isNotEmpty() ||
+            (state.destination == AppDestination.FILES && state.breadcrumbs.size > 1),
+    ) {
+        vm.navigateBack()
+    }
+
+    val topBarTitleRes = when (state.destination) {
+        AppDestination.AUTH -> R.string.tool_auth
+        AppDestination.IMPORTER -> R.string.tool_importer
+        AppDestination.BOTS -> R.string.tool_bots
+        AppDestination.CHANNELS -> R.string.tool_channels
+        AppDestination.SHARES -> R.string.tool_shares
+        AppDestination.SYNC -> R.string.tool_sync
+        AppDestination.BACKUP -> R.string.tool_backup
+        AppDestination.TRASH -> R.string.tool_trash
+        AppDestination.CLEANER -> R.string.tool_cleaner
+        AppDestination.PROXIES -> R.string.tool_proxies
+        AppDestination.SETTINGS -> R.string.tool_settings
+        AppDestination.DIAGNOSTICS -> R.string.tool_diagnostics
+        AppDestination.NOTE_EDITOR -> R.string.note_editor_title
+        AppDestination.ACCOUNTS -> R.string.nav_accounts
+        AppDestination.ENCRYPTION -> R.string.nav_encryption
+        else -> null
+    }
+
+    val saveableStateHolder = rememberSaveableStateHolder()
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        val useRail = maxWidth >= 600.dp || (maxWidth > maxHeight && maxHeight < 480.dp)
+
+        Scaffold(
+            contentWindowInsets = WindowInsets.safeDrawing,
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = {
+                SnackbarHost(hostState = snackbarHostState) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        shape = RoundedCornerShape(14.dp),
+                        containerColor = MaterialTheme.colorScheme.inverseSurface,
+                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                    )
+                }
+            },
+            bottomBar = {
+                if (!useRail && isTopLevel) {
+                    DockedBottomNavBar(
+                        items = dockedNavItems,
+                        selected = state.destination,
+                        onSelect = { vm.navigateTo(it, rootTab = true) },
+                    )
+                }
+            },
+            topBar = {
+                if (!isTopLevel && topBarTitleRes != null) {
+                    TopAppBar(
+                        title = { Text(stringResource(topBarTitleRes)) },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background,
+                        ),
+                        navigationIcon = {
+                            IconButton(
+                                onClick = { vm.navigateBack() },
+                                modifier = Modifier.testTag("topbar_back_button"),
+                            ) {
+                                Icon(
+                                    imageVector = VaultFileIcons.Back,
+                                    contentDescription = stringResource(R.string.cd_back),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        },
+                    )
+                }
+            },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding),
+            ) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    AnimatedVisibility(
+                        visible = useRail && isTopLevel,
+                        enter = slideInHorizontally(VaultlineMotion.intOffsetSpring) { -it } + fadeIn(),
+                        exit = slideOutHorizontally { -it } + fadeOut(),
+                    ) {
+                        NavigationRail(
+                            modifier = Modifier.fillMaxHeight(),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ) {
+                            topLevelTabs.forEach { spec ->
+                                val selected = state.destination == spec.dest
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { vm.navigateTo(spec.dest, rootTab = true) },
+                                    icon = {
+                                        Icon(
+                                            if (selected) spec.selectedIcon else spec.icon,
+                                            contentDescription = stringResource(spec.labelRes),
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    },
+                                    label = { Text(stringResource(spec.labelRes)) },
+                                    modifier = Modifier.testTag("rail_${spec.dest.name.lowercase()}"),
+                                )
+                            }
+                        }
+                    }
+
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        AnimatedContent(
+                            targetState = state.destination,
+                            transitionSpec = {
+                                val fromIdx = topOrder.indexOf(initialState)
+                                val toIdx = topOrder.indexOf(targetState)
+                                when {
+                                    fromIdx >= 0 && toIdx >= 0 -> {
+                                        val dir = if (toIdx >= fromIdx) 1 else -1
+                                        VaultlineMotion.tabTransition(dir)
+                                    }
+                                    fromIdx >= 0 && toIdx < 0 -> VaultlineMotion.detailPushTransition()
+                                    fromIdx < 0 && toIdx >= 0 -> VaultlineMotion.detailPopTransition()
+                                    else -> VaultlineMotion.tabTransition(1)
+                                }
+                            },
+                            label = "screen_transition",
+                        ) { destination ->
+                            saveableStateHolder.SaveableStateProvider(key = destination.name) {
+                                when (destination) {
+                                AppDestination.HOME -> HomeScreen(
+                                    state = state,
+                                    isRefreshing = state.refreshingTab == AppDestination.HOME,
+                                    onRefresh = vm::pullRefreshHome,
+                                    onNavigate = { vm.navigateTo(it) },
+                                    thumbsDir = thumbsDir,
+                                    onOpenFile = { item ->
+                                        vm.openFileSmart(item, state.recentFiles)
+                                    },
+                                )
+                                AppDestination.FILES -> FilesScreen(
+                                    state = state,
+                                    onSearchChanged = vm::onSearchQueryChanged,
+                                    onQuickModeChanged = vm::onQuickModeChanged,
+                                    onFilterChanged = vm::onCategoryFilter,
+                                    onSortChanged = vm::onSortChanged,
+                                    onToggleView = vm::toggleGridView,
+                                    onOpenFolder = vm::openFolder,
+                                    onJumpCrumb = vm::jumpToCrumb,
+                                    onToggleSelect = vm::toggleSelection,
+                                    onClearSelection = vm::clearSelection,
+                                    onShowDetail = vm::showFileDetail,
+                                    onDismissDetail = vm::dismissFileDetail,
+                                    onCreateFolder = vm::createFolder,
+                                    onNewNote = vm::openNewNoteEditor,
+                                    onOpenNote = vm::openExistingNote,
+                                    onPickUpload = { uploadPicker.launch(arrayOf("*/*")) },
+                                    onDownload = { item ->
+                                        pendingDownloadItem = item
+                                        downloadCreator.launch(item.name)
+                                    },
+                                    onRename = vm::renameFile,
+                                    onMoveItems = vm::moveItems,
+                                    onCopyItems = vm::copyItems,
+                                    onTrashSelected = vm::trashSelected,
+                                    onTrashItem = vm::trashItem,
+                                    onToggleBookmark = vm::toggleBookmark,
+                                    onTogglePin = vm::toggleOfflinePin,
+                                    onStreamExternal = vm::openExternalStream,
+                                    onOpenInApp = { item -> vm.openFileSmart(item, state.files) },
+                                    onLoadPreview = vm::fetchPreview,
+                                    thumbsDir = thumbsDir,
+                                    isRefreshing = state.refreshingTab == AppDestination.FILES,
+                                    onRefresh = vm::pullRefreshFiles,
+                                )
+                                AppDestination.GALLERY -> GalleryScreen(
+                                    state = state,
+                                    thumbsDir = thumbsDir,
+                                    onOpenFile = { item ->
+                                        vm.openFileSmart(item, state.galleryItems)
+                                    },
+                                    onLoadMore = vm::loadMoreGallery,
+                                    onFilterChange = vm::setGalleryFilter,
+                                    isRefreshing = state.refreshingTab == AppDestination.GALLERY,
+                                    onRefresh = vm::pullRefreshGallery,
+                                    onOpenBackupHub = { vm.navigateTo(AppDestination.BACKUP) },
+                                )
+                                AppDestination.TRANSFERS -> TransfersScreen(
+                                    state = state,
+                                    onPause = vm::pauseJob,
+                                    onResume = vm::resumeJob,
+                                    onCancel = vm::cancelJob,
+                                    onRetry = vm::retryJob,
+                                    onOpenAddDownload = { vm.setAddDownloadDialogVisible(true) },
+                                    onPauseDownload = vm::pauseDownloadTask,
+                                    onCancelDownload = vm::cancelDownloadTask,
+                                    onSetTorrentPriority = vm::setTorrentFilePriority,
+                                    isRefreshing = state.refreshingTab == AppDestination.TRANSFERS,
+                                    onRefresh = vm::pullRefreshTransfers,
+                                )
+                                AppDestination.TOOLS -> ToolsHubScreen(state = state, onNavigate = { vm.navigateTo(it) })
+                                AppDestination.AUTH -> AuthScreen(
+                                    state = state,
+                                    onSaveCredentials = vm::saveApiCredentials,
+                                    onSendCode = vm::sendLoginCode,
+                                    onResendCode = vm::resendLoginCode,
+                                    onSubmitOtp = vm::submitOtp,
+                                    onSubmit2fa = vm::submit2fa,
+                                    onStartQr = vm::startQrLogin,
+                                    onCancelQr = vm::cancelQrLogin,
+                                    onFinishSetup = vm::finishAuthSetup,
+                                    onLogout = vm::logout,
+                                    onManageAccounts = { vm.navigateTo(AppDestination.ACCOUNTS) },
+                                    onGoHome = { vm.navigateTo(AppDestination.HOME, rootTab = true) },
+                                )
+                                AppDestination.IMPORTER -> ImporterScreen(
+                                    state = state,
+                                    onConnectPostgres = vm::importFromPostgres,
+                                    onPickDump = { dumpPicker.launch(arrayOf("*/*")) },
+                                    onVerifySamples = vm::verifySamples,
+                                    onBackfillSizes = vm::backfillPartSizes,
+                                    onUnlockWrites = vm::unlockWriteMode,
+                                    onLockReadOnly = vm::lockReadOnlyMode,
+                                    onCopyNotice = { vm.emitMessage(copiedMsg) },
+                                )
+                                AppDestination.BOTS -> BotsScreen(
+                                    state = state,
+                                    onAddBot = vm::addBot,
+                                    onRemoveBot = vm::removeBot,
+                                    onApplyPreset = vm::applyBotPreset,
+                                    onUpdateRate = vm::updateBotRate,
+                                    onHealthCheck = vm::botHealthCheck,
+                                )
+                                AppDestination.CHANNELS -> ChannelsScreen(
+                                    state = state,
+                                    onCreateChannel = vm::createChannel,
+                                    onSelectChannel = vm::selectChannel,
+                                    onToggleRollover = vm::toggleRollover,
+                                    onOpenScanner = vm::openChannelScanner,
+                                    onSyncChannels = vm::syncAccountChannels,
+                                    onScanAllChannels = vm::scanAllChannels,
+                                    onDismissAllReport = vm::dismissAllChannelsReport,
+                                )
+                                AppDestination.SHARES -> SharesScreen(state = state, onRevoke = vm::revokeShare)
+                                AppDestination.SYNC -> SyncInspectorScreen(
+                                    state = state,
+                                    onSyncNow = vm::syncNow,
+                                    onExportSnapshot = { snapshotExporter.launch("vaultline.tdsnap") },
+                                    onImportSnapshot = { snapshotImporter.launch(arrayOf("*/*")) },
+                                )
+                                AppDestination.BACKUP -> BackupHubScreen(
+                                    state = state,
+                                    pickedFolderUri = pickedBackupFolderUri,
+                                    onConsumePickedFolder = { pickedBackupFolderUri = null },
+                                    onPickFolder = { backupFolderPicker.launch(null) },
+                                    onAddRule = vm::addBackupRule,
+                                    onToggleRule = vm::toggleBackupRule,
+                                    onDeleteRule = vm::deleteBackupRule,
+                                )
+                                AppDestination.TRASH -> TrashAndPinsScreen(
+                                    state = state,
+                                    onRestore = vm::restoreItem,
+                                    onPurge = vm::purgeItem,
+                                    onCancelPurge = vm::cancelPurge,
+                                    onUnpin = vm::toggleOfflinePin,
+                                )
+                                AppDestination.CLEANER -> CleanerPermissionsScreen(
+                                    state = state,
+                                    onClearCache = { cats -> vm.clearCache(cats, includePinned = false) },
+                                    onClearAllCache = { vm.clearAllCache(includePinned = false) },
+                                    onUpdateSettings = vm::updateSettings,
+                                )
+                                AppDestination.PROXIES -> ProxiesScreen(
+                                    state = state,
+                                    onUpsert = vm::upsertProxy,
+                                    onDelete = vm::deleteProxy,
+                                    onProbe = vm::probeProxy,
+                                )
+                                AppDestination.SETTINGS -> SettingsScreen(
+                                    state = state,
+                                    onUpdate = vm::updateSettings,
+                                    onExportConfig = vm::exportEncryptedConfig,
+                                    onImportConfig = vm::importEncryptedConfig,
+                                )
+                                AppDestination.DIAGNOSTICS -> DiagnosticsAboutScreen(
+                                    state = state,
+                                    onRunSelfCheck = vm::refreshDiagnostics,
+                                    onExportLogs = { vm.exportRedactedLogs(File(activity.filesDir, "logs")) },
+                                    onClearLogs = vm::clearLogs,
+                                    onCopyNotice = { vm.emitMessage(copiedMsg) },
+                                    onToggleTestDc = vm::setTestDcEnabled,
+                                )
+                                AppDestination.NOTE_EDITOR -> NoteEditorScreen(
+                                    state = state,
+                                    onDraftChange = vm::updateNoteDraft,
+                                    onTogglePreview = vm::toggleNotePreview,
+                                    onSave = vm::saveActiveNote,
+                                )
+                                AppDestination.ACCOUNTS -> AccountsManagerScreen(
+                                    accounts = accounts,
+                                    activeAccountId = activeAccountId,
+                                    onAddAccount = onAddAccount,
+                                    onSwitchAccount = onSwitchAccount,
+                                    onRemoveAccount = onRemoveAccount,
+                                )
+                                AppDestination.ENCRYPTION -> EncryptionWizardScreen(
+                                    state = state,
+                                    onCreateKey = vm::createEncryptionKey,
+                                    onSetActiveKey = vm::setActiveEncryptionKey,
+                                )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (state.showAddDownloadDialog) {
+        AddDownloadDialog(
+            readOnlyMode = state.settings.readOnlyMode,
+            initialMagnet = state.pendingIncomingMagnet,
+            initialTorrentName = state.pendingIncomingTorrentName,
+            initialTorrentBytes = state.pendingIncomingTorrentBytes,
+            onDismiss = { vm.setAddDownloadDialogVisible(false) },
+            onStartHttp = vm::enqueueHttpDownload,
+            onStartMagnet = vm::enqueueMagnet,
+            onStartTorrentBytes = vm::enqueueTorrentBytes,
+        )
+    }
+
+    state.scanChannelId?.let { chId ->
+        ChannelScannerSheet(
+            state = state,
+            onDismiss = vm::closeChannelScanner,
+            onScanNext = { vm.scanNextChannelPage(chId) },
+            onToggleCandidate = vm::toggleScanCandidate,
+            onImportSelected = vm::importSelectedScannedGroups,
+        )
+    }
+
+    state.pendingOpenChooser?.let { (item, contextImages) ->
+        AlertDialog(
+            onDismissRequest = vm::dismissOpenChooser,
+            shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text(stringResource(R.string.open_chooser_title, item.name)) },
+            confirmButton = {
+                Button(
+                    onClick = { vm.openFileInApp(item, contextImages) },
+                    modifier = Modifier.testTag("chooser_open_in_app_button"),
+                ) {
+                    Text(stringResource(R.string.action_open_in_app))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        vm.dismissOpenChooser()
+                        vm.openExternalStream(item)
+                    },
+                    modifier = Modifier.testTag("chooser_open_external_button"),
+                ) {
+                    Text(stringResource(R.string.player_open_with_other))
+                }
+            },
+        )
+    }
+
+    val activeViewer = state.activeViewer
+    LaunchedEffect(activeViewer) {
+        onVideoActiveChanged(activeViewer is ActiveViewer.Media && !activeViewer.isAudioOnly)
+    }
+    if (activeViewer != null) {
+        AnimatedVisibility(
+            visible = true,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            when (activeViewer) {
+                is ActiveViewer.Media -> InAppMediaPlayer(
+                    file = activeViewer.file,
+                    streamUrl = activeViewer.streamUrl,
+                    isAudioOnly = activeViewer.isAudioOnly,
+                    isInPipMode = isInPipMode,
+                    onBack = vm::closeActiveViewer,
+                    onSavePosition = vm::saveViewPosition,
+                    onOpenExternal = {
+                        MediaStoreSaver.openExternalStreamUrl(
+                            context = activity,
+                            url = activeViewer.streamUrl,
+                            mimeType = MediaMimeHelper.resolveMime(activeViewer.file.name, activeViewer.file.mimeType),
+                            chooserTitle = openExternalTitle,
+                        )
+                    },
+                    onRequestPip = onRequestPip,
+                    onShowDetails = {
+                        val fileId = activeViewer.file.id
+                        vm.closeActiveViewer()
+                        vm.navigateTo(AppDestination.FILES, rootTab = true)
+                        vm.showFileDetail(fileId)
+                    },
+                    onPlayerHandleCreated = onPlayerHandleChanged,
+                    onPlayerDisposed = { onPlayerHandleChanged(null) },
+                )
+                is ActiveViewer.ImageGallery -> InAppImageViewer(
+                    images = activeViewer.images,
+                    initialIndex = activeViewer.initialIndex,
+                    engine = vm.engine,
+                    readOnlyMode = state.settings.readOnlyMode,
+                    onBack = vm::closeActiveViewer,
+                    onToggleBookmark = vm::toggleBookmark,
+                    onToggleOfflinePin = vm::toggleOfflinePin,
+                    onSaveToGallery = { item, localFile ->
+                        scope.launch {
+                            val mime = MediaMimeHelper.resolveMime(item.name, item.mimeType)
+                            MediaStoreSaver.saveToGalleryOrDownloads(activity, localFile, item.name, mime)
+                                .onSuccess { vm.emitMessage(savedToDeviceMsg) }
+                                .onFailure { vm.emitMessage("$errorPrefix ${it.message.orEmpty()}") }
+                        }
+                    },
+                    onShare = { item, localFile ->
+                        MediaStoreSaver.shareFile(activity, localFile, MediaMimeHelper.resolveMime(item.name, item.mimeType), shareTitle)
+                    },
+                    onOpenExternal = { item, localFile ->
+                        if (localFile != null && localFile.exists()) {
+                            MediaStoreSaver.openExternalFile(activity, localFile, MediaMimeHelper.resolveMime(item.name, item.mimeType), openExternalTitle)
+                        } else {
+                            vm.openExternalStream(item)
+                        }
+                    },
+                    onShowDetails = { item ->
+                        vm.closeActiveViewer()
+                        vm.navigateTo(AppDestination.FILES, rootTab = true)
+                        vm.showFileDetail(item.id)
+                    },
+                    onTrash = { item ->
+                        vm.trashItem(item.id)
+                        vm.closeActiveViewer()
+                    },
+                    onSetAsCover = vm::setCoverThumbnail,
+                )
+                is ActiveViewer.Pdf -> InAppPdfViewer(
+                    file = activeViewer.file,
+                    engine = vm.engine,
+                    onBack = vm::closeActiveViewer,
+                    onSaveToDownloads = { item, localFile ->
+                        scope.launch {
+                            MediaStoreSaver.saveToGalleryOrDownloads(activity, localFile, item.name, "application/pdf")
+                                .onSuccess { vm.emitMessage(savedToDeviceMsg) }
+                                .onFailure { vm.emitMessage("$errorPrefix ${it.message.orEmpty()}") }
+                        }
+                    },
+                    onShare = { item, localFile ->
+                        MediaStoreSaver.shareFile(activity, localFile, "application/pdf", shareTitle)
+                    },
+                    onOpenExternal = { item, localFile ->
+                        if (localFile != null && localFile.exists()) {
+                            MediaStoreSaver.openExternalFile(activity, localFile, "application/pdf", openExternalTitle)
+                        } else {
+                            vm.openExternalStream(item)
+                        }
+                    },
+                    onShowDetails = { item ->
+                        vm.closeActiveViewer()
+                        vm.navigateTo(AppDestination.FILES, rootTab = true)
+                        vm.showFileDetail(item.id)
+                    },
+                )
+                is ActiveViewer.Text -> InAppTextViewer(
+                    file = activeViewer.file,
+                    engine = vm.engine,
+                    readOnlyMode = state.settings.readOnlyMode,
+                    onBack = vm::closeActiveViewer,
+                    onSaveNote = vm::saveEditedTextDirect,
+                    onSaveLocal = { name, content ->
+                        scope.launch {
+                            MediaStoreSaver.saveTextToDownloads(activity, name, content, MediaMimeHelper.resolveMime(name))
+                                .onSuccess { vm.emitMessage(savedToDeviceMsg) }
+                                .onFailure { vm.emitMessage("$errorPrefix ${it.message.orEmpty()}") }
+                        }
+                    },
+                    onOpenExternal = { vm.openExternalStream(activeViewer.file) },
+                    onNotify = vm::emitMessage,
+                )
+                is ActiveViewer.ArchiveDoc -> InAppArchiveAndDocPreview(
+                    file = activeViewer.file,
+                    engine = vm.engine,
+                    onBack = vm::closeActiveViewer,
+                    onDownload = { item ->
+                        pendingDownloadItem = item
+                        downloadCreator.launch(item.name)
+                    },
+                    onOpenExternal = { item, localFile ->
+                        if (localFile != null && localFile.exists()) {
+                            MediaStoreSaver.openExternalFile(activity, localFile, MediaMimeHelper.resolveMime(item.name, item.mimeType), openExternalTitle)
+                        } else {
+                            vm.openExternalStream(item)
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+private fun queryDisplayNameAndSize(context: Context, uri: Uri): Pair<String, Long> {
+    var name = "upload.bin"
+    var size = 0L
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (nameIdx >= 0) name = cursor.getString(nameIdx) ?: name
+            if (sizeIdx >= 0) size = cursor.getLong(sizeIdx)
+        }
+    }
+    return name to size
+}
+
+private fun copyUriToTemp(context: Context, uri: Uri, filename: String): File? = runCatching {
+    val outFile = File(context.cacheDir, filename)
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        outFile.outputStream().use { output -> input.copyTo(output) }
+    }
+    outFile
+}.getOrNull()

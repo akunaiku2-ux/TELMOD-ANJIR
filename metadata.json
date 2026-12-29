@@ -1,0 +1,6 @@
+{
+  "name": "Vaultline",
+  "description": "Serverless Telegram cloud drive with native MTProto 2.0, multi-bot pooling, teldrive v2 catalog importer, delta sync, loopback range streaming, and DocumentsProvider.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

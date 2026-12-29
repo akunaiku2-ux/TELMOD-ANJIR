@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  @license
+  Copyright 2027 Sikik AAAA x CPPxCBBxADB
+  Apache-2.0
+  AMAN AAAA KETUAAA
+
+  Ngunci semua domain (root, file, database, sharedpref, external) dari Auto Backup Android biar sesi MTProto nggak bocor ke cloud backup.
+-->
+<full-backup-content>
+    <exclude domain="root" path="." />
+    <exclude domain="file" path="." />
+    <exclude domain="database" path="." />
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="external" path="." />
+</full-backup-content>

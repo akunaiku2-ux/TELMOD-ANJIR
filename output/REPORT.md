@@ -1,0 +1,113 @@
+# Vaultline Verification Report
+
+**Application ID:** `com.aistudio.vaultline.krmqvx` (namespace `com.example`)  
+**Target:** Android `arm64-v8a`, `minSdk = 26`, `compileSdk = 37`, `targetSdk = 37`  
+**Language:** 100% Kotlin (`.kt`/`.kts`); XML resources/manifest only  
+**License Headers:** Updated across **127/127** project source/build/XML files (`SPDX-License-Identifier:` removed; `Apache-2.0` directly followed by `AMAN AAAA KETUAAA`; `Copyright 2027 Sikik AAAA x CPPxCBBxADB` & casual Indonesian comments preserved)
+
+---
+
+## 1. Bagian A — MTProto 2.0 Level-1 Audit & Fixes
+
+| Layer / File | Finding Fixed | Verification |
+| :--- | :--- | :--- |
+| `core/tl/.../MtprotoTl.kt` | `MtContainer.decodeBody` now bounds cumulative `totalBytes` across container entries & caps initial `ArrayList` capacity at `64` | `:core:tl:test` PASS |
+| `core/tl/.../DriveTl.kt` | `skipVideoSize` fails closed (`return false`) on unknown `InputStickerSet`; `readPeerChannelId` preserves actual `ctor` in `UnknownConstructor` | `:core:tl:test` PASS |
+| `core/mtproto/.../MtprotoCrypto.kt` | Added `toMinimalUnsignedBytes(BigInteger)` avoiding signed `BigInteger` high-bit zero-prefix trap | `MtprotoAuditRegressionTest` PASS |
+| `core/mtproto/.../RsaKeys.kt` | Uses `toMinimalUnsignedBytes(exponent)` and validates **both** short-form and long-form ASN.1 DER lengths against remaining bytes (short-form bug caught by new regression test!) | `MtprotoAuditRegressionTest` PASS |
+| `core/mtproto/.../PrimeAndFactor.kt` | Bounded `brentPollardRho` inner loops (`iterations < maxIter`); `validatedDhCache` caches only verified `safePrime == true` primes | `MtprotoAuditRegressionTest` (classic `0x17ED48941A08F981` + 25 deterministic semiprimes) PASS |
+| `core/mtproto/.../Srp6a.kt` | Zeroizes `ph2`, `aBytes`, `kKey` inside `try/finally` even on validation failure | `:core:mtproto:test` PASS |
+| `core/mtproto/.../TransportFraming.kt` | `AbridgedCodec.feed` rejects `len <= 0` (`IllegalStateException`) and parses 1-byte fragmented streams | `MtprotoAuditRegressionTest` PASS |
+| `core/mtproto/.../MtprotoSession.kt` | Verifies `nonce`/`serverNonce`/`new_nonce_hash{1,2,3}` on `dh_gen_ok`/`retry`/`fail`; bounds nested `gzip_packed` (`MAX_GZIP_DEPTH = 2`); resets `lastOutgoingMsgId = 0L` on `bad_msg_notification` code `17` so recalibrated clock is never shadowed; resends all inflight on codes `32/33` | `MtprotoAuditRegressionTest` PASS |
+| `core/client/.../WriteGate.kt` | Wraps `unwrapTopConstructor` in `runCatching { ... }.getOrDefault(TL_MESSAGES_SEND_MEDIA)` so truncated/malformed `initConnection` always fails closed as `WRITE` | `ClientAuditRegressionTest` (all 9 WRITE ctors raw + wrapped + truncated) PASS |
+| `core/client/.../ProxySupport.kt` | Added SOCKS5 credential/host byte bounds (`<= 255`), EOF checks, and CR/LF rejection in `performHttpConnect` | `ClientAuditRegressionTest` PASS |
+| `core/client/.../MtprotoClient.kt` | Added 15s ping-timeout reconnect using monotonic `serverFrameSeq` counter (immune to same-ms loopback clock ties) | `:core:client:test` PASS |
+
+Also verified from prior audit baseline: zero `Math.multiplyHigh` (`minSdk = 26`), SRP-6a uses Bouncy Castle `PKCS5S2ParametersGenerator(SHA512Digest())`, DH uses custom 40-round Miller-Rabin, `:core:importer` has 0 dependencies on `tl`/`mtproto`/`client`, `V005__extensions_and_lww` forward-only migration preserves `V004`, dynamic `0`/`1`-based `part_no` normalization passes, bundled SQLite `3.50.1`.
+
+---
+
+## 2. Bagian B — UI & Platform Wiring Fixes
+
+- **`MainActivity.kt` (`singleTop`):** Added `override fun onNewIntent(intent: Intent)` feeding `pendingMagnet`, `pendingTorrentUri`, and `pendingSharedUris` Compose state so warm-start `ACTION_SEND`, `ACTION_SEND_MULTIPLE`, `VIEW magnet:`, and `VIEW *.torrent` intents are handled and cleared after consumption.
+- **`TransferService.kt`:** Added `ACTION_RESUME_ALL` notification action alongside `ACTION_PAUSE_ALL` and `ACTION_CANCEL_ALL`, dynamic paused/active notification updates, and `PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE`.
+- **`VaultlineDocumentsProvider.kt`:** Implemented real `parentId` hierarchy traversal in `isChildDocument` (depth cap `64`) and explicit write-mode rejection (`SecurityException`) when `readOnlyMode` is active; enforces `driveProviderEnabled` and `app.isAppLocked`.
+- **`VaultlineViewModel.kt`:** `pullRefreshTransfers()` and `refreshTransfers()` now refresh `downloadTasks` and `torrents` alongside `transferJobs`.
+- **`FilesScreen.kt`:** Rename dialog now uses `TextFieldValue` with automatic select-before-extension (`TextRange(0, stemEnd)`).
+- **`SyncBackupTrashScreens.kt` (`BackupHubScreen`):** Added linear-time safe glob exclusion live match preview (`matchesSimpleGlob`) and live `AutoFolderTemplate.expand(...)` destination path preview.
+
+---
+
+## 3. Bagian C — Verification Results
+
+### Automated Test Suite (`./gradlew test --console=plain`)
+- **Result:** `BUILD SUCCESSFUL` — **74 tests, 0 failures, 0 errors, 0 skipped** (up from 59 baseline tests)
+- **New suites added this turn:**
+  - `:core:mtproto` `MtprotoAuditRegressionTest` (unsigned bytes, Pollard's rho classic + 25 random semiprimes, 1-byte Abridged fragmentation & zero-length reject, RSA DER short-form truncation reject, AES-256-IGE roundtrip + bit-flip, `bad_msg` `17`/`32`, nested gzip `MAX_GZIP_DEPTH`)
+  - `:core:client` `ClientAuditRegressionTest` (all 9 WRITE constructors raw + wrapped in `InvokeWithLayer`/`InitConnection`, truncated `InitConnection` fail-closed, HTTP CONNECT CR/LF rejection)
+  - `:core:stream` `UploadGetFileAlignmentPropertyTest` (**12,000** random offsets verifying 1 MiB block alignment, `skip` bounds, and `isValid`)
+  - `:app` `MainActivityIntentAndServiceTest` (Robolectric `controller.newIntent` for `magnet:` & `ACTION_SEND`, `TransferService` actions, `DocumentsProvider` write rejection via `attachInfo`)
+
+### Android Lint (`./gradlew :app:lintDebug --console=plain`)
+- **Result:** `BUILD SUCCESSFUL` — **0 errors, 68 warnings**
+
+### Debug APK (`app/build/outputs/apk/debug/app-debug.apk`)
+- **Build:** `./gradlew :app:assembleDebug` -> `BUILD SUCCESSFUL`
+- **Size:** `34,928,142` bytes (`33.31 MiB`)
+- **SHA-256:** `390d04c1ee5c3759611fabc981f119e9e53b4151c9ab7bfa1913448e67717cb5`
+- **Signature (`apksigner verify --verbose`):** `Verifies` (APK Signature Scheme v2: `true`, signers: `1`)
+- **`zipalign -c -P 16 4`:** exit `0` (OK)
+- **Native Libraries (ELF64 `PT_LOAD` parsed via Python `struct`):**
+  - `lib/arm64-v8a/libandroidx.graphics.path.so`: `p_align=['0x4000', '0x4000', '0x4000']` (**16 KB OK**)
+  - `lib/arm64-v8a/libsqliteJni.so`: `p_align=['0x4000', '0x4000', '0x4000', '0x4000']` (**16 KB OK**)
+
+### Release APK (`:app:assembleRelease`)
+- **Status:** **NOT GENERATED / NOT VERIFIED**
+- **Reason:** `my-upload-key.jks` does not exist and `KEYSTORE_PATH`/`STORE_PASSWORD`/`KEY_PASSWORD` are unset (existing `signingConfigs` untouched); prior R8 run also exceeded container HTTP timeout.
+
+### Static Hygiene Audit
+- `SPDX-License-Identifier` remaining in source/build/XML scope: `NONE`
+- Dead `onClick = {}`, `TODO(`, `FIXME`, `"Segera hadir"`, `"Coming soon"`, `GlobalScope`, `WebView`, `usesCleartextTraffic="true"`: `NONE`
+- `Math.multiplyHigh`: `NONE`
+- Handwritten `.java`, `.rs`, `.c`, `.cpp`: `NONE`
+- `PBEKeySpec`: only `PostgresDirectImporter.kt:535` (SRP-6a uses Bouncy Castle `PKCS5S2ParametersGenerator(SHA512Digest())`)
+- `runBlocking`: confined to `VaultlineDocumentsProvider.kt` Binder callbacks and `TelegramOperations.kt:685` synchronous `PartChunkFetcher` bridge
+
+---
+
+## 4. Wiring Matrix (Screens, Sheets & Android Components)
+
+| Component | File | ViewModel / Engine Hook | Read-Only Safe | Automated Test | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Home | `HomeScreen.kt` | `pullRefreshHome`, `storageSummary`, `recent`, `continueWatching` | Yes | `MainActivityLaunchTest` | `VERIFIED (ROBOLECTRIC)` |
+| Files + Sort/Filter/Grid/List/Detail/Rename/Move/Copy | `FilesScreen.kt` | `refreshFiles`, `renameFile`, `moveItems`, `copyItems`, `trashItem`, `toggleBookmark`, `toggleOfflinePin` | Yes | `MainActivityLaunchTest` (nav) | `VERIFIED (COMPILE/ROBOLECTRIC)` |
+| Gallery | `GalleryScreen.kt` | `pullRefreshGallery`, `gallery()` | Yes | `MainActivityLaunchTest` (nav) | `VERIFIED (COMPILE/ROBOLECTRIC)` |
+| Transfers (5 Tabs) | `TransfersScreen.kt` | `pullRefreshTransfers`, `refreshTransfers`, `pauseJob`/`resumeJob`/`cancelJob`/`retryJob`, HTTP & BT controls | Yes | `ExtensionsEngineTest` + `MainActivityLaunchTest` | `VERIFIED (JVM/ROBOLECTRIC)` |
+| Add Download Dialog | `ExtensionsScreens.kt` | `enqueueHttpDownload`, `enqueueMagnet`, `enqueueTorrentBytes` | Blocks direct pipe/auto-upload | `HttpSegmentDownloaderTest`, `BitTorrentTest` | `MOCK LOOPBACK ONLY` |
+| Tools Hub | `ToolsHubScreen.kt` | Navigation to all 15 management screens | Yes | `MainActivityLaunchTest` | `VERIFIED (ROBOLECTRIC)` |
+| Auth Wizard (Phone/OTP/SRP/QR) | `AuthScreen.kt` | `saveApiCredentials`, `sendLoginCode`, `submitOtp`, `submit2fa`, `startQrLogin` | Auth allowed | `AuthTlTest` | `UNVERIFIED` (live DC) |
+| Multi-Account Manager | `ExtensionsScreens.kt` | `addAccount`, `switchAccount`, `removeAccount` | Per-account default `true` | `ExtensionsAndLwwTest` | `VERIFIED (JVM)` |
+| Channel Scanner Sheet | `ExtensionsScreens.kt` | `scanNextChannelPage`, `importSelectedScannedGroups` | Read-only scan | `ExtensionsEngineTest` | `VERIFIED (JVM fake source)` |
+| Importer (Dump & PG/Neon) | `ImporterScreen.kt` | `importFromPostgres`, `importDump`, `verifySamples`, `backfillPartSizes`, `unlockWriteMode` | Requires `"BUKA TULIS"` | `PartNumberingImporterTest`, `PostgresDirectImporterTest` | `VERIFIED (JVM)` / PG live `UNVERIFIED` |
+| Bot Pool (`X/50`) | `BotsAndChannelsScreens.kt` | `addBot`, `removeBot`, `applyBotPreset`, `updateBotRate`, `botHealthCheck` | Gate enforced | `BotPoolSchedulerTest` | `VERIFIED (JVM)` |
+| Channels & Rollover | `BotsAndChannelsScreens.kt` | `createChannel`, `selectChannel`, `toggleRollover`, `openChannelScanner` | Gate enforced | `DriveTlTest` | `UNVERIFIED` (live DC) |
+| Shares | `BotsAndChannelsScreens.kt` | `revokeShare` | Gate enforced | `ExtensionsAndLwwTest` | `VERIFIED (JVM)` |
+| Sync Inspector | `SyncBackupTrashScreens.kt` | `syncNow`, `exportSnapshotToFile`, `importSnapshot` | Yes | `SyncEngineTest` | `VERIFIED (JVM)` |
+| Backup Hub (Live Glob & Template Preview) | `SyncBackupTrashScreens.kt` | `addBackupRule`, `toggleBackupRule`, `deleteBackupRule`, `AutoFolderTemplate.expand` | Yes | `ExtensionsEngineTest` | `VERIFIED (JVM)` |
+| Trash & Offline Pins | `SyncBackupTrashScreens.kt` | `restoreItem`, `purgeItem`, `cancelPurge`, `toggleOfflinePin` | Grace period + warning | `ExtensionsAndLwwTest` | `VERIFIED (JVM)` |
+| Cleaner & Permissions | `CleanerSettingsDiagnosticsScreens.kt` | `clearCache` | DB/logs protected | Compile | `UNVERIFIED ON DEVICE` |
+| Proxies & Probe | `CleanerSettingsDiagnosticsScreens.kt` | `upsertProxy`, `deleteProxy`, `probeProxy` | Yes | `ClientAuditRegressionTest` | `MOCK LOOPBACK ONLY` |
+| Settings & `VLCF` Backup | `CleanerSettingsDiagnosticsScreens.kt` | `updateSettings`, `exportEncryptedConfig`, `importEncryptedConfig` | Yes | `MainActivityLaunchTest`, `ExtensionsEngineTest` | `VERIFIED (JVM/ROBOLECTRIC)` |
+| Encryption Wizard (`TDE1`/`TDKB`) | `ExtensionsScreens.kt` | `createEncryptionKey`, `setActiveEncryptionKey` | Opt-in new files only | `ExtensionsEngineTest` | `VERIFIED (JVM)` |
+| Diagnostics & About | `CleanerSettingsDiagnosticsScreens.kt` | `refreshDiagnostics`, `exportRedactedLogs`, `clearLogs` | Yes | Compile | `UNVERIFIED ON DEVICE` |
+| Note Editor (`.md`/`.txt`) | `FilesScreen.kt` / `NoteEditorScreen` | `updateNoteDraft`, `toggleNotePreview`, `saveActiveNote` | Gate enforced | Compile | `UNVERIFIED ON DEVICE` |
+| `TransferService` Notification | `TransferService.kt` | `ACTION_PAUSE_ALL`, `ACTION_RESUME_ALL`, `ACTION_CANCEL_ALL` | Yes | `MainActivityIntentAndServiceTest` | `VERIFIED (ROBOLECTRIC)` |
+| `VaultlineDocumentsProvider` | `VaultlineDocumentsProvider.kt` | `query*`, `isChildDocument` (hierarchy), `create`/`rename`/`delete`/`openDocument` | Enforces lock & `readOnlyMode` | `MainActivityIntentAndServiceTest` | `VERIFIED (ROBOLECTRIC)` / `onRead` live stream `UNVERIFIED ON DEVICE` |
+| Cold & Warm Intent Filters (`SEND`, `magnet:`, `.torrent`) | `MainActivity.kt` + `AndroidManifest.xml` | `onCreate` + `onNewIntent` -> `stageIncomingMagnet`/`stageIncomingTorrent`/`enqueueUpload` | Respects `readOnlyMode` | `MainActivityIntentAndServiceTest` | `VERIFIED (ROBOLECTRIC)` / OS chooser `UNVERIFIED ON DEVICE` |
+
+---
+
+## 5. Honest Remaining Limitations
+- No physical `arm64-v8a` device or emulator is available here for end-to-end validation of live Telegram DCs, `BiometricPrompt`, Android TV D-pad focus, SAF `DocumentsProvider` streaming (`onRead` returns `ENOTCONN` when remote MTProto stream is offline), or `ACTION_SEND`/`magnet:` handoff from external apps.
+- BitTorrent DHT remains honestly disabled (tracker-only HTTP/HTTPS/UDP).
+- Release APK signing requires configuring `my-upload-key.jks` + `KEYSTORE_PATH`/`STORE_PASSWORD`/`KEY_PASSWORD` locally and running R8 without container timeout.

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  @license
+  Copyright 2027 Sikik AAAA x CPPxCBBxADB
+  Apache-2.0
+  AMAN AAAA KETUAAA
+
+  Versi bulat buat launcher yang doyan icon lingkaran, isinya tetep nyambung ke layer background, foreground, dan monochrome yang sama.
+-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+</adaptive-icon>

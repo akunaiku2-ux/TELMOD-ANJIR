@@ -1,0 +1,97 @@
+/**
+ * @license
+ * Copyright 2027 Sikik AAAA x CPPxCBBxADB
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package com.example.ui.viewers
+
+/**
+ * State dan helper murni buat InAppMediaPlayer: aturan wajib mulai di portrait dulu, auto-fill buat video vertikal (height > width), toggle fullscreen landscape, mode rasio Fit/Fill/Zoom/16:9, format timestamp tabular-nums, serta clamp seek double-tap.
+ */
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.runtime.Immutable
+
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+enum class VideoAspectMode(val labelEn: String, val labelId: String) {
+    FIT("Fit", "Pas"),
+    FILL("Fill", "Penuh"),
+    ZOOM("Zoom", "Perbesar"),
+    RATIO_16_9("16:9", "16:9"),
+}
+
+@Immutable
+data class PlayerTrackOption(
+    val groupIndex: Int,
+    val trackIndex: Int,
+    val label: String,
+    val isSelected: Boolean,
+)
+
+@Immutable
+data class PlayerUiRules(
+    val isPortraitVideo: Boolean = false,
+    val isLandscapeFullscreen: Boolean = false,
+    val aspectMode: VideoAspectMode = VideoAspectMode.FIT,
+    val playbackSpeed: Float = 1.0f,
+    val isLocked: Boolean = false,
+    val isLooping: Boolean = false,
+    val externalIntentTriggeredAutomatically: Boolean = false,
+)
+
+object MediaPlayerLogic {
+    val speedOptions = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+
+    /** Player always starts in portrait first regardless of video aspect ratio. */
+    fun initialRules(videoWidth: Int, videoHeight: Int): PlayerUiRules {
+        val portrait = videoHeight > videoWidth && videoHeight > 0
+        return PlayerUiRules(
+            isPortraitVideo = portrait,
+            isLandscapeFullscreen = false,
+            aspectMode = if (portrait) VideoAspectMode.ZOOM else VideoAspectMode.FIT,
+            externalIntentTriggeredAutomatically = false,
+        )
+    }
+
+    fun onVideoSizeKnown(current: PlayerUiRules, width: Int, height: Int, userChangedAspect: Boolean): PlayerUiRules {
+        val portrait = height > width && height > 0
+        return current.copy(
+            isPortraitVideo = portrait,
+            aspectMode = if (userChangedAspect) current.aspectMode else if (portrait) VideoAspectMode.ZOOM else VideoAspectMode.FIT,
+        )
+    }
+
+    fun toggleLandscapeFullscreen(current: PlayerUiRules): PlayerUiRules =
+        current.copy(isLandscapeFullscreen = !current.isLandscapeFullscreen)
+
+    fun cycleAspectMode(current: VideoAspectMode): VideoAspectMode {
+        val values = VideoAspectMode.entries
+        return values[(current.ordinal + 1) % values.size]
+    }
+
+    fun clampSeekPosition(currentMs: Long, deltaMs: Long, durationMs: Long): Long {
+        val target = currentMs + deltaMs
+        return if (durationMs > 0L) target.coerceIn(0L, durationMs) else target.coerceAtLeast(0L)
+    }
+
+    fun formatDurationMs(ms: Long): String {
+        val totalSec = (ms.coerceAtLeast(0L)) / 1000L
+        val h = totalSec / 3600L
+        val m = (totalSec % 3600L) / 60L
+        val s = totalSec % 60L
+        return if (h > 0L) "%02d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
+    }
+
+    fun formatDeltaMs(deltaMs: Long): String {
+        val sign = if (deltaMs >= 0L) "+" else "-"
+        val abs = kotlin.math.abs(deltaMs)
+        return "$sign${formatDurationMs(abs)}"
+    }
+}

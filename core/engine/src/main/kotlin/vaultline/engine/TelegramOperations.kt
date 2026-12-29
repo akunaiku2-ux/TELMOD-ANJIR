@@ -1,0 +1,1353 @@
+/**
+ * @license
+ * Copyright 2027 Sikik AAAA x CPPxCBBxADB
+ * Apache-2.0
+ * AMAN AAAA KETUAAA
+ */
+package vaultline.engine
+
+/**
+ * Eksekutor semua aksi Telegram cloud drive: bikin channel, kelola & rotasi bot, upload multi-part resumable pake bitmask, download plus refresh FILE_REFERENCE, cache chunk LRU, sampe sinkronisasi delta channel indeks.
+ */
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import vaultline.botpool.BotPoolScheduler
+import vaultline.client.FloodWaitController
+import vaultline.client.MtprotoClientPool
+import vaultline.client.MtprotoRpcException
+import vaultline.db.VaultDatabase
+import vaultline.model.AppSettingsSnapshot
+import vaultline.model.BotItem
+import vaultline.model.BotPreset
+import vaultline.model.BotStatus
+import vaultline.model.ChannelDiscoveryResult
+import vaultline.model.ChannelItem
+import vaultline.model.DiscoveredChannelMeta
+import vaultline.model.EngineError
+import vaultline.model.ErrorCategory
+import vaultline.model.ErrorInfo
+import vaultline.model.FileCategory
+import vaultline.model.FileDetail
+import vaultline.model.FileItem
+import vaultline.model.FilePartRecord
+import vaultline.model.JobState
+import vaultline.model.SyncStatus
+import vaultline.model.TransferJob
+import vaultline.model.Uuids
+import vaultline.model.VerificationSampleResult
+import vaultline.stream.PartChunkFetcher
+import vaultline.stream.UploadGetFileAlignment
+import vaultline.sync.DeterministicMerger
+import vaultline.sync.SyncOp
+import vaultline.sync.SyncWireFormat
+import vaultline.tl.ApiFunctions
+import vaultline.tl.AuthAuthorizationResult
+import vaultline.tl.ChatAdminRights
+import vaultline.tl.DriveTlDecoder
+import vaultline.tl.InputChannel
+import vaultline.tl.InputDocumentFileLocation
+import vaultline.tl.InputPeer
+import vaultline.tl.InputUser
+import vaultline.tl.TgDocumentInfo
+import vaultline.tl.UploadFileResult
+import vaultline.transfer.ByteBudget
+import vaultline.transfer.JobStateMachine
+import vaultline.transfer.SliceBitmask
+import vaultline.transfer.TransferPlanner
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.URI
+import java.security.MessageDigest
+import java.security.SecureRandom
+import kotlin.random.Random
+
+/**
+ * Abstracts reading/writing local files and Android ContentResolver URIs without
+ * coupling :core:engine to android.content.Context.
+ */
+interface LocalStreamProvider {
+    fun openInput(uri: String): InputStream
+    fun openOutput(uri: String): OutputStream
+}
+
+object FileLocalStreamProvider : LocalStreamProvider {
+    private fun resolveFile(uri: String): File =
+        if (uri.startsWith("file://", ignoreCase = true)) File(URI(uri)) else File(uri)
+
+    override fun openInput(uri: String): InputStream = FileInputStream(resolveFile(uri))
+
+    override fun openOutput(uri: String): OutputStream {
+        val file = resolveFile(uri)
+        file.parentFile?.mkdirs()
+        return FileOutputStream(file)
+    }
+}
+
+class TelegramDriveOps(
+    private val database: VaultDatabase,
+    private val clientPool: MtprotoClientPool,
+    private val botScheduler: BotPoolScheduler,
+    private val floodWait: FloodWaitController,
+    private val settingsProvider: () -> AppSettingsSnapshot,
+    private val logger: RingLogger,
+    private val streamProvider: LocalStreamProvider,
+    private val apiIdProvider: () -> Int,
+    private val apiHashProvider: () -> String,
+) {
+    private val rng = SecureRandom()
+    private val json = Json { ignoreUnknownKeys = true }
+    private val byteBudget = ByteBudget()
+    private val merger = DeterministicMerger()
+
+    /**
+     * Discovers channels and supergroups on the authenticated user's Telegram account
+     * via read-only `messages.getDialogs` (main + optional archived folder) and
+     * `channels.getAdminedPublicChannels`. Preserves existing local channel settings.
+     */
+    suspend fun discoverAccountChannels(
+        userId: Long,
+        homeDc: Int,
+        includeArchived: Boolean = true,
+        maxPagesPerFolder: Int = 10,
+    ): ChannelDiscoveryResult {
+        val discovered = LinkedHashMap<Long, vaultline.tl.TgChannelInfo>()
+        val archivedIds = HashSet<Long>()
+        val folders = if (includeArchived) listOf(0, 1) else listOf(0)
+        val pageLimit = 100
+        var firstError: Throwable? = null
+        var successfulCall = false
+
+        for (folderId in folders) {
+            var offsetDate = 0
+            var offsetId = 0
+            var offsetPeer: InputPeer = InputPeer.Empty
+            val seenOffsets = HashSet<String>()
+            for (page in 0 until maxPagesPerFolder.coerceAtLeast(1)) {
+                currentCoroutineContext().ensureActive()
+                val offsetKey = "$folderId:$offsetDate:$offsetId:${offsetPeer::class.simpleName}"
+                if (!seenOffsets.add(offsetKey)) break
+                if (page > 0) delay(350L)
+                val raw = try {
+                    clientPool.invokeWithMigration(
+                        ownerKind = "user",
+                        ownerId = userId,
+                        homeDc = homeDc,
+                        function = ApiFunctions.messagesGetDialogs(
+                            folderId = folderId,
+                            offsetDate = offsetDate,
+                            offsetId = offsetId,
+                            offsetPeer = offsetPeer,
+                            limit = pageLimit,
+                        ),
+                        methodFamily = "messages",
+                    )
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    if (firstError == null) firstError = t
+                    logger.log("WARN", "Channels", "getDialogs(folder=$folderId, page=$page) failed: ${t.message}")
+                    break
+                }
+                successfulCall = true
+                val parsed = DriveTlDecoder.decodeDialogsPage(raw, limit = pageLimit)
+                for (ch in parsed.channels) {
+                    if (folderId == 1) archivedIds.add(ch.channelId)
+                    val prev = discovered[ch.channelId]
+                    if (prev == null || (prev.accessHash == null && ch.accessHash != null) || (prev.isMin && !ch.isMin)) {
+                        discovered[ch.channelId] = ch
+                    }
+                }
+                val nextPeer = parsed.nextOffsetPeer
+                if (!parsed.hasMore || nextPeer == null) break
+                offsetDate = parsed.nextOffsetDate
+                offsetId = parsed.nextOffsetId
+                offsetPeer = nextPeer
+            }
+        }
+
+        // Also fetch public channels administered by the user (even if not in active dialogs).
+        try {
+            val adminedRaw = clientPool.invokeWithMigration(
+                ownerKind = "user",
+                ownerId = userId,
+                homeDc = homeDc,
+                function = ApiFunctions.channelsGetAdminedPublicChannels(),
+                methodFamily = "channels",
+            )
+            successfulCall = true
+            for (ch in DriveTlDecoder.extractChannels(adminedRaw)) {
+                val prev = discovered[ch.channelId]
+                if (prev == null || (prev.accessHash == null && ch.accessHash != null) || (prev.isMin && !ch.isMin)) {
+                    discovered[ch.channelId] = ch
+                }
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            if (firstError == null) firstError = t
+            logger.log("WARN", "Channels", "getAdminedPublicChannels failed: ${t.message}")
+        }
+
+        if (!successfulCall && firstError != null) {
+            throw firstError
+        }
+
+        val existingList = database.listChannels()
+        val existingById = existingList.associateBy { it.channelId }
+        val hasSelectedStorage = existingList.any { it.isSelected && !it.isIndexChannel }
+        val now = System.currentTimeMillis()
+        var addedCount = 0
+        var updatedCount = 0
+        var creatorCount = 0
+        val metadata = LinkedHashMap<Long, DiscoveredChannelMeta>()
+
+        val usableChannels = discovered.values
+            .filter { ch ->
+                val hasHash = ch.accessHash != null || existingById[ch.channelId]?.accessHash != null
+                hasHash && !(ch.isMin && ch.accessHash == null) && (!ch.isLeft || existingById.containsKey(ch.channelId))
+            }
+            .sortedWith(
+                compareByDescending<vaultline.tl.TgChannelInfo> { it.isCreator }
+                    .thenByDescending { it.isBroadcast }
+                    .thenBy { it.title.lowercase() },
+            )
+
+        var autoSelectedId: Long? = null
+        if (!hasSelectedStorage) {
+            autoSelectedId = usableChannels.firstOrNull { it.isCreator && it.isBroadcast && !it.isLeft }?.channelId
+                ?: usableChannels.firstOrNull { it.isCreator && !it.isLeft }?.channelId
+                ?: usableChannels.firstOrNull { !it.isLeft }?.channelId
+        }
+
+        for (ch in usableChannels) {
+            if (ch.isCreator) creatorCount++
+            val existing = existingById[ch.channelId]
+            val resolvedHash = ch.accessHash ?: existing?.accessHash
+            val item = if (existing != null) {
+                updatedCount++
+                existing.copy(
+                    accessHash = resolvedHash,
+                    title = ch.title,
+                    isSelected = existing.isSelected || ch.channelId == autoSelectedId,
+                    updatedAtMs = now,
+                )
+            } else {
+                addedCount++
+                ChannelItem(
+                    channelId = ch.channelId,
+                    accessHash = resolvedHash,
+                    title = ch.title,
+                    groupPrefix = "vaultline",
+                    rolloverIndex = 0,
+                    isSelected = ch.channelId == autoSelectedId,
+                    isIndexChannel = false,
+                    updatedAtMs = now,
+                )
+            }
+            // Insert/update parent row in `channels` first because `peer_access.channel_id` has a FK constraint.
+            database.upsertChannel(item)
+            if (resolvedHash != null) {
+                database.savePeerAccess("user", userId, ch.channelId, resolvedHash)
+            }
+            metadata[ch.channelId] = DiscoveredChannelMeta(
+                channelId = ch.channelId,
+                username = ch.username,
+                isCreator = ch.isCreator,
+                isBroadcast = ch.isBroadcast,
+                isMegagroup = ch.isMegagroup,
+                isLeft = ch.isLeft,
+                isArchived = ch.channelId in archivedIds,
+            )
+        }
+
+        logger.log(
+            "INFO",
+            "Channels",
+            "Discovered ${usableChannels.size} account channel(s): $addedCount new, $updatedCount updated, $creatorCount creator",
+        )
+        return ChannelDiscoveryResult(
+            channels = database.listChannels(),
+            discoveredCount = usableChannels.size,
+            addedCount = addedCount,
+            updatedCount = updatedCount,
+            creatorCount = creatorCount,
+            metadata = metadata,
+        )
+    }
+
+    suspend fun resolveChannelAccessHash(
+        ownerKind: String,
+        ownerId: Long,
+        channelId: Long,
+    ): Long? {
+        database.loadPeerAccess(ownerKind, ownerId, channelId)?.let { return it }
+        if (ownerKind == "user") {
+            database.getChannel(channelId)?.accessHash?.let { hash ->
+                database.savePeerAccess(ownerKind, ownerId, channelId, hash)
+                return hash
+            }
+        }
+        return null
+    }
+
+    suspend fun createChannel(
+        userId: Long,
+        homeDc: Int,
+        title: String,
+        prefix: String,
+        asIndexChannel: Boolean,
+    ): ChannelItem {
+        val cleanTitle = title.trim().ifEmpty { throw IllegalArgumentException("Judul channel tidak boleh kosong") }
+        val cleanPrefix = prefix.trim().ifEmpty { "vaultline" }
+        val about = if (asIndexChannel) "Vaultline metadata index channel" else "Vaultline cloud storage ($cleanPrefix)"
+        val res = clientPool.invokeWithMigrationDetailed(
+            ownerKind = "user",
+            ownerId = userId,
+            homeDc = homeDc,
+            function = ApiFunctions.channelsCreateChannel(cleanTitle, about),
+            methodFamily = "channels",
+        )
+        val created = DriveTlDecoder.extractChannels(res.value).firstOrNull()
+            ?: throw IllegalStateException("Telegram tidak mengembalikan data channel yang dibuat.")
+        val accessHash = created.accessHash
+            ?: throw IllegalStateException("Telegram tidak menyertakan access_hash untuk channel baru.")
+        val isFirstStorage = !asIndexChannel && database.listChannels().none { it.isSelected && !it.isIndexChannel }
+        val item = ChannelItem(
+            channelId = created.channelId,
+            accessHash = accessHash,
+            title = created.title,
+            groupPrefix = cleanPrefix,
+            isSelected = isFirstStorage,
+            isIndexChannel = asIndexChannel,
+            updatedAtMs = System.currentTimeMillis(),
+        )
+        database.upsertChannel(item)
+        database.savePeerAccess("user", userId, created.channelId, accessHash)
+        if (asIndexChannel) {
+            database.setIndexChannel(created.channelId, accessHash)
+        }
+        logger.log("INFO", "Channels", "Created Telegram channel ${created.channelId} (${created.title}, index=$asIndexChannel)")
+        return database.getChannel(created.channelId) ?: item
+    }
+
+    suspend fun importAndBindBot(
+        userId: Long,
+        homeDc: Int,
+        botId: Long,
+        token: String,
+        preset: BotPreset,
+        activeChannel: ChannelItem?,
+    ): BotItem {
+        val apiId = apiIdProvider()
+        val apiHash = apiHashProvider()
+        if (apiId <= 0 || apiHash.isEmpty()) {
+            throw EngineError.AuthRequired("Simpan API ID & API Hash terlebih dahulu.")
+        }
+        val res = clientPool.invokeWithMigrationDetailed(
+            ownerKind = "bot",
+            ownerId = botId,
+            homeDc = homeDc,
+            function = ApiFunctions.authImportBotAuthorization(apiId, apiHash, token),
+            methodFamily = "auth",
+            allowExportAuth = false,
+        )
+        val auth = AuthAuthorizationResult.decode(res.value)
+        val botUser = (auth as? AuthAuthorizationResult.Authorized)?.user
+            ?: throw IllegalStateException("Bot token ditolak oleh Telegram.")
+        val username = botUser.username?.takeIf { it.isNotBlank() } ?: "bot_$botId"
+        database.upsertBot(botId, username, token, preset)
+        database.updateBotStatus(botId, BotStatus.HEALTHY, null, null)
+        botUser.accessHash?.let { hash ->
+            database.savePeerAccess("bot", botId, 0L, hash)
+        }
+
+        if (activeChannel != null && botUser.accessHash != null) {
+            val chHash = resolveChannelAccessHash("user", userId, activeChannel.channelId)
+            if (chHash != null && BotPoolScheduler.canPromoteAnotherAdmin(activeChannel.adminCountEst)) {
+                val inputChannel = InputChannel(activeChannel.channelId, chHash)
+                val inputBot = InputUser(botId, botUser.accessHash!!)
+                runCatching {
+                    clientPool.invokeWithMigration(
+                        ownerKind = "user",
+                        ownerId = userId,
+                        homeDc = homeDc,
+                        function = ApiFunctions.channelsInviteToChannel(inputChannel, listOf(inputBot)),
+                        methodFamily = "channels",
+                    )
+                }.onFailure { err ->
+                    logger.log("WARN", "BotPool", "Invite bot $botId to channel ${activeChannel.channelId} note: ${err.message}")
+                }
+                val promoteResult = runCatching {
+                    clientPool.invokeWithMigration(
+                        ownerKind = "user",
+                        ownerId = userId,
+                        homeDc = homeDc,
+                        function = ApiFunctions.channelsEditAdmin(
+                            channel = inputChannel,
+                            user = inputBot,
+                            rights = ChatAdminRights.minimalStorageBot(),
+                            rank = "vaultline",
+                        ),
+                        methodFamily = "channels",
+                    )
+                }
+                if (promoteResult.isSuccess) {
+                    database.bindBotToChannel(activeChannel.channelId, botId, promoted = true)
+                    logger.log("INFO", "BotPool", "Promoted bot @$username ($botId) on channel ${activeChannel.channelId}")
+                } else {
+                    database.bindBotToChannel(activeChannel.channelId, botId, promoted = false)
+                    logger.log("WARN", "BotPool", "Could not auto-promote bot @$username: ${promoteResult.exceptionOrNull()?.message}")
+                }
+            }
+        }
+        return database.listBots().first { it.botId == botId }
+    }
+
+    suspend fun checkBotHealth(bot: BotItem, homeDc: Int): BotStatus {
+        val token = database.getBotTokenPlain(bot.botId) ?: run {
+            database.updateBotStatus(bot.botId, BotStatus.DISABLED, null, "Token tidak tersedia")
+            return BotStatus.DISABLED
+        }
+        return try {
+            clientPool.invokeWithMigration(
+                ownerKind = "bot",
+                ownerId = bot.botId,
+                homeDc = homeDc,
+                function = ApiFunctions.helpGetConfig(),
+                methodFamily = "help",
+                allowExportAuth = false,
+            )
+            database.updateBotStatus(bot.botId, BotStatus.HEALTHY, null, null)
+            BotStatus.HEALTHY
+        } catch (e: MtprotoRpcException) {
+            val msg = e.rpcMessage.uppercase()
+            when {
+                msg.contains("AUTH_KEY_UNREGISTERED") || msg.contains("SESSION_REVOKED") -> {
+                    val apiId = apiIdProvider()
+                    val apiHash = apiHashProvider()
+                    runCatching {
+                        clientPool.invokeWithMigration(
+                            ownerKind = "bot",
+                            ownerId = bot.botId,
+                            homeDc = homeDc,
+                            function = ApiFunctions.authImportBotAuthorization(apiId, apiHash, token),
+                            methodFamily = "auth",
+                            allowExportAuth = false,
+                        )
+                    }.fold(
+                        onSuccess = {
+                            database.updateBotStatus(bot.botId, BotStatus.HEALTHY, null, null)
+                            BotStatus.HEALTHY
+                        },
+                        onFailure = { err ->
+                            database.updateBotStatus(bot.botId, BotStatus.REVOKED, null, err.message)
+                            BotStatus.REVOKED
+                        },
+                    )
+                }
+                msg.contains("ACCESS_TOKEN_INVALID") || msg.contains("TOKEN_INVALID") -> {
+                    database.updateBotStatus(bot.botId, BotStatus.REVOKED, null, e.rpcMessage)
+                    BotStatus.REVOKED
+                }
+                msg.contains("FLOOD_WAIT_") -> {
+                    val waitSec = Regex("FLOOD_WAIT_(\\d+)").find(msg)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 60L
+                    database.updateBotStatus(bot.botId, BotStatus.COOLDOWN, System.currentTimeMillis() + waitSec * 1000L, e.rpcMessage)
+                    BotStatus.COOLDOWN
+                }
+                else -> {
+                    database.updateBotStatus(bot.botId, BotStatus.COOLDOWN, System.currentTimeMillis() + 30_000L, e.rpcMessage)
+                    BotStatus.COOLDOWN
+                }
+            }
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            database.updateBotStatus(bot.botId, BotStatus.COOLDOWN, System.currentTimeMillis() + 30_000L, t.message)
+            BotStatus.COOLDOWN
+        }
+    }
+
+    suspend fun drainPendingBotRevokes(userId: Long, homeDc: Int) {
+        val pending = database.listPendingRevokes()
+        for ((channelId, botId) in pending) {
+            val chHash = resolveChannelAccessHash("user", userId, channelId) ?: continue
+            val botHash = database.loadPeerAccess("bot", botId, 0L)
+            if (botHash == null) {
+                database.clearPendingRevoke(channelId, botId)
+                continue
+            }
+            val result = runCatching {
+                clientPool.invokeWithMigration(
+                    ownerKind = "user",
+                    ownerId = userId,
+                    homeDc = homeDc,
+                    function = ApiFunctions.channelsEditAdmin(
+                        channel = InputChannel(channelId, chHash),
+                        user = InputUser(botId, botHash),
+                        rights = ChatAdminRights.revoked(),
+                        rank = "",
+                    ),
+                    methodFamily = "channels",
+                )
+            }
+            if (result.isSuccess) {
+                database.clearPendingRevoke(channelId, botId)
+                logger.log("INFO", "BotPool", "Revoked bot $botId admin rights on channel $channelId")
+            }
+        }
+    }
+
+    suspend fun uploadJob(
+        initialJob: TransferJob,
+        userId: Long,
+        homeDc: Int,
+        onJobUpdate: suspend (TransferJob) -> Unit,
+    ) {
+        var job = initialJob.copy(
+            state = JobStateMachine.requireTransition(initialJob.state, JobState.RUNNING),
+            error = null,
+            updatedAtMs = System.currentTimeMillis(),
+        )
+        database.upsertTransferJob(job)
+        onJobUpdate(job)
+
+        try {
+            var targetChannel = database.getSelectedChannel()
+                ?: throw EngineError.NotFound("Pilih atau buat channel penyimpanan Telegram terlebih dahulu.")
+            val chHashInitial = resolveChannelAccessHash("user", userId, targetChannel.channelId)
+                ?: throw IllegalStateException("access_hash channel '${targetChannel.title}' tidak tersedia. Buat ulang channel di menu Channel.")
+            var channelAccessHash = chHashInitial
+
+            val totalSize = job.sizeBytes
+            if (totalSize < 0L) throw IllegalArgumentException("Ukuran file tidak valid: $totalSize")
+            val settings = settingsProvider()
+            val partSizeBytes = TransferPlanner.effectivePartSizeBytes(settings.partSizeMib)
+            val ranges = if (totalSize == 0L) listOf(0L..-1L) else TransferPlanner.computePartRanges(totalSize, partSizeBytes)
+            val fileId = job.fileId ?: Uuids.randomString()
+            val uploadedParts = ArrayList<FilePartRecord>(ranges.size)
+            val uploadedDocs = LinkedHashMap<Int, TgDocumentInfo>()
+            val shaDigest = MessageDigest.getInstance("SHA-256")
+            var cumulativeDone = 0L
+
+            streamProvider.openInput(job.localUri).use { input ->
+                for ((partIdx, range) in ranges.withIndex()) {
+                    currentCoroutineContext().ensureActive()
+                    val partNo = partIdx + 1
+                    val partLen = if (range.last < range.first) 0L else (range.last - range.first + 1L)
+
+                    if (TransferPlanner.shouldRolloverChannel(targetChannel.partCountEst, targetChannel.partLimitThreshold, targetChannel.autoRollover)) {
+                        val nextTitle = TransferPlanner.nextRolloverTitle(targetChannel.groupPrefix, targetChannel.rolloverIndex + 1)
+                        val rolled = createChannel(userId, homeDc, nextTitle, targetChannel.groupPrefix, asIndexChannel = false)
+                        database.selectChannel(rolled.channelId)
+                        targetChannel = rolled
+                        channelAccessHash = rolled.accessHash ?: channelAccessHash
+                    }
+
+                    val existingMask = database.loadUploadBitmask(job.id, partNo)
+                    val sliceCount = TransferPlanner.sliceCount(partLen.coerceAtLeast(1L))
+                    val tgFileId = existingMask?.tgFileId ?: rng.nextLong().let { if (it == 0L) 1L else it }
+                    val bitmask = SliceBitmask(sliceCount, existingMask?.bitmask)
+                    val isBig = partLen >= TransferPlanner.BIG_FILE_THRESHOLD_BYTES
+                    val md5 = if (!isBig) MessageDigest.getInstance("MD5") else null
+                    val storedName = TransferPlanner.storedName(job.name, partNo, ranges.size, settings.randomizeNames)
+
+                    val workerBot = if (!isBig || partLen <= BotPoolScheduler.MAX_BOT_PART_BYTES) {
+                        botScheduler.acquireWorker(database.listBots().filter { it.promotedChannelCount > 0 }, existingMask?.workerBotId, partLen)
+                    } else null
+                    var useBotId: Long? = workerBot?.botId
+                    val ownerKind = if (useBotId != null) "bot" else "user"
+                    val ownerId = useBotId ?: userId
+
+                    try {
+                        for (sliceIdx in 0 until sliceCount) {
+                            currentCoroutineContext().ensureActive()
+                            val expectedBytes = minOf(
+                                TransferPlanner.SLICE_SIZE_BYTES.toLong(),
+                                (partLen - sliceIdx.toLong() * TransferPlanner.SLICE_SIZE_BYTES).coerceAtLeast(0L),
+                            ).toInt()
+                            val buf = if (expectedBytes == 0) ByteArray(0) else readExactUpTo(input, expectedBytes)
+                            if (buf.isNotEmpty()) {
+                                shaDigest.update(buf)
+                                md5?.update(buf)
+                            }
+                            if (bitmask.isDone(sliceIdx)) {
+                                cumulativeDone += buf.size
+                                continue
+                            }
+                            byteBudget.withReservation(buf.size.toLong().coerceAtLeast(1L)) {
+                                val fn = if (isBig) {
+                                    ApiFunctions.uploadSaveBigFilePart(tgFileId, sliceIdx, sliceCount, buf)
+                                } else {
+                                    ApiFunctions.uploadSaveFilePart(tgFileId, sliceIdx, buf)
+                                }
+                                val ok = try {
+                                    clientPool.invokeWithMigration(
+                                        ownerKind = ownerKind,
+                                        ownerId = ownerId,
+                                        homeDc = homeDc,
+                                        function = fn,
+                                        methodFamily = "upload",
+                                        lane = "up",
+                                        allowExportAuth = ownerKind == "user",
+                                    )
+                                } catch (e: MtprotoRpcException) {
+                                    if (useBotId != null) {
+                                        logger.log("WARN", "Upload", "Bot $useBotId failed slice $sliceIdx (${e.rpcMessage}); retrying with user session")
+                                        useBotId = null
+                                        clientPool.invokeWithMigration(
+                                            ownerKind = "user",
+                                            ownerId = userId,
+                                            homeDc = homeDc,
+                                            function = fn,
+                                            methodFamily = "upload",
+                                            lane = "up",
+                                            allowExportAuth = true,
+                                        )
+                                    } else {
+                                        throw e
+                                    }
+                                }
+                                if (!ok) throw IllegalStateException("Telegram menolak bagian file $sliceIdx/$sliceCount")
+                            }
+                            bitmask.markDone(sliceIdx)
+                            database.saveUploadBitmask(job.id, partNo, tgFileId, useBotId, sliceCount, bitmask.toByteArray())
+                            cumulativeDone += buf.size
+                            if (sliceIdx % 2 == 0 || sliceIdx == sliceCount - 1) {
+                                job = job.copy(doneBytes = cumulativeDone, updatedAtMs = System.currentTimeMillis())
+                                database.upsertTransferJob(job)
+                                onJobUpdate(job)
+                            }
+                        }
+
+                        val md5Hex = md5?.digest()?.joinToString("") { "%02x".format(it) }.orEmpty()
+                        val peer = InputPeer.Channel(targetChannel.channelId, channelAccessHash)
+                        val mime = guessMimeType(job.name)
+                        val sendFn = ApiFunctions.messagesSendUploadedDocument(
+                            peer = peer,
+                            fileId = tgFileId,
+                            parts = sliceCount,
+                            storedName = storedName,
+                            mimeType = mime,
+                            isBig = isBig,
+                            randomId = rng.nextLong(),
+                            caption = "",
+                            md5Checksum = md5Hex,
+                        )
+                        val sendOwnerKind = if (useBotId != null) "bot" else "user"
+                        val sendOwnerId = useBotId ?: userId
+                        val sendRaw = try {
+                            clientPool.invokeWithMigration(
+                                ownerKind = sendOwnerKind,
+                                ownerId = sendOwnerId,
+                                homeDc = homeDc,
+                                function = sendFn,
+                                methodFamily = "messages",
+                                allowExportAuth = sendOwnerKind == "user",
+                            )
+                        } catch (e: MtprotoRpcException) {
+                            if (useBotId != null) {
+                                useBotId = null
+                                clientPool.invokeWithMigration(
+                                    ownerKind = "user",
+                                    ownerId = userId,
+                                    homeDc = homeDc,
+                                    function = sendFn,
+                                    methodFamily = "messages",
+                                    allowExportAuth = true,
+                                )
+                            } else {
+                                throw e
+                            }
+                        }
+                        val msgId = DriveTlDecoder.extractMessageIdsFromUpdates(sendRaw).firstOrNull()
+                            ?: DriveTlDecoder.extractMessages(sendRaw).firstOrNull()?.id
+                            ?: throw IllegalStateException("Telegram tidak mengembalikan ID pesan setelah upload part $partNo")
+                        val doc = DriveTlDecoder.extractDocuments(sendRaw).firstOrNull()
+                        if (useBotId != null) {
+                            database.incrementBotUploadCount(useBotId!!)
+                        }
+                        database.updateChannelPartCount(targetChannel.channelId, 1)
+                        val partRecord = FilePartRecord(
+                            fileId = fileId,
+                            partNo = partNo,
+                            channelId = targetChannel.channelId,
+                            messageId = msgId,
+                            tgDocId = doc?.id,
+                            tgAccessHash = doc?.accessHash,
+                            tgDcId = doc?.dcId ?: homeDc,
+                            plainSize = partLen,
+                            storedSize = doc?.size ?: partLen,
+                            checksum = md5Hex.ifEmpty { null },
+                            storedName = storedName,
+                        )
+                        uploadedParts.add(partRecord)
+                        if (doc != null) {
+                            uploadedDocs[partNo] = doc
+                        }
+                    } finally {
+                        if (workerBot != null) botScheduler.releaseWorker(workerBot.botId)
+                    }
+                }
+            }
+
+            val fileHash = shaDigest.digest().joinToString("") { "%02x".format(it) }
+            val now = System.currentTimeMillis()
+            val item = FileItem(
+                id = fileId,
+                parentId = job.parentId,
+                name = job.name,
+                isFolder = false,
+                mimeType = guessMimeType(job.name),
+                category = categorize(job.name),
+                sizeBytes = totalSize,
+                modifiedMs = now,
+                createdMs = now,
+            )
+            database.insertActiveFileWithParts(item, uploadedParts, "sha256", fileHash)
+            val partsNeedingRefresh = ArrayList<FilePartRecord>()
+            for (part in uploadedParts) {
+                val doc = uploadedDocs[part.partNo]
+                if (doc != null) {
+                    database.updatePartMetadata(fileId, part.partNo, doc.id, doc.accessHash, doc.dcId, part.plainSize ?: doc.size, doc.fileReference)
+                } else {
+                    partsNeedingRefresh.add(part)
+                }
+            }
+            if (partsNeedingRefresh.isNotEmpty()) {
+                runCatching { refreshPartMetadata(userId, homeDc, partsNeedingRefresh) }
+            }
+            database.deleteJobBitmasks(job.id)
+            job = job.copy(
+                fileId = fileId,
+                doneBytes = totalSize,
+                state = JobStateMachine.requireTransition(job.state, JobState.COMPLETED),
+                error = null,
+                updatedAtMs = now,
+            )
+            database.upsertTransferJob(job)
+            onJobUpdate(job)
+            logger.log("INFO", "Upload", "Completed upload '${job.name}' (${uploadedParts.size} parts, $totalSize bytes)")
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            val errMsg = AuthErrorFormatter.format(t)
+            logger.log("ERROR", "Upload", "Upload failed for '${job.name}': $errMsg")
+            val failed = job.copy(
+                state = if (JobStateMachine.canTransition(job.state, JobState.FAILED)) JobState.FAILED else job.state,
+                error = ErrorInfo(
+                    code = "UPLOAD_FAILED",
+                    category = ErrorCategory.TRANSFER,
+                    message = errMsg,
+                    retrySafe = true,
+                ),
+                updatedAtMs = System.currentTimeMillis(),
+            )
+            database.upsertTransferJob(failed)
+            onJobUpdate(failed)
+        }
+    }
+
+    suspend fun downloadJob(
+        initialJob: TransferJob,
+        userId: Long,
+        homeDc: Int,
+        onJobUpdate: suspend (TransferJob) -> Unit,
+    ) {
+        var job = initialJob.copy(
+            state = JobStateMachine.requireTransition(initialJob.state, JobState.RUNNING),
+            error = null,
+            updatedAtMs = System.currentTimeMillis(),
+        )
+        database.upsertTransferJob(job)
+        onJobUpdate(job)
+
+        try {
+            val fileId = job.fileId ?: throw EngineError.NotFound("ID file tidak ditemukan")
+            val detail = database.getFileDetail(fileId) ?: throw EngineError.NotFound("File tidak ditemukan di katalog")
+            if (detail.parts.isEmpty()) throw EngineError.NotFound("File tidak memiliki bagian Telegram")
+            val sortedParts = detail.parts.sortedBy { it.partNo }
+            var done = 0L
+
+            streamProvider.openOutput(job.localUri).use { out ->
+                for (part in sortedParts) {
+                    currentCoroutineContext().ensureActive()
+                    var currentPart = part
+                    var fileRef = database.loadPartFileRef(part.fileId, part.partNo)
+                    if (currentPart.tgDocId == null || currentPart.tgAccessHash == null || currentPart.tgDcId == null || fileRef == null) {
+                        refreshPartMetadata(userId, homeDc, listOf(currentPart))
+                        currentPart = database.getFileDetail(fileId)?.parts?.firstOrNull { it.partNo == part.partNo } ?: currentPart
+                        fileRef = database.loadPartFileRef(part.fileId, part.partNo) ?: ByteArray(0)
+                    }
+                    val docId = currentPart.tgDocId ?: throw IllegalStateException("Metadata dokumen Telegram tidak ditemukan untuk part ${part.partNo}")
+                    val accessHash = currentPart.tgAccessHash ?: throw IllegalStateException("access_hash dokumen tidak ditemukan untuk part ${part.partNo}")
+                    val dcId = currentPart.tgDcId ?: homeDc
+                    val expectedSize = currentPart.plainSize ?: Long.MAX_VALUE
+                    var offset = 0L
+                    while (offset < expectedSize) {
+                        currentCoroutineContext().ensureActive()
+                        val bytes = fetchChunkWithRefresh(
+                            userId = userId,
+                            homeDc = homeDc,
+                            part = currentPart.copy(tgDocId = docId, tgAccessHash = accessHash, tgDcId = dcId),
+                            initialFileRef = fileRef ?: ByteArray(0),
+                            alignedOffset = offset,
+                            limit = UploadGetFileAlignment.ONE_MIB,
+                        )
+                        fileRef = bytes.second
+                        val data = bytes.first
+                        if (data.isEmpty()) break
+                        val toWrite = if (expectedSize == Long.MAX_VALUE) data.size else minOf(data.size.toLong(), expectedSize - offset).toInt()
+                        out.write(data, 0, toWrite)
+                        offset += toWrite
+                        done += toWrite
+                        job = job.copy(doneBytes = done, updatedAtMs = System.currentTimeMillis())
+                        database.upsertTransferJob(job)
+                        onJobUpdate(job)
+                        if (data.size < UploadGetFileAlignment.ONE_MIB) break
+                    }
+                }
+                out.flush()
+            }
+            job = job.copy(
+                doneBytes = done,
+                sizeBytes = if (job.sizeBytes <= 0L) done else job.sizeBytes,
+                state = JobStateMachine.requireTransition(job.state, JobState.COMPLETED),
+                error = null,
+                updatedAtMs = System.currentTimeMillis(),
+            )
+            database.upsertTransferJob(job)
+            onJobUpdate(job)
+            logger.log("INFO", "Download", "Completed download '${job.name}' ($done bytes)")
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            val errMsg = AuthErrorFormatter.format(t)
+            logger.log("ERROR", "Download", "Download failed for '${job.name}': $errMsg")
+            val failed = job.copy(
+                state = if (JobStateMachine.canTransition(job.state, JobState.FAILED)) JobState.FAILED else job.state,
+                error = ErrorInfo(
+                    code = "DOWNLOAD_FAILED",
+                    category = ErrorCategory.TRANSFER,
+                    message = errMsg,
+                    retrySafe = true,
+                ),
+                updatedAtMs = System.currentTimeMillis(),
+            )
+            database.upsertTransferJob(failed)
+            onJobUpdate(failed)
+        }
+    }
+
+    fun createPartChunkFetcher(userId: Long, homeDc: Int): PartChunkFetcher {
+        val maxEntries = 16
+        val lru = object : LinkedHashMap<String, ByteArray>(maxEntries, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean = size > maxEntries
+        }
+        return object : PartChunkFetcher {
+            override fun fetchChunk(part: FilePartRecord, alignedOffset: Long, limit: Int): ByteArray {
+                val key = "${part.fileId}:${part.partNo}:$alignedOffset:$limit"
+                synchronized(lru) {
+                    lru[key]?.let { return it }
+                }
+                val bytes = runBlocking {
+                    var currentPart = part
+                    var fileRef = database.loadPartFileRef(part.fileId, part.partNo)
+                    if (currentPart.tgDocId == null || currentPart.tgAccessHash == null || fileRef == null) {
+                        refreshPartMetadata(userId, homeDc, listOf(currentPart))
+                        currentPart = database.getFileDetail(part.fileId)?.parts?.firstOrNull { it.partNo == part.partNo } ?: currentPart
+                        fileRef = database.loadPartFileRef(part.fileId, part.partNo) ?: ByteArray(0)
+                    }
+                    fetchChunkWithRefresh(userId, homeDc, currentPart, fileRef, alignedOffset, limit).first
+                }
+                synchronized(lru) {
+                    lru[key] = bytes
+                }
+                return bytes
+            }
+        }
+    }
+
+    private suspend fun fetchChunkWithRefresh(
+        userId: Long,
+        homeDc: Int,
+        part: FilePartRecord,
+        initialFileRef: ByteArray,
+        alignedOffset: Long,
+        limit: Int,
+    ): Pair<ByteArray, ByteArray> {
+        val docId = part.tgDocId ?: throw IllegalStateException("tg_doc_id kosong untuk part ${part.partNo}")
+        val accessHash = part.tgAccessHash ?: throw IllegalStateException("tg_access_hash kosong untuk part ${part.partNo}")
+        val dcId = part.tgDcId ?: homeDc
+        val loc = InputDocumentFileLocation(docId, accessHash, initialFileRef)
+        return try {
+            val res = clientPool.invokeWithMigration(
+                ownerKind = "user",
+                ownerId = userId,
+                homeDc = dcId,
+                function = ApiFunctions.uploadGetFile(loc, alignedOffset, limit, precise = false),
+                methodFamily = "upload",
+                lane = "dl",
+            )
+            when (res) {
+                is UploadFileResult.Data -> res.bytes to initialFileRef
+                is UploadFileResult.CdnRedirect -> throw IllegalStateException("File dialihkan ke Telegram CDN (DC${res.dcId}) yang belum didukung.")
+            }
+        } catch (e: MtprotoRpcException) {
+            if (e.rpcMessage.contains("FILE_REFERENCE_", ignoreCase = true)) {
+                val refreshedDoc = refreshPartMetadata(userId, homeDc, listOf(part)).values.firstOrNull()
+                    ?: throw e
+                val retryLoc = InputDocumentFileLocation(refreshedDoc.id, refreshedDoc.accessHash, refreshedDoc.fileReference)
+                val retryRes = clientPool.invokeWithMigration(
+                    ownerKind = "user",
+                    ownerId = userId,
+                    homeDc = refreshedDoc.dcId,
+                    function = ApiFunctions.uploadGetFile(retryLoc, alignedOffset, limit, precise = false),
+                    methodFamily = "upload",
+                    lane = "dl",
+                )
+                when (retryRes) {
+                    is UploadFileResult.Data -> retryRes.bytes to refreshedDoc.fileReference
+                    is UploadFileResult.CdnRedirect -> throw IllegalStateException("File dialihkan ke CDN (DC${retryRes.dcId}).")
+                }
+            } else {
+                throw e
+            }
+        }
+    }
+
+    suspend fun refreshPartMetadata(
+        userId: Long,
+        homeDc: Int,
+        parts: List<FilePartRecord>,
+    ): Map<Pair<String, Int>, TgDocumentInfo> {
+        if (parts.isEmpty()) return emptyMap()
+        val updated = LinkedHashMap<Pair<String, Int>, TgDocumentInfo>()
+        val byChannel = parts.groupBy { it.channelId }
+        for ((channelId, chParts) in byChannel) {
+            val chHash = resolveChannelAccessHash("user", userId, channelId) ?: continue
+            val inputChannel = InputChannel(channelId, chHash)
+            for (batch in chParts.chunked(100)) {
+                val ids = batch.map { it.messageId }.distinct()
+                val raw = runCatching {
+                    clientPool.invokeWithMigration(
+                        ownerKind = "user",
+                        ownerId = userId,
+                        homeDc = homeDc,
+                        function = ApiFunctions.channelsGetMessages(inputChannel, ids),
+                        methodFamily = "channels",
+                    )
+                }.getOrNull() ?: continue
+                val messagesById = DriveTlDecoder.extractMessages(raw).associateBy { it.id }
+                for (p in batch) {
+                    val doc = messagesById[p.messageId]?.document ?: continue
+                    database.updatePartMetadata(p.fileId, p.partNo, doc.id, doc.accessHash, doc.dcId, doc.size, doc.fileReference)
+                    updated[p.fileId to p.partNo] = doc
+                }
+            }
+        }
+        return updated
+    }
+
+    suspend fun backfillPartSizes(userId: Long, homeDc: Int): Int {
+        var totalUpdated = 0
+        while (true) {
+            val missing = database.listPartsMissingSize(200)
+            if (missing.isEmpty()) break
+            val updated = refreshPartMetadata(userId, homeDc, missing)
+            totalUpdated += updated.size
+            if (updated.isEmpty()) break
+        }
+        logger.log("INFO", "Backfill", "Updated metadata for $totalUpdated parts from Telegram")
+        return totalUpdated
+    }
+
+    suspend fun verifyRemoteFileSample(
+        userId: Long,
+        homeDc: Int,
+        detail: FileDetail,
+        fullRead: Boolean,
+    ): VerificationSampleResult {
+        val sortedParts = detail.parts.sortedBy { it.partNo }
+        if (sortedParts.isEmpty()) {
+            return VerificationSampleResult(
+                fileId = detail.item.id,
+                fileName = detail.item.name,
+                category = detail.item.category.name,
+                sizeBytes = detail.item.sizeBytes,
+                bytesRead = 0L,
+                passed = false,
+                integrityMode = "NO_PARTS",
+                errorCode = "NO_PARTS",
+                errorMessage = "Tidak ada part Telegram",
+            )
+        }
+        var totalRead = 0L
+        return try {
+            for (part in sortedParts) {
+                var p = part
+                var ref = database.loadPartFileRef(p.fileId, p.partNo)
+                if (p.tgDocId == null || p.tgAccessHash == null || ref == null) {
+                    refreshPartMetadata(userId, homeDc, listOf(p))
+                    p = database.getFileDetail(detail.item.id)?.parts?.firstOrNull { it.partNo == part.partNo } ?: p
+                    ref = database.loadPartFileRef(p.fileId, p.partNo) ?: ByteArray(0)
+                }
+                val size = p.plainSize ?: return VerificationSampleResult(
+                    fileId = detail.item.id,
+                    fileName = detail.item.name,
+                    category = detail.item.category.name,
+                    sizeBytes = detail.item.sizeBytes,
+                    bytesRead = totalRead,
+                    passed = false,
+                    integrityMode = "REMOTE_READ",
+                    errorCode = "MISSING_PART_SIZE",
+                    errorMessage = "Jalankan Backfill Part Sizes terlebih dahulu",
+                )
+                var safeRef: ByteArray = ref
+                if (fullRead) {
+                    var offset = 0L
+                    while (offset < size) {
+                        val (chunk, newRef) = fetchChunkWithRefresh(userId, homeDc, p, safeRef, offset, UploadGetFileAlignment.ONE_MIB)
+                        safeRef = newRef
+                        if (chunk.isEmpty()) break
+                        totalRead += chunk.size
+                        offset += chunk.size
+                        if (chunk.size < UploadGetFileAlignment.ONE_MIB) break
+                    }
+                } else {
+                    val (firstChunk, _) = fetchChunkWithRefresh(userId, homeDc, p, safeRef, 0L, UploadGetFileAlignment.ONE_MIB)
+                    totalRead += firstChunk.size
+                    if (size > UploadGetFileAlignment.ONE_MIB) {
+                        val (lastAligned, _) = UploadGetFileAlignment.alignBlockRequest((size - 1L).coerceAtLeast(0L))
+                        val (lastChunk, _) = fetchChunkWithRefresh(userId, homeDc, p, safeRef, lastAligned, UploadGetFileAlignment.ONE_MIB)
+                        totalRead += lastChunk.size
+                    }
+                }
+            }
+            VerificationSampleResult(
+                fileId = detail.item.id,
+                fileName = detail.item.name,
+                category = detail.item.category.name,
+                sizeBytes = detail.item.sizeBytes,
+                bytesRead = totalRead,
+                passed = true,
+                integrityMode = if (fullRead) "REMOTE_FULL_READ" else "REMOTE_EDGE_PROBE",
+            )
+        } catch (t: Throwable) {
+            VerificationSampleResult(
+                fileId = detail.item.id,
+                fileName = detail.item.name,
+                category = detail.item.category.name,
+                sizeBytes = detail.item.sizeBytes,
+                bytesRead = totalRead,
+                passed = false,
+                integrityMode = if (fullRead) "REMOTE_FULL_READ" else "REMOTE_EDGE_PROBE",
+                errorCode = "REMOTE_READ_FAILED",
+                errorMessage = AuthErrorFormatter.format(t),
+            )
+        }
+    }
+
+    suspend fun syncIndexChannel(userId: Long, homeDc: Int, readOnly: Boolean): SyncStatus {
+        val indexChannel = database.getIndexChannel() ?: return database.getSyncStatus()
+        val chHash = resolveChannelAccessHash("user", userId, indexChannel.channelId) ?: return database.getSyncStatus()
+        val peer = InputPeer.Channel(indexChannel.channelId, chHash)
+        val status = database.getSyncStatus()
+
+        if (!readOnly) {
+            val pending = database.listPendingSyncOutbox(200)
+            if (pending.isNotEmpty()) {
+                val ops = pending.map { row ->
+                    val obj = runCatching { json.parseToJsonElement(row.payloadJson).jsonObject }.getOrNull()
+                    SyncOp(
+                        opId = row.opId,
+                        deviceId = row.deviceId,
+                        lamportTs = row.lamportTs,
+                        kind = row.opKind,
+                        targetId = obj?.get("id")?.jsonPrimitive?.content.orEmpty(),
+                        name = obj?.get("name")?.jsonPrimitive?.content,
+                        parentId = obj?.get("parentId")?.jsonPrimitive?.content,
+                        bookmarked = obj?.get("bookmarked")?.jsonPrimitive?.booleanOrNull,
+                        viewPositionMs = obj?.get("pos")?.jsonPrimitive?.longOrNull,
+                        viewDurationMs = obj?.get("dur")?.jsonPrimitive?.longOrNull,
+                    )
+                }
+                val (wrapped, sha256) = SyncWireFormat.wrapPayload(merger.exportJsonl(ops))
+                val caption = SyncWireFormat.encodeDeltaCaption(
+                    devId = status.deviceId,
+                    fromLamport = ops.minOf { it.lamportTs },
+                    toLamport = ops.maxOf { it.lamportTs },
+                    ops = ops.size,
+                    sha256 = sha256,
+                )
+                val tgFileId = rng.nextLong().let { if (it == 0L) 1L else it }
+                val sliceCount = TransferPlanner.sliceCount(wrapped.size.toLong().coerceAtLeast(1L))
+                val md5 = MessageDigest.getInstance("MD5")
+                for (i in 0 until sliceCount) {
+                    val start = i * TransferPlanner.SLICE_SIZE_BYTES
+                    val end = minOf(wrapped.size, start + TransferPlanner.SLICE_SIZE_BYTES)
+                    val chunk = wrapped.copyOfRange(start, end)
+                    md5.update(chunk)
+                    clientPool.invokeWithMigration(
+                        ownerKind = "user",
+                        ownerId = userId,
+                        homeDc = homeDc,
+                        function = ApiFunctions.uploadSaveFilePart(tgFileId, i, chunk),
+                        methodFamily = "upload",
+                    )
+                }
+                val md5Hex = md5.digest().joinToString("") { "%02x".format(it) }
+                val raw = clientPool.invokeWithMigration(
+                    ownerKind = "user",
+                    ownerId = userId,
+                    homeDc = homeDc,
+                    function = ApiFunctions.messagesSendUploadedDocument(
+                        peer = peer,
+                        fileId = tgFileId,
+                        parts = sliceCount,
+                        storedName = "delta-${ops.maxOf { it.lamportTs }}.tdsy",
+                        mimeType = "application/octet-stream",
+                        isBig = false,
+                        randomId = rng.nextLong(),
+                        caption = caption,
+                        md5Checksum = md5Hex,
+                    ),
+                    methodFamily = "messages",
+                )
+                val msgId = DriveTlDecoder.extractMessageIdsFromUpdates(raw).firstOrNull()
+                database.markSyncOpsFlushed(pending.map { it.opId })
+                database.updateSyncCursors(null, msgId)
+                logger.log("INFO", "Sync", "Pushed ${ops.size} sync ops to index channel ${indexChannel.channelId} (msg=$msgId)")
+            }
+        }
+
+        // Pull recent delta messages from index channel.
+        val histRaw = runCatching {
+            clientPool.invokeWithMigration(
+                ownerKind = "user",
+                ownerId = userId,
+                homeDc = homeDc,
+                function = ApiFunctions.messagesGetHistory(peer, offsetId = 0, limit = 50),
+                methodFamily = "messages",
+            )
+        }.getOrNull() ?: return database.getSyncStatus()
+
+        val messages = DriveTlDecoder.extractMessages(histRaw)
+            .filter { it.text.startsWith("#td-delta-v1") && it.document != null }
+            .sortedBy { it.id }
+
+        var newestMsgId: Int? = status.lastDeltaMsgId
+        var appliedCount = 0
+        for (msg in messages) {
+            if (status.lastDeltaMsgId != null && msg.id <= status.lastDeltaMsgId!!) continue
+            val doc = msg.document ?: continue
+            val expectedSha = Regex("sha256=([0-9a-fA-F]{64})").find(msg.text)?.groupValues?.getOrNull(1) ?: continue
+            val data = runCatching {
+                val loc = InputDocumentFileLocation(doc.id, doc.accessHash, doc.fileReference)
+                val res = clientPool.invokeWithMigration(
+                    ownerKind = "user",
+                    ownerId = userId,
+                    homeDc = doc.dcId,
+                    function = ApiFunctions.uploadGetFile(loc, 0L, UploadGetFileAlignment.ONE_MIB),
+                    methodFamily = "upload",
+                )
+                (res as? UploadFileResult.Data)?.bytes
+            }.getOrNull() ?: continue
+            val rawJsonl = runCatching { SyncWireFormat.unwrapPayload(data, expectedSha) }.getOrNull() ?: continue
+            val ops = runCatching { merger.parseJsonl(rawJsonl) }.getOrDefault(emptyList())
+            for (op in ops) {
+                if (database.markOpAppliedIfNew(op.opId)) {
+                    appliedCount++
+                    runCatching { applyRemoteOp(op) }
+                }
+            }
+            if (newestMsgId == null || msg.id > newestMsgId) newestMsgId = msg.id
+        }
+        database.updateSyncCursors(null, newestMsgId)
+        if (appliedCount > 0) {
+            logger.log("INFO", "Sync", "Applied $appliedCount remote sync ops from index channel ${indexChannel.channelId}")
+        }
+        return database.getSyncStatus()
+    }
+
+    private suspend fun applyRemoteOp(op: SyncOp) {
+        if (op.targetId.isBlank()) return
+        database.applyRemoteSyncOpNoOutbox(
+            kind = op.kind,
+            targetId = op.targetId,
+            lamportTs = op.lamportTs,
+            originDeviceId = op.deviceId,
+            name = op.name,
+            parentId = op.parentId,
+            bookmarked = op.bookmarked,
+            viewPositionMs = op.viewPositionMs,
+            viewDurationMs = op.viewDurationMs,
+        )
+    }
+
+    /**
+     * Read-only paginated channel document scanner using the authenticated USER session.
+     * Bots cannot call messages.getHistory, so this strictly uses ownerKind = "user".
+     */
+    fun createChannelHistorySource(userId: Long, homeDc: Int): ChannelHistorySource =
+        object : ChannelHistorySource {
+            override suspend fun fetchDocumentPage(
+                channelId: Long,
+                offsetId: Int,
+                limit: Int,
+            ): Pair<List<vaultline.model.ScanCandidateMessage>, Boolean> {
+                val page = fetchHistoryPage(channelId, offsetId, limit)
+                return page.documents to page.hasMore
+            }
+
+            override suspend fun fetchHistoryPage(
+                channelId: Long,
+                offsetId: Int,
+                limit: Int,
+            ): ChannelHistoryPage {
+                val clampedLimit = limit.coerceIn(1, 100)
+                val chHash = resolveChannelAccessHash("user", userId, channelId)
+                    ?: runCatching {
+                        discoverAccountChannels(userId, homeDc, includeArchived = true, maxPagesPerFolder = 5)
+                        resolveChannelAccessHash("user", userId, channelId)
+                    }.getOrNull()
+                    ?: throw IllegalStateException("Access hash channel tidak ditemukan untuk $channelId. Coba jalankan Sinkronisasi Channel Akun terlebih dahulu.")
+                val peer = InputPeer.Channel(channelId, chHash)
+                val raw = clientPool.invokeWithMigration(
+                    ownerKind = "user",
+                    ownerId = userId,
+                    homeDc = homeDc,
+                    function = ApiFunctions.messagesGetHistory(peer, offsetId = offsetId, limit = clampedLimit),
+                    methodFamily = "messages",
+                )
+                val messages = DriveTlDecoder.extractMessages(raw)
+                val docs = messages.mapNotNull { msg ->
+                    val doc = msg.document ?: return@mapNotNull null
+                    val docFileName = doc.fileName?.trim()?.takeIf { it.isNotEmpty() }
+                    val captionName = msg.text.lineSequence().firstOrNull()?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("#") }
+                    val ext = when {
+                        doc.mimeType.contains("pdf", ignoreCase = true) -> ".pdf"
+                        doc.mimeType.contains("mp4", ignoreCase = true) -> ".mp4"
+                        doc.mimeType.contains("mkv", ignoreCase = true) || doc.mimeType.contains("matroska", ignoreCase = true) -> ".mkv"
+                        doc.mimeType.contains("zip", ignoreCase = true) -> ".zip"
+                        doc.mimeType.contains("jpeg", ignoreCase = true) -> ".jpg"
+                        doc.mimeType.contains("png", ignoreCase = true) -> ".png"
+                        doc.mimeType.contains("epub", ignoreCase = true) -> ".epub"
+                        else -> ".bin"
+                    }
+                    val safeName = vaultline.model.PathSanitizer.sanitizeFileName(
+                        docFileName ?: captionName ?: "msg_${msg.id}$ext",
+                        fallback = "msg_${msg.id}$ext",
+                    )
+                    vaultline.model.ScanCandidateMessage(
+                        channelId = channelId,
+                        messageId = msg.id,
+                        docId = doc.id,
+                        accessHash = doc.accessHash,
+                        dcId = doc.dcId,
+                        fileName = safeName,
+                        mimeType = doc.mimeType,
+                        sizeBytes = doc.size,
+                        dateEpochSec = doc.date,
+                        fileRefHex = doc.fileReference.joinToString("") { "%02x".format(it) },
+                    )
+                }
+                return ChannelHistoryPage(
+                    documents = docs,
+                    rawMessageCount = messages.size,
+                    oldestMessageId = messages.minOfOrNull { it.id },
+                    hasMore = messages.size >= clampedLimit,
+                )
+            }
+        }
+
+    suspend fun executePendingDeletes(userId: Long, homeDc: Int, graceHours: Int): Int {
+        val now = System.currentTimeMillis()
+        val expired = database.listPendingDeletes(graceHours).filter { it.executeAfterMs <= now }
+        if (expired.isEmpty()) return 0
+        var deletedCount = 0
+        for ((channelId, items) in expired.groupBy { it.channelId }) {
+            val chHash = resolveChannelAccessHash("user", userId, channelId) ?: continue
+            val inputChannel = InputChannel(channelId, chHash)
+            for (batch in items.chunked(100)) {
+                val ids = batch.map { it.messageId }
+                val res = runCatching {
+                    clientPool.invokeWithMigration(
+                        ownerKind = "user",
+                        ownerId = userId,
+                        homeDc = homeDc,
+                        function = ApiFunctions.channelsDeleteMessages(inputChannel, ids),
+                        methodFamily = "channels",
+                    )
+                }
+                if (res.isSuccess) {
+                    for (entry in batch) {
+                        database.cancelPendingDelete(entry.channelId, entry.messageId)
+                        deletedCount++
+                    }
+                }
+            }
+        }
+        if (deletedCount > 0) {
+            logger.log("INFO", "Purge", "Executed $deletedCount expired remote Telegram deletes")
+        }
+        return deletedCount
+    }
+
+    private fun readExactUpTo(input: InputStream, maxBytes: Int): ByteArray {
+        val buf = ByteArray(maxBytes)
+        var offset = 0
+        while (offset < maxBytes) {
+            val n = input.read(buf, offset, maxBytes - offset)
+            if (n <= 0) break
+            offset += n
+        }
+        return if (offset == maxBytes) buf else buf.copyOf(offset)
+    }
+
+    private fun guessMimeType(name: String): String {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return when (ext) {
+            "mp4", "m4v" -> "video/mp4"
+            "mkv" -> "video/x-matroska"
+            "mov" -> "video/quicktime"
+            "webm" -> "video/webm"
+            "mp3" -> "audio/mpeg"
+            "m4a", "aac" -> "audio/mp4"
+            "flac" -> "audio/flac"
+            "ogg", "opus" -> "audio/ogg"
+            "wav" -> "audio/wav"
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            "pdf" -> "application/pdf"
+            "txt", "md", "log" -> "text/plain"
+            "json" -> "application/json"
+            "zip" -> "application/zip"
+            else -> "application/octet-stream"
+        }
+    }
+
+    private fun categorize(name: String): FileCategory {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return when (ext) {
+            "mp4", "m4v", "mkv", "mov", "webm", "avi" -> FileCategory.VIDEO
+            "mp3", "m4a", "aac", "flac", "ogg", "opus", "wav" -> FileCategory.AUDIO
+            "jpg", "jpeg", "png", "webp", "gif", "heic", "bmp" -> FileCategory.IMAGE
+            "pdf", "txt", "md", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv" -> FileCategory.DOCUMENT
+            "zip", "rar", "7z", "tar", "gz", "xz" -> FileCategory.ARCHIVE
+            else -> FileCategory.OTHER
+        }
+    }
+}

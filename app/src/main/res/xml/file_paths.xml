@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  @license
+  Copyright 2027 Sikik AAAA x CPPxCBBxADB
+  Apache-2.0
+  AMAN AAAA KETUAAA
+
+  Whitelist folder logs/ dan cache exports/ buat FileProvider supaya share log diagnostik aman tanpa buka direktori internal lain.
+-->
+<paths>
+    <files-path name="logs_export" path="logs/" />
+    <cache-path name="shared_cache" path="exports/" />
+    <cache-path name="account_cache" path="accounts/" />
+</paths>

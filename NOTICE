@@ -1,0 +1,7 @@
+Vaultline
+Clean-room Apache-2.0 Android Kotlin implementation.
+
+Telegram MTProto TL schemas (mtproto.tl, api.tl) and public RSA keys are derived from
+official Telegram Desktop protocol specifications (telegramdesktop/tdesktop).
+
+No code is copied from teldrive, gotd/td, TDLib, Telethon, or Pyrogram.

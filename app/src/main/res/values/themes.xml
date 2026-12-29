@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  @license
+  Copyright 2027 Sikik AAAA x CPPxCBBxADB
+  Apache-2.0
+  AMAN AAAA KETUAAA
+
+  Style dasar NoActionBar buat window Android sebelum Jetpack Compose ambil alih seluruh theming di layar.
+-->
+<resources>
+    <style name="Theme.Vaultline" parent="android:Theme.Material.NoActionBar" />
+</resources>
