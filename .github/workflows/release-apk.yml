@@ -1,0 +1,340 @@
+# @license
+# Copyright 2027 Sikik AAAA x CPPxCBBxADB
+# SPDX-License-Identifier: Apache-2.0
+#
+# Workflow GitHub Actions buat build APK Vaultline (release/debug), cek tanda tangan, lalu rilis otomatis ke GitHub Releases tiap ada tag v* atau trigger manual.
+
+name: Release Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Nama tag rilis (kosongkan untuk otomatis pakai v<versionName>)'
+        required: false
+        default: ''
+        type: string
+      create_release:
+        description: 'Buat / perbarui GitHub Release otomatis'
+        required: false
+        default: true
+        type: boolean
+      build_type:
+        description: 'Tipe APK yang di-build'
+        required: false
+        default: 'release'
+        type: choice
+        options:
+          - release
+          - debug
+      run_unit_tests:
+        description: 'Jalankan unit test sebelum build APK'
+        required: false
+        default: false
+        type: boolean
+      prerelease:
+        description: 'Tandai rilis sebagai pre-release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build & Release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 37 & Build Tools
+        run: |
+          SDKMANAGER_BIN="$(command -v sdkmanager || echo "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager")"
+          if [ ! -x "$SDKMANAGER_BIN" ]; then
+            echo "::error::sdkmanager tidak ditemukan di runner."
+            exit 1
+          fi
+          yes | "$SDKMANAGER_BIN" --licenses > /dev/null 2>&1 || true
+          if ! "$SDKMANAGER_BIN" "platforms;android-37.0" "build-tools;37.0.0"; then
+            echo "Mencoba ulang dengan pembaruan indeks SDK..."
+            "$SDKMANAGER_BIN" --update > /dev/null 2>&1 || true
+            "$SDKMANAGER_BIN" "platforms;android-37.0" "build-tools;37.0.0" || "$SDKMANAGER_BIN" "platforms;android-37" "build-tools;37.0.0"
+          fi
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Resolve version & release metadata
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag_name }}
+          INPUT_BUILD_TYPE: ${{ inputs.build_type }}
+          INPUT_CREATE_RELEASE: ${{ inputs.create_release }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          INPUT_RUN_TESTS: ${{ inputs.run_unit_tests }}
+        run: |
+          VERSION_NAME="$(grep -m1 -E '^\s*versionName\s*=' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/' || true)"
+          VERSION_CODE="$(grep -m1 -E '^\s*versionCode\s*=' app/build.gradle.kts | sed -E 's/.*=\s*([0-9]+).*/\1/' || true)"
+          if [ -z "$VERSION_NAME" ]; then
+            VERSION_NAME="1.0.0"
+          fi
+          if [ -z "$VERSION_CODE" ]; then
+            VERSION_CODE="1"
+          fi
+
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            BUILD_TYPE="release"
+            CREATE_RELEASE="true"
+            PRERELEASE="false"
+            RUN_TESTS="false"
+          else
+            if [ -n "$INPUT_TAG" ]; then
+              TAG_NAME="$INPUT_TAG"
+            else
+              TAG_NAME="v${VERSION_NAME}"
+            fi
+            BUILD_TYPE="${INPUT_BUILD_TYPE:-release}"
+            CREATE_RELEASE="${INPUT_CREATE_RELEASE:-true}"
+            PRERELEASE="${INPUT_PRERELEASE:-false}"
+            RUN_TESTS="${INPUT_RUN_TESTS:-false}"
+          fi
+
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "build_type=${BUILD_TYPE}" >> "$GITHUB_OUTPUT"
+          echo "create_release=${CREATE_RELEASE}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "run_tests=${RUN_TESTS}" >> "$GITHUB_OUTPUT"
+
+          echo "Target build: type=${BUILD_TYPE}, tag=${TAG_NAME}, version=${VERSION_NAME} (${VERSION_CODE}), release=${CREATE_RELEASE}"
+
+      - name: Prepare signing keystore
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          BUILD_TYPE: ${{ steps.meta.outputs.build_type }}
+        run: |
+          if [ "$BUILD_TYPE" = "debug" ]; then
+            DEBUG_KS="${GITHUB_WORKSPACE}/debug.keystore"
+            if [ ! -f "$DEBUG_KS" ]; then
+              echo "Membuat debug.keystore sementara untuk build debug..."
+              keytool -genkeypair -noprompt \
+                -keystore "$DEBUG_KS" \
+                -storetype JKS \
+                -alias androiddebugkey \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -storepass android \
+                -keypass android \
+                -dname "CN=Android Debug,O=Android,C=US"
+              echo "cleanup_debug_ks=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "cleanup_debug_ks=false" >> "$GITHUB_OUTPUT"
+            fi
+            echo "signing_mode=debug" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          KEYSTORE_FILE="${RUNNER_TEMP}/release-keystore.jks"
+          HAS_KS=0
+          HAS_SP=0
+          HAS_KP=0
+          [ -n "$KEYSTORE_BASE64" ] && HAS_KS=1
+          [ -n "$STORE_PASSWORD" ] && HAS_SP=1
+          [ -n "$KEY_PASSWORD" ] && HAS_KP=1
+
+          if [ "$HAS_KS" -eq 1 ] && [ "$HAS_SP" -eq 1 ] && [ "$HAS_KP" -eq 1 ]; then
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$KEYSTORE_FILE"
+            if ! keytool -list -keystore "$KEYSTORE_FILE" -storepass "$STORE_PASSWORD" -alias upload > /dev/null 2>&1; then
+              echo "::error::Keystore gagal diverifikasi. Pastikan KEYSTORE_BASE64 valid, STORE_PASSWORD benar, dan keystore memiliki alias 'upload'."
+              rm -f "$KEYSTORE_FILE"
+              exit 1
+            fi
+            echo "KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=${STORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${KEY_PASSWORD}" >> "$GITHUB_ENV"
+            echo "signing_mode=secret" >> "$GITHUB_OUTPUT"
+            echo "Menggunakan release keystore dari GitHub Secrets."
+          elif [ "$HAS_KS" -eq 0 ] && [ "$HAS_SP" -eq 0 ] && [ "$HAS_KP" -eq 0 ]; then
+            TEMP_PASS="$(openssl rand -hex 24)"
+            echo "::add-mask::${TEMP_PASS}"
+            keytool -genkeypair -noprompt \
+              -keystore "$KEYSTORE_FILE" \
+              -storetype JKS \
+              -alias upload \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 3650 \
+              -storepass "$TEMP_PASS" \
+              -keypass "$TEMP_PASS" \
+              -dname "CN=Vaultline CI Release,O=Vaultline,C=ID"
+            echo "KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=${TEMP_PASS}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${TEMP_PASS}" >> "$GITHUB_ENV"
+            echo "signing_mode=temporary" >> "$GITHUB_OUTPUT"
+            echo "::warning::Secrets KEYSTORE_BASE64/STORE_PASSWORD/KEY_PASSWORD belum diatur. APK ditandatangani dengan kunci sementara agar rilis tetap berjalan."
+          else
+            echo "::error::Konfigurasi secrets signing tidak lengkap. Isi KETIGA secret sekaligus: KEYSTORE_BASE64, STORE_PASSWORD, dan KEY_PASSWORD (alias wajib: 'upload')."
+            exit 1
+          fi
+
+      - name: Run unit tests (optional)
+        if: steps.meta.outputs.run_tests == 'true'
+        run: |
+          ./gradlew :core:model:test :core:db:test :core:importer:test :core:engine:test :core:client:test :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Build APK
+        id: build
+        env:
+          BUILD_TYPE: ${{ steps.meta.outputs.build_type }}
+          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
+        run: |
+          if [ "$BUILD_TYPE" = "debug" ]; then
+            ./gradlew :app:assembleDebug --no-daemon --stacktrace
+            APK_DIR="app/build/outputs/apk/debug"
+          else
+            ./gradlew :app:assembleRelease --no-daemon --stacktrace
+            APK_DIR="app/build/outputs/apk/release"
+          fi
+
+          SOURCE_APK="$(find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' ! -name '*unsigned*' | head -n 1)"
+          if [ -z "$SOURCE_APK" ]; then
+            echo "::error::File APK yang sudah ditandatangani tidak ditemukan di ${APK_DIR}."
+            ls -la "$APK_DIR" || true
+            exit 1
+          fi
+
+          SAFE_TAG="$(printf '%s' "$TAG_NAME" | tr -cd 'A-Za-z0-9._-')"
+          [ -z "$SAFE_TAG" ] && SAFE_TAG="latest"
+          OUT_DIR="${RUNNER_TEMP}/release-assets"
+          mkdir -p "$OUT_DIR"
+          APK_NAME="Vaultline-${SAFE_TAG}-${BUILD_TYPE}.apk"
+          OUT_APK="${OUT_DIR}/${APK_NAME}"
+
+          cp "$SOURCE_APK" "$OUT_APK"
+          (cd "$OUT_DIR" && sha256sum "$APK_NAME" > "${APK_NAME}.sha256")
+          SHA256_VAL="$(cut -d' ' -f1 "${OUT_APK}.sha256")"
+          APK_SIZE="$(du -h "$OUT_APK" | cut -f1)"
+
+          echo "out_dir=${OUT_DIR}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_path=${OUT_APK}" >> "$GITHUB_OUTPUT"
+          echo "sha256_path=${OUT_APK}.sha256" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256_VAL}" >> "$GITHUB_OUTPUT"
+          echo "apk_size=${APK_SIZE}" >> "$GITHUB_OUTPUT"
+
+          echo "Berhasil build ${APK_NAME} (${APK_SIZE})"
+
+      - name: Verify APK signature
+        env:
+          OUT_APK: ${{ steps.build.outputs.apk_path }}
+        run: |
+          APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -type f -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$APKSIGNER" ] && [ -x "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs "$OUT_APK"
+          else
+            echo "::warning::apksigner tidak ditemukan; melewati verifikasi tanda tangan eksplisit."
+          fi
+
+      - name: Prepare release notes
+        env:
+          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          BUILD_TYPE: ${{ steps.meta.outputs.build_type }}
+          APK_NAME: ${{ steps.build.outputs.apk_name }}
+          APK_SIZE: ${{ steps.build.outputs.apk_size }}
+          SHA256_VAL: ${{ steps.build.outputs.sha256 }}
+          SIGNING_MODE: ${{ steps.signing.outputs.signing_mode }}
+        run: |
+          NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
+          cat > "$NOTES_FILE" <<EOF
+          ## Vaultline ${TAG_NAME}
+
+          - **Versi aplikasi:** \`${VERSION_NAME}\` (versionCode \`${VERSION_CODE}\`)
+          - **Tipe build:** \`${BUILD_TYPE}\` (\`arm64-v8a\`)
+          - **Berkas APK:** \`${APK_NAME}\` (${APK_SIZE})
+          - **SHA-256:** \`${SHA256_VAL}\`
+          EOF
+
+          if [ "$SIGNING_MODE" = "temporary" ]; then
+            cat >> "$NOTES_FILE" <<'EOF'
+
+          > **Catatan Tanda Tangan:** APK ini ditandatangani dengan keystore sementara karena GitHub Secrets (`KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`) belum diatur. Jika sebelumnya sudah menginstal build sementara lain, hapus instalasi lama terlebih dahulu sebelum memasang versi ini.
+          EOF
+          elif [ "$SIGNING_MODE" = "debug" ]; then
+            cat >> "$NOTES_FILE" <<'EOF'
+
+          > **Catatan:** Ini adalah build `debug` (tidak di-minify).
+          EOF
+          fi
+
+          cat "$NOTES_FILE" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.build.outputs.apk_name }}
+          path: |
+            ${{ steps.build.outputs.apk_path }}
+            ${{ steps.build.outputs.sha256_path }}
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Create or update GitHub Release
+        if: steps.meta.outputs.create_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag_name }}
+          target_commitish: ${{ github.sha }}
+          name: Vaultline ${{ steps.meta.outputs.tag_name }}
+          body_path: ${{ runner.temp }}/release-notes.md
+          draft: false
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
+          generate_release_notes: true
+          make_latest: ${{ steps.meta.outputs.prerelease == 'true' && 'false' || 'true' }}
+          files: |
+            ${{ steps.build.outputs.apk_path }}
+            ${{ steps.build.outputs.sha256_path }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Clean up temporary keystore files
+        if: always()
+        env:
+          CLEANUP_DEBUG_KS: ${{ steps.signing.outputs.cleanup_debug_ks }}
+        run: |
+          rm -f "${RUNNER_TEMP}/release-keystore.jks"
+          if [ "$CLEANUP_DEBUG_KS" = "true" ]; then
+            rm -f "${GITHUB_WORKSPACE}/debug.keystore"
+          fi
