@@ -7,7 +7,7 @@
 package com.example.ui.components
 
 /**
- * Koleksi komponen UI reusable Vaultline: card grup rounded ala M3, DockedBottomNavBar nempel rapi di bawah, ReadOnlyBanner, grafik segmen kategori, generator matriks QR via ZXing, sampai VaultPullToRefreshBox yang springy buat empat tab utama.
+ * Koleksi komponen UI reusable Vaultline: card grup rounded ala M3, DockedBottomNavBar nempel rapi di bawah, grafik segmen kategori, generator matriks QR via ZXing, sampai VaultPullToRefreshBox yang springy buat empat tab utama.
  */
 
 import androidx.compose.animation.AnimatedContent
@@ -309,105 +309,6 @@ fun <T> DockedBottomNavBar(
     }
 }
 
-@Composable
-fun ReadOnlyBanner(
-    readOnly: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-) {
-    val bg by animateColorAsState(
-        targetValue = if (readOnly) {
-            StatusWarnColor.copy(alpha = 0.14f)
-        } else {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
-        },
-        animationSpec = tween(220),
-        label = "banner_bg",
-    )
-    val warnFg = statusWarnForeground()
-    val fg by animateColorAsState(
-        targetValue = if (readOnly) {
-            warnFg
-        } else {
-            MaterialTheme.colorScheme.primary
-        },
-        animationSpec = tween(220),
-        label = "banner_fg",
-    )
-    val titleColor by animateColorAsState(
-        targetValue = if (readOnly) {
-            MaterialTheme.colorScheme.onSurface
-        } else {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        },
-        animationSpec = tween(220),
-        label = "banner_title",
-    )
-    val interactionSource = remember { MutableInteractionSource() }
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(
-                if (onClick != null) {
-                    Modifier
-                        .pressScale(interactionSource, pressedScale = 0.985f)
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = ripple(),
-                            onClick = onClick,
-                        )
-                } else {
-                    Modifier
-                },
-            ),
-        color = bg,
-        shape = RoundedCornerShape(20.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AnimatedContent(
-                targetState = readOnly,
-                transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
-                label = "lock_icon_swap",
-            ) { isLocked ->
-                Icon(
-                    imageVector = if (isLocked) VaultIcons.Lock else VaultIcons.Unlock,
-                    contentDescription = null,
-                    tint = fg,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(if (readOnly) R.string.banner_read_only_title else R.string.banner_read_write_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = titleColor,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(modifier = Modifier.height(1.dp))
-                Text(
-                    text = stringResource(if (readOnly) R.string.banner_read_only_body else R.string.banner_read_write_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (onClick != null) {
-                Icon(
-                    imageVector = VaultIcons.ChevronRight,
-                    contentDescription = null,
-                    tint = fg.copy(alpha = 0.8f),
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-    }
-}
 
 @Composable
 fun AnimatedMetricText(

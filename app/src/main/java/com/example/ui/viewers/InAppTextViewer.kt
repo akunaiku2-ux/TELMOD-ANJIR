@@ -94,7 +94,6 @@ private const val TEXT_CHUNK_BYTES = 512 * 1024
 fun InAppTextViewer(
     file: FileItem,
     engine: DriveEngine,
-    readOnlyMode: Boolean,
     onBack: () -> Unit,
     onSaveNote: (FileItem, String) -> Unit,
     onSaveLocal: (String, String) -> Unit,
@@ -197,7 +196,7 @@ fun InAppTextViewer(
                             Icon(Icons.Outlined.TableChart, contentDescription = stringResource(R.string.text_toggle_table))
                         }
                     }
-                    if (isMarkdown && !readOnlyMode) {
+                    if (isMarkdown) {
                         val editLargeDisabledMsg = stringResource(R.string.text_edit_large_disabled)
                         IconButton(
                             onClick = {

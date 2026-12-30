@@ -14,17 +14,13 @@
     <string name="nav_transfers">Transfers</string>
     <string name="nav_tools">Tools</string>
 
-    <string name="banner_read_only_title">Safe Mode Active</string>
-    <string name="banner_read_only_body">Files can be viewed and downloaded safely. Uploads and deletions are paused until you allow them.</string>
-    <string name="banner_read_write_title">Edit &amp; Upload Enabled</string>
-    <string name="banner_read_write_body">You can upload, rename, move, and delete files. Permanent deletions still wait in Trash first.</string>
 
     <string name="home_subtitle">Serverless MTProto 2.0 archive</string>
     <string name="home_storage_files">Files</string>
     <string name="home_storage_folders">Folders</string>
     <string name="home_storage_parts">Parts</string>
     <string name="home_storage_size">Catalog Size</string>
-    <string name="home_encryption_note">Archive encryption: 0% unencrypted binary parts</string>
+    <string name="home_encryption_note">Breakdown calculated across all active catalog files</string>
     <string name="home_continue_watching">Continue Watching</string>
     <string name="home_recent">Recent Files</string>
     <string name="home_quick_actions">Archive Controls</string>
@@ -57,8 +53,6 @@
     <string name="action_delete">Delete</string>
     <string name="action_close">Close</string>
     <string name="action_confirm">Confirm</string>
-    <string name="action_unlock_writes">Allow Edit &amp; Delete</string>
-    <string name="action_lock_read_only">Lock Safe Mode</string>
     <string name="action_verify_sample">Quick File Check</string>
     <string name="action_backfill_sizes">Fill File Sizes</string>
     <string name="action_health_check">Test Connection</string>
@@ -158,7 +152,6 @@
 
     <string name="importer_command_hint">Export command:</string>
     <string name="importer_pick_file">Select Backup File (.sql / .jsonl)</string>
-    <string name="importer_unlock_phrase_label">Type \"BUKA TULIS\" to enable editing</string>
     <string name="importer_sample_disclaimer">Verify samples or fill missing file sizes.</string>
     <string name="importer_verdict">Import Result</string>
     <string name="importer_encrypted_rows">Encrypted files skipped</string>
@@ -317,7 +310,6 @@
     <string name="accounts_switch">Switch</string>
     <string name="accounts_active">Active</string>
     <string name="accounts_premium">Premium</string>
-    <string name="accounts_readonly">Read-only</string>
     <string name="accounts_remove">Remove</string>
     <string name="accounts_remove_title">Remove Account?</string>
     <string name="accounts_remove_body">Sign out and remove \"%1$s\" from the account registry. Optionally delete its local cache and database folder.</string>
@@ -349,7 +341,6 @@
     <string name="downloads_auto_stop_seed">Stop seeding automatically on complete</string>
     <string name="downloads_dht_notice">DHT is disabled in this build. Only tracker-backed HTTP/HTTPS/UDP torrents and magnet links with tracker URLs (tr=) can discover peers.</string>
     <string name="downloads_cellular_warning">Cellular connection detected. Large downloads or uploads may consume mobile data quota.</string>
-    <string name="downloads_readonly_blocked">Read-only mode is active. Disable direct pipe / auto-upload or unlock write mode first.</string>
     <string name="downloads_start">Start Download</string>
     <string name="downloads_confirm_intent_title">Confirm Incoming Torrent</string>
     <string name="downloads_confirm_intent_body">Review the magnet link or torrent before starting. Nothing will be uploaded automatically without your confirmation.</string>
@@ -371,7 +362,6 @@
     <string name="scanner_imported_warning_title">Imported Channel File</string>
     <string name="scanner_imported_warning_body">This item was imported from an existing Telegram channel (not uploaded by Vaultline). Purging it will queue deletion of the original channel message!</string>
     <string name="scanner_complete_badge">Complete</string>
-    <string name="scanner_readonly_hint">Read-Only Mode is active. Disable it in Settings to import scanned items into your catalog.</string>
 
     <string name="channels_discover_title">Scan Telegram Account Channels</string>
     <string name="channels_discover_body">Pull all channels and supergroups from your account (including archived chats) via read-only MTProto sync, or scan files across all of them.</string>
@@ -393,7 +383,7 @@
     <string name="channels_scan_report_row">%1$s · %2$d found (%3$d messages scanned)</string>
 
     <string name="encryption_title">Drive Encryption (Opt-in)</string>
-    <string name="encryption_legacy_banner">Your existing 200 TB Teldrive archive remains 100% unencrypted and untouched. TDE1 applies strictly to new files you choose to encrypt.</string>
+    <string name="encryption_legacy_banner">Existing unencrypted files remain untouched. TDE1 applies strictly to new files you choose to encrypt.</string>
     <string name="encryption_create_key">Create TDE1 Key &amp; Backup</string>
     <string name="encryption_key_label">Key label</string>
     <string name="encryption_key_hint">Passphrase hint (stored in TDKB header)</string>
@@ -435,9 +425,7 @@
     <string name="accounts_manage_hint">Tap to manage or add account</string>
     <string name="home_sign_in_chip">Sign In</string>
     <string name="importer_offline_section">Offline Dump (.sql / .jsonl)</string>
-    <string name="importer_advanced_section">Tools &amp; Write Mode</string>
-    <string name="tools_badge_safe">Safe</string>
-    <string name="tools_badge_write">Edit</string>
+    <string name="importer_advanced_section">Advanced Tools</string>
     <string name="tools_badge_active">Active</string>
 
     <string name="player_seek_back_10">-10 sec</string>
@@ -551,7 +539,6 @@
 
     <string name="home_quick_connect">Connect</string>
     <string name="home_quick_import">Import Teldrive</string>
-    <string name="home_quick_safe_mode">Safe Mode</string>
     <string name="home_onboard_title">Quick Start</string>
     <string name="home_onboard_step1">Sign in with your Telegram account</string>
     <string name="home_onboard_step2">Pick a channel or import from Teldrive</string>
@@ -650,7 +637,6 @@
     <string name="msg_biometric_failed">Authentication failed. Please try again.</string>
     <string name="backup_run_now">Run Backup Now</string>
     <string name="backup_ran_result">Queued %1$d file(s), skipped %2$d duplicate(s)</string>
-    <string name="backup_readonly_skip">Safe Mode is active. Unlock write access to run backups.</string>
     <string name="backup_auth_required">Sign in to Telegram before running backups.</string>
     <string name="shares_copy_hash_cd">Copy redacted token hash</string>
     <string name="shares_hash_copied_notice">Copied redacted hash preview (original token is not stored locally)</string>
@@ -684,8 +670,6 @@
     <string name="msg_samples_passed">Sample verification passed</string>
     <string name="msg_samples_issues">Sample verification reported issues</string>
     <string name="msg_backfilled_parts">Backfilled %1$d part(s)</string>
-    <string name="msg_write_unlocked">Write mode unlocked</string>
-    <string name="msg_readonly_enabled">Read-only mode enabled</string>
     <string name="msg_bot_added">Bot added</string>
     <string name="msg_bot_removed">Bot removed; auto-demote queued</string>
     <string name="msg_preset_applied">Preset applied</string>
@@ -729,4 +713,55 @@
     <string name="properties_archive_entries">Archive entries</string>
     <string name="properties_loaded_bytes">Loaded preview</string>
     <string name="properties_encoding">Encoding</string>
+
+    <string name="home_storage_breakdown_title">By file type</string>
+    <string name="home_storage_empty_breakdown">No active files indexed yet</string>
+    <string name="home_storage_file_count">%1$d files</string>
+    <string name="home_category_video">Videos</string>
+    <string name="home_category_image">Images</string>
+    <string name="home_category_audio">Audio</string>
+    <string name="home_category_document">Documents</string>
+    <string name="home_category_archive">Archives</string>
+    <string name="home_category_other">Other</string>
+    <string name="home_primary_channel_label">Primary upload channel</string>
+    <string name="home_encrypted_files_note">%1$d encrypted file(s)</string>
+    <string name="home_unencrypted_files_note">Standard unencrypted binary storage</string>
+
+    <string name="msg_channel_selected">Primary upload channel updated</string>
+    <string name="msg_index_channel_updated">Metadata index channel updated</string>
+
+    <string name="channels_search_hint">Search title, @username, or channel ID</string>
+    <string name="channels_filter_linked">Linked DB</string>
+    <string name="channels_role_primary">Primary upload</string>
+    <string name="channels_role_index">Index metadata</string>
+    <string name="channels_access_ready">Access Ready</string>
+    <string name="channels_access_missing">Sync Needed</string>
+    <string name="channels_indexed_stats">%1$d files · %2$d parts · %3$s</string>
+    <string name="channels_id_label">ID: %1$d</string>
+    <string name="channels_action_set_primary">Set Primary</string>
+    <string name="channels_action_set_index">Set Index</string>
+    <string name="channels_action_open_scanner">Scan</string>
+    <string name="channels_rollover_options">Auto-rollover settings</string>
+    <string name="channels_create_role_label">Channel role</string>
+    <string name="channels_create_role_storage">File storage</string>
+    <string name="channels_create_role_index">Metadata index</string>
+    <string name="channels_create_make_primary">Set as primary upload channel immediately</string>
+    <string name="channels_confirm_index_as_primary_title">Use Index Channel for uploads?</string>
+    <string name="channels_confirm_index_as_primary_body">This channel is currently assigned as your metadata index channel. Using the same channel for large file uploads is not recommended. Continue anyway?</string>
+    <string name="channels_confirm_continue">Continue</string>
+
+    <string name="scanner_scan_newest">Scan Newest</string>
+    <string name="scanner_scan_older">Scan Older</string>
+    <string name="scanner_select_all">Select All</string>
+    <string name="scanner_clear_selection">Clear</string>
+    <string name="scanner_selected_summary">%1$d selected · %2$s</string>
+    <string name="scanner_channel_prefix">Channel: %1$s</string>
+
+    <string name="importer_rules_title">How channel &amp; account binding works</string>
+    <string name="importer_rules_channel">Every imported file remains bound to its original channel_id and message_id from PostgreSQL. Switching Primary Channel on Home only changes where new uploads go.</string>
+    <string name="importer_rules_account">You can import a database from another account to inspect its catalog locally, because each Vaultline account uses an isolated SQLite vault. However, streaming, downloading, and scanning only work if the signed-in Telegram account has access to the source channel.</string>
+    <string name="importer_mismatch_title">Different source account detected</string>
+    <string name="importer_mismatch_body">Source DB user_id: %1$s · Active Telegram user_id: %2$s. Local browsing works, but downloading/streaming requires this account to have access to the bound channels.</string>
+    <string name="importer_bound_channels_label">Bound channels in catalog: %1$d</string>
+    <string name="importer_open_channels">Manage Channels</string>
 </resources>

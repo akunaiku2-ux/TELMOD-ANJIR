@@ -37,7 +37,6 @@ data class BackupRunSummary(
     val rulesEligible: Int = 0,
     val queuedUploads: Int = 0,
     val skippedDuplicates: Int = 0,
-    val skippedReadOnly: Boolean = false,
     val skippedUnauthenticated: Boolean = false,
 )
 
@@ -50,9 +49,6 @@ object BackupExecutor {
         engine: DriveGateway,
         force: Boolean = false,
     ): BackupRunSummary {
-        if (engine.settings.value.readOnlyMode) {
-            return BackupRunSummary(skippedReadOnly = true)
-        }
         if (engine.authState.value.step != AuthStep.AUTHENTICATED) {
             return BackupRunSummary(skippedUnauthenticated = true)
         }
@@ -246,7 +242,6 @@ class DeltaSyncWorker(appContext: Context, params: WorkerParameters) : Coroutine
 class TrashPurgeWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as? VaultlineApp ?: return Result.failure()
-        if (app.engine.settings.value.readOnlyMode) return Result.success()
         return runCatching {
             val removed = app.engine.drainPendingDeletes()
             if (removed > 0) {

@@ -49,7 +49,7 @@ class MainActivityLaunchTest {
             composeTestRule.onNodeWithTag("nav_transfers").assertExists()
             composeTestRule.onNodeWithTag("nav_tools").assertExists()
             composeTestRule.onNodeWithTag("home_import_button").assertExists()
-            composeTestRule.onNodeWithTag("read_only_banner").assertExists()
+            composeTestRule.onNodeWithTag("read_only_banner").assertDoesNotExist()
 
             // Navigate to Tools -> Settings and confirm Liquid Glass toggle is gone and matte palettes exist
             val verticalScroll = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)

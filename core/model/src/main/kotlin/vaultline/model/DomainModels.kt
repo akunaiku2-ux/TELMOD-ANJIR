@@ -172,6 +172,9 @@ data class ChannelItem(
     val adminCountEst: Int = 0,
     val autoRollover: Boolean = true,
     val updatedAtMs: Long = 0L,
+    val indexedFileCount: Long = 0L,
+    val indexedPartCount: Long = 0L,
+    val indexedBytes: Long = 0L,
 )
 
 @Serializable
@@ -298,6 +301,13 @@ data class CacheStats(
 )
 
 @Serializable
+data class CategoryStorageStat(
+    val category: FileCategory,
+    val fileCount: Long,
+    val totalBytes: Long,
+)
+
+@Serializable
 data class StorageSummary(
     val totalFiles: Long,
     val totalFolders: Long,
@@ -309,6 +319,7 @@ data class StorageSummary(
     val pendingPurgeCount: Long,
     val activeChannelTitle: String?,
     val lastSyncAtMs: Long?,
+    val categoryBreakdown: List<CategoryStorageStat> = emptyList(),
 )
 
 @Serializable
@@ -412,6 +423,9 @@ data class ImportReport(
     val verdict: ImportVerdict,
     val partNumberingDetected: String = "1-based",
     val zeroBasedPartFilesNormalized: Long = 0L,
+    val sourceAccountMismatch: Boolean = false,
+    val activeAccountUserId: Long? = null,
+    val boundChannelIds: List<Long> = emptyList(),
 )
 
 @Serializable
@@ -444,7 +458,6 @@ data class AuthState(
     val qrUri: String? = null,
     val qrExpiresAtMs: Long? = null,
     val useTestDc: Boolean = false,
-    val readOnlyMode: Boolean = true,
     val isBusy: Boolean = false,
     val authBusyMessage: String? = null,
     val authError: String? = null,
@@ -532,5 +545,4 @@ data class AppSettingsSnapshot(
     val languageTag: String = "in",
     val biometricLockEnabled: Boolean = false,
     val flagSecureEnabled: Boolean = false,
-    val readOnlyMode: Boolean = true,
 )

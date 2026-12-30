@@ -81,14 +81,12 @@ class AccountEngineManager(
         val eng = currentEngineRef
         if (active != null && eng != null) {
             val auth = eng.authState.value
-            val readOnly = eng.settings.value.readOnlyMode
             registry.updateAccountProfile(
                 accountId = active.accountId,
                 tgUserId = auth.userId,
                 username = auth.username,
                 displayName = auth.displayName ?: active.displayName,
                 isPremium = auth.isPremium,
-                readOnlyMode = readOnly,
             )
         }
         val list = registry.listAccounts()
@@ -149,7 +147,6 @@ class AccountEngineManager(
                 username = auth.username,
                 displayName = auth.displayName ?: current.displayName,
                 isPremium = auth.isPremium,
-                readOnlyMode = eng.settings.value.readOnlyMode,
             )
             runCatching {
                 eng.prepareForAccountSwitch(

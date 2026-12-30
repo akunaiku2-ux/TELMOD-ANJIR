@@ -38,7 +38,9 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Radar
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Tune
@@ -80,6 +82,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.Formatters
 import com.example.ui.MainUiState
 import com.example.ui.components.ConnectedOption
 import com.example.ui.components.ExpressiveIconBadge
@@ -437,14 +440,15 @@ fun BotsScreen(
     }
 }
 
-private enum class ChannelFilter { ALL, CREATOR, BROADCAST, SUPERGROUP }
+private enum class ChannelFilter { ALL, LINKED_DB, CREATOR, BROADCAST, SUPERGROUP }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChannelsScreen(
     state: MainUiState,
-    onCreateChannel: (String, String, Boolean) -> Unit,
+    onCreateChannel: (String, String, Boolean, Boolean) -> Unit,
     onSelectChannel: (Long) -> Unit,
+    onSetIndexChannel: (Long) -> Unit = {},
     onToggleRollover: (ChannelItem, Boolean, Int) -> Unit,
     onOpenScanner: (Long) -> Unit = {},
     onSyncChannels: () -> Unit = {},
@@ -456,14 +460,27 @@ fun ChannelsScreen(
     var title by remember { mutableStateOf("") }
     var prefix by remember { mutableStateOf("vaultline") }
     var asIndex by remember { mutableStateOf(false) }
+    var makePrimary by remember { mutableStateOf(true) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(ChannelFilter.ALL) }
+    var pendingIndexAsPrimary by remember { mutableStateOf<ChannelItem?>(null) }
 
-    val filteredChannels = remember(state.channels, state.channelMeta, filter) {
-        when (filter) {
-            ChannelFilter.ALL -> state.channels
-            ChannelFilter.CREATOR -> state.channels.filter { state.channelMeta[it.channelId]?.isCreator == true }
-            ChannelFilter.BROADCAST -> state.channels.filter { state.channelMeta[it.channelId]?.isBroadcast == true }
-            ChannelFilter.SUPERGROUP -> state.channels.filter { state.channelMeta[it.channelId]?.isMegagroup == true }
+    val filteredChannels = remember(state.channels, state.channelMeta, filter, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        state.channels.filter { ch ->
+            val meta = state.channelMeta[ch.channelId]
+            val matchesFilter = when (filter) {
+                ChannelFilter.ALL -> true
+                ChannelFilter.LINKED_DB -> ch.indexedPartCount > 0L || ch.indexedFileCount > 0L
+                ChannelFilter.CREATOR -> meta?.isCreator == true
+                ChannelFilter.BROADCAST -> meta?.isBroadcast == true
+                ChannelFilter.SUPERGROUP -> meta?.isMegagroup == true
+            }
+            val matchesQuery = q.isEmpty() ||
+                ch.title.lowercase().contains(q) ||
+                ch.channelId.toString().contains(q) ||
+                (meta?.username?.lowercase()?.contains(q) == true)
+            matchesFilter && matchesQuery
         }
     }
     val isBusy = state.isSyncingChannels || state.isScanningAllChannels
@@ -649,18 +666,43 @@ fun ChannelsScreen(
                 }
             }
 
-            if (state.channels.isNotEmpty() && state.channelMeta.isNotEmpty()) {
+            if (state.channels.isNotEmpty()) {
                 item {
-                    VaultlineFilterChipRow(
-                        items = listOf(
-                            FilterPillItem(ChannelFilter.ALL, stringResource(R.string.channels_filter_all, state.channels.size)),
-                            FilterPillItem(ChannelFilter.CREATOR, stringResource(R.string.channels_filter_creator)),
-                            FilterPillItem(ChannelFilter.BROADCAST, stringResource(R.string.channels_filter_broadcast)),
-                            FilterPillItem(ChannelFilter.SUPERGROUP, stringResource(R.string.channels_filter_supergroup)),
-                        ),
-                        selected = filter,
-                        onSelect = { filter = it },
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text(stringResource(R.string.channels_search_hint)) },
+                            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.action_cancel))
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .testTag("channels_search_input"),
+                        )
+                        val filterItems = buildList {
+                            add(FilterPillItem(ChannelFilter.ALL, stringResource(R.string.channels_filter_all, state.channels.size)))
+                            add(FilterPillItem(ChannelFilter.LINKED_DB, stringResource(R.string.channels_filter_linked)))
+                            if (state.channelMeta.isNotEmpty()) {
+                                add(FilterPillItem(ChannelFilter.CREATOR, stringResource(R.string.channels_filter_creator)))
+                                add(FilterPillItem(ChannelFilter.BROADCAST, stringResource(R.string.channels_filter_broadcast)))
+                                add(FilterPillItem(ChannelFilter.SUPERGROUP, stringResource(R.string.channels_filter_supergroup)))
+                            }
+                        }
+                        VaultlineFilterChipRow(
+                            items = filterItems,
+                            selected = filter,
+                            onSelect = { filter = it },
+                        )
+                    }
                 }
             }
 
@@ -689,7 +731,9 @@ fun ChannelsScreen(
                     var threshold by remember(ch.channelId, ch.partLimitThreshold) {
                         mutableFloatStateOf(ch.partLimitThreshold.toFloat())
                     }
+                    var rolloverExpanded by remember(ch.channelId) { mutableStateOf(false) }
                     val meta = state.channelMeta[ch.channelId]
+                    val accessReady = ch.accessHash != null
                     VaultlineSegmentedItem(
                         index = idx,
                         count = filteredChannels.size,
@@ -698,90 +742,201 @@ fun ChannelsScreen(
                         } else {
                             MaterialTheme.colorScheme.surfaceContainerLow
                         },
-                        onClick = { onSelectChannel(ch.channelId) },
                         modifier = Modifier.padding(horizontal = 16.dp),
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(
-                                    ch.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.weight(1f),
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        ch.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val subMeta = buildString {
+                                        append(stringResource(R.string.channels_id_label, ch.channelId))
+                                        meta?.username?.takeIf { it.isNotBlank() }?.let { append(" · @$it") }
+                                    }
+                                    Text(
+                                        text = subMeta,
+                                        style = MonoNumericStyle.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                                 if (ch.isSelected) {
-                                    StatusPill(stringResource(R.string.channels_primary_badge), SelfCheckStatus.OK)
+                                    StatusPill(stringResource(R.string.channels_role_primary), SelfCheckStatus.OK)
                                 }
                                 if (ch.isIndexChannel) {
-                                    StatusPill(stringResource(R.string.channels_index_badge), SelfCheckStatus.WARN)
+                                    StatusPill(stringResource(R.string.channels_role_index), SelfCheckStatus.WARN)
                                 }
                             }
-                            meta?.username?.takeIf { it.isNotBlank() }?.let { uname ->
-                                Text(
-                                    text = "@$uname",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                StatusPill(
+                                    text = stringResource(if (accessReady) R.string.channels_access_ready else R.string.channels_access_missing),
+                                    status = if (accessReady) SelfCheckStatus.OK else SelfCheckStatus.WARN,
                                 )
-                            }
-                            if (meta != null) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
+                                if (meta != null) {
                                     if (meta.isCreator) VaultlineTonalBadge(stringResource(R.string.channels_badge_creator))
                                     if (meta.isBroadcast) VaultlineTonalBadge(stringResource(R.string.channels_badge_broadcast))
                                     if (meta.isMegagroup) VaultlineTonalBadge(stringResource(R.string.channels_badge_supergroup))
                                     if (meta.isArchived) VaultlineTonalBadge(stringResource(R.string.channels_badge_archived))
                                 }
                             }
-                            Text(
-                                "${stringResource(R.string.channels_estimate_label)}: ${ch.partCountEst} / ${threshold.toInt()}",
-                                style = MonoNumericStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Row(
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    stringResource(R.string.channels_rollover_label),
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                                Switch(
-                                    checked = ch.autoRollover,
-                                    onCheckedChange = { onToggleRollover(ch, it, threshold.toInt()) },
+                                    text = stringResource(
+                                        R.string.channels_indexed_stats,
+                                        ch.indexedFileCount,
+                                        maxOf(ch.indexedPartCount, ch.partCountEst.toLong()),
+                                        Formatters.formatBytes(ch.indexedBytes),
+                                    ),
+                                    style = MonoNumericStyle,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                 )
                             }
-                            Slider(
-                                value = threshold,
-                                onValueChange = { threshold = it },
-                                onValueChangeFinished = { onToggleRollover(ch, ch.autoRollover, threshold.toInt()) },
-                                valueRange = 10_000f..1_000_000f,
-                            )
-                            FilledTonalButton(
-                                onClick = { onOpenScanner(ch.channelId) },
-                                shape = CircleShape,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .testTag("scan_channel_${ch.channelId}"),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(Icons.Outlined.Radar, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.scanner_title))
+                                if (!ch.isSelected) {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            if (ch.isIndexChannel) {
+                                                pendingIndexAsPrimary = ch
+                                            } else {
+                                                onSelectChannel(ch.channelId)
+                                            }
+                                        },
+                                        shape = CircleShape,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("set_primary_channel_${ch.channelId}"),
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.channels_action_set_primary),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                if (!ch.isIndexChannel) {
+                                    FilledTonalButton(
+                                        onClick = { onSetIndexChannel(ch.channelId) },
+                                        shape = CircleShape,
+                                        colors = ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            contentColor = MaterialTheme.colorScheme.onSurface,
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("set_index_channel_${ch.channelId}"),
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.channels_action_set_index),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                Button(
+                                    onClick = { onOpenScanner(ch.channelId) },
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("scan_channel_${ch.channelId}"),
+                                ) {
+                                    Icon(Icons.Outlined.Radar, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        stringResource(R.string.channels_action_open_scanner),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            VaultlineExpandableSection(
+                                title = stringResource(R.string.channels_rollover_options),
+                                icon = Icons.Outlined.Tune,
+                                expanded = rolloverExpanded,
+                                onToggle = { rolloverExpanded = !rolloverExpanded },
+                                testTag = "channel_rollover_toggle_${ch.channelId}",
+                            ) {
+                                Text(
+                                    "${stringResource(R.string.channels_estimate_label)}: ${ch.partCountEst} / ${threshold.toInt()}",
+                                    style = MonoNumericStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        stringResource(R.string.channels_rollover_label),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                    Switch(
+                                        checked = ch.autoRollover,
+                                        onCheckedChange = { onToggleRollover(ch, it, threshold.toInt()) },
+                                    )
+                                }
+                                Slider(
+                                    value = threshold,
+                                    onValueChange = { threshold = it },
+                                    onValueChangeFinished = { onToggleRollover(ch, ch.autoRollover, threshold.toInt()) },
+                                    valueRange = 10_000f..1_000_000f,
+                                )
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    pendingIndexAsPrimary?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingIndexAsPrimary = null },
+            shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text(stringResource(R.string.channels_confirm_index_as_primary_title)) },
+            text = { Text(stringResource(R.string.channels_confirm_index_as_primary_body)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onSelectChannel(target.channelId)
+                        pendingIndexAsPrimary = null
+                    },
+                ) {
+                    Text(stringResource(R.string.channels_confirm_continue))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingIndexAsPrimary = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 
     if (showCreateSheet) {
@@ -825,18 +980,37 @@ fun ChannelsScreen(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(R.string.channels_index_badge), style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = asIndex, onCheckedChange = { asIndex = it })
+                Text(
+                    text = stringResource(R.string.channels_create_role_label),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                VaultlineConnectedButtonGroup(
+                    options = listOf(
+                        ConnectedOption(false, stringResource(R.string.channels_create_role_storage), testTag = "create_role_storage"),
+                        ConnectedOption(true, stringResource(R.string.channels_create_role_index), testTag = "create_role_index"),
+                    ),
+                    selected = asIndex,
+                    onSelect = { asIndex = it },
+                )
+                if (!asIndex) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.channels_create_make_primary),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        )
+                        Switch(checked = makePrimary, onCheckedChange = { makePrimary = it })
+                    }
                 }
                 Button(
                     onClick = {
                         if (title.isNotBlank()) {
-                            onCreateChannel(title, prefix, asIndex)
+                            onCreateChannel(title, prefix, asIndex, !asIndex && makePrimary)
                             title = ""
                             showCreateSheet = false
                         }

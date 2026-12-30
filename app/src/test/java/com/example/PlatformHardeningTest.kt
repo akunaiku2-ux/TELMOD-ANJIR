@@ -6,7 +6,7 @@
 package com.example
 
 /**
- * Tes Robolectric buat mastiin sanitasi nama file anti path-traversal di MediaStoreSaver dan alur nyata BackupExecutor (skip read-only, skip belum login, filter glob, resolve folder template, dan dedup).
+ * Tes Robolectric buat mastiin sanitasi nama file anti path-traversal di MediaStoreSaver dan alur nyata BackupExecutor (skip belum login, filter glob, resolve folder template, dan dedup).
  */
 
 import android.content.Context
@@ -57,24 +57,13 @@ class PlatformHardeningTest {
     }
 
     @Test
-    fun backupExecutorRespectsReadOnlyAndAuthGuards() = runBlocking {
+    fun backupExecutorRespectsAuthGuard() = runBlocking {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val roGateway = fakeGateway(
-            readOnly = true,
-            authStep = AuthStep.AUTHENTICATED,
-            rules = emptyList(),
-        )
-        val roSummary = BackupExecutor.runRules(ctx, roGateway.proxy, force = true)
-        assertTrue(roSummary.skippedReadOnly)
-        assertEquals(0, roSummary.queuedUploads)
-
         val unauthGateway = fakeGateway(
-            readOnly = false,
             authStep = AuthStep.SIGNED_OUT,
             rules = emptyList(),
         )
         val unauthSummary = BackupExecutor.runRules(ctx, unauthGateway.proxy, force = true)
-        assertFalse(unauthSummary.skippedReadOnly)
         assertTrue(unauthSummary.skippedUnauthenticated)
         assertEquals(0, unauthSummary.queuedUploads)
     }
@@ -103,7 +92,6 @@ class PlatformHardeningTest {
             )
 
             val fake = fakeGateway(
-                readOnly = false,
                 authStep = AuthStep.AUTHENTICATED,
                 rules = listOf(rule),
                 existingNames = setOf("already.pdf" to 64L),
@@ -131,14 +119,13 @@ class PlatformHardeningTest {
     )
 
     private fun fakeGateway(
-        readOnly: Boolean,
         authStep: AuthStep,
         rules: List<BackupRule>,
         existingNames: Set<Pair<String, Long>> = emptySet(),
     ): FakeGatewayHandle {
-        val authFlow = MutableStateFlow(AuthState(step = authStep, readOnlyMode = readOnly))
+        val authFlow = MutableStateFlow(AuthState(step = authStep))
         val connFlow = MutableStateFlow(ConnectionState.DISCONNECTED)
-        val settingsFlow = MutableStateFlow(AppSettingsSnapshot(readOnlyMode = readOnly))
+        val settingsFlow = MutableStateFlow(AppSettingsSnapshot())
         val eventsFlow = MutableSharedFlow<DriveEvent>(extraBufferCapacity = 8)
         val logger = RingLogger()
         val enqueuedNames = mutableListOf<String>()

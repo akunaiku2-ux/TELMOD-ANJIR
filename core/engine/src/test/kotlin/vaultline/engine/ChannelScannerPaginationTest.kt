@@ -136,4 +136,60 @@ class ChannelScannerPaginationTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `scanFromNewest discovers messages above lastMessageId while keeping oldestMessageId`() = runTest {
+        val dir = Files.createTempDirectory("vl-scan-newest").toFile()
+        val db = VaultDatabase(BundledSQLiteDriver(), File(dir, "test.db"), File(dir, "backups"), NoOpScannerSealer())
+        db.open()
+        try {
+            val scanner = ChannelScanner(db) { 2_000L }
+            val initialSource = object : ChannelHistorySource {
+                override suspend fun fetchDocumentPage(channelId: Long, offsetId: Int, limit: Int) =
+                    emptyList<ScanCandidateMessage>() to false
+
+                override suspend fun fetchHistoryPage(channelId: Long, offsetId: Int, limit: Int) = ChannelHistoryPage(
+                    documents = listOf(
+                        ScanCandidateMessage(channelId, 20, 1L, 1L, 5, "old.pdf", "application/pdf", 500L, 1_735_000_000),
+                    ),
+                    rawMessageCount = 1,
+                    oldestMessageId = 15,
+                    hasMore = false,
+                )
+            }
+            val (_, c1) = scanner.scanChannel(channelId = 888L, source = initialSource, maxPages = 3, pageSize = 50)
+            assertEquals(20, c1.lastMessageId)
+            assertEquals(15, c1.oldestMessageId)
+            assertTrue(c1.isComplete)
+
+            val newestSource = object : ChannelHistorySource {
+                override suspend fun fetchDocumentPage(channelId: Long, offsetId: Int, limit: Int) =
+                    emptyList<ScanCandidateMessage>() to false
+
+                override suspend fun fetchHistoryPage(channelId: Long, offsetId: Int, limit: Int) = ChannelHistoryPage(
+                    documents = listOf(
+                        ScanCandidateMessage(channelId, 25, 2L, 2L, 5, "new.mp4", "video/mp4", 2048L, 1_735_000_100),
+                        ScanCandidateMessage(channelId, 20, 1L, 1L, 5, "old.pdf", "application/pdf", 500L, 1_735_000_000),
+                    ),
+                    rawMessageCount = 2,
+                    oldestMessageId = 20,
+                    hasMore = true,
+                )
+            }
+            val (newGroups, c2) = scanner.scanChannel(
+                channelId = 888L,
+                source = newestSource,
+                maxPages = 3,
+                pageSize = 50,
+                scanFromNewest = true,
+            )
+            assertEquals(listOf("new.mp4"), newGroups.map { it.displayName })
+            assertEquals(25, c2.lastMessageId)
+            assertEquals(15, c2.oldestMessageId)
+            assertTrue(c2.isComplete)
+        } finally {
+            db.close()
+            dir.deleteRecursively()
+        }
+    }
 }

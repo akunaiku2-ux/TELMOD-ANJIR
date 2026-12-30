@@ -44,8 +44,7 @@ class VaultlineDocumentsProvider : DocumentsProvider() {
         if (!settings.driveProviderEnabled || app.isAppLocked) {
             return result
         }
-        val flags = Root.FLAG_SUPPORTS_SEARCH or Root.FLAG_SUPPORTS_RECENTS or
-            (if (!settings.readOnlyMode) Root.FLAG_SUPPORTS_CREATE else 0)
+        val flags = Root.FLAG_SUPPORTS_SEARCH or Root.FLAG_SUPPORTS_RECENTS or Root.FLAG_SUPPORTS_CREATE
         result.newRow().apply {
             add(Root.COLUMN_ROOT_ID, ROOT_ID)
             add(Root.COLUMN_DOCUMENT_ID, ROOT_DOC_ID)
@@ -70,13 +69,13 @@ class VaultlineDocumentsProvider : DocumentsProvider() {
                 add(Document.COLUMN_MIME_TYPE, Document.MIME_TYPE_DIR)
                 add(Document.COLUMN_SIZE, 0L)
                 add(Document.COLUMN_LAST_MODIFIED, System.currentTimeMillis())
-                add(Document.COLUMN_FLAGS, if (app.engine.settings.value.readOnlyMode) 0 else Document.FLAG_DIR_SUPPORTS_CREATE)
+                add(Document.COLUMN_FLAGS, Document.FLAG_DIR_SUPPORTS_CREATE)
             }
             return result
         }
         val item = runBlocking { app.engine.getDetail(documentId)?.item }
             ?: throw FileNotFoundException("Document not found")
-        addItemRow(result, item, app.engine.settings.value.readOnlyMode)
+        addItemRow(result, item)
         return result
     }
 
@@ -90,8 +89,7 @@ class VaultlineDocumentsProvider : DocumentsProvider() {
         if (!app.engine.settings.value.driveProviderEnabled || app.isAppLocked) return result
         val parent = if (parentDocumentId == null || parentDocumentId == ROOT_DOC_ID) null else parentDocumentId
         val page = runBlocking { app.engine.list(parent, limit = 500) }
-        val readOnly = app.engine.settings.value.readOnlyMode
-        for (item in page.items) addItemRow(result, item, readOnly)
+        for (item in page.items) addItemRow(result, item)
         return result
     }
 
@@ -104,8 +102,7 @@ class VaultlineDocumentsProvider : DocumentsProvider() {
         val app = context?.applicationContext as? VaultlineApp ?: return result
         if (!app.engine.settings.value.driveProviderEnabled || app.isAppLocked || query.isNullOrBlank()) return result
         val page = runBlocking { app.engine.search(query) }
-        val readOnly = app.engine.settings.value.readOnlyMode
-        for (item in page.items) addItemRow(result, item, readOnly)
+        for (item in page.items) addItemRow(result, item)
         return result
     }
 
@@ -114,8 +111,7 @@ class VaultlineDocumentsProvider : DocumentsProvider() {
         val app = context?.applicationContext as? VaultlineApp ?: return result
         if (!app.engine.settings.value.driveProviderEnabled || app.isAppLocked) return result
         val recent = runBlocking { app.engine.recent() }
-        val readOnly = app.engine.settings.value.readOnlyMode
-        for (item in recent) addItemRow(result, item, readOnly)
+        for (item in recent) addItemRow(result, item)
         return result
     }
 
@@ -139,8 +135,8 @@ class VaultlineDocumentsProvider : DocumentsProvider() {
     override fun createDocument(parentDocumentId: String?, mimeType: String?, displayName: String?): String {
         val app = context?.applicationContext as? VaultlineApp
             ?: throw FileNotFoundException("Engine unavailable")
-        if (app.engine.settings.value.readOnlyMode || app.isAppLocked) {
-            throw SecurityException("Read-only mode active")
+        if (app.isAppLocked) {
+            throw SecurityException("App is locked")
         }
         val parent = if (parentDocumentId == ROOT_DOC_ID) null else parentDocumentId
         val name = displayName ?: "untitled"
@@ -154,8 +150,8 @@ class VaultlineDocumentsProvider : DocumentsProvider() {
     override fun renameDocument(documentId: String?, displayName: String?): String {
         val app = context?.applicationContext as? VaultlineApp
             ?: throw FileNotFoundException("Engine unavailable")
-        if (app.engine.settings.value.readOnlyMode || app.isAppLocked) {
-            throw SecurityException("Read-only mode active")
+        if (app.isAppLocked) {
+            throw SecurityException("App is locked")
         }
         val id = documentId ?: throw FileNotFoundException()
         runBlocking { app.engine.rename(id, displayName ?: throw IllegalArgumentException("Empty name")) }
@@ -165,8 +161,8 @@ class VaultlineDocumentsProvider : DocumentsProvider() {
     override fun deleteDocument(documentId: String?) {
         val app = context?.applicationContext as? VaultlineApp
             ?: throw FileNotFoundException("Engine unavailable")
-        if (app.engine.settings.value.readOnlyMode || app.isAppLocked) {
-            throw SecurityException("Read-only mode active")
+        if (app.isAppLocked) {
+            throw SecurityException("App is locked")
         }
         val id = documentId ?: return
         runBlocking { app.engine.trash(listOf(id)) }
@@ -183,9 +179,6 @@ class VaultlineDocumentsProvider : DocumentsProvider() {
             throw FileNotFoundException("Provider disabled or locked")
         }
         if (mode != null && mode.contains('w', ignoreCase = true)) {
-            if (app.engine.settings.value.readOnlyMode) {
-                throw SecurityException("Read-only mode active")
-            }
             throw UnsupportedOperationException("Write streaming not supported; upload or replace files inside Vaultline")
         }
         val id = documentId ?: throw FileNotFoundException()
@@ -228,11 +221,11 @@ class VaultlineDocumentsProvider : DocumentsProvider() {
         super.shutdown()
     }
 
-    private fun addItemRow(cursor: MatrixCursor, item: FileItem, readOnly: Boolean) {
-        val flags = when {
-            readOnly -> 0
-            item.isFolder -> Document.FLAG_DIR_SUPPORTS_CREATE or Document.FLAG_SUPPORTS_DELETE or Document.FLAG_SUPPORTS_RENAME
-            else -> Document.FLAG_SUPPORTS_DELETE or Document.FLAG_SUPPORTS_RENAME
+    private fun addItemRow(cursor: MatrixCursor, item: FileItem) {
+        val flags = if (item.isFolder) {
+            Document.FLAG_DIR_SUPPORTS_CREATE or Document.FLAG_SUPPORTS_DELETE or Document.FLAG_SUPPORTS_RENAME
+        } else {
+            Document.FLAG_SUPPORTS_DELETE or Document.FLAG_SUPPORTS_RENAME
         }
         cursor.newRow().apply {
             add(Document.COLUMN_DOCUMENT_ID, item.id)

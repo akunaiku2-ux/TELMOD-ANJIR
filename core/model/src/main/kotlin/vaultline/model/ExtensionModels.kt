@@ -20,7 +20,6 @@ data class AccountSummary(
     val displayName: String? = null,
     val isPremium: Boolean = false,
     val isActive: Boolean = false,
-    val readOnlyMode: Boolean = true,
     val createdAtMs: Long = 0L,
     val lastActiveMs: Long = 0L,
 )

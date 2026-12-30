@@ -268,8 +268,9 @@ interface DriveGateway {
     suspend fun botHealthCheck(): List<BotItem>
 
     suspend fun channels(): List<ChannelItem>
-    suspend fun createChannel(title: String, prefix: String, asIndexChannel: Boolean = false): ChannelItem
+    suspend fun createChannel(title: String, prefix: String, asIndexChannel: Boolean = false, makePrimary: Boolean = false): ChannelItem
     suspend fun selectChannel(channelId: Long)
+    suspend fun setIndexChannel(channelId: Long) {}
     suspend fun setAutoRollover(channelId: Long, enabled: Boolean, threshold: Int)
 
     suspend fun shares(): List<ShareItem>
@@ -291,7 +292,6 @@ interface DriveGateway {
     suspend fun latestVerificationReport(): VerificationReport?
     suspend fun backfillPartSizes(): Int
 
-    suspend fun setReadOnlyMode(enabled: Boolean, confirmationPhrase: String = "")
     suspend fun proxies(): List<ProxyItem>
     suspend fun upsertProxy(proxy: ProxyItem, secret: String? = null)
     suspend fun deleteProxy(proxyId: String)
@@ -368,7 +368,12 @@ interface DriveGateway {
         includeArchived: Boolean = true,
     ): AllChannelsScanReport = AllChannelsScanReport(0, 0, 0, 0, emptyList(), emptyList())
     suspend fun channelScanCursor(channelId: Long): ChannelScanCursorState? = null
-    suspend fun scanChannel(channelId: Long, maxPages: Int = 5, pageSize: Int = 50): Pair<List<ScanCandidateGroup>, ChannelScanCursorState> =
+    suspend fun scanChannel(
+        channelId: Long,
+        maxPages: Int = 5,
+        pageSize: Int = 50,
+        scanFromNewest: Boolean = false,
+    ): Pair<List<ScanCandidateGroup>, ChannelScanCursorState> =
         emptyList<ScanCandidateGroup>() to ChannelScanCursorState(channelId = channelId)
     suspend fun importScannedGroups(groups: List<ScanCandidateGroup>, parentId: String? = null): Int = 0
 }
@@ -386,7 +391,7 @@ class DriveEngine(
 ) : DriveGateway {
     override val logger = RingLogger()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val _authState = MutableStateFlow(AuthState(useTestDc = useTestDc, readOnlyMode = true))
+    private val _authState = MutableStateFlow(AuthState(useTestDc = useTestDc))
     override val authState: StateFlow<AuthState> = _authState.asStateFlow()
     private val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
     override val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
@@ -455,7 +460,7 @@ class DriveEngine(
     private val clientPool = MtprotoClientPool(
         apiIdProvider = { apiId },
         useTestDcProvider = { testDcEnabled },
-        readOnlyProvider = { _settings.value.readOnlyMode },
+        readOnlyProvider = { false },
         sessionStore = sessionStore,
         proxyProvider = { activeProxyConfig },
         scope = scope,
@@ -527,7 +532,7 @@ class DriveEngine(
         val hasCreds = apiId > 0 && apiHash.isNotEmpty()
         val channelCount = if (savedProfile != null) database.listChannels().size else 0
         _authState.value = when {
-            !hasCreds -> AuthState(step = AuthStep.UNCONFIGURED, useTestDc = testDcEnabled, readOnlyMode = loaded.readOnlyMode)
+            !hasCreds -> AuthState(step = AuthStep.UNCONFIGURED, useTestDc = testDcEnabled)
             savedProfile != null -> AuthState(
                 step = if (channelCount > 0) AuthStep.AUTHENTICATED else AuthStep.CHANNEL_SETUP,
                 userId = savedProfile.userId,
@@ -536,14 +541,13 @@ class DriveEngine(
                 isPremium = savedProfile.isPremium,
                 homeDc = savedProfile.homeDc,
                 useTestDc = testDcEnabled,
-                readOnlyMode = loaded.readOnlyMode,
             )
-            else -> AuthState(step = AuthStep.SIGNED_OUT, useTestDc = testDcEnabled, readOnlyMode = loaded.readOnlyMode)
+            else -> AuthState(step = AuthStep.SIGNED_OUT, useTestDc = testDcEnabled)
         }
         logger.log(
             "INFO",
             "Engine",
-            "Opened SQLite ${database.sqliteVersion}, readOnly=${loaded.readOnlyMode}, testDc=$testDcEnabled, hasCreds=$hasCreds, hasProfile=${savedProfile != null}, userId=${savedProfile?.userId}, channels=$channelCount, step=${_authState.value.step}",
+            "Opened SQLite ${database.sqliteVersion}, testDc=$testDcEnabled, hasCreds=$hasCreds, hasProfile=${savedProfile != null}, userId=${savedProfile?.userId}, channels=$channelCount, step=${_authState.value.step}",
         )
     }
 
@@ -1104,7 +1108,6 @@ class DriveEngine(
             isPremium = user.isPremium,
             homeDc = homeDc,
             useTestDc = testDcEnabled,
-            readOnlyMode = _settings.value.readOnlyMode,
             isBusy = false,
             authBusyMessage = null,
             authError = null,
@@ -1137,7 +1140,7 @@ class DriveEngine(
         database.clearUserSessions()
         database.walCheckpoint()
         rangeServer.revokeAll()
-        val next = AuthState(step = AuthStep.SIGNED_OUT, useTestDc = testDcEnabled, readOnlyMode = _settings.value.readOnlyMode)
+        val next = AuthState(step = AuthStep.SIGNED_OUT, useTestDc = testDcEnabled)
         _authState.value = next
         _connectionState.value = ConnectionState.DISCONNECTED
         _events.tryEmit(DriveEvent.AuthStateChanged(next))
@@ -1164,12 +1167,7 @@ class DriveEngine(
     override suspend fun galleryCount(categoryFilter: FileCategory?): Long = database.countGallery(categoryFilter)
     override suspend fun storageSummary(): StorageSummary = database.getStorageSummary()
 
-    private fun requireWritable() {
-        if (_settings.value.readOnlyMode) throw EngineError.ReadOnly()
-    }
-
     override suspend fun createFolder(parentId: String?, name: String): FileItem {
-        requireWritable()
         val safeName = FileNames.validateNewName(name)
         val created = database.insertFolder(parentId, safeName)
         _events.tryEmit(DriveEvent.CatalogChanged(setOf(parentId)))
@@ -1177,7 +1175,6 @@ class DriveEngine(
     }
 
     override suspend fun saveNote(parentId: String?, fileName: String, content: String, existingFileId: String?): FileItem {
-        requireWritable()
         val safeName = FileNames.validateNewName(if (fileName.endsWith(".md") || fileName.endsWith(".txt")) fileName else "$fileName.md")
         val bytes = content.toByteArray(Charsets.UTF_8)
         val fileId = existingFileId ?: Uuids.randomString()
@@ -1214,20 +1211,17 @@ class DriveEngine(
     }
 
     override suspend fun rename(fileId: String, newName: String) {
-        requireWritable()
         database.renameFile(fileId, FileNames.validateNewName(newName))
         _events.tryEmit(DriveEvent.CatalogChanged(setOf(null)))
     }
 
     override suspend fun moveItems(ids: List<String>, targetParentId: String?) {
-        requireWritable()
         database.moveItems(ids, targetParentId)
         runCatching { database.recomputeFolderSizes() }
         _events.tryEmit(DriveEvent.CatalogChanged(setOf(targetParentId)))
     }
 
     override suspend fun copyItems(ids: List<String>, targetParentId: String?) {
-        requireWritable()
         val now = System.currentTimeMillis()
         for (id in ids) {
             val detail = database.getFileDetail(id) ?: continue
@@ -1254,21 +1248,18 @@ class DriveEngine(
     }
 
     override suspend fun trash(ids: List<String>) {
-        requireWritable()
         database.setTrashState(ids, trashed = true)
         runCatching { database.recomputeFolderSizes() }
         _events.tryEmit(DriveEvent.CatalogChanged(setOf(null)))
     }
 
     override suspend fun restore(ids: List<String>) {
-        requireWritable()
         database.setTrashState(ids, trashed = false)
         runCatching { database.recomputeFolderSizes() }
         _events.tryEmit(DriveEvent.CatalogChanged(setOf(null)))
     }
 
     override suspend fun purge(ids: List<String>) {
-        requireWritable()
         database.purgeItems(ids)
         runCatching { database.recomputeFolderSizes() }
         val userId = _authState.value.userId
@@ -1357,7 +1348,6 @@ class DriveEngine(
     }
 
     override suspend fun enqueueUpload(localUri: String, name: String, sizeBytes: Long, parentId: String?): TransferJob {
-        requireWritable()
         requireAuthenticatedSession()
         val now = System.currentTimeMillis()
         val job = TransferJob(
@@ -1627,7 +1617,6 @@ class DriveEngine(
     }
 
     override suspend fun addBot(token: String, preset: BotPreset): BotItem {
-        requireWritable()
         val (userId, homeDc) = requireAuthenticatedSession()
         val trimmed = token.trim()
         val botId = trimmed.substringBefore(':').toLongOrNull()
@@ -1647,7 +1636,7 @@ class DriveEngine(
         scope.launch { runCatching { clientPool.stopAllForOwner("bot", botId) } }
         val userId = _authState.value.userId
         val homeDc = _authState.value.homeDc ?: 2
-        if (userId != null && !_settings.value.readOnlyMode) {
+        if (userId != null) {
             runCatching { telegramOps.drainPendingBotRevokes(userId, homeDc) }
         }
         _events.tryEmit(DriveEvent.BotStatusChanged(botId, BotStatus.DISABLED, "Dicabut / masuk antrean auto-demote"))
@@ -1687,14 +1676,21 @@ class DriveEngine(
 
     override suspend fun channels(): List<ChannelItem> = database.listChannels()
 
-    override suspend fun createChannel(title: String, prefix: String, asIndexChannel: Boolean): ChannelItem {
-        requireWritable()
+    override suspend fun createChannel(title: String, prefix: String, asIndexChannel: Boolean, makePrimary: Boolean): ChannelItem {
         val (userId, homeDc) = requireAuthenticatedSession()
-        return telegramOps.createChannel(userId, homeDc, title, prefix, asIndexChannel)
+        return telegramOps.createChannel(userId, homeDc, title, prefix, asIndexChannel, makePrimary)
     }
 
     override suspend fun selectChannel(channelId: Long) {
         database.selectChannel(channelId)
+        _events.tryEmit(DriveEvent.CatalogChanged(setOf(null)))
+    }
+
+    override suspend fun setIndexChannel(channelId: Long) {
+        val ch = database.listChannels().firstOrNull { it.channelId == channelId }
+            ?: throw IllegalArgumentException("Channel tidak ditemukan: $channelId")
+        database.setIndexChannel(ch.channelId, ch.accessHash)
+        _events.tryEmit(DriveEvent.SyncStatusChanged(database.getSyncStatus()))
     }
 
     override suspend fun setAutoRollover(channelId: Long, enabled: Boolean, threshold: Int) {
@@ -1714,12 +1710,9 @@ class DriveEngine(
         val userId = _authState.value.userId
         val homeDc = _authState.value.homeDc ?: 2
         val status = if (userId != null) {
-            val readOnly = _settings.value.readOnlyMode
-            if (!readOnly) {
-                runCatching { telegramOps.drainPendingBotRevokes(userId, homeDc) }
-                runCatching { telegramOps.executePendingDeletes(userId, homeDc, _settings.value.purgeGraceHours) }
-            }
-            telegramOps.syncIndexChannel(userId, homeDc, readOnly)
+            runCatching { telegramOps.drainPendingBotRevokes(userId, homeDc) }
+            runCatching { telegramOps.executePendingDeletes(userId, homeDc, _settings.value.purgeGraceHours) }
+            telegramOps.syncIndexChannel(userId, homeDc)
         } else {
             database.getSyncStatus()
         }
@@ -1761,12 +1754,29 @@ class DriveEngine(
                 promoteOnPass = false,
             )
             if (imported.verdict != vaultline.model.ImportVerdict.FAILED && staging.exists()) {
-                database.mergeCatalogFrom(staging, backupDir)
+                val merge = database.mergeCatalogFromDetailed(staging, backupDir)
                 runCatching { database.recomputeFolderSizes() }
                 _settings.value = database.getSettings()
                 _events.tryEmit(DriveEvent.CatalogChanged(setOf(null)))
+                val updatedWarnings = if (merge.sourceAccountMismatch) {
+                    imported.warnings + "Akun sumber DB (user_id=${merge.sourceUserId}) berbeda dengan akun Telegram aktif (${merge.activeUserId}). File tetap terikat ke channel aslinya; unduh/stream hanya berhasil jika akun aktif memiliki akses ke channel tersebut."
+                } else {
+                    imported.warnings
+                }
+                imported.copy(
+                    warnings = updatedWarnings,
+                    verdict = if (merge.sourceAccountMismatch && imported.verdict == vaultline.model.ImportVerdict.PASSED) {
+                        vaultline.model.ImportVerdict.PASSED_WITH_WARNINGS
+                    } else {
+                        imported.verdict
+                    },
+                    sourceAccountMismatch = merge.sourceAccountMismatch,
+                    activeAccountUserId = merge.activeUserId,
+                    boundChannelIds = merge.boundChannelIds.ifEmpty { imported.boundChannelIds },
+                )
+            } else {
+                imported
             }
-            imported
         } finally {
             deleteSqliteTempFiles(staging)
         }
@@ -1796,12 +1806,29 @@ class DriveEngine(
             )
             if (imported.verdict != vaultline.model.ImportVerdict.FAILED && staging.exists()) {
                 onProgress("Merging catalog into active vault (preserving session)…")
-                database.mergeCatalogFrom(staging, backupDir)
+                val merge = database.mergeCatalogFromDetailed(staging, backupDir)
                 runCatching { database.recomputeFolderSizes() }
                 _settings.value = database.getSettings()
                 _events.tryEmit(DriveEvent.CatalogChanged(setOf(null)))
+                val updatedWarnings = if (merge.sourceAccountMismatch) {
+                    imported.warnings + "Akun sumber DB (user_id=${merge.sourceUserId}) berbeda dengan akun Telegram aktif (${merge.activeUserId}). File tetap terikat ke channel aslinya; unduh/stream hanya berhasil jika akun aktif memiliki akses ke channel tersebut."
+                } else {
+                    imported.warnings
+                }
+                imported.copy(
+                    warnings = updatedWarnings,
+                    verdict = if (merge.sourceAccountMismatch && imported.verdict == vaultline.model.ImportVerdict.PASSED) {
+                        vaultline.model.ImportVerdict.PASSED_WITH_WARNINGS
+                    } else {
+                        imported.verdict
+                    },
+                    sourceAccountMismatch = merge.sourceAccountMismatch,
+                    activeAccountUserId = merge.activeUserId,
+                    boundChannelIds = merge.boundChannelIds.ifEmpty { imported.boundChannelIds },
+                )
+            } else {
+                imported
             }
-            imported
         } finally {
             deleteSqliteTempFiles(staging)
         }
@@ -1890,32 +1917,6 @@ class DriveEngine(
         val count = telegramOps.backfillPartSizes(userId, homeDc)
         if (count > 0) _events.tryEmit(DriveEvent.CatalogChanged(setOf(null)))
         return count
-    }
-
-    override suspend fun setReadOnlyMode(enabled: Boolean, confirmationPhrase: String) {
-        if (!enabled) {
-            val summary = database.getStorageSummary()
-            val isEmptyCatalog = summary.totalFiles == 0L && summary.totalParts == 0L
-            if (confirmationPhrase.trim() != WRITE_UNLOCK_PHRASE) {
-                throw EngineError.PermissionDenied("Confirmation phrase required: $WRITE_UNLOCK_PHRASE")
-            }
-            if (!isEmptyCatalog) {
-                val report = lastVerification
-                val maxAgeMs = 7L * 24L * 3_600_000L
-                val valid = report != null &&
-                    report.passed &&
-                    (System.currentTimeMillis() - report.createdAtMs) <= maxAgeMs &&
-                    report.databaseSha256 == hashDbFile()
-                if (!valid) {
-                    throw EngineError.PermissionDenied("A passing sample verification within 7 days is required before unlocking write mode")
-                }
-            }
-        }
-        database.setReadOnlyMode(enabled)
-        _settings.value = _settings.value.copy(readOnlyMode = enabled)
-        _authState.value = _authState.value.copy(readOnlyMode = enabled)
-        _events.tryEmit(DriveEvent.AuthStateChanged(_authState.value))
-        logger.log("INFO", "Safety", "read_only_mode set to $enabled")
     }
 
     override suspend fun proxies(): List<ProxyItem> = database.listProxies()
@@ -2011,7 +2012,6 @@ class DriveEngine(
     }
 
     override suspend fun drainPendingDeletes(): Int {
-        if (_settings.value.readOnlyMode) return 0
         val userId = _authState.value.userId ?: return 0
         val homeDc = _authState.value.homeDc ?: 2
         val deleted = telegramOps.executePendingDeletes(userId, homeDc, _settings.value.purgeGraceHours)
@@ -2023,7 +2023,7 @@ class DriveEngine(
     }
 
     override suspend fun updateSettings(transform: (AppSettingsSnapshot) -> AppSettingsSnapshot) {
-        val next = transform(_settings.value).copy(readOnlyMode = _settings.value.readOnlyMode)
+        val next = transform(_settings.value)
         database.saveSettings(next)
         _settings.value = next
     }
@@ -2235,13 +2235,6 @@ class DriveEngine(
                 summary = "${freeMb} MiB free internal storage",
             ),
         )
-        list.add(
-            SelfCheckItem(
-                key = "read_only_safety",
-                status = SelfCheckStatus.OK,
-                summary = if (_settings.value.readOnlyMode) "READ-ONLY ACTIVE (safe)" else "READ-WRITE UNLOCKED",
-            ),
-        )
         if (_settings.value.sntpEnabled) {
             val skewMs = SntpClock.queryOffsetMs()
             list.add(
@@ -2293,9 +2286,6 @@ class DriveEngine(
         folderTemplate: String,
         sortByMime: Boolean,
     ): DownloadTaskItem {
-        if (directPipe || autoUpload) {
-            requireWritable()
-        }
         val safeTemplate = if (AutoFolderTemplate.validate(folderTemplate)) folderTemplate.trim() else "Downloads/HTTP"
         val now = System.currentTimeMillis()
         val taskId = Uuids.randomString()
@@ -2348,7 +2338,6 @@ class DriveEngine(
         sortByMime: Boolean,
         baseParentId: String? = null,
     ): String? {
-        if (_settings.value.readOnlyMode) return null
         val cal = Calendar.getInstance()
         val segments = AutoFolderTemplate.expand(
             template = template,
@@ -2399,7 +2388,6 @@ class DriveEngine(
             val targetFile = File(initial.localPath)
             val existingSegments = database.loadDownloadSegments(initial.id)
             if (initial.directPipeToTelegram) {
-                requireWritable()
                 requireAuthenticatedSession()
                 val pipeDir = File(spoolDir, "pipe_${initial.id.take(8)}").apply { mkdirs() }
                 val pipeFile = File(pipeDir, initial.targetFileName)
@@ -2479,7 +2467,7 @@ class DriveEngine(
                 }
             }
 
-            if (initial.autoUpload && !_settings.value.readOnlyMode && _authState.value.userId != null) {
+            if (initial.autoUpload && _authState.value.userId != null) {
                 current = current.copy(
                     state = DownloadTaskState.UPLOADING,
                     targetFileName = finalName,
@@ -2548,7 +2536,6 @@ class DriveEngine(
         folderTemplate: String,
         sortByMime: Boolean,
     ): TorrentItem {
-        if (autoUpload) requireWritable()
         val parsed = MagnetParser.parse(magnetUri)
         val safeTemplate = if (AutoFolderTemplate.validate(folderTemplate)) folderTemplate.trim() else "Downloads/Torrents/{name}"
         val now = System.currentTimeMillis()
@@ -2586,7 +2573,6 @@ class DriveEngine(
         folderTemplate: String,
         sortByMime: Boolean,
     ): TorrentItem {
-        if (autoUpload) requireWritable()
         val parsed = TorrentMetadataParser.parseTorrentBytes(bytes)
         val safeTemplate = if (AutoFolderTemplate.validate(folderTemplate)) folderTemplate.trim() else "Downloads/Torrents/{name}"
         val now = System.currentTimeMillis()
@@ -2846,8 +2832,7 @@ class DriveEngine(
             database.upsertProxy(proxy)
             applied++
         }
-        // Keep current account's readOnlyMode intact on config import!
-        val mergedSettings = payload.settings.copy(readOnlyMode = _settings.value.readOnlyMode)
+        val mergedSettings = payload.settings
         database.saveSettings(mergedSettings)
         _settings.value = mergedSettings
         applied++
@@ -2939,6 +2924,7 @@ class DriveEngine(
         channelId: Long,
         maxPages: Int,
         pageSize: Int,
+        scanFromNewest: Boolean,
     ): Pair<List<ScanCandidateGroup>, ChannelScanCursorState> {
         val (userId, homeDc) = requireAuthenticatedSession()
         val source = telegramOps.createChannelHistorySource(userId, homeDc)
@@ -2947,14 +2933,17 @@ class DriveEngine(
             source = source,
             maxPages = maxPages,
             pageSize = pageSize,
+            scanFromNewest = scanFromNewest,
             delayMsBetweenPages = { kotlinx.coroutines.delay(900L) },
         )
     }
 
     override suspend fun importScannedGroups(groups: List<ScanCandidateGroup>, parentId: String?): Int {
-        requireWritable()
         val count = channelScanner.importSelectedGroups(groups, parentId)
-        if (count > 0) _events.tryEmit(DriveEvent.CatalogChanged(setOf(parentId)))
+        if (count > 0) {
+            runCatching { database.recomputeChannelPartCounts() }
+            _events.tryEmit(DriveEvent.CatalogChanged(setOf(parentId)))
+        }
         return count
     }
 
@@ -2970,9 +2959,5 @@ class DriveEngine(
             }
         }
         return md.digest().joinToString("") { "%02x".format(it) }
-    }
-
-    companion object {
-        const val WRITE_UNLOCK_PHRASE: String = "BUKA TULIS"
     }
 }

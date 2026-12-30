@@ -192,7 +192,10 @@ class CacheAndAccountSwitchTest {
         )
 
         val report = engine1.importDump(dumpFile, selectedUserId = 42L)
-        assertEquals(vaultline.model.ImportVerdict.PASSED, report.verdict)
+        assertEquals(vaultline.model.ImportVerdict.PASSED_WITH_WARNINGS, report.verdict)
+        assertTrue(report.sourceAccountMismatch)
+        assertEquals(999L, report.activeAccountUserId)
+        assertEquals(listOf(555L), report.boundChannelIds)
         assertEquals(vaultline.model.AuthStep.AUTHENTICATED, engine1.authState.value.step)
         assertEquals(999L, engine1.authState.value.userId)
         assertTrue(engine1.getDetail("12345678-1234-1234-1234-1234567890ab") != null)

@@ -26,6 +26,7 @@ import vaultline.model.BotPreset
 import vaultline.model.BotStatus
 import vaultline.model.CacheCategory
 import vaultline.model.CacheStats
+import vaultline.model.CategoryStorageStat
 import vaultline.model.ChannelItem
 import vaultline.model.FileCategory
 import vaultline.model.FileDetail
@@ -55,6 +56,13 @@ import vaultline.model.TransferKind
 import vaultline.model.Uuids
 import java.io.File
 import java.util.Locale
+
+data class MergeCatalogOutcome(
+    val sourceUserId: Long? = null,
+    val activeUserId: Long? = null,
+    val sourceAccountMismatch: Boolean = false,
+    val boundChannelIds: List<Long> = emptyList(),
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class VaultDatabase(
@@ -143,12 +151,13 @@ class VaultDatabase(
         conn.prepare(
             """
             INSERT OR IGNORE INTO account_profile(id, read_only_mode, updated_at_ms)
-            VALUES ('default', 1, ?)
+            VALUES ('default', 0, ?)
             """.trimIndent(),
         ).use {
             it.bindLong(1, now)
             it.step()
         }
+        conn.execSQL("UPDATE account_profile SET read_only_mode = 0 WHERE id = 'default' AND read_only_mode != 0")
         conn.prepare(
             """
             INSERT OR IGNORE INTO sync_state(id, device_id, lamport_clock, ops_since_snapshot)
@@ -156,20 +165,6 @@ class VaultDatabase(
             """.trimIndent(),
         ).use {
             it.bindText(1, Uuids.randomString())
-            it.step()
-        }
-    }
-
-    suspend fun isReadOnlyMode(): Boolean = withRead { conn ->
-        conn.prepare("SELECT read_only_mode FROM account_profile WHERE id = 'default'").use { stmt ->
-            if (stmt.step()) stmt.getLong(0) != 0L else true
-        }
-    }
-
-    suspend fun setReadOnlyMode(enabled: Boolean) = inTransaction { conn ->
-        conn.prepare("UPDATE account_profile SET read_only_mode = ?, updated_at_ms = ? WHERE id = 'default'").use {
-            it.bindLong(1, if (enabled) 1L else 0L)
-            it.bindLong(2, clockMs())
             it.step()
         }
     }
@@ -1056,6 +1051,27 @@ class VaultDatabase(
         val indexId = conn.prepare("SELECT index_channel_id FROM account_profile WHERE id = 'default'").use { s ->
             if (s.step() && !s.isNull(0)) s.getLong(0) else null
         }
+        data class ChStats(val partCount: Long, val fileCount: Long, val totalBytes: Long)
+        val statsMap = HashMap<Long, ChStats>()
+        conn.prepare(
+            """
+            SELECT p.channel_id,
+                   COUNT(*),
+                   COUNT(DISTINCT CASE WHEN f.status = 'active' THEN p.file_id END),
+                   COALESCE(SUM(CASE WHEN f.status = 'active' THEN COALESCE(p.plain_size, p.stored_size, 0) ELSE 0 END), 0)
+            FROM file_parts p
+            LEFT JOIN files f ON f.id = p.file_id
+            GROUP BY p.channel_id
+            """.trimIndent(),
+        ).use { s ->
+            while (s.step()) {
+                statsMap[s.getLong(0)] = ChStats(
+                    partCount = s.getLong(1),
+                    fileCount = s.getLong(2),
+                    totalBytes = s.getLong(3),
+                )
+            }
+        }
         val out = ArrayList<ChannelItem>()
         conn.prepare(
             """
@@ -1066,6 +1082,9 @@ class VaultDatabase(
         ).use { s ->
             while (s.step()) {
                 val cid = s.getLong(0)
+                val dbEst = s.getLong(7).toInt()
+                val stats = statsMap[cid]
+                val partCount = stats?.partCount ?: 0L
                 out.add(
                     ChannelItem(
                         channelId = cid,
@@ -1076,15 +1095,29 @@ class VaultDatabase(
                         isSelected = s.getLong(5) != 0L,
                         isIndexChannel = cid == indexId,
                         partLimitThreshold = s.getLong(6).toInt(),
-                        partCountEst = s.getLong(7).toInt(),
+                        partCountEst = maxOf(dbEst, partCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()),
                         adminCountEst = s.getLong(8).toInt(),
                         autoRollover = s.getLong(9) != 0L,
                         updatedAtMs = s.getLong(10),
+                        indexedFileCount = stats?.fileCount ?: 0L,
+                        indexedPartCount = partCount,
+                        indexedBytes = stats?.totalBytes ?: 0L,
                     ),
                 )
             }
         }
         out
+    }
+
+    suspend fun recomputeChannelPartCounts() = inTransaction { conn ->
+        conn.execSQL(
+            """
+            UPDATE channels
+            SET part_count_est = (
+                SELECT COUNT(*) FROM file_parts p WHERE p.channel_id = channels.channel_id
+            )
+            """.trimIndent(),
+        )
     }
 
     suspend fun upsertChannel(ch: ChannelItem) = inTransaction { conn ->
@@ -1411,7 +1444,11 @@ class VaultDatabase(
      * into this live database without ever overwriting mtproto_sessions, app_settings (tg_api_sealed),
      * signed-in account_profile fields, bots, proxies, transfer_jobs, cache_entries, or offline_pins.
      */
-    suspend fun mergeCatalogFrom(stagingDbFile: File, backupDir: File): Unit = withContext(writeDispatcher) {
+    suspend fun mergeCatalogFrom(stagingDbFile: File, backupDir: File) {
+        mergeCatalogFromDetailed(stagingDbFile, backupDir)
+    }
+
+    suspend fun mergeCatalogFromDetailed(stagingDbFile: File, backupDir: File): MergeCatalogOutcome = withContext(writeDispatcher) {
         val conn = checkNotNull(writeConn) { "Database is not open" }
         require(stagingDbFile.exists()) { "Staging database does not exist: ${stagingDbFile.name}" }
         runCatching { conn.execSQL("PRAGMA wal_checkpoint(TRUNCATE)") }
@@ -1429,34 +1466,40 @@ class VaultDatabase(
         try {
             conn.execSQL("BEGIN IMMEDIATE")
             try {
-                // Only populate account_profile.tg_user_id if no Telegram account is currently signed in.
-                val hasSignedInUser = conn.prepare(
+                val signedInUid = conn.prepare(
                     "SELECT tg_user_id FROM account_profile WHERE id = 'default'",
-                ).use { s -> s.step() && !s.isNull(0) }
-                if (!hasSignedInUser) {
-                    val stagedUid = conn.prepare(
-                        "SELECT tg_user_id FROM staging_import.account_profile WHERE id = 'default'",
-                    ).use { s -> if (s.step() && !s.isNull(0)) s.getLong(0) else null }
+                ).use { s -> if (s.step() && !s.isNull(0)) s.getLong(0) else null }
+                val stagedUid = conn.prepare(
+                    "SELECT tg_user_id FROM staging_import.account_profile WHERE id = 'default'",
+                ).use { s -> if (s.step() && !s.isNull(0)) s.getLong(0) else null }
+                val indexChannelId = conn.prepare(
+                    "SELECT index_channel_id FROM account_profile WHERE id = 'default'",
+                ).use { s -> if (s.step() && !s.isNull(0)) s.getLong(0) else null }
+                val mismatch = signedInUid != null && stagedUid != null && signedInUid != stagedUid
+
+                // Only populate account_profile.tg_user_id if no Telegram account is currently signed in.
+                if (signedInUid == null) {
                     if (stagedUid != null) {
                         conn.prepare(
-                            "UPDATE account_profile SET tg_user_id = ?, read_only_mode = 1, updated_at_ms = ? WHERE id = 'default'",
+                            "UPDATE account_profile SET tg_user_id = ?, read_only_mode = 0, updated_at_ms = ? WHERE id = 'default'",
                         ).use { s ->
                             s.bindLong(1, stagedUid)
                             s.bindLong(2, clockMs())
                             s.step()
                         }
                     } else {
-                        conn.execSQL("UPDATE account_profile SET read_only_mode = 1 WHERE id = 'default'")
+                        conn.execSQL("UPDATE account_profile SET read_only_mode = 0 WHERE id = 'default'")
                     }
                 } else {
-                    conn.execSQL("UPDATE account_profile SET read_only_mode = 1 WHERE id = 'default'")
+                    conn.execSQL("UPDATE account_profile SET read_only_mode = 0 WHERE id = 'default'")
                 }
 
                 // Merge channels while preserving any existing access_hash, is_selected, prefix, and rollover settings.
                 val hasSelectedStorage = conn.prepare(
-                    "SELECT 1 FROM channels WHERE is_selected = 1 LIMIT 1",
+                    "SELECT 1 FROM channels WHERE is_selected = 1 AND channel_id != COALESCE((SELECT index_channel_id FROM account_profile WHERE id = 'default'), -999999999) LIMIT 1",
                 ).use { s -> s.step() }
                 var selectedAssigned = hasSelectedStorage
+                val boundChannelIds = LinkedHashSet<Long>()
                 data class StagedCh(val id: Long, val title: String, val isSelected: Boolean, val createdMs: Long, val updatedMs: Long)
                 val stagedChannels = ArrayList<StagedCh>()
                 conn.prepare(
@@ -1469,6 +1512,7 @@ class VaultDatabase(
                     }
                 }
                 for (ch in stagedChannels) {
+                    boundChannelIds.add(ch.id)
                     val exists = conn.prepare("SELECT 1 FROM channels WHERE channel_id = ?").use { s ->
                         s.bindLong(1, ch.id)
                         s.step()
@@ -1481,7 +1525,7 @@ class VaultDatabase(
                             s.step()
                         }
                     } else {
-                        val sel = ch.isSelected && !selectedAssigned
+                        val sel = ch.isSelected && !selectedAssigned && ch.id != indexChannelId
                         if (sel) selectedAssigned = true
                         conn.prepare(
                             """
@@ -1494,6 +1538,34 @@ class VaultDatabase(
                             s.bindLong(3, if (sel) 1L else 0L)
                             s.bindLong(4, ch.createdMs)
                             s.bindLong(5, ch.updatedMs)
+                            s.step()
+                        }
+                    }
+                }
+
+                // Auto-register any channel referenced by imported file_parts that had no channels row.
+                val nowMs = clockMs()
+                conn.prepare("SELECT DISTINCT channel_id FROM staging_import.file_parts").use { s ->
+                    while (s.step()) {
+                        boundChannelIds.add(s.getLong(0))
+                    }
+                }
+                for (cid in boundChannelIds) {
+                    val exists = conn.prepare("SELECT 1 FROM channels WHERE channel_id = ?").use { s ->
+                        s.bindLong(1, cid)
+                        s.step()
+                    }
+                    if (!exists) {
+                        conn.prepare(
+                            """
+                            INSERT INTO channels(channel_id, title, is_selected, created_at_ms, updated_at_ms)
+                            VALUES (?, ?, 0, ?, ?)
+                            """.trimIndent(),
+                        ).use { s ->
+                            s.bindLong(1, cid)
+                            s.bindText(2, "Channel $cid")
+                            s.bindLong(3, nowMs)
+                            s.bindLong(4, nowMs)
                             s.step()
                         }
                     }
@@ -1662,8 +1734,36 @@ class VaultDatabase(
                     """.trimIndent(),
                 )
 
+                // Ensure at least one non-index channel is selected if none was selected yet.
+                if (!selectedAssigned) {
+                    val fallbackCid = boundChannelIds.firstOrNull { it != indexChannelId }
+                    if (fallbackCid != null) {
+                        conn.prepare("UPDATE channels SET is_selected = 1, updated_at_ms = ? WHERE channel_id = ?").use { s ->
+                            s.bindLong(1, nowMs)
+                            s.bindLong(2, fallbackCid)
+                            s.step()
+                        }
+                    }
+                }
+
+                // Recompute cached part_count_est from merged file_parts.
+                conn.execSQL(
+                    """
+                    UPDATE channels
+                    SET part_count_est = (
+                        SELECT COUNT(*) FROM file_parts p WHERE p.channel_id = channels.channel_id
+                    )
+                    """.trimIndent(),
+                )
+
                 conn.execSQL("INSERT INTO files_fts(files_fts) VALUES('rebuild')")
                 conn.execSQL("COMMIT")
+                MergeCatalogOutcome(
+                    sourceUserId = stagedUid,
+                    activeUserId = signedInUid,
+                    sourceAccountMismatch = mismatch,
+                    boundChannelIds = boundChannelIds.toList(),
+                )
             } catch (t: Throwable) {
                 runCatching { conn.execSQL("ROLLBACK") }
                 throw t
@@ -1808,12 +1908,8 @@ class VaultDatabase(
         val raw = conn.prepare("SELECT value_json FROM app_settings WHERE key = 'app'").use { s ->
             if (s.step()) s.getText(0) else null
         }
-        val readOnly = conn.prepare("SELECT read_only_mode FROM account_profile WHERE id = 'default'").use { s ->
-            if (s.step()) s.getLong(0) != 0L else true
-        }
-        val parsed = raw?.let { runCatching { json.decodeFromString<AppSettingsSnapshot>(it) }.getOrNull() }
+        raw?.let { runCatching { json.decodeFromString<AppSettingsSnapshot>(it) }.getOrNull() }
             ?: AppSettingsSnapshot()
-        parsed.copy(readOnlyMode = readOnly)
     }
 
     suspend fun saveSettings(snapshot: AppSettingsSnapshot) = inTransaction { conn ->
@@ -1863,7 +1959,48 @@ class VaultDatabase(
         val lastSync = conn.prepare("SELECT last_sync_at_ms FROM sync_state WHERE id = 1").use { s ->
             if (s.step() && !s.isNull(0)) s.getLong(0) else null
         }
-        StorageSummary(totalFiles, totalFolders, totalParts, totalBytes, trashedFiles, missingSize, encrypted, pendingPurge, activeChannel, lastSync)
+        val rawBreakdown = LinkedHashMap<FileCategory, Pair<Long, Long>>()
+        FileCategory.entries.forEach { rawBreakdown[it] = 0L to 0L }
+        conn.prepare(
+            """
+            SELECT category, COUNT(*), COALESCE(SUM(size_bytes), 0)
+            FROM files
+            WHERE status = 'active' AND kind = 'file'
+            GROUP BY category
+            """.trimIndent(),
+        ).use { s ->
+            while (s.step()) {
+                val catName = s.getText(0).uppercase(Locale.ROOT)
+                val cat = runCatching { FileCategory.valueOf(catName) }.getOrDefault(FileCategory.OTHER)
+                val prev = rawBreakdown[cat] ?: (0L to 0L)
+                rawBreakdown[cat] = (prev.first + s.getLong(1)) to (prev.second + s.getLong(2))
+            }
+        }
+        val orderedCats = listOf(
+            FileCategory.VIDEO,
+            FileCategory.IMAGE,
+            FileCategory.AUDIO,
+            FileCategory.DOCUMENT,
+            FileCategory.ARCHIVE,
+            FileCategory.OTHER,
+        )
+        val breakdown = orderedCats.map { cat ->
+            val (cnt, bytes) = rawBreakdown[cat] ?: (0L to 0L)
+            CategoryStorageStat(category = cat, fileCount = cnt, totalBytes = bytes)
+        }
+        StorageSummary(
+            totalFiles = totalFiles,
+            totalFolders = totalFolders,
+            totalParts = totalParts,
+            totalBytes = totalBytes,
+            trashedFiles = trashedFiles,
+            missingPartSizeCount = missingSize,
+            encryptedCount = encrypted,
+            pendingPurgeCount = pendingPurge,
+            activeChannelTitle = activeChannel,
+            lastSyncAtMs = lastSync,
+            categoryBreakdown = breakdown,
+        )
     }
 
     suspend fun getSyncStatus(): SyncStatus = withRead { conn ->

@@ -48,7 +48,7 @@ object VaultMigrations {
                     home_dc             INTEGER,
                     index_channel_id    INTEGER,
                     index_access_hash   INTEGER,
-                    read_only_mode      INTEGER NOT NULL DEFAULT 1 CHECK (read_only_mode IN (0, 1)),
+                    read_only_mode      INTEGER NOT NULL DEFAULT 0 CHECK (read_only_mode IN (0, 1)),
                     updated_at_ms       INTEGER NOT NULL
                 ) STRICT
                 """.trimIndent(),

@@ -13,7 +13,7 @@ Status kode Vaultline saat audit ini: `TODO`/`FIXME`/empty `onClick = {}`/`WebVi
 | Domain / Fitur | Sumber Acuan | Bukti di Workspace |
 | :--- | :--- | :--- |
 | Level-1 MTProto 2.0 (TL Layer 237, AES-256-IGE, SRP-6a, DH 40-round Miller-Rabin, RSA DER bounds, gzip cap, `bad_msg` 16/17/32/33, DC migration) | Proyek Vaultline | `core/tl/`, `core/mtproto/`, `core/client/` (lulus `MtprotoAuditRegressionTest`, `ClientAuditRegressionTest`) |
-| `WriteGate` fail-closed & Read-Only default arsip 200 TB | `SPEC.md` | `core/client/.../WriteGate.kt`, `DriveEngine.kt:1842-1852` |
+| `WriteGate` fail-closed & Read-Only default arsip impor | `SPEC.md` | `core/client/.../WriteGate.kt`, `DriveEngine.kt:1842-1852` |
 | Multi-bot pool, `TokenBucket` (`rateIntervalMs`/`rateBurst`), EWMA latency, `maxParallel`, batas 50 admin, batas `<= 2.000 MiB`/part | `teldrive v2.0.21` | `core/botpool/src/main/kotlin/vaultline/botpool/BotPoolScheduler.kt:20-142` |
 | Auto-demote admin saat hapus bot + antrean `pending_admin_revokes` | `teldrive v2.0.21` | `TelegramOperations.kt:481`, `DriveEngine.kt:1601` |
 | `botHealthCheck` (deteksi `ACCESS_TOKEN_INVALID`/`ACCESS_TOKEN_EXPIRED`/`USER_DEACTIVATED`/`USER_DEACTIVATED_BAN`, redaksi error) | `teldrive v2.0.21` | `TelegramOperations.kt:418-480`, `DriveEngine.kt:1617-1630` |
@@ -59,6 +59,6 @@ Status kode Vaultline saat audit ini: `TODO`/`FIXME`/empty `onClick = {}`/`WebVi
 
 - Server PostgreSQL / Neon DB permanen, `RiverPro`, `pg_advisory_lock`, `LISTEN/NOTIFY` (Vaultline 100% serverless; impor PostgreSQL hanya koneksi sekali pakai read-only atas permintaan eksplisit pengguna).
 - Server web publik HTTP multi-user dan share link publik jarak jauh (tidak mungkin di klien Android tanpa server).
-- Enkripsi isi file `scrypt`/`XSalsa20-Poly1305` milik `teldrive` (arsip 200 TB pengguna 0% terenkripsi; hanya `TDE1`/`TDKB` opt-in untuk unggahan baru yang tersedia).
+- Enkripsi isi file `scrypt`/`XSalsa20-Poly1305` milik `teldrive` (berkas hasil impor tetap tidak terenkripsi; hanya `TDE1`/`TDKB` opt-in untuk unggahan baru yang tersedia).
 - TDLib C++/JNI, `media3-decoder-ffmpeg` C++ (berpotensi melanggar kebijakan 100% Kotlin & kompleksitas native 16 KB; fallback pemutar eksternal VLC/MX Player/mpv tetap disediakan).
 - Kode Desktop/Windows dan `WebView`.

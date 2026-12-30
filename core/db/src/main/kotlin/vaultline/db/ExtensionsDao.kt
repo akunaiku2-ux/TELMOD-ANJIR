@@ -460,6 +460,7 @@ suspend fun VaultDatabase.loadChannelScanCursor(channelId: Long): ChannelScanCur
     conn.prepare(
         "SELECT channel_id, last_message_id, oldest_message_id, scanned_count, found_count, is_complete, updated_at_ms FROM channel_scan_cursors WHERE channel_id = ?",
     ).use { s ->
+        s.bindLong(1, channelId)
         if (!s.step()) return@use null
         ChannelScanCursorState(
             channelId = s.getLong(0),

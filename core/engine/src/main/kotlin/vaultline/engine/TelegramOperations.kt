@@ -307,11 +307,12 @@ class TelegramDriveOps(
                     .thenBy { it.title.lowercase() },
             )
 
+        val indexChannelIds = existingList.filter { it.isIndexChannel }.map { it.channelId }.toSet()
         var autoSelectedId: Long? = null
         if (!hasSelectedStorage) {
-            autoSelectedId = usableChannels.firstOrNull { it.isCreator && it.isBroadcast && !it.isLeft }?.channelId
-                ?: usableChannels.firstOrNull { it.isCreator && !it.isLeft }?.channelId
-                ?: usableChannels.firstOrNull { !it.isLeft }?.channelId
+            autoSelectedId = usableChannels.firstOrNull { it.channelId !in indexChannelIds && it.isCreator && it.isBroadcast && !it.isLeft }?.channelId
+                ?: usableChannels.firstOrNull { it.channelId !in indexChannelIds && it.isCreator && !it.isLeft }?.channelId
+                ?: usableChannels.firstOrNull { it.channelId !in indexChannelIds && !it.isLeft }?.channelId
         }
 
         for (ch in usableChannels) {
@@ -391,6 +392,7 @@ class TelegramDriveOps(
         title: String,
         prefix: String,
         asIndexChannel: Boolean,
+        makePrimary: Boolean = false,
     ): ChannelItem {
         val cleanTitle = title.trim().ifEmpty { throw IllegalArgumentException("Judul channel tidak boleh kosong") }
         val cleanPrefix = prefix.trim().ifEmpty { "vaultline" }
@@ -406,13 +408,13 @@ class TelegramDriveOps(
             ?: throw IllegalStateException("Telegram tidak mengembalikan data channel yang dibuat.")
         val accessHash = created.accessHash
             ?: throw IllegalStateException("Telegram tidak menyertakan access_hash untuk channel baru.")
-        val isFirstStorage = !asIndexChannel && database.listChannels().none { it.isSelected && !it.isIndexChannel }
+        val selectAsPrimary = !asIndexChannel && (makePrimary || database.listChannels().none { it.isSelected && !it.isIndexChannel })
         val item = ChannelItem(
             channelId = created.channelId,
             accessHash = accessHash,
             title = created.title,
             groupPrefix = cleanPrefix,
-            isSelected = isFirstStorage,
+            isSelected = selectAsPrimary,
             isIndexChannel = asIndexChannel,
             updatedAtMs = System.currentTimeMillis(),
         )
@@ -421,7 +423,7 @@ class TelegramDriveOps(
         if (asIndexChannel) {
             database.setIndexChannel(created.channelId, accessHash)
         }
-        logger.log("INFO", "Channels", "Created Telegram channel ${created.channelId} (${created.title}, index=$asIndexChannel)")
+        logger.log("INFO", "Channels", "Created Telegram channel ${created.channelId} (${created.title}, index=$asIndexChannel, primary=$selectAsPrimary)")
         return database.getChannel(created.channelId) ?: item
     }
 
@@ -1202,13 +1204,13 @@ class TelegramDriveOps(
         }
     }
 
-    suspend fun syncIndexChannel(userId: Long, homeDc: Int, readOnly: Boolean): SyncStatus {
+    suspend fun syncIndexChannel(userId: Long, homeDc: Int): SyncStatus {
         val indexChannel = database.getIndexChannel() ?: return database.getSyncStatus()
         val chHash = resolveChannelAccessHash("user", userId, indexChannel.channelId) ?: return database.getSyncStatus()
         val peer = InputPeer.Channel(indexChannel.channelId, chHash)
         val status = database.getSyncStatus()
 
-        if (!readOnly) {
+        run {
             val pending = database.listPendingSyncOutbox(200)
             if (pending.isNotEmpty()) {
                 val ops = pending.map { row ->

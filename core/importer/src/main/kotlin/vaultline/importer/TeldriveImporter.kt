@@ -7,7 +7,7 @@
 package vaultline.importer
 
 /**
- * Ngelola staging impor Teldrive (.sql/.jsonl) ke SQLite sementara dengan FK dimatiin dulu, ngecek baris yatim/duplikat pesan/parity byte, bangun ulang FTS5, baru dipromosiin dalam mode read-only setelah backup DB lama.
+ * Ngelola staging impor Teldrive (.sql/.jsonl) ke SQLite sementara dengan FK dimatiin dulu, ngecek baris yatim/duplikat pesan/parity byte, bangun ulang FTS5, baru dipromosiin setelah backup DB lama.
  */
 
 import androidx.sqlite.SQLiteDriver
@@ -150,15 +150,17 @@ class TeldriveImporter(
             var sawOneBased = false
             val seenChannelMsg = HashSet<Pair<Long, Int>>()
             val importedFileIds = HashSet<String>()
+            val allBoundChannelIds = LinkedHashSet<Long>()
 
             stagingDb.inTransaction { conn ->
                 if (effectiveUserId != null) {
-                    conn.prepare("UPDATE account_profile SET tg_user_id = ?, read_only_mode = 1, updated_at_ms = ? WHERE id = 'default'").use { s ->
+                    conn.prepare("UPDATE account_profile SET tg_user_id = ?, read_only_mode = 0, updated_at_ms = ? WHERE id = 'default'").use { s ->
                         s.bindLong(1, effectiveUserId)
                         s.bindLong(2, clockMs())
                         s.step()
                     }
                 }
+                val importedChannelIds = LinkedHashSet<Long>()
                 var sawSelectedChannel = false
                 for (ch in stagedChannels) {
                     val uid = ch["user_id"]?.toLongOrNull()
@@ -182,8 +184,10 @@ class TeldriveImporter(
                         s.bindLong(5, clockMs())
                         s.step()
                     }
+                    importedChannelIds.add(cid)
                     channelsImported++
                 }
+                val partChannelIds = LinkedHashSet<Long>()
 
                 // Build valid ID map and topologically sort folders so parent rows are always inserted
                 // before children. (Note: PRAGMA foreign_keys = OFF is a no-op inside a SQLite transaction.)
@@ -370,6 +374,7 @@ class TeldriveImporter(
                         duplicateMessages++
                         continue
                     }
+                    partChannelIds.add(chId)
                     partsByFile.getOrPut(fileIdStr) { ArrayList() }.add(partNo)
                     val plainSize = p["plain_size"]?.toLongOrNull()
                     if (plainSize == null) partsMissingSize++
@@ -405,6 +410,47 @@ class TeldriveImporter(
                         warnings.add("File $fid has non-contiguous part numbering after normalization: $sorted")
                     }
                 }
+                // Auto-register any channel referenced by imported file_parts when missing from the channels table.
+                var autoRegisteredChannels = 0
+                for (cid in partChannelIds) {
+                    if (cid !in importedChannelIds) {
+                        val shouldSelect = !sawSelectedChannel
+                        if (shouldSelect) sawSelectedChannel = true
+                        conn.prepare(
+                            """
+                            INSERT OR IGNORE INTO channels(channel_id, title, is_selected, created_at_ms, updated_at_ms)
+                            VALUES (?, ?, ?, ?, ?)
+                            """.trimIndent(),
+                        ).use { s ->
+                            s.bindLong(1, cid)
+                            s.bindText(2, "Channel $cid")
+                            s.bindLong(3, if (shouldSelect) 1L else 0L)
+                            s.bindLong(4, clockMs())
+                            s.bindLong(5, clockMs())
+                            s.step()
+                        }
+                        importedChannelIds.add(cid)
+                        autoRegisteredChannels++
+                    }
+                }
+                if (autoRegisteredChannels > 0) {
+                    warnings.add("Registered $autoRegisteredChannels channel(s) referenced by file_parts that had no metadata row.")
+                }
+                if (!sawSelectedChannel && importedChannelIds.isNotEmpty()) {
+                    val fallbackCid = importedChannelIds.first()
+                    conn.prepare("UPDATE channels SET is_selected = 1 WHERE channel_id = ?").use { s ->
+                        s.bindLong(1, fallbackCid)
+                        s.step()
+                    }
+                }
+                conn.execSQL(
+                    """
+                    UPDATE channels SET part_count_est = (
+                        SELECT COUNT(*) FROM file_parts p WHERE p.channel_id = channels.channel_id
+                    )
+                    """.trimIndent(),
+                )
+                val boundChannelIdsFinal = importedChannelIds.toList()
 
                 for (sh in stagedShares) {
                     if (sh["revoked_at"] != null) continue
@@ -431,10 +477,11 @@ class TeldriveImporter(
                     }
                 }
                 conn.execSQL("INSERT INTO files_fts(files_fts) VALUES('rebuild')")
-                conn.execSQL("UPDATE account_profile SET read_only_mode = 1 WHERE id = 'default'")
+                conn.execSQL("UPDATE account_profile SET read_only_mode = 0 WHERE id = 'default'")
+                allBoundChannelIds.addAll(boundChannelIdsFinal)
             }
 
-            if (encryptedRows > 0L) errors.add("Found $encryptedRows encrypted rows; read-only import aborted.")
+            if (encryptedRows > 0L) errors.add("Found $encryptedRows encrypted rows; import aborted.")
             if (orphanParts > 0L) errors.add("Found $orphanParts orphan parts.")
             if (duplicateMessages > 0L) {
                 warnings.add("Skipped $duplicateMessages duplicate file_parts row(s) with repeated (channel_id, message_id) or (file_id, part_no).")
@@ -505,6 +552,7 @@ class TeldriveImporter(
                     else -> "1-based"
                 },
                 zeroBasedPartFilesNormalized = zeroBasedNormalizedFiles,
+                boundChannelIds = allBoundChannelIds.toList(),
             )
         } catch (t: Throwable) {
             runCatching { stagingDb.close() }

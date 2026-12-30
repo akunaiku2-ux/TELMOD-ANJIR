@@ -1,5 +1,5 @@
 # MASTER PROMPT — APLIKASI CLOUD DRIVE TELEGRAM SERVERLESS
-## Android `arm64-v8a` · 100% Kotlin Native · MTProto 2.0 Dari Nol · Arsip ±200 TB `teldrive v2.0.21`
+## Android `arm64-v8a` · 100% Kotlin Native · MTProto 2.0 Dari Nol · Impor `teldrive v2.0.21`
 ### Mode Eksekusi: ONE-SHOT, seluruh kode ditulis langsung di sandbox/workspace
 
 > **Hasil akhir yang diminta:** satu APK Android `arm64-v8a` yang lengkap dan dapat dipasang, beserta seluruh kode sumber proyek. Bukan prototipe, bukan kerangka, bukan rencana.
@@ -71,7 +71,7 @@ Konteks dapat hilang di tengah pekerjaan panjang. Simpan prompt ini sebagai `doc
 ## BAB 1. KONTEKS PRODUK, DATA NYATA, DAN KEJUJURAN TEKNIS
 
 ### 1.1 Fakta Data Pengguna
-- Arsip **±200 TB** berada di channel Telegram, diunggah dengan `tgdrive/teldrive v2.0.21`.
+- Arsip berada di channel Telegram, diunggah dengan `tgdrive/teldrive v2.0.21`.
 - **0% terenkripsi**: seluruh part adalah byte biner murni. Tidak perlu dekripsi `scrypt`/`XSalsa20-Poly1305` milik `teldrive` atau format `TDE1`/`TDKB`. Kolom `is_encrypted` tetap ada sebagai penjaga bila muncul data tak terduga.
 - Basis data PostgreSQL (Neon) hanya **puluhan MB**. Katalog hasil impor disimpan di SQLite dalam HP.
 
@@ -83,7 +83,7 @@ Konteks dapat hilang di tengah pekerjaan panjang. Simpan prompt ini sebagai `doc
 - UI mengikuti struktur dan pengalaman `Mahmud0808/TeleDrive`, ditambah layar kontrol bergaya konsisten untuk Bot Pool, Channel, Share Links, Importer, dan Delta Sync.
 - Lapisan Telegram adalah **MTProto 2.0 yang ditulis sendiri dalam Kotlin**.
 
-### 1.3 Keselamatan Mutlak Arsip 200 TB
+### 1.3 Keselamatan Mutlak Data Impor
 Karena protokol ditulis dari nol, berlaku prinsip **Read-Only First**:
 - `read_only_mode` aktif secara default pada setiap basis data baru maupun hasil impor.
 - Saat aktif, semua operasi tulis ke Telegram ditolak di lapisan terendah (17.4).
@@ -93,11 +93,11 @@ Karena protokol ditulis dari nol, berlaku prinsip **Read-Only First**:
 
 | Besaran | Part 512 MiB | Part 2.000 MiB |
 | :--- | :--- | :--- |
-| Jumlah part untuk 200 TB | ±372.500 | ±95.400 |
-| Panggilan `channels.getMessages` untuk backfill (100 ID) | ±3.730 | ±960 |
+| Jumlah part skala besar | sangat besar | ribuan–ratusan ribu |
+| Panggilan `channels.getMessages` untuk backfill (100 ID) | proporsional jumlah part | proporsional jumlah part |
 
-- Bila seluruh 200 TB memiliki hash BLAKE3 per 16 MiB: ±11,9 juta blok × 32 byte ≈ **380 MB**. Ukur isi dump nyata, jangan berasumsi. `block_hashes` tidak boleh ikut dimuat saat listing dan tidak ikut snapshot rutin.
-- Mengunduh ulang 200 TB pada 100 MB/s memerlukan ±23 hari, sehingga verifikasi penuh tidak realistis; dipakai sampel berstrata dan verifikasi metadata.
+- Bila seluruh arsip memiliki hash BLAKE3 per 16 MiB, ukuran `block_hashes` dapat membengkak; ukur isi dump nyata, jangan berasumsi. `block_hashes` tidak boleh ikut dimuat saat listing dan tidak ikut snapshot rutin.
+- Mengunduh ulang seluruh arsip berskala besar tidak realistis; dipakai sampel berstrata dan verifikasi metadata.
 - Listing, pencarian, dan sinkronisasi harus tetap responsif pada **500.000 baris `file_parts`** di HP kelas menengah.
 
 ### 1.5 Model Kepercayaan
@@ -134,7 +134,7 @@ Di luar cakupan: perangkat yang di-root atau terinfeksi malware, dan penindakan 
 
 Bila dua hal bertentangan, jangan memilih diam-diam. Urutannya:
 
-1. Keselamatan data pengguna dan arsip 200 TB.
+1. Keselamatan data pengguna dan arsip impor.
 2. Instruksi eksplisit terbaru dari pengguna.
 3. Dokumentasi resmi `core.telegram.org` (perilaku protokol).
 4. Skema nyata `teldrive 2.0.21` dan isi dump pengguna (importer).
@@ -571,7 +571,7 @@ CREATE TABLE IF NOT EXISTS account_profile (
     home_dc             INTEGER,
     index_channel_id    INTEGER,                          -- channel privat khusus Snapshot GZIP + Delta Log!
     index_access_hash   INTEGER,
-    read_only_mode      INTEGER NOT NULL DEFAULT 1 CHECK (read_only_mode IN (0, 1)), -- DEFAULT 1 demi keamanan 200 TB!
+    read_only_mode      INTEGER NOT NULL DEFAULT 1 CHECK (read_only_mode IN (0, 1)), -- DEFAULT 1 demi keamanan arsip!
     updated_at_ms       INTEGER NOT NULL
 ) STRICT;
 
@@ -667,7 +667,7 @@ CREATE INDEX IF NOT EXISTS idx_files_parent_status ON files(parent_id, status, k
 CREATE INDEX IF NOT EXISTS idx_files_recent ON files(status, updated_at_ms DESC);
 CREATE INDEX IF NOT EXISTS idx_files_bookmarks ON files(is_bookmarked, updated_at_ms DESC) WHERE is_bookmarked = 1;
 
--- 5. Parts Telegram Ternormalisasi (inti arsip 200 TB!)
+-- 5. Parts Telegram Ternormalisasi (inti penyimpanan arsip!)
 CREATE TABLE IF NOT EXISTS file_parts (
     file_id         BLOB    NOT NULL REFERENCES files(id) ON DELETE CASCADE,
     part_no         INTEGER NOT NULL,
@@ -1236,7 +1236,7 @@ State saat ini diekspos sebagai `StateFlow`; antrean event penuh tidak memblokir
 3. File kecil diunduh penuh; file besar: range awal, akhir, tiap batas part (±1 MiB), 3 posisi acak; opsi unduh penuh. Tidak perlu disimpan ke disk.
 4. Cocokkan panjang dan hash blok bila tersedia.
 5. Laporan: hash DB, seed, daftar sampel, byte dibaca, hasil per file, kategori error, durasi; dapat diekspor. Katalog tanpa kategori tertentu dicatat, bukan dianggap lulus diam-diam untuk kategori itu.
-6. UI wajib menyatakan bahwa sampel **tidak** membuktikan integritas seluruh 200 TB.
+6. UI wajib menyatakan bahwa sampel **tidak** membuktikan integritas seluruh arsip.
 
 ### 17.6 `backfillPartSizes` dan `selfCheck`
 - Backfill membaca ukuran `Document` lewat `getMessages` tanpa mengunduh isi; dapat dilanjutkan; pesan hilang dilaporkan.

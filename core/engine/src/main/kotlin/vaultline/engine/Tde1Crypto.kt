@@ -7,7 +7,7 @@
 package vaultline.engine
 
 /**
- * Enkripsi opt-in per-drive khusus file baru: format TDE1 (frame 1 MiB AES-256-GCM yang bisa di-seek O(1)), backup kunci TDKB pake PBKDF2-HMAC-SHA256 BouncyCastle (10k–10M iterasi), dan codec backup konfigurasi VLCF tanpa pernah ngikutin rahasia API/bot. Arsip 200 TB lama nggak disentuh sama sekali.
+ * Enkripsi opt-in per-drive khusus file baru: format TDE1 (frame 1 MiB AES-256-GCM yang bisa di-seek O(1)), backup kunci TDKB pake PBKDF2-HMAC-SHA256 BouncyCastle (10k–10M iterasi), dan codec backup konfigurasi VLCF tanpa pernah ngikutin rahasia API/bot. Berkas lama yang tidak terenkripsi nggak disentuh sama sekali.
  */
 
 import kotlinx.serialization.encodeToString

@@ -261,7 +261,7 @@ object ThumbnailPipeline {
     suspend fun fetchExplicitPreview(engine: DriveEngine, fileId: String): File? =
         withContext(Dispatchers.IO) {
             getCachedThumbFile(engine, fileId)?.let { return@withContext it }
-            // Step 1: Try lightweight Telegram strippedThumb metadata (safe on 200 TB archives!).
+            // Step 1: Try lightweight Telegram strippedThumb metadata first (safe for large archives).
             val stripped = engine.fetchLightStrippedThumb(fileId)
             if (stripped != null) {
                 val expanded = expandStrippedThumb(stripped)

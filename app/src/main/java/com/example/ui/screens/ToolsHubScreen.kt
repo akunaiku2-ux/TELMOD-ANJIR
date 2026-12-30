@@ -95,8 +95,6 @@ fun ToolsHubScreen(
     val reclaimable = state.cacheStats?.totalReclaimableBytes ?: 0L
     val isAuthed = state.authState.step == AuthStep.AUTHENTICATED
     val badgeActive = stringResource(R.string.tools_badge_active)
-    val badgeSafe = stringResource(R.string.tools_badge_safe)
-    val badgeWrite = stringResource(R.string.tools_badge_write)
     val hasActiveEncryption = state.encryptionKeys.any { it.isActiveForNewUploads }
 
     // Disciplined palette: uniform neutral tonal icons; accents reserved strictly for semantics.
@@ -124,8 +122,6 @@ fun ToolsHubScreen(
                 descRes = R.string.tool_importer_desc,
                 icon = Icons.Outlined.CloudUpload,
                 tag = "tool_importer",
-                badge = if (state.settings.readOnlyMode) badgeSafe else badgeWrite,
-                badgeTint = if (state.settings.readOnlyMode) StatusWarnColor else StatusOkColor,
             ),
         ),
         R.string.tools_section_storage to listOf(

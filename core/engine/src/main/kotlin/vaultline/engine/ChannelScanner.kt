@@ -111,15 +111,18 @@ class ChannelScanner(
         source: ChannelHistorySource,
         maxPages: Int = 5,
         pageSize: Int = 50,
+        scanFromNewest: Boolean = false,
         delayMsBetweenPages: suspend () -> Unit = {},
         isCancelled: () -> Boolean = { false },
     ): Pair<List<ScanCandidateGroup>, ChannelScanCursorState> {
         val existingCursor = database.loadChannelScanCursor(channelId) ?: ChannelScanCursorState(channelId = channelId)
-        var offsetId = existingCursor.oldestMessageId
+        val stopAtKnownId = if (scanFromNewest) existingCursor.lastMessageId else 0
+        var offsetId = if (scanFromNewest) 0 else existingCursor.oldestMessageId
         var scanned = existingCursor.scannedCount
         var found = existingCursor.foundCount
         var lastMsgId = existingCursor.lastMessageId
-        var complete = false
+        var oldestMsgId = existingCursor.oldestMessageId
+        var complete = if (scanFromNewest) existingCursor.isComplete else false
         val discovered = ArrayList<ScanCandidateMessage>()
 
         for (pageIdx in 0 until maxPages.coerceAtLeast(1)) {
@@ -128,22 +131,30 @@ class ChannelScanner(
             val prevOffsetId = offsetId
             val page = source.fetchHistoryPage(channelId, offsetId, pageSize.coerceIn(1, 100))
             if (page.rawMessageCount <= 0) {
-                complete = true
+                if (!scanFromNewest) complete = true
                 break
             }
             scanned += page.rawMessageCount
             val pageOldest = page.oldestMessageId
-            if (pageOldest != null && pageOldest > 0 && (offsetId == 0 || pageOldest < offsetId)) {
-                offsetId = pageOldest
+            if (pageOldest != null && pageOldest > 0) {
+                if (offsetId == 0 || pageOldest < offsetId) offsetId = pageOldest
+                if (!scanFromNewest && (oldestMsgId == 0 || pageOldest < oldestMsgId)) oldestMsgId = pageOldest
+                if (scanFromNewest && oldestMsgId == 0) oldestMsgId = pageOldest
             }
+            var reachedKnown = false
             for (m in page.documents) {
                 if (m.messageId > lastMsgId) lastMsgId = m.messageId
-                if (offsetId == 0 || m.messageId < offsetId) offsetId = m.messageId
+                if (!scanFromNewest && (oldestMsgId == 0 || m.messageId < oldestMsgId)) oldestMsgId = m.messageId
+                if (stopAtKnownId > 0 && m.messageId <= stopAtKnownId) {
+                    reachedKnown = true
+                    continue
+                }
                 if (!database.hasPartChannelMessage(channelId, m.messageId)) {
                     discovered.add(m)
                     found++
                 }
             }
+            if (reachedKnown) break
             if (!page.hasMore || (prevOffsetId != 0 && offsetId == prevOffsetId)) {
                 complete = true
                 break
@@ -152,7 +163,7 @@ class ChannelScanner(
         val updatedCursor = ChannelScanCursorState(
             channelId = channelId,
             lastMessageId = lastMsgId,
-            oldestMessageId = offsetId,
+            oldestMessageId = oldestMsgId,
             scannedCount = scanned,
             foundCount = found,
             isComplete = complete,

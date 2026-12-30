@@ -14,17 +14,13 @@
     <string name="nav_transfers">Transfer</string>
     <string name="nav_tools">Alat</string>
 
-    <string name="banner_read_only_title">Mode Aman Aktif</string>
-    <string name="banner_read_only_body">File bisa dilihat dan diunduh dengan aman. Upload dan hapus dijeda sampai Anda mengizinkannya.</string>
-    <string name="banner_read_write_title">Upload &amp; Edit Diizinkan</string>
-    <string name="banner_read_write_body">Anda bisa upload, ubah nama, pindah, dan hapus file. Hapus permanen tetap menunggu dulu di Sampah.</string>
 
     <string name="home_subtitle">Arsip MTProto 2.0 tanpa server</string>
     <string name="home_storage_files">Berkas</string>
     <string name="home_storage_folders">Folder</string>
     <string name="home_storage_parts">Bagian</string>
     <string name="home_storage_size">Ukuran Katalog</string>
-    <string name="home_encryption_note" formatted="false">Enkripsi arsip: 0% biner murni tanpa enkripsi</string>
+    <string name="home_encryption_note">Rincian dihitung dari seluruh berkas aktif di katalog</string>
     <string name="home_continue_watching">Lanjutkan Menonton</string>
     <string name="home_recent">Berkas Terbaru</string>
     <string name="home_quick_actions">Kontrol Arsip</string>
@@ -57,8 +53,6 @@
     <string name="action_delete">Hapus</string>
     <string name="action_close">Tutup</string>
     <string name="action_confirm">Konfirmasi</string>
-    <string name="action_unlock_writes">Izinkan Edit &amp; Hapus</string>
-    <string name="action_lock_read_only">Kunci Mode Aman</string>
     <string name="action_verify_sample">Cek Acak File</string>
     <string name="action_backfill_sizes">Lengkapi Ukuran File</string>
     <string name="action_health_check">Uji Koneksi</string>
@@ -158,7 +152,6 @@
 
     <string name="importer_command_hint">Perintah ekspor:</string>
     <string name="importer_pick_file">Pilih File Cadangan (.sql / .jsonl)</string>
-    <string name="importer_unlock_phrase_label">Ketik \"BUKA TULIS\" untuk membuka edit</string>
     <string name="importer_sample_disclaimer">Cek sampel file atau lengkapi ukuran yang kosong.</string>
     <string name="importer_verdict">Hasil Impor</string>
     <string name="importer_encrypted_rows">File terenkripsi dilewati</string>
@@ -317,7 +310,6 @@
     <string name="accounts_switch">Ganti</string>
     <string name="accounts_active">Aktif</string>
     <string name="accounts_premium">Premium</string>
-    <string name="accounts_readonly">Mode Baca</string>
     <string name="accounts_remove">Hapus</string>
     <string name="accounts_remove_title">Hapus Akun?</string>
     <string name="accounts_remove_body">Keluar dan hapus \"%1$s\" dari daftar akun. Anda juga dapat memilih menghapus folder cache dan database lokalnya.</string>
@@ -349,7 +341,6 @@
     <string name="downloads_auto_stop_seed">Berhenti seeding otomatis saat selesai</string>
     <string name="downloads_dht_notice">DHT dinonaktifkan pada build ini. Hanya torrent berbasis tracker HTTP/HTTPS/UDP dan magnet dengan URL tracker (tr=) yang dapat mencari peer.</string>
     <string name="downloads_cellular_warning">Koneksi seluler terdeteksi. Unduhan atau unggahan besar dapat memakai kuota data seluler.</string>
-    <string name="downloads_readonly_blocked">Mode read-only aktif. Matikan direct pipe / unggah otomatis atau buka mode tulis terlebih dahulu.</string>
     <string name="downloads_start">Mulai Unduh</string>
     <string name="downloads_confirm_intent_title">Konfirmasi Torrent Masuk</string>
     <string name="downloads_confirm_intent_body">Periksa tautan magnet atau berkas torrent sebelum memulai. Tidak ada berkas yang diunggah otomatis tanpa persetujuan Anda.</string>
@@ -371,7 +362,6 @@
     <string name="scanner_imported_warning_title">Berkas Impor dari Channel</string>
     <string name="scanner_imported_warning_body">Item ini diimpor dari histori channel Telegram (bukan diunggah oleh Vaultline). Menghapus permanen akan mengantrekan penghapusan pesan asli di channel!</string>
     <string name="scanner_complete_badge">Selesai</string>
-    <string name="scanner_readonly_hint">Mode Hanya-Baca aktif. Matikan di Pengaturan untuk mengimpor item hasil pindaian ke katalog.</string>
 
     <string name="channels_discover_title">Pindai Channel Akun Telegram</string>
     <string name="channels_discover_body">Ambil semua channel &amp; supergroup dari akun Anda (termasuk arsip) secara read-only via MTProto, atau pindai file di seluruh channel sekaligus.</string>
@@ -393,7 +383,7 @@
     <string name="channels_scan_report_row">%1$s · %2$d ditemukan (%3$d pesan dipindai)</string>
 
     <string name="encryption_title">Enkripsi Drive (Opt-in)</string>
-    <string name="encryption_legacy_banner">Arsip Teldrive 200 TB lama tetap 100% tanpa enkripsi dan tidak tersentuh. TDE1 hanya berlaku untuk berkas baru yang Anda pilih untuk dienkripsi.</string>
+    <string name="encryption_legacy_banner">Berkas lama yang tidak terenkripsi tetap tidak tersentuh. TDE1 hanya berlaku untuk berkas baru yang Anda pilih untuk dienkripsi.</string>
     <string name="encryption_create_key">Buat Kunci TDE1 &amp; Backup</string>
     <string name="encryption_key_label">Label kunci</string>
     <string name="encryption_key_hint">Petunjuk passphrase (disimpan di header TDKB)</string>
@@ -435,9 +425,7 @@
     <string name="accounts_manage_hint">Ketuk untuk kelola atau tambah akun</string>
     <string name="home_sign_in_chip">Masuk</string>
     <string name="importer_offline_section">Dump Offline (.sql / .jsonl)</string>
-    <string name="importer_advanced_section">Alat &amp; Mode Tulis</string>
-    <string name="tools_badge_safe">Aman</string>
-    <string name="tools_badge_write">Edit</string>
+    <string name="importer_advanced_section">Alat Lanjutan</string>
     <string name="tools_badge_active">Aktif</string>
 
     <string name="player_seek_back_10">-10 dtk</string>
@@ -551,7 +539,6 @@
 
     <string name="home_quick_connect">Hubungkan</string>
     <string name="home_quick_import">Impor Teldrive</string>
-    <string name="home_quick_safe_mode">Mode Aman</string>
     <string name="home_onboard_title">Mulai Cepat</string>
     <string name="home_onboard_step1">Masuk dengan akun Telegram Anda</string>
     <string name="home_onboard_step2">Pilih channel atau impor dari Teldrive</string>
@@ -650,7 +637,6 @@
     <string name="msg_biometric_failed">Autentikasi gagal. Silakan coba lagi.</string>
     <string name="backup_run_now">Jalankan Backup Sekarang</string>
     <string name="backup_ran_result">Mengantre %1$d berkas, melewati %2$d duplikat</string>
-    <string name="backup_readonly_skip">Mode Aman aktif. Buka akses tulis untuk menjalankan backup.</string>
     <string name="backup_auth_required">Masuk ke Telegram sebelum menjalankan backup.</string>
     <string name="shares_copy_hash_cd">Salin hash token tersensor</string>
     <string name="shares_hash_copied_notice">Pratinjau hash tersensor disalin (token asli tidak disimpan di perangkat)</string>
@@ -684,8 +670,6 @@
     <string name="msg_samples_passed">Verifikasi sampel lulus</string>
     <string name="msg_samples_issues">Verifikasi sampel menemukan masalah</string>
     <string name="msg_backfilled_parts">Melengkapi %1$d bagian</string>
-    <string name="msg_write_unlocked">Mode tulis dibuka</string>
-    <string name="msg_readonly_enabled">Mode baca-saja diaktifkan</string>
     <string name="msg_bot_added">Bot ditambahkan</string>
     <string name="msg_bot_removed">Bot dihapus; demote otomatis diantrekan</string>
     <string name="msg_preset_applied">Preset diterapkan</string>
@@ -729,4 +713,55 @@
     <string name="properties_archive_entries">Isi arsip</string>
     <string name="properties_loaded_bytes">Pratinjau termuat</string>
     <string name="properties_encoding">Encoding</string>
+
+    <string name="home_storage_breakdown_title">Per jenis berkas</string>
+    <string name="home_storage_empty_breakdown">Belum ada berkas aktif terindeks</string>
+    <string name="home_storage_file_count">%1$d berkas</string>
+    <string name="home_category_video">Video</string>
+    <string name="home_category_image">Gambar</string>
+    <string name="home_category_audio">Audio</string>
+    <string name="home_category_document">Dokumen</string>
+    <string name="home_category_archive">Arsip</string>
+    <string name="home_category_other">Lainnya</string>
+    <string name="home_primary_channel_label">Channel unggah utama</string>
+    <string name="home_encrypted_files_note">%1$d berkas terenkripsi</string>
+    <string name="home_unencrypted_files_note">Penyimpanan biner standar tanpa enkripsi</string>
+
+    <string name="msg_channel_selected">Channel unggah utama diperbarui</string>
+    <string name="msg_index_channel_updated">Channel indeks metadata diperbarui</string>
+
+    <string name="channels_search_hint">Cari judul, @username, atau ID channel</string>
+    <string name="channels_filter_linked">Terkait DB</string>
+    <string name="channels_role_primary">Unggah utama</string>
+    <string name="channels_role_index">Indeks metadata</string>
+    <string name="channels_access_ready">Akses Siap</string>
+    <string name="channels_access_missing">Perlu Sinkron</string>
+    <string name="channels_indexed_stats">%1$d berkas · %2$d part · %3$s</string>
+    <string name="channels_id_label">ID: %1$d</string>
+    <string name="channels_action_set_primary">Jadikan Utama</string>
+    <string name="channels_action_set_index">Jadikan Indeks</string>
+    <string name="channels_action_open_scanner">Pindai</string>
+    <string name="channels_rollover_options">Pengaturan auto-rollover</string>
+    <string name="channels_create_role_label">Peran channel</string>
+    <string name="channels_create_role_storage">Penyimpanan berkas</string>
+    <string name="channels_create_role_index">Indeks metadata</string>
+    <string name="channels_create_make_primary">Langsung jadikan channel unggah utama</string>
+    <string name="channels_confirm_index_as_primary_title">Pakai Channel Indeks untuk unggah?</string>
+    <string name="channels_confirm_index_as_primary_body">Channel ini sedang dipakai sebagai channel indeks metadata. Mencampurnya dengan unggahan berkas besar tidak disarankan. Tetap lanjutkan?</string>
+    <string name="channels_confirm_continue">Lanjutkan</string>
+
+    <string name="scanner_scan_newest">Pindai Terbaru</string>
+    <string name="scanner_scan_older">Pindai Lama</string>
+    <string name="scanner_select_all">Pilih Semua</string>
+    <string name="scanner_clear_selection">Bersihkan</string>
+    <string name="scanner_selected_summary">%1$d dipilih · %2$s</string>
+    <string name="scanner_channel_prefix">Channel: %1$s</string>
+
+    <string name="importer_rules_title">Aturan ikatan channel &amp; akun</string>
+    <string name="importer_rules_channel">Setiap berkas impor tetap terikat ke channel_id dan message_id aslinya dari PostgreSQL. Mengganti Channel Utama di Beranda hanya mengatur lokasi unggahan baru.</string>
+    <string name="importer_rules_account">Anda tetap bisa mengimpor database dari akun lain untuk melihat katalognya secara lokal, karena tiap akun Vaultline memakai database SQLite terpisah. Namun streaming, unduhan, dan pemindaian hanya berhasil jika akun Telegram yang login memiliki akses ke channel sumbernya.</string>
+    <string name="importer_mismatch_title">Akun sumber database berbeda</string>
+    <string name="importer_mismatch_body">user_id DB sumber: %1$s · user_id akun aktif: %2$s. Katalog tetap bisa dijelajahi lokal, tetapi unduh/stream memerlukan akses akun ini ke channel terkait.</string>
+    <string name="importer_bound_channels_label">Channel terkait di katalog: %1$d</string>
+    <string name="importer_open_channels">Kelola Channel</string>
 </resources>

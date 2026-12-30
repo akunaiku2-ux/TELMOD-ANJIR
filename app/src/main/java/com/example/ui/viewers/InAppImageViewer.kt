@@ -6,7 +6,7 @@
 package com.example.ui.viewers
 
 /**
- * Viewer foto fullscreen (#000000): HorizontalPager lintas foto (aktif saat zoom 1x), pinch-to-zoom 1x..5x mulus tanpa restart gesture, double-tap zoom spring di titik ketuk, pan ter-clamp rapi, rotasi 90° animasi, bookmark, pin offline, simpan ke Galeri, share, hapus aman read_only, dan menu ⋮.
+ * Viewer foto fullscreen (#000000): HorizontalPager lintas foto (aktif saat zoom 1x), pinch-to-zoom 1x..5x mulus tanpa restart gesture, double-tap zoom spring di titik ketuk, pan ter-clamp rapi, rotasi 90° animasi, bookmark, pin offline, simpan ke Galeri, share, hapus, dan menu ⋮.
  */
 
 import android.graphics.Bitmap
@@ -172,7 +172,6 @@ fun InAppImageViewer(
     images: List<FileItem>,
     initialIndex: Int,
     engine: DriveEngine,
-    readOnlyMode: Boolean,
     onBack: () -> Unit,
     onToggleBookmark: (FileItem) -> Unit,
     onToggleOfflinePin: (FileItem) -> Unit,
@@ -413,10 +412,8 @@ fun InAppImageViewer(
                 IconButton(onClick = { showPropertiesSheet = true }, modifier = Modifier.testTag("image_info_button")) {
                     Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.action_info), tint = Color.White)
                 }
-                if (!readOnlyMode) {
-                    IconButton(onClick = { onTrash(activeItem) }, modifier = Modifier.testTag("image_trash_button")) {
-                        Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.action_trash), tint = Color.White)
-                    }
+                IconButton(onClick = { onTrash(activeItem) }, modifier = Modifier.testTag("image_trash_button")) {
+                    Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.action_trash), tint = Color.White)
                 }
             }
         }

@@ -282,15 +282,11 @@ class MainActivity : FragmentActivity() {
 
                 LaunchedEffect(sharedUris, isEngineReady) {
                     if (isEngineReady && sharedUris.isNotEmpty()) {
-                        if (currentEngine.settings.value.readOnlyMode) {
-                            vm.emitMessage(getString(R.string.banner_read_only_title))
-                        } else {
-                            for (uri in sharedUris) {
-                                val (name, size) = queryDisplayNameAndSize(this@MainActivity, uri)
-                                vm.enqueueUpload(uri.toString(), name, size)
-                            }
-                            vm.navigateTo(AppDestination.TRANSFERS, rootTab = true)
+                        for (uri in sharedUris) {
+                            val (name, size) = queryDisplayNameAndSize(this@MainActivity, uri)
+                            vm.enqueueUpload(uri.toString(), name, size)
                         }
+                        vm.navigateTo(AppDestination.TRANSFERS, rootTab = true)
                         pendingSharedUris.value = emptyList()
                     }
                 }
@@ -586,6 +582,8 @@ private fun VaultlineRoot(
                     }
                     if (err != null) {
                         vm.emitMessage("$errorPrefix ${err.message.orEmpty()}")
+                    } else {
+                        vm.emitMessageRes(R.string.msg_snapshot_exported)
                     }
                 }
             }
@@ -851,7 +849,7 @@ private fun VaultlineRoot(
                                     isRefreshing = state.refreshingTab == AppDestination.HOME,
                                     onRefresh = vm::pullRefreshHome,
                                     onNavigate = { vm.navigateTo(it) },
-                                    onOpenSafeMode = vm::openSafeModeControls,
+                                    onOpenCategory = vm::navigateToFilesCategory,
                                     thumbsDir = thumbsDir,
                                     onOpenFile = { item ->
                                         vm.openFileSmart(item, state.recentFiles)
@@ -941,10 +939,8 @@ private fun VaultlineRoot(
                                     onPickDump = { dumpPicker.launch(arrayOf("*/*")) },
                                     onVerifySamples = vm::verifySamples,
                                     onBackfillSizes = vm::backfillPartSizes,
-                                    onUnlockWrites = vm::unlockWriteMode,
-                                    onLockReadOnly = vm::lockReadOnlyMode,
                                     onCopyNotice = { vm.emitMessage(copiedMsg) },
-                                    onConsumeExpandAdvanced = vm::consumeExpandImporterAdvanced,
+                                    onOpenChannels = { vm.navigateTo(AppDestination.CHANNELS) },
                                 )
                                 AppDestination.BOTS -> BotsScreen(
                                     state = state,
@@ -958,6 +954,7 @@ private fun VaultlineRoot(
                                     state = state,
                                     onCreateChannel = vm::createChannel,
                                     onSelectChannel = vm::selectChannel,
+                                    onSetIndexChannel = vm::setIndexChannel,
                                     onToggleRollover = vm::toggleRollover,
                                     onOpenScanner = vm::openChannelScanner,
                                     onSyncChannels = vm::syncAccountChannels,
@@ -1047,7 +1044,6 @@ private fun VaultlineRoot(
 
     if (state.showAddDownloadDialog) {
         AddDownloadDialog(
-            readOnlyMode = state.settings.readOnlyMode,
             initialMagnet = state.pendingIncomingMagnet,
             initialTorrentName = state.pendingIncomingTorrentName,
             initialTorrentBytes = state.pendingIncomingTorrentBytes,
@@ -1062,8 +1058,10 @@ private fun VaultlineRoot(
         ChannelScannerSheet(
             state = state,
             onDismiss = vm::closeChannelScanner,
-            onScanNext = { vm.scanNextChannelPage(chId) },
+            onScanNext = { vm.scanNextChannelPage(chId, scanFromNewest = false) },
+            onScanNewest = { vm.scanNextChannelPage(chId, scanFromNewest = true) },
             onToggleCandidate = vm::toggleScanCandidate,
+            onSetAllSelected = vm::setAllScanCandidatesSelected,
             onImportSelected = vm::importSelectedScannedGroups,
         )
     }
@@ -1134,7 +1132,6 @@ private fun VaultlineRoot(
                     images = activeViewer.images,
                     initialIndex = activeViewer.initialIndex,
                     engine = vm.engine,
-                    readOnlyMode = state.settings.readOnlyMode,
                     onBack = vm::closeActiveViewer,
                     onToggleBookmark = vm::toggleBookmark,
                     onToggleOfflinePin = vm::toggleOfflinePin,
@@ -1189,7 +1186,6 @@ private fun VaultlineRoot(
                 is ActiveViewer.Text -> InAppTextViewer(
                     file = activeViewer.file,
                     engine = vm.engine,
-                    readOnlyMode = state.settings.readOnlyMode,
                     onBack = vm::closeActiveViewer,
                     onSaveNote = vm::saveEditedTextDirect,
                     onSaveLocal = { name, content ->

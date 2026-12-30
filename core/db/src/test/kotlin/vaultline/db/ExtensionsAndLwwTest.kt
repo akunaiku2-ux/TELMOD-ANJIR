@@ -120,7 +120,7 @@ class ExtensionsAndLwwTest {
     }
 
     @Test
-    fun accountsRegistryMigratesLegacyDbAndIsolatesReadOnlyPerAccount() = runTest {
+    fun accountsRegistryMigratesLegacyDbAndIsolatesAccounts() = runTest {
         val root = Files.createTempDirectory("vl_acc_root_").toFile()
         val cache = Files.createTempDirectory("vl_acc_cache_").toFile()
         try {
@@ -132,7 +132,7 @@ class ExtensionsAndLwwTest {
             legacyDb.open()
             val legacyId = Uuids.randomString()
             legacyDb.insertActiveFileWithParts(
-                FileItem(legacyId, null, "legacy_200tb_ref.mkv", false, "video/x-matroska", FileCategory.VIDEO, 999L, 1L, 1L),
+                FileItem(legacyId, null, "legacy_archive_ref.mkv", false, "video/x-matroska", FileCategory.VIDEO, 999L, 1L, 1L),
                 emptyList(), null, null,
             )
             legacyDb.close()
@@ -146,17 +146,15 @@ class ExtensionsAndLwwTest {
 
             val primaryDb = VaultDatabase(driver, primaryPaths.dbFile, primaryPaths.backupsDir, sealer)
             primaryDb.open()
-            assertEquals("legacy_200tb_ref.mkv", primaryDb.getFileItem(legacyId)?.name)
-            assertTrue(primaryDb.getSettings().readOnlyMode)
+            assertEquals("legacy_archive_ref.mkv", primaryDb.getFileItem(legacyId)?.name)
             primaryDb.close()
 
             val second = registry.createAccount(displayName = "Work", setActive = false)
             assertNotEquals(primary.accountId, second.accountId)
-            registry.updateAccountProfile(second.accountId, 123L, "work", "Work", true, readOnlyMode = false)
+            registry.updateAccountProfile(second.accountId, 123L, "work", "Work", true)
             val accounts = registry.listAccounts()
             assertEquals(2, accounts.size)
-            assertTrue(accounts.first { it.accountId == primary.accountId }.readOnlyMode)
-            assertFalse(accounts.first { it.accountId == second.accountId }.readOnlyMode)
+            assertEquals("Work", accounts.first { it.accountId == second.accountId }.displayName)
             registry.close()
         } finally {
             root.deleteRecursively()

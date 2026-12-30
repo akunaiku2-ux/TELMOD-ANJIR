@@ -244,7 +244,7 @@ fun AccountsManagerScreen(
                                 )
                                 val subtitle = acc.username?.let { "@$it" }
                                     ?: acc.tgUserId?.toString()
-                                    ?: stringResource(if (acc.readOnlyMode) R.string.accounts_readonly else R.string.accounts_write_enabled)
+                                    ?: stringResource(R.string.accounts_write_enabled)
                                 Text(
                                     text = subtitle,
                                     style = MaterialTheme.typography.bodySmall,
@@ -265,17 +265,12 @@ fun AccountsManagerScreen(
                             }
                         }
 
-                        if (acc.isPremium || acc.readOnlyMode) {
+                        if (acc.isPremium) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                if (acc.isPremium) {
-                                    StatusPill(text = stringResource(R.string.accounts_premium), status = SelfCheckStatus.OK)
-                                }
-                                if (acc.readOnlyMode) {
-                                    StatusPill(text = stringResource(R.string.accounts_readonly), status = SelfCheckStatus.WARN)
-                                }
+                                StatusPill(text = stringResource(R.string.accounts_premium), status = SelfCheckStatus.OK)
                             }
                         }
 
@@ -345,9 +340,7 @@ fun AccountsManagerScreen(
                         )
                     }
                     Text(
-                        text = "${stringResource(R.string.accounts_mode_label)}: " + stringResource(
-                            if (acc.readOnlyMode) R.string.accounts_readonly else R.string.accounts_write_enabled,
-                        ),
+                        text = "${stringResource(R.string.accounts_mode_label)}: " + stringResource(R.string.accounts_write_enabled),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -653,7 +646,6 @@ fun EncryptionWizardScreen(
 
 @Composable
 fun AddDownloadDialog(
-    readOnlyMode: Boolean,
     initialMagnet: String? = null,
     initialTorrentName: String? = null,
     initialTorrentBytes: ByteArray? = null,
@@ -814,7 +806,7 @@ fun AddDownloadDialog(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     SwitchRow(stringResource(R.string.downloads_allow_lan), allowLan) { allowLan = it }
-                    SwitchRow(stringResource(R.string.downloads_direct_pipe), directPipe, enabled = !readOnlyMode) {
+                    SwitchRow(stringResource(R.string.downloads_direct_pipe), directPipe) {
                         directPipe = it
                         if (it) autoUpload = false
                     }
@@ -852,17 +844,10 @@ fun AddDownloadDialog(
                     SwitchRow(stringResource(R.string.downloads_auto_stop_seed), autoStopSeeding) { autoStopSeeding = it }
                 }
 
-                if (readOnlyMode) {
-                    Text(
-                        text = stringResource(R.string.downloads_readonly_blocked),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = statusWarnForeground(),
-                    )
-                }
-                SwitchRow(stringResource(R.string.downloads_auto_upload), autoUpload, enabled = !readOnlyMode && !directPipe) {
+                SwitchRow(stringResource(R.string.downloads_auto_upload), autoUpload, enabled = !directPipe) {
                     autoUpload = it
                 }
-                if (autoUpload && !readOnlyMode) {
+                if (autoUpload) {
                     SwitchRow(stringResource(R.string.downloads_delete_local), deleteLocal) { deleteLocal = it }
                 }
                 OutlinedTextField(
@@ -882,13 +867,13 @@ fun AddDownloadDialog(
                 onClick = {
                     val safeTemplate = if (AutoFolderTemplate.validate(template)) template else "Downloads/HTTP"
                     if (tabIndex == 0) {
-                        onStartHttp(url, connections.toInt(), allowLan, checksum.ifBlank { null }, autoUpload && !readOnlyMode, deleteLocal, directPipe && !readOnlyMode, safeTemplate, sortByMime)
+                        onStartHttp(url, connections.toInt(), allowLan, checksum.ifBlank { null }, autoUpload, deleteLocal, directPipe, safeTemplate, sortByMime)
                     } else {
                         val tb = pickedTorrentBytes
                         if (tb != null) {
-                            onStartTorrentBytes(tb, sequential, autoStopSeeding, autoUpload && !readOnlyMode, deleteLocal, safeTemplate, sortByMime)
+                            onStartTorrentBytes(tb, sequential, autoStopSeeding, autoUpload, deleteLocal, safeTemplate, sortByMime)
                         } else {
-                            onStartMagnet(magnetUri, sequential, autoStopSeeding, autoUpload && !readOnlyMode, deleteLocal, safeTemplate, sortByMime)
+                            onStartMagnet(magnetUri, sequential, autoStopSeeding, autoUpload, deleteLocal, safeTemplate, sortByMime)
                         }
                     }
                 },
@@ -940,11 +925,17 @@ fun ChannelScannerSheet(
     state: MainUiState,
     onDismiss: () -> Unit,
     onScanNext: () -> Unit,
+    onScanNewest: () -> Unit = onScanNext,
     onToggleCandidate: (String) -> Unit,
+    onSetAllSelected: (Boolean) -> Unit = {},
     onImportSelected: () -> Unit,
 ) {
-    val selectedCount = state.scanCandidates.count { it.selected }
+    val selectedItems = remember(state.scanCandidates) { state.scanCandidates.filter { it.selected } }
+    val selectedCount = selectedItems.size
+    val selectedBytes = remember(selectedItems) { selectedItems.sumOf { it.totalBytes } }
+    val allSelected = state.scanCandidates.isNotEmpty() && selectedCount == state.scanCandidates.size
     val isAllChannelsView = state.scanChannelId == com.example.ui.VaultlineViewModel.ALL_CHANNELS_SCAN_ID
+    val channelTitlesById = remember(state.channels) { state.channels.associate { it.channelId to it.title } }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -959,7 +950,7 @@ fun ChannelScannerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Radar, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -1004,41 +995,58 @@ fun ChannelScannerSheet(
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!isAllChannelsView) {
+            if (!isAllChannelsView) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilledTonalButton(
+                        onClick = onScanNewest,
+                        enabled = !state.isScanningChannel,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("scan_newest_button"),
+                    ) {
+                        Text(
+                            if (state.isScanningChannel) stringResource(R.string.scanner_scanning)
+                            else stringResource(R.string.scanner_scan_newest),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     FilledTonalButton(
                         onClick = onScanNext,
                         enabled = !state.isScanningChannel,
                         shape = CircleShape,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
                             .testTag("scan_next_page_button"),
                     ) {
                         Text(
-                            if (state.isScanningChannel) stringResource(R.string.scanner_scanning)
-                            else stringResource(R.string.scanner_start),
+                            stringResource(R.string.scanner_scan_older),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-                Button(
-                    onClick = onImportSelected,
-                    enabled = selectedCount > 0 && !state.settings.readOnlyMode,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("import_scanned_button"),
-                ) {
-                    Text(stringResource(R.string.scanner_import_selected, selectedCount))
-                }
             }
-            if (state.settings.readOnlyMode && selectedCount > 0) {
-                Text(
-                    text = stringResource(R.string.scanner_readonly_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.tertiary,
-                )
+            Button(
+                onClick = onImportSelected,
+                enabled = selectedCount > 0,
+                shape = CircleShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("import_scanned_button"),
+            ) {
+                Text(stringResource(R.string.scanner_import_selected, selectedCount))
             }
 
             if (state.scanCandidates.isEmpty()) {
@@ -1048,13 +1056,45 @@ fun ChannelScannerSheet(
                     body = stringResource(R.string.scanner_empty),
                 )
             } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.scanner_selected_summary,
+                            selectedCount,
+                            Formatters.formatBytes(selectedBytes),
+                        ),
+                        style = MonoNumericStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(
+                        onClick = { onSetAllSelected(!allSelected) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("scan_toggle_all_button"),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (allSelected) R.string.scanner_clear_selection else R.string.scanner_select_all,
+                            ),
+                        )
+                    }
+                }
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().height(280.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     itemsIndexed(state.scanCandidates, key = { _, g -> g.groupId }) { idx, group ->
+                        val chId = group.parts.firstOrNull()?.channelId
+                        val sourceTitle = if (isAllChannelsView && chId != null) {
+                            channelTitlesById[chId] ?: "ID $chId"
+                        } else {
+                            null
+                        }
                         ScanGroupRow(
                             group = group,
+                            sourceChannelTitle = sourceTitle,
                             index = idx,
                             count = state.scanCandidates.size,
                             onToggle = { onToggleCandidate(group.groupId) },
@@ -1070,6 +1110,7 @@ fun ChannelScannerSheet(
 @Composable
 private fun ScanGroupRow(
     group: ScanCandidateGroup,
+    sourceChannelTitle: String?,
     index: Int,
     count: Int,
     onToggle: () -> Unit,
@@ -1098,10 +1139,19 @@ private fun ScanGroupRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val subtitle = buildString {
+                    append(Formatters.formatBytes(group.totalBytes))
+                    if (!sourceChannelTitle.isNullOrBlank()) {
+                        append(" · ")
+                        append(stringResource(R.string.scanner_channel_prefix, sourceChannelTitle))
+                    }
+                }
                 Text(
-                    text = Formatters.formatBytes(group.totalBytes),
+                    text = subtitle,
                     style = MonoNumericStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (group.isSplitArchive) {
@@ -1155,7 +1205,9 @@ fun EncryptedConfigCard(
                 val maxBytes = 8 * 1024 * 1024
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        context.contentResolver.openInputStream(uri)?.use { readBoundedBytes(it, maxBytes) }
+                        val stream = context.contentResolver.openInputStream(uri)
+                            ?: error("Input stream unavailable")
+                        stream.use { readBoundedBytes(it, maxBytes) }
                     }
                 }
                 result.onSuccess { blob ->

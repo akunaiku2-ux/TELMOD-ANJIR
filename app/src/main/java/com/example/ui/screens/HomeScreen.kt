@@ -39,15 +39,21 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.FolderZip
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -80,7 +86,6 @@ import com.example.ui.components.CategoryBreakdownBar
 import com.example.ui.components.DiskThumbnail
 import com.example.ui.components.ExpressiveGroupCard
 import com.example.ui.components.ExpressiveIconBadge
-import com.example.ui.components.ReadOnlyBanner
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StorageSegment
 import com.example.ui.components.VaultIcons
@@ -103,10 +108,12 @@ import com.example.ui.theme.pressScale
 import com.example.ui.theme.staggeredEntrance
 import com.example.ui.theme.statusOkForeground
 import vaultline.model.AuthStep
+import vaultline.model.CategoryStorageStat
 import vaultline.model.FileCategory
 import vaultline.model.FileItem
 import vaultline.model.JobState
 import java.io.File
+import java.util.Locale
 
 @Composable
 fun HomeScreen(
@@ -115,7 +122,7 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onNavigate: (AppDestination) -> Unit,
     onOpenFile: (FileItem) -> Unit,
-    onOpenSafeMode: () -> Unit = { onNavigate(AppDestination.IMPORTER) },
+    onOpenCategory: (FileCategory?) -> Unit = { onNavigate(AppDestination.FILES) },
     thumbsDir: File? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -126,19 +133,37 @@ fun HomeScreen(
     val activeTransfer = state.transferJobs.firstOrNull {
         it.state == JobState.RUNNING || it.state == JobState.QUEUED || it.state == JobState.PAUSED
     }
-    val allSample = remember(state.recentFiles, state.galleryItems) {
-        (state.recentFiles + state.galleryItems).distinctBy { it.id }.filter { !it.isFolder && it.sizeBytes > 0L }
-    }
-    val segments = remember(allSample) {
-        val grouped = allSample.groupBy { it.category }.mapValues { (_, list) -> list.sumOf { it.sizeBytes }.toFloat() }
-        val total = grouped.values.sum().coerceAtLeast(1f)
+    val orderedCategories = remember {
         listOf(
-            StorageSegment((grouped[FileCategory.VIDEO] ?: 0f) / total, CategoryVideoColor),
-            StorageSegment((grouped[FileCategory.IMAGE] ?: 0f) / total, CategoryImageColor),
-            StorageSegment((grouped[FileCategory.AUDIO] ?: 0f) / total, CategoryAudioColor),
-            StorageSegment((grouped[FileCategory.DOCUMENT] ?: 0f) / total, CategoryDocColor),
-            StorageSegment((grouped[FileCategory.ARCHIVE] ?: 0f) / total, CategoryArchiveColor),
+            FileCategory.VIDEO,
+            FileCategory.IMAGE,
+            FileCategory.AUDIO,
+            FileCategory.DOCUMENT,
+            FileCategory.ARCHIVE,
+            FileCategory.OTHER,
         )
+    }
+    val breakdown = remember(state.summary.categoryBreakdown) {
+        val byCat = state.summary.categoryBreakdown.associateBy { it.category }
+        orderedCategories.map { cat -> byCat[cat] ?: CategoryStorageStat(cat, 0L, 0L) }
+    }
+    val breakdownTotalBytes = remember(breakdown, state.summary.totalBytes) {
+        maxOf(state.summary.totalBytes, breakdown.sumOf { it.totalBytes })
+    }
+    val otherColor = MaterialTheme.colorScheme.outline
+    val segments = remember(breakdown, breakdownTotalBytes, otherColor) {
+        val denom = breakdownTotalBytes.coerceAtLeast(1L).toFloat()
+        breakdown.map { stat ->
+            val color = when (stat.category) {
+                FileCategory.VIDEO -> CategoryVideoColor
+                FileCategory.IMAGE -> CategoryImageColor
+                FileCategory.AUDIO -> CategoryAudioColor
+                FileCategory.DOCUMENT -> CategoryDocColor
+                FileCategory.ARCHIVE -> CategoryArchiveColor
+                FileCategory.OTHER -> otherColor
+            }
+            StorageSegment((stat.totalBytes.toFloat() / denom).coerceIn(0f, 1f), color)
+        }
     }
 
     var spinTarget by remember { mutableFloatStateOf(0f) }
@@ -249,7 +274,7 @@ fun HomeScreen(
                     }
                 }
 
-                // Hero Storage Card (borderless tonal surfaceContainerLow, 28dp corners)
+                // Hero Catalog Size Card (TeleDrive-inspired full-DB breakdown with tappable categories)
                 item {
                     Surface(
                         modifier = Modifier
@@ -260,15 +285,18 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         Column(
-                            modifier = Modifier.padding(22.dp),
-                            verticalArrangement = Arrangement.spacedBy(18.dp),
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.Top,
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
                                     Text(
                                         text = stringResource(R.string.home_storage_size),
                                         style = MaterialTheme.typography.labelMedium,
@@ -280,67 +308,136 @@ fun HomeScreen(
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
+                                Spacer(modifier = Modifier.width(8.dp))
                                 val channelInteraction = remember { MutableInteractionSource() }
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    shape = CircleShape,
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .pressScale(channelInteraction, pressedScale = 0.96f)
-                                        .clip(CircleShape)
-                                        .clickable(
-                                            interactionSource = channelInteraction,
-                                            indication = ripple(),
-                                            onClick = { onNavigate(AppDestination.CHANNELS) },
-                                        ),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        shape = CircleShape,
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .widthIn(max = 172.dp)
+                                            .pressScale(channelInteraction, pressedScale = 0.96f)
+                                            .clip(CircleShape)
+                                            .clickable(
+                                                interactionSource = channelInteraction,
+                                                indication = ripple(),
+                                                onClick = { onNavigate(AppDestination.CHANNELS) },
+                                            )
+                                            .testTag("home_channel_pill"),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Dns,
-                                            contentDescription = stringResource(R.string.tool_channels),
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp),
-                                        )
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Dns,
+                                                contentDescription = stringResource(R.string.home_primary_channel_label),
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Text(
+                                                text = state.summary.activeChannelTitle ?: stringResource(R.string.home_none),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = stringResource(R.string.home_primary_channel_label),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 2.dp, end = 6.dp),
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                HeroStatTile(
+                                    value = state.summary.totalFiles.toString(),
+                                    label = stringResource(R.string.home_storage_files),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                HeroStatTile(
+                                    value = state.summary.totalFolders.toString(),
+                                    label = stringResource(R.string.home_storage_folders),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                HeroStatTile(
+                                    value = state.summary.totalParts.toString(),
+                                    label = stringResource(R.string.home_storage_parts),
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.home_storage_breakdown_title),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    if (breakdownTotalBytes <= 0L) {
                                         Text(
-                                            text = state.summary.activeChannelTitle ?: stringResource(R.string.home_none),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+                                            text = stringResource(R.string.home_storage_empty_breakdown),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
+                                    }
+                                }
+                                CategoryBreakdownBar(
+                                    segments = segments,
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                )
+                                val rows = remember(breakdown) { breakdown.chunked(2) }
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    rows.forEach { pair ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            pair.forEach { stat ->
+                                                val accent = when (stat.category) {
+                                                    FileCategory.VIDEO -> CategoryVideoColor
+                                                    FileCategory.IMAGE -> CategoryImageColor
+                                                    FileCategory.AUDIO -> CategoryAudioColor
+                                                    FileCategory.DOCUMENT -> CategoryDocColor
+                                                    FileCategory.ARCHIVE -> CategoryArchiveColor
+                                                    FileCategory.OTHER -> otherColor
+                                                }
+                                                val pct = if (breakdownTotalBytes > 0L) {
+                                                    (stat.totalBytes.toDouble() / breakdownTotalBytes.toDouble()) * 100.0
+                                                } else {
+                                                    0.0
+                                                }
+                                                StorageCategoryTile(
+                                                    stat = stat,
+                                                    accentColor = accent,
+                                                    sharePercent = pct,
+                                                    onClick = { onOpenCategory(stat.category) },
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
+                                            if (pair.size == 1) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
+                                        }
                                     }
                                 }
                             }
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                InlineHeroMetric(
-                                    value = state.summary.totalFiles.toString(),
-                                    label = stringResource(R.string.home_storage_files),
-                                )
-                                InlineHeroMetric(
-                                    value = state.summary.totalFolders.toString(),
-                                    label = stringResource(R.string.home_storage_folders),
-                                )
-                                InlineHeroMetric(
-                                    value = state.summary.totalParts.toString(),
-                                    label = stringResource(R.string.home_storage_parts),
-                                )
-                            }
-
-                            CategoryBreakdownBar(
-                                segments = segments,
-                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            )
-
-                            Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
@@ -350,8 +447,13 @@ fun HomeScreen(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(14.dp),
                                 )
+                                val footerText = if (state.summary.encryptedCount > 0L) {
+                                    stringResource(R.string.home_encrypted_files_note, state.summary.encryptedCount)
+                                } else {
+                                    stringResource(R.string.home_encryption_note)
+                                }
                                 Text(
-                                    text = stringResource(R.string.home_encryption_note),
+                                    text = footerText,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -388,26 +490,14 @@ fun HomeScreen(
                             )
                         } else {
                             ExpressiveActionPill(
-                                icon = if (state.settings.readOnlyMode) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
-                                label = stringResource(R.string.home_quick_safe_mode),
+                                icon = Icons.Outlined.Dns,
+                                label = stringResource(R.string.tool_channels),
                                 isPrimary = false,
-                                onClick = onOpenSafeMode,
-                                modifier = Modifier.weight(1f).testTag("home_safe_mode_button"),
+                                onClick = { onNavigate(AppDestination.CHANNELS) },
+                                modifier = Modifier.weight(1f).testTag("home_channels_button"),
                             )
                         }
                     }
-                }
-
-                // Calm tonal Safe Mode banner
-                item {
-                    ReadOnlyBanner(
-                        readOnly = state.settings.readOnlyMode,
-                        onClick = onOpenSafeMode,
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp)
-                            .testTag("read_only_banner")
-                            .staggeredEntrance(2),
-                    )
                 }
 
                 // Full-bleed edge-to-edge pulse status chips (no redundant dots beside icons)
@@ -711,24 +801,143 @@ private fun OnboardingStepRow(
 }
 
 @Composable
-private fun InlineHeroMetric(value: String, label: String) {
-    Column(horizontalAlignment = Alignment.Start) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontFeatureSettings = "tnum",
-                fontWeight = FontWeight.Bold,
-            ),
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+private fun HeroStatTile(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFeatureSettings = "tnum",
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StorageCategoryTile(
+    stat: CategoryStorageStat,
+    accentColor: Color,
+    sharePercent: Double,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val labelRes = when (stat.category) {
+        FileCategory.VIDEO -> R.string.home_category_video
+        FileCategory.IMAGE -> R.string.home_category_image
+        FileCategory.AUDIO -> R.string.home_category_audio
+        FileCategory.DOCUMENT -> R.string.home_category_document
+        FileCategory.ARCHIVE -> R.string.home_category_archive
+        FileCategory.OTHER -> R.string.home_category_other
+    }
+    val icon = when (stat.category) {
+        FileCategory.VIDEO -> Icons.Outlined.VideoFile
+        FileCategory.IMAGE -> Icons.Outlined.Image
+        FileCategory.AUDIO -> Icons.Outlined.AudioFile
+        FileCategory.DOCUMENT -> Icons.Outlined.Description
+        FileCategory.ARCHIVE -> Icons.Outlined.FolderZip
+        FileCategory.OTHER -> Icons.Outlined.InsertDriveFile
+    }
+    val pctLabel = remember(sharePercent) {
+        when {
+            sharePercent <= 0.0 -> "0%"
+            sharePercent < 0.1 -> "<0.1%"
+            else -> String.format(Locale.US, "%.1f%%", sharePercent)
+        }
+    }
+    val interaction = remember { MutableInteractionSource() }
+    Surface(
+        modifier = modifier
+            .heightIn(min = 60.dp)
+            .pressScale(interaction, pressedScale = 0.97f)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = ripple(),
+                onClick = onClick,
+            )
+            .testTag("home_cat_${stat.category.name.lowercase(Locale.ROOT)}"),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(accentColor),
+                )
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = stringResource(labelRes),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = pctLabel,
+                    style = MonoNumericStyle.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = Formatters.formatBytes(stat.totalBytes),
+                    style = MonoNumericStyle.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+                Text(
+                    text = stringResource(R.string.home_storage_file_count, stat.fileCount),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 

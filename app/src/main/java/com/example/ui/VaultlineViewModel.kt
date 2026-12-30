@@ -179,7 +179,6 @@ data class MainUiState(
     val activeViewer: ActiveViewer? = null,
     val pendingOpenChooser: Pair<FileItem, List<FileItem>>? = null,
     val thumbnailVersion: Int = 0,
-    val expandImporterAdvanced: Boolean = false,
 )
 
 sealed interface ActiveViewer {
@@ -272,13 +271,18 @@ class VaultlineViewModel(
         _effects.tryEmit(UiEffect.MessageRes(resId, args.toList()))
     }
 
-    fun openSafeModeControls() {
-        _state.update { it.copy(expandImporterAdvanced = true) }
-        navigateTo(AppDestination.IMPORTER)
-    }
-
-    fun consumeExpandImporterAdvanced() {
-        _state.update { it.copy(expandImporterAdvanced = false) }
+    fun navigateToFilesCategory(category: FileCategory?) {
+        backstack.clear()
+        _state.update {
+            it.copy(
+                destination = AppDestination.FILES,
+                filesQuickMode = FilesQuickMode.FOLDER,
+                categoryFilter = category,
+                selectedDetail = null,
+                selectedIds = emptySet(),
+            )
+        }
+        refreshFiles()
     }
 
     fun navigateTo(destination: AppDestination, rootTab: Boolean = false) {
@@ -604,6 +608,7 @@ class VaultlineViewModel(
         engine.restore(listOf(fileId))
         refreshTrash()
         refreshFiles()
+        refreshHome()
     }
 
     fun purgeItem(fileId: String) = runSafeRes(R.string.msg_queued_purge) {
@@ -835,6 +840,7 @@ class VaultlineViewModel(
             _state.update { it.copy(importReport = report) }
             refreshHome()
             refreshFiles()
+            refreshChannels()
             _effects.tryEmit(UiEffect.ImportVerdictFeedback(report.verdict, report.filesImported))
         } finally {
             _state.update { it.copy(isLoading = false, progressMessage = null) }
@@ -876,14 +882,6 @@ class VaultlineViewModel(
         _effects.tryEmit(UiEffect.MessageRes(R.string.msg_backfilled_parts, listOf(count)))
     }
 
-    fun unlockWriteMode(phrase: String) = runSafeRes(R.string.msg_write_unlocked) {
-        engine.setReadOnlyMode(enabled = false, confirmationPhrase = phrase)
-    }
-
-    fun lockReadOnlyMode() = runSafeRes(R.string.msg_readonly_enabled) {
-        engine.setReadOnlyMode(enabled = true)
-    }
-
     fun refreshBots() = runSafe { _state.update { it.copy(bots = engine.bots()) } }
     fun addBot(token: String, preset: BotPreset) = runSafeRes(R.string.msg_bot_added) {
         engine.addBot(token, preset)
@@ -906,12 +904,23 @@ class VaultlineViewModel(
     }
 
     fun refreshChannels() = runSafe { _state.update { it.copy(channels = engine.channels()) } }
-    fun createChannel(title: String, prefix: String, asIndex: Boolean) = runSafeRes(R.string.msg_channel_created) {
+    fun createChannel(title: String, prefix: String, asIndex: Boolean, makePrimary: Boolean = false) = runSafeRes(R.string.msg_channel_created) {
         require(title.isNotBlank()) { "Channel title cannot be empty" }
-        engine.createChannel(title, prefix, asIndex)
+        engine.createChannel(title, prefix, asIndex, makePrimary)
         refreshChannels()
+        refreshHome()
+        refreshSync()
     }
-    fun selectChannel(channelId: Long) = runSafe { engine.selectChannel(channelId); refreshChannels() }
+    fun selectChannel(channelId: Long) = runSafeRes(R.string.msg_channel_selected) {
+        engine.selectChannel(channelId)
+        refreshChannels()
+        refreshHome()
+    }
+    fun setIndexChannel(channelId: Long) = runSafeRes(R.string.msg_index_channel_updated) {
+        engine.setIndexChannel(channelId)
+        refreshChannels()
+        refreshSync()
+    }
     fun toggleRollover(channel: ChannelItem, enabled: Boolean, threshold: Int = channel.partLimitThreshold) = runSafe {
         engine.setAutoRollover(channel.channelId, enabled, threshold)
         refreshChannels()
@@ -930,14 +939,21 @@ class VaultlineViewModel(
         val status = engine.syncNow()
         _state.update { it.copy(syncStatus = status, syncOutbox = engine.syncOutbox()) }
     }
-    fun exportSnapshotToFile(targetFile: File, onReady: (File) -> Unit) = runSafeRes(R.string.msg_snapshot_exported) {
+    fun exportSnapshotToFile(targetFile: File, onReady: (File) -> Unit) = runSafe {
         engine.exportSnapshot(targetFile)
         onReady(targetFile)
     }
     fun importSnapshot(sourceFile: File) = runSafe {
-        val ops = engine.importSnapshot(sourceFile)
-        _effects.tryEmit(UiEffect.MessageRes(R.string.msg_snapshot_loaded, listOf(ops)))
-        refreshSync()
+        try {
+            val ops = engine.importSnapshot(sourceFile)
+            _effects.tryEmit(UiEffect.MessageRes(R.string.msg_snapshot_loaded, listOf(ops)))
+            refreshSync()
+            refreshHome()
+            refreshFiles()
+            refreshChannels()
+        } finally {
+            runCatching { sourceFile.delete() }
+        }
     }
 
     fun refreshBackup() = runSafe { _state.update { it.copy(backupRules = engine.backupRules()) } }
@@ -979,7 +995,6 @@ class VaultlineViewModel(
         refreshTransfers()
         refreshHome()
         when {
-            summary.skippedReadOnly -> _effects.tryEmit(UiEffect.MessageRes(R.string.backup_readonly_skip))
             summary.skippedUnauthenticated -> _effects.tryEmit(UiEffect.MessageRes(R.string.backup_auth_required))
             else -> _effects.tryEmit(
                 UiEffect.MessageRes(
@@ -1049,9 +1064,12 @@ class VaultlineViewModel(
     }
 
     fun exportRedactedLogs(targetDir: File) = runSafe {
-        targetDir.mkdirs()
-        val file = File(targetDir, "vaultline-diagnostics-${System.currentTimeMillis()}.log")
-        file.writeText(engine.logger.exportText())
+        val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            targetDir.mkdirs()
+            val out = File(targetDir, "vaultline-diagnostics-${System.currentTimeMillis()}.log")
+            out.writeText(engine.logger.exportText())
+            out
+        }
         _effects.tryEmit(UiEffect.ShareLogFile(file))
     }
 
@@ -1298,12 +1316,17 @@ class VaultlineViewModel(
         _state.update { it.copy(scanChannelId = null, scanChannelTitle = null, scanError = null, isScanningChannel = false) }
     }
 
-    fun scanNextChannelPage(channelId: Long) {
+    fun scanNextChannelPage(channelId: Long, scanFromNewest: Boolean = false) {
         if (channelId == ALL_CHANNELS_SCAN_ID || _state.value.isScanningChannel) return
         viewModelScope.launch {
             _state.update { it.copy(isScanningChannel = true, scanError = null) }
             try {
-                val (groups, cursor) = engine.scanChannel(channelId, maxPages = 3, pageSize = 50)
+                val (groups, cursor) = engine.scanChannel(
+                    channelId = channelId,
+                    maxPages = 3,
+                    pageSize = 50,
+                    scanFromNewest = scanFromNewest,
+                )
                 _state.update { current ->
                     val merged = LinkedHashMap<String, ScanCandidateGroup>()
                     for (g in current.scanCandidates) merged[g.groupId] = g
@@ -1333,6 +1356,12 @@ class VaultlineViewModel(
         }
     }
 
+    fun setAllScanCandidatesSelected(selected: Boolean) {
+        _state.update { st ->
+            st.copy(scanCandidates = st.scanCandidates.map { it.copy(selected = selected) })
+        }
+    }
+
     fun importSelectedScannedGroups() = runSafe {
         val selected = _state.value.scanCandidates.filter { it.selected }
         val count = engine.importScannedGroups(selected, parentId = null)
@@ -1340,6 +1369,7 @@ class VaultlineViewModel(
         _effects.tryEmit(UiEffect.MessageRes(R.string.msg_imported_channel_items, listOf(count)))
         refreshHome()
         refreshFiles()
+        refreshChannels()
     }
 
     fun refreshEncryptionKeys() = runSafe {

@@ -71,12 +71,13 @@ class AccountsRegistry(
                 display_name    TEXT,
                 is_premium      INTEGER NOT NULL DEFAULT 0 CHECK (is_premium IN (0, 1)),
                 is_active       INTEGER NOT NULL DEFAULT 0 CHECK (is_active IN (0, 1)),
-                read_only_mode  INTEGER NOT NULL DEFAULT 1 CHECK (read_only_mode IN (0, 1)),
+                read_only_mode  INTEGER NOT NULL DEFAULT 0 CHECK (read_only_mode IN (0, 1)),
                 created_at_ms   INTEGER NOT NULL,
                 last_active_ms  INTEGER NOT NULL
             ) STRICT
             """.trimIndent(),
         )
+        opened.execSQL("UPDATE accounts SET read_only_mode = 0 WHERE read_only_mode != 0")
         conn = opened
         migrateLegacySingleDbIfNeeded(opened)
         val existing = listAccountsInternal(opened)
@@ -139,13 +140,12 @@ class AccountsRegistry(
         username: String?,
         displayName: String?,
         isPremium: Boolean,
-        readOnlyMode: Boolean,
     ) = withContext(dispatcher) {
         val c = requireConn()
         c.prepare(
             """
             UPDATE accounts
-            SET tg_user_id = ?, username = ?, display_name = ?, is_premium = ?, read_only_mode = ?, last_active_ms = ?
+            SET tg_user_id = ?, username = ?, display_name = ?, is_premium = ?, read_only_mode = 0, last_active_ms = ?
             WHERE account_id = ?
             """.trimIndent(),
         ).use { s ->
@@ -153,19 +153,8 @@ class AccountsRegistry(
             if (username == null) s.bindNull(2) else s.bindText(2, username)
             if (displayName == null) s.bindNull(3) else s.bindText(3, displayName)
             s.bindLong(4, if (isPremium) 1L else 0L)
-            s.bindLong(5, if (readOnlyMode) 1L else 0L)
-            s.bindLong(6, clockMs())
-            s.bindText(7, accountId)
-            s.step()
-        }
-    }
-
-    suspend fun updateReadOnlyMode(accountId: String, readOnlyMode: Boolean) = withContext(dispatcher) {
-        val c = requireConn()
-        c.prepare("UPDATE accounts SET read_only_mode = ?, last_active_ms = ? WHERE account_id = ?").use { s ->
-            s.bindLong(1, if (readOnlyMode) 1L else 0L)
-            s.bindLong(2, clockMs())
-            s.bindText(3, accountId)
+            s.bindLong(5, clockMs())
+            s.bindText(6, accountId)
             s.step()
         }
     }
@@ -234,7 +223,7 @@ class AccountsRegistry(
         c.prepare(
             """
             INSERT INTO accounts(account_id, display_name, is_premium, is_active, read_only_mode, created_at_ms, last_active_ms)
-            VALUES (?, ?, 0, ?, 1, ?, ?)
+            VALUES (?, ?, 0, ?, 0, ?, ?)
             """.trimIndent(),
         ).use { s ->
             s.bindText(1, id)
@@ -248,7 +237,6 @@ class AccountsRegistry(
             accountId = id,
             displayName = displayName,
             isActive = setActive,
-            readOnlyMode = true,
             createdAtMs = now,
             lastActiveMs = now,
         )
@@ -275,7 +263,7 @@ class AccountsRegistry(
         val out = ArrayList<AccountSummary>()
         c.prepare(
             """
-            SELECT account_id, tg_user_id, username, display_name, is_premium, is_active, read_only_mode, created_at_ms, last_active_ms
+            SELECT account_id, tg_user_id, username, display_name, is_premium, is_active, created_at_ms, last_active_ms
             FROM accounts ORDER BY is_active DESC, last_active_ms DESC
             """.trimIndent(),
         ).use { s ->
@@ -288,9 +276,8 @@ class AccountsRegistry(
                         displayName = if (s.isNull(3)) null else s.getText(3),
                         isPremium = s.getLong(4) != 0L,
                         isActive = s.getLong(5) != 0L,
-                        readOnlyMode = s.getLong(6) != 0L,
-                        createdAtMs = s.getLong(7),
-                        lastActiveMs = s.getLong(8),
+                        createdAtMs = s.getLong(6),
+                        lastActiveMs = s.getLong(7),
                     ),
                 )
             }

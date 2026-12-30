@@ -33,10 +33,13 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -70,7 +73,6 @@ import com.example.R
 import com.example.ui.Formatters
 import com.example.ui.MainUiState
 import com.example.ui.components.ExpressiveIconBadge
-import com.example.ui.components.ReadOnlyBanner
 import com.example.ui.components.StatusPill
 import com.example.ui.components.VaultlineExpandableSection
 import com.example.ui.components.VaultlineWavyLinearProgressIndicator
@@ -91,26 +93,17 @@ fun ImporterScreen(
     onPickDump: () -> Unit,
     onVerifySamples: () -> Unit,
     onBackfillSizes: () -> Unit,
-    onUnlockWrites: (String) -> Unit,
-    onLockReadOnly: () -> Unit,
     onCopyNotice: () -> Unit,
-    onConsumeExpandAdvanced: () -> Unit = {},
+    onOpenChannels: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val clipboard = LocalClipboardManager.current
     var pgUri by remember { mutableStateOf("") }
     var showPgUri by remember { mutableStateOf(false) }
     var userIdFilter by remember { mutableStateOf("") }
-    var phrase by remember { mutableStateOf("") }
     var showOfflineSection by remember { mutableStateOf(false) }
     var showAdvancedSection by remember(state.verificationReport != null) {
-        mutableStateOf(state.verificationReport != null || state.expandImporterAdvanced)
-    }
-    LaunchedEffect(state.expandImporterAdvanced) {
-        if (state.expandImporterAdvanced) {
-            showAdvancedSection = true
-            onConsumeExpandAdvanced()
-        }
+        mutableStateOf(state.verificationReport != null)
     }
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -122,7 +115,46 @@ fun ImporterScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item { ReadOnlyBanner(readOnly = state.settings.readOnlyMode) }
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(VaultlineExpressiveShapes.cardStandard),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.importer_rules_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                        Text(
+                            text = "• ${stringResource(R.string.importer_rules_channel)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        Text(
+                            text = "• ${stringResource(R.string.importer_rules_account)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+            }
 
             if (state.isLoading) {
                 item {
@@ -332,6 +364,66 @@ fun ImporterScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                            if (report.sourceAccountMismatch) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                                    shape = RoundedCornerShape(16.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.WarningAmber,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = stringResource(R.string.importer_mismatch_title),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            )
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.importer_mismatch_body,
+                                                    report.userId?.toString() ?: "—",
+                                                    report.activeAccountUserId?.toString() ?: "—",
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (report.boundChannelIds.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.importer_bound_channels_label, report.boundChannelIds.size),
+                                        style = MonoNumericStyle,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    FilledTonalButton(
+                                        onClick = onOpenChannels,
+                                        shape = CircleShape,
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("importer_open_channels_button"),
+                                    ) {
+                                        Icon(Icons.Outlined.Dns, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(stringResource(R.string.importer_open_channels))
+                                    }
+                                }
+                            }
                             Text(
                                 text = stringResource(R.string.importer_channel_note),
                                 style = MaterialTheme.typography.bodySmall,
@@ -498,41 +590,6 @@ fun ImporterScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                        }
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    if (state.settings.readOnlyMode) {
-                        OutlinedTextField(
-                            value = phrase,
-                            onValueChange = { phrase = it },
-                            label = { Text(stringResource(R.string.importer_unlock_phrase_label)) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth().testTag("unlock_phrase_input"),
-                        )
-                        Button(
-                            onClick = {
-                                onUnlockWrites(phrase)
-                                phrase = ""
-                            },
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("unlock_writes_button"),
-                        ) {
-                            Text(stringResource(R.string.action_unlock_writes))
-                        }
-                    } else {
-                        FilledTonalButton(
-                            onClick = onLockReadOnly,
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("lock_readonly_button"),
-                        ) {
-                            Text(stringResource(R.string.action_lock_read_only))
                         }
                     }
                 }
