@@ -47,7 +47,6 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -64,6 +63,7 @@ import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.ViewDay
 import androidx.compose.material3.AlertDialog
@@ -130,6 +130,7 @@ import vaultline.db.FileViewerMeta
 import vaultline.engine.DriveEngine
 import vaultline.model.CacheCategory
 import vaultline.model.FileItem
+import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -169,13 +170,16 @@ class PdfDocumentController(private val file: File) {
 
     suspend fun open(): Result<Int> = withContext(Dispatchers.IO) {
         PdfRenderLock.withPdfLock {
+            var openedPfd: ParcelFileDescriptor? = null
             runCatching {
-                val openedPfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-                val openedRenderer = PdfRenderer(openedPfd)
+                openedPfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+                val openedRenderer = PdfRenderer(openedPfd!!)
                 pfd = openedPfd
                 renderer = openedRenderer
                 pageCount = openedRenderer.pageCount
                 pageCount
+            }.onFailure {
+                runCatching { openedPfd?.close() }
             }
         }
     }
@@ -232,6 +236,8 @@ fun InAppPdfViewer(
     var downloadTotal by remember(file.id) { mutableLongStateOf(file.sizeBytes.coerceAtLeast(1L)) }
     var errorMessage by remember(file.id) { mutableStateOf<String?>(null) }
     var isPasswordError by remember(file.id) { mutableStateOf(false) }
+    var loadRetryNonce by remember(file.id) { mutableIntStateOf(0) }
+    var loadRetryNonce by remember(file.id) { mutableIntStateOf(0) }
 
     var controller by remember(file.id) { mutableStateOf<PdfDocumentController?>(null) }
     var pageCount by remember(file.id) { mutableIntStateOf(0) }
@@ -261,7 +267,9 @@ fun InAppPdfViewer(
         renderZoom = uiZoom.coerceIn(1f, 2.2f)
     }
 
-    LaunchedEffect(file.id) {
+    LaunchedEffect(file.id, loadRetryNonce) {
+        errorMessage = null
+        isPasswordError = false
         val meta = runCatching { engine.loadFileViewerMeta(file.id) }.getOrNull()
         if (meta != null && meta.lastPage > 0) currentPage = meta.lastPage
         try {
@@ -283,9 +291,21 @@ fun InAppPdfViewer(
                 pageCount = totalPages
                 val restored = PdfViewerLogic.clampPageIndex(currentPage, totalPages)
                 currentPage = restored
-                if (ThumbnailPipeline.getCachedThumbFile(engine, file.id) == null) {
-                    ThumbnailPipeline.generateFromLocalFile(cached, file.name, file.mimeType)?.let { gen ->
-                        ThumbnailPipeline.saveThumbBytes(engine, file.id, gen.jpegBytes)
+                if (totalPages > 0 && ThumbnailPipeline.getCachedThumbFile(engine, file.id) == null) {
+                    val thumbBmp = doc.renderPage(0, 480)
+                    if (thumbBmp != null) {
+                        val jpegBytes = withContext(Dispatchers.IO) {
+                            runCatching {
+                                ByteArrayOutputStream().use { out ->
+                                    thumbBmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                                    out.toByteArray()
+                                }
+                            }.getOrNull()
+                        }
+                        runCatching { if (!thumbBmp.isRecycled) thumbBmp.recycle() }
+                        if (jpegBytes != null && jpegBytes.isNotEmpty()) {
+                            ThumbnailPipeline.saveThumbBytes(engine, file.id, jpegBytes)
+                        }
                     }
                 }
                 if (restored > 0) {
@@ -335,7 +355,13 @@ fun InAppPdfViewer(
             }
             val toEvict = PdfViewerLogic.pagesToEvict(pageBitmaps.keys.toList(), currentPage)
             toEvict.forEach { p ->
-                pageBitmaps.remove(p)?.recycle()
+                val evicted = pageBitmaps.remove(p)
+                if (evicted != null) {
+                    scope.launch {
+                        delay(350L)
+                        runCatching { if (!evicted.isRecycled) evicted.recycle() }
+                    }
+                }
             }
         }
     }
@@ -367,8 +393,9 @@ fun InAppPdfViewer(
             val c = controller
             val snapshot = pageBitmaps.values.toList()
             pageBitmaps.clear()
-            scope.launch {
-                c?.close()
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                runCatching { c?.close() }
+                delay(350L)
                 snapshot.forEach { runCatching { if (!it.isRecycled) it.recycle() } }
             }
         }
@@ -401,6 +428,16 @@ fun InAppPdfViewer(
                     Text(errorMessage.orEmpty(), color = Color.White, style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TextButton(onClick = onBack) { Text(stringResource(R.string.action_close), color = Color.White) }
+                        if (!isPasswordError) {
+                            TextButton(
+                                onClick = { loadRetryNonce++ },
+                                modifier = Modifier.testTag("pdf_retry_button"),
+                            ) {
+                                Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(stringResource(R.string.action_retry), color = Color.White)
+                            }
+                        }
                         Button(onClick = { onOpenExternal(file, localFile) }) {
                             Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -526,8 +563,14 @@ fun InAppPdfViewer(
                                         rotationDeg = rotationDeg.toFloat(),
                                         cached = pageBitmaps[pIdx],
                                         onRendered = { bmp ->
-                                            pageBitmaps[pIdx]?.takeIf { it !== bmp }?.recycle()
+                                            val old = pageBitmaps[pIdx]?.takeIf { it !== bmp }
                                             pageBitmaps[pIdx] = bmp
+                                            if (old != null) {
+                                                scope.launch {
+                                                    delay(350L)
+                                                    runCatching { if (!old.isRecycled) old.recycle() }
+                                                }
+                                            }
                                         },
                                     )
                                 }
@@ -548,8 +591,14 @@ fun InAppPdfViewer(
                                         rotationDeg = rotationDeg.toFloat(),
                                         cached = pageBitmaps[pIdx],
                                         onRendered = { bmp ->
-                                            pageBitmaps[pIdx]?.takeIf { it !== bmp }?.recycle()
+                                            val old = pageBitmaps[pIdx]?.takeIf { it !== bmp }
                                             pageBitmaps[pIdx] = bmp
+                                            if (old != null) {
+                                                scope.launch {
+                                                    delay(350L)
+                                                    runCatching { if (!old.isRecycled) old.recycle() }
+                                                }
+                                            }
                                         },
                                     )
                                 }
@@ -803,7 +852,7 @@ private fun PdfPageItem(
                 }
                 Image(
                     bitmap = cached.asImageBitmap(),
-                    contentDescription = "Page ${pageIndex + 1}",
+                    contentDescription = stringResource(R.string.pdf_page_cd, pageIndex + 1),
                     contentScale = ContentScale.Fit,
                     modifier = imageModifier,
                 )

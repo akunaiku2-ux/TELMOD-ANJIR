@@ -1,8 +1,7 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  */
 package vaultline.engine
 
@@ -22,6 +21,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -72,6 +72,7 @@ import vaultline.transfer.ByteBudget
 import vaultline.transfer.JobStateMachine
 import vaultline.transfer.SliceBitmask
 import vaultline.transfer.TransferPlanner
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -212,7 +213,13 @@ class TelegramDriveOps(
             val seenOffsets = HashSet<String>()
             for (page in 0 until maxPagesPerFolder.coerceAtLeast(1)) {
                 currentCoroutineContext().ensureActive()
-                val offsetKey = "$folderId:$offsetDate:$offsetId:${offsetPeer::class.simpleName}"
+                val peerKey = when (val p = offsetPeer) {
+                    is InputPeer.Channel -> "ch:${p.channelId}"
+                    is InputPeer.Chat -> "chat:${p.chatId}"
+                    is InputPeer.User -> "u:${p.userId}"
+                    else -> p::class.simpleName.orEmpty()
+                }
+                val offsetKey = "$folderId:$offsetDate:$offsetId:$peerKey"
                 if (!seenOffsets.add(offsetKey)) break
                 if (page > 0) delay(350L)
                 val raw = try {
@@ -649,7 +656,9 @@ class TelegramDriveOps(
                     val md5 = if (!isBig) MessageDigest.getInstance("MD5") else null
                     val storedName = TransferPlanner.storedName(job.name, partNo, ranges.size, settings.randomizeNames)
 
-                    val workerBot = if (!isBig || partLen <= BotPoolScheduler.MAX_BOT_PART_BYTES) {
+                    val canUseBot = (!isBig || partLen <= BotPoolScheduler.MAX_BOT_PART_BYTES) &&
+                        (existingMask == null || existingMask.workerBotId != null)
+                    val workerBot = if (canUseBot) {
                         botScheduler.acquireWorker(database.listBots().filter { it.promotedChannelCount > 0 }, existingMask?.workerBotId, partLen)
                     } else null
                     var useBotId: Long? = workerBot?.botId
@@ -1027,6 +1036,7 @@ class TelegramDriveOps(
                 function = ApiFunctions.uploadGetFile(loc, alignedOffset, limit, precise = false),
                 methodFamily = "upload",
                 lane = "dl",
+                authHomeDc = homeDc,
             )
             when (res) {
                 is UploadFileResult.Data -> res.bytes to initialFileRef
@@ -1044,6 +1054,7 @@ class TelegramDriveOps(
                     function = ApiFunctions.uploadGetFile(retryLoc, alignedOffset, limit, precise = false),
                     methodFamily = "upload",
                     lane = "dl",
+                    authHomeDc = homeDc,
                 )
                 when (retryRes) {
                     is UploadFileResult.Data -> retryRes.bytes to refreshedDoc.fileReference
@@ -1068,7 +1079,7 @@ class TelegramDriveOps(
             val inputChannel = InputChannel(channelId, chHash)
             for (batch in chParts.chunked(100)) {
                 val ids = batch.map { it.messageId }.distinct()
-                val raw = runCatching {
+                val raw = try {
                     clientPool.invokeWithMigration(
                         ownerKind = "user",
                         ownerId = userId,
@@ -1076,7 +1087,11 @@ class TelegramDriveOps(
                         function = ApiFunctions.channelsGetMessages(inputChannel, ids),
                         methodFamily = "channels",
                     )
-                }.getOrNull() ?: continue
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    null
+                } ?: continue
                 val messagesById = DriveTlDecoder.extractMessages(raw).associateBy { it.id }
                 for (p in batch) {
                     val doc = messagesById[p.messageId]?.document ?: continue
@@ -1203,9 +1218,9 @@ class TelegramDriveOps(
                         deviceId = row.deviceId,
                         lamportTs = row.lamportTs,
                         kind = row.opKind,
-                        targetId = obj?.get("id")?.jsonPrimitive?.content.orEmpty(),
-                        name = obj?.get("name")?.jsonPrimitive?.content,
-                        parentId = obj?.get("parentId")?.jsonPrimitive?.content,
+                        targetId = obj?.get("id")?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        name = obj?.get("name")?.jsonPrimitive?.contentOrNull,
+                        parentId = obj?.get("parentId")?.jsonPrimitive?.contentOrNull,
                         bookmarked = obj?.get("bookmarked")?.jsonPrimitive?.booleanOrNull,
                         viewPositionMs = obj?.get("pos")?.jsonPrimitive?.longOrNull,
                         viewDurationMs = obj?.get("dur")?.jsonPrimitive?.longOrNull,
@@ -1247,13 +1262,14 @@ class TelegramDriveOps(
                         storedName = "delta-${ops.maxOf { it.lamportTs }}.tdsy",
                         mimeType = "application/octet-stream",
                         isBig = false,
-                        randomId = rng.nextLong(),
+                        randomId = rng.nextLong().let { if (it == 0L) 1L else it },
                         caption = caption,
                         md5Checksum = md5Hex,
                     ),
                     methodFamily = "messages",
                 )
                 val msgId = DriveTlDecoder.extractMessageIdsFromUpdates(raw).firstOrNull()
+                    ?: DriveTlDecoder.extractMessages(raw).firstOrNull()?.id
                 database.markSyncOpsFlushed(pending.map { it.opId })
                 database.updateSyncCursors(null, msgId)
                 logger.log("INFO", "Sync", "Pushed ${ops.size} sync ops to index channel ${indexChannel.channelId} (msg=$msgId)")
@@ -1281,17 +1297,37 @@ class TelegramDriveOps(
             if (status.lastDeltaMsgId != null && msg.id <= status.lastDeltaMsgId!!) continue
             val doc = msg.document ?: continue
             val expectedSha = Regex("sha256=([0-9a-fA-F]{64})").find(msg.text)?.groupValues?.getOrNull(1) ?: continue
-            val data = runCatching {
+            val data = try {
                 val loc = InputDocumentFileLocation(doc.id, doc.accessHash, doc.fileReference)
-                val res = clientPool.invokeWithMigration(
-                    ownerKind = "user",
-                    ownerId = userId,
-                    homeDc = doc.dcId,
-                    function = ApiFunctions.uploadGetFile(loc, 0L, UploadGetFileAlignment.ONE_MIB),
-                    methodFamily = "upload",
-                )
-                (res as? UploadFileResult.Data)?.bytes
-            }.getOrNull() ?: continue
+                val totalSize = doc.size.coerceAtLeast(0L)
+                val out = ByteArrayOutputStream(totalSize.coerceIn(0L, 4L * 1024L * 1024L).toInt())
+                var offset = 0L
+                var aborted = false
+                while (true) {
+                    val res = clientPool.invokeWithMigration(
+                        ownerKind = "user",
+                        ownerId = userId,
+                        homeDc = doc.dcId,
+                        function = ApiFunctions.uploadGetFile(loc, offset, UploadGetFileAlignment.ONE_MIB),
+                        methodFamily = "upload",
+                        authHomeDc = homeDc,
+                    )
+                    val chunk = (res as? UploadFileResult.Data)?.bytes
+                    if (chunk == null) {
+                        aborted = true
+                        break
+                    }
+                    if (chunk.isEmpty()) break
+                    out.write(chunk)
+                    offset += chunk.size
+                    if (chunk.size < UploadGetFileAlignment.ONE_MIB || (totalSize > 0L && offset >= totalSize)) break
+                }
+                if (aborted) null else out.toByteArray()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                null
+            } ?: continue
             val rawJsonl = runCatching { SyncWireFormat.unwrapPayload(data, expectedSha) }.getOrNull() ?: continue
             val ops = runCatching { merger.parseJsonl(rawJsonl) }.getOrDefault(emptyList())
             for (op in ops) {

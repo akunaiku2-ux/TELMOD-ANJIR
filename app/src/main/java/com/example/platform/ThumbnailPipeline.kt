@@ -260,9 +260,10 @@ object ThumbnailPipeline {
                         runCatching { retriever.release() }
                     }
                 }
-                context.contentResolver.openInputStream(uri)?.use { input ->
+                val copiedComplete = context.contentResolver.openInputStream(uri)?.use { input ->
                     copyBounded(input, tmp, maxBytes = 48L * 1024L * 1024L)
                 } ?: return@withContext null
+                if (!copiedComplete) return@withContext null
                 generateFromLocalFile(tmp, fileName, mimeType)
             } finally {
                 runCatching { tmp.delete() }
@@ -351,17 +352,23 @@ object ThumbnailPipeline {
         }.getOrDefault(bmp)
     }
 
-    private fun copyBounded(input: InputStream, dst: File, maxBytes: Long) {
+    private fun copyBounded(input: InputStream, dst: File, maxBytes: Long): Boolean {
         val buf = ByteArray(16 * 1024)
         var total = 0L
         FileOutputStream(dst).use { out ->
-            while (total < maxBytes) {
+            while (true) {
                 val n = input.read(buf)
                 if (n < 0) break
-                out.write(buf, 0, n)
                 total += n
+                if (total > maxBytes) {
+                    runCatching { out.flush() }
+                    runCatching { dst.delete() }
+                    return false
+                }
+                out.write(buf, 0, n)
             }
         }
+        return true
     }
 
     /** Ensure thumbnail cache category exists for accounting. */

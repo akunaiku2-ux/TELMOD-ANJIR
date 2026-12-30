@@ -1,8 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
 <!--
   @license
   Copyright 2027 Sikik AAAA x CPPxCBBxADB
-  Apache-2.0
-  AMAN AAAA KETUAAA
+  SPDX-License-Identifier: Apache-2.0
 
   Kamus teks bahasa Inggris buat seluruh label, tombol, dialog, sama error Vaultline; wajib sinkron satu-satu sama values-in biar test parity nggak ngambek.
 -->
@@ -458,6 +458,25 @@
     <string name="player_open_with_other">Open with Another App</string>
     <string name="player_open_external_vlc">Open with External Player (VLC/MPV)</string>
     <string name="player_codec_error_title">Unsupported Codec or Stream Error</string>
+    <string name="player_engine_title">Playback Engine</string>
+    <string name="player_engine_exo">ExoPlayer (Media3)</string>
+    <string name="player_engine_exo_desc">Full subtitles (.srt/.ass/.vtt), buffering, and adaptive tracks.</string>
+    <string name="player_engine_native">Vaultline Native (MediaCodec)</string>
+    <string name="player_engine_native_desc">Direct SurfaceView hardware decode at native resolution with zero extra libraries.</string>
+    <string name="player_decoder_pref_title">Prefer Software Decoder</string>
+    <string name="player_decoder_hw_active">Hardware decoder first (recommended for 4K/HDR)</string>
+    <string name="player_decoder_sw_active">Software decoder first (c2.android / OMX.google fallback)</string>
+    <string name="player_native_honest_note">Uses Android platform codecs only. Formats unsupported by this device (e.g. DTS, TrueHD, WMV, or styled ASS fonts) require an external player such as VLC or mpv.</string>
+    <string name="player_try_native_engine">Try Native</string>
+    <string name="player_try_exo_engine">Try ExoPlayer</string>
+    <string name="player_stream_info_title">Stream &amp; Decoder Info</string>
+    <string name="player_info_engine">Engine</string>
+    <string name="player_info_resolution">Resolution</string>
+    <string name="player_info_video_codec">Video Codec</string>
+    <string name="player_info_decoder">Video Decoder</string>
+    <string name="player_info_bitrate">Bitrate</string>
+    <string name="player_info_audio">Audio</string>
+    <string name="player_info_audio_decoder">Audio Decoder</string>
 
     <string name="action_rotate">Rotate 90°</string>
     <string name="action_share">Share</string>
@@ -466,11 +485,13 @@
     <string name="action_load_preview">Load Preview</string>
     <string name="image_save_gallery">Save to Gallery</string>
     <string name="image_set_cover">Set as Cover Thumbnail</string>
+    <string name="image_load_failed">Failed to load image</string>
     <string name="msg_saved_to_device">Saved to device storage</string>
     <string name="msg_preview_loaded">Preview loaded</string>
     <string name="msg_preview_unavailable">No lightweight preview available for this file</string>
 
     <string name="pdf_page_counter">Page %1$d / %2$d</string>
+    <string name="pdf_page_cd">Page %1$d</string>
     <string name="pdf_toggle_mode">Toggle vertical / pager layout</string>
     <string name="pdf_jump_title">Jump to Page</string>
     <string name="pdf_jump_hint">Page (1–%1$d)</string>
@@ -615,4 +636,80 @@
     <string name="settings_theme_auto">System</string>
     <string name="theme_summary_label">%1$s · %2$s</string>
     <string name="action_save_changes">Save Changes</string>
+    <string name="proxy_label_field">Label</string>
+    <string name="proxy_host_field">Host</string>
+    <string name="proxy_port_field">Port</string>
+    <string name="action_copy_logs">Copy Logs</string>
+    <string name="text_edit_large_disabled">Editing is disabled for files larger than the loaded chunk.</string>
+    <string name="archive_preview_empty">No previewable contents found in this file.</string>
+    <string name="archive_preview_error">Failed to load preview: %1$s</string>
+    <string name="torrent_more_files">+%1$d more files</string>
+    <string name="msg_backup_save_failed">Failed to save backup file.</string>
+    <string name="msg_file_too_large">Selected file exceeds the %1$d MiB limit.</string>
+    <string name="msg_biometric_unavailable">No screen lock or biometric enrolled. Enable one in Android Settings for app lock protection.</string>
+    <string name="msg_biometric_failed">Authentication failed. Please try again.</string>
+    <string name="backup_run_now">Run Backup Now</string>
+    <string name="backup_ran_result">Queued %1$d file(s), skipped %2$d duplicate(s)</string>
+    <string name="backup_readonly_skip">Safe Mode is active. Unlock write access to run backups.</string>
+    <string name="backup_auth_required">Sign in to Telegram before running backups.</string>
+    <string name="shares_copy_hash_cd">Copy redacted token hash</string>
+    <string name="shares_hash_copied_notice">Copied redacted hash preview (original token is not stored locally)</string>
+    <string name="home_chip_bots">Bots</string>
+    <string name="home_chip_sync">Sync</string>
+    <string name="home_chip_trash">Trash</string>
+    <string name="downloads_resume">Resume</string>
+    <string name="verdict_passed">Passed</string>
+    <string name="verdict_warnings">Warnings</string>
+    <string name="verdict_failed">Failed</string>
+    <string name="msg_workers_cooldown">Workers cooling down (%1$ds)</string>
+    <string name="msg_clock_skew">Clock skew %1$ds</string>
+    <string name="msg_low_disk_space">Low disk space</string>
+    <string name="msg_folder_created">Folder created</string>
+    <string name="msg_note_saved">Note saved</string>
+    <string name="msg_renamed">Renamed</string>
+    <string name="msg_moved">Moved</string>
+    <string name="msg_copied_items">Copied</string>
+    <string name="msg_moved_trash">Moved to trash</string>
+    <string name="msg_restored">Restored</string>
+    <string name="msg_queued_purge">Queued for purge</string>
+    <string name="msg_purge_cancelled">Purge cancelled</string>
+    <string name="msg_cover_updated">Cover updated</string>
+    <string name="msg_upload_queued">Upload queued</string>
+    <string name="msg_download_queued">Download queued</string>
+    <string name="msg_api_creds_sealed">API credentials sealed</string>
+    <string name="msg_switched_test_dc">Switched to Telegram Test DC</string>
+    <string name="msg_switched_prod_dc">Switched to Telegram Production DC</string>
+    <string name="msg_signed_out">Signed out</string>
+    <string name="msg_import_verdict">%1$s (%2$d files)</string>
+    <string name="msg_samples_passed">Sample verification passed</string>
+    <string name="msg_samples_issues">Sample verification reported issues</string>
+    <string name="msg_backfilled_parts">Backfilled %1$d part(s)</string>
+    <string name="msg_write_unlocked">Write mode unlocked</string>
+    <string name="msg_readonly_enabled">Read-only mode enabled</string>
+    <string name="msg_bot_added">Bot added</string>
+    <string name="msg_bot_removed">Bot removed; auto-demote queued</string>
+    <string name="msg_preset_applied">Preset applied</string>
+    <string name="msg_rate_updated">Rate updated</string>
+    <string name="msg_health_check_done">Health check complete</string>
+    <string name="msg_channel_created">Channel created</string>
+    <string name="msg_share_revoked">Share revoked</string>
+    <string name="msg_sync_refreshed">Sync status refreshed</string>
+    <string name="msg_snapshot_exported">Snapshot exported</string>
+    <string name="msg_snapshot_loaded">Loaded %1$d op(s) from snapshot</string>
+    <string name="msg_backup_rule_saved">Backup rule saved</string>
+    <string name="msg_backup_rule_deleted">Backup rule deleted</string>
+    <string name="msg_cache_cleared">Cache cleared</string>
+    <string name="msg_proxy_saved">Proxy saved</string>
+    <string name="msg_proxy_deleted">Proxy deleted</string>
+    <string name="msg_logs_cleared">Logs cleared</string>
+    <string name="msg_http_queued">HTTP download queued</string>
+    <string name="msg_magnet_added">Magnet added</string>
+    <string name="msg_torrent_started">Torrent started</string>
+    <string name="msg_torrent_paused">Torrent paused</string>
+    <string name="msg_torrent_resumed">Torrent resumed</string>
+    <string name="msg_torrent_resume_unavailable">Resume unavailable: torrent metadata is not cached</string>
+    <string name="msg_torrent_cancelled">Torrent cancelled</string>
+    <string name="msg_imported_channel_items">Imported %1$d items from channel</string>
+    <string name="msg_tde1_created">TDE1 key created</string>
+    <string name="msg_imported_config_entries">Imported %1$d config entries</string>
 </resources>

@@ -94,4 +94,84 @@ object MediaPlayerLogic {
         val abs = kotlin.math.abs(deltaMs)
         return "$sign${formatDurationMs(abs)}"
     }
+
+    fun isSoftwareCodecName(codecName: String): Boolean {
+        val lower = codecName.lowercase()
+        return lower.startsWith("omx.google.") ||
+            lower.startsWith("c2.android.") ||
+            lower.contains(".sw.") ||
+            lower.contains(".google.") ||
+            lower.contains("ffmpeg") ||
+            lower.contains("dav1d") ||
+            lower.contains("libvpx")
+    }
+
+    fun computeDisplayDimensions(
+        encodedWidth: Int,
+        encodedHeight: Int,
+        rotationDeg: Int,
+        pixelWidthHeightRatio: Float = 1f,
+    ): Pair<Int, Int> {
+        if (encodedWidth <= 0 || encodedHeight <= 0) return 0 to 0
+        val safePar = if (pixelWidthHeightRatio.isFinite() && pixelWidthHeightRatio > 0.1f) pixelWidthHeightRatio else 1f
+        val parWidth = (encodedWidth * safePar).toInt().coerceAtLeast(1)
+        val normRot = ((rotationDeg % 360) + 360) % 360
+        return if (normRot == 90 || normRot == 270) {
+            encodedHeight to parWidth
+        } else {
+            parWidth to encodedHeight
+        }
+    }
+
+    fun shouldAutoRetryNetworkError(retryAttempt: Int, isCodecError: Boolean, maxRetries: Int = 2): Boolean =
+        !isCodecError && retryAttempt < maxRetries
+
+    fun retryBackoffMs(retryAttempt: Int): Long = when (retryAttempt.coerceAtLeast(0)) {
+        0 -> 1_200L
+        1 -> 2_800L
+        else -> 5_000L
+    }
+
+    fun formatBitrate(bps: Int): String {
+        if (bps <= 0) return ""
+        return if (bps >= 1_000_000) {
+            "%.1f Mbps".format(bps / 1_000_000f)
+        } else {
+            "${bps / 1_000} kbps"
+        }
+    }
 }
+
+enum class VideoEngineMode {
+    EXO_PLAYER,
+    VAULTLINE_NATIVE,
+}
+
+@Immutable
+data class NativeAudioTrackInfo(
+    val extractorTrackIndex: Int,
+    val label: String,
+    val language: String?,
+    val mimeType: String,
+    val channels: Int,
+    val sampleRateHz: Int,
+)
+
+@Immutable
+data class StreamTechInfo(
+    val engineMode: VideoEngineMode = VideoEngineMode.EXO_PLAYER,
+    val videoMime: String = "",
+    val videoDecoderName: String = "",
+    val videoIsHardware: Boolean? = null,
+    val width: Int = 0,
+    val height: Int = 0,
+    val rotationDeg: Int = 0,
+    val fps: Float = 0f,
+    val videoBitrateBps: Int = 0,
+    val audioMime: String = "",
+    val audioDecoderName: String = "",
+    val audioChannels: Int = 0,
+    val audioSampleRateHz: Int = 0,
+    val warningNote: String? = null,
+)
+

@@ -6,7 +6,7 @@
 package com.example.platform
 
 /**
- * Helper zero-permission buat nyimpen gambar/video ke Galeri (Pictures/Movies) dan dokumen/PDF/teks ke Downloads lewat MediaStore API 29+ (fallback aman API 26–28), plus Intent share via FileProvider.
+ * Helper zero-permission buat nyimpen gambar/video ke Galeri (Pictures/Movies) dan dokumen/PDF/teks ke Downloads lewat MediaStore API 29+ (fallback aman API 26–28) lengkap sanitasi nama file anti path traversal, plus Intent share via FileProvider.
  */
 
 import android.content.ContentValues
@@ -22,6 +22,28 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 object MediaStoreSaver {
+    internal fun sanitizeFileName(raw: String): String {
+        val cleaned = raw
+            .replace('\\', '_')
+            .replace('/', '_')
+            .replace(Regex("[\\u0000-\\u001F\\u007F]"), "")
+            .replace(Regex("\\.{2,}"), ".")
+            .replace(Regex("[:*?\"<>|]"), "_")
+            .replace(Regex("_{2,}"), "_")
+            .trim()
+            .trim('.', ' ', '_')
+            .takeIf { s -> s.any { it.isLetterOrDigit() } }
+            ?: "vaultline_file"
+        if (cleaned.length <= 120) return cleaned
+        val dot = cleaned.lastIndexOf('.')
+        return if (dot in 1 until cleaned.length - 1 && cleaned.length - dot <= 12) {
+            val ext = cleaned.substring(dot)
+            cleaned.substring(0, 120 - ext.length).trimEnd('.', ' ', '_') + ext
+        } else {
+            cleaned.take(120).trimEnd('.', ' ', '_')
+        }.ifBlank { "vaultline_file" }
+    }
+
     suspend fun saveToGalleryOrDownloads(
         context: Context,
         sourceFile: File,
@@ -29,7 +51,8 @@ object MediaStoreSaver {
         mimeType: String,
     ): Result<Uri> = withContext(Dispatchers.IO) {
         runCatching {
-            val cleanMime = mimeType.ifBlank { MediaMimeHelper.resolveMime(displayName) }
+            val safeName = sanitizeFileName(displayName)
+            val cleanMime = mimeType.ifBlank { MediaMimeHelper.resolveMime(safeName) }
             val resolver = context.contentResolver
             val isImage = cleanMime.startsWith("image/")
             val isVideo = cleanMime.startsWith("video/")
@@ -44,7 +67,7 @@ object MediaStoreSaver {
                         "${Environment.DIRECTORY_DOWNLOADS}/Vaultline"
                 }
                 val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
                     put(MediaStore.MediaColumns.MIME_TYPE, cleanMime)
                     put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
@@ -70,7 +93,7 @@ object MediaStoreSaver {
                     else -> context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
                 } ?: context.filesDir
                 dir.mkdirs()
-                val dest = File(dir, displayName)
+                val dest = File(dir, safeName)
                 sourceFile.copyTo(dest, overwrite = true)
                 Uri.fromFile(dest)
             }
@@ -83,10 +106,11 @@ object MediaStoreSaver {
         content: String,
         mimeType: String = "text/plain",
     ): Result<Uri> = withContext(Dispatchers.IO) {
-        val temp = File(context.cacheDir, "tmp_save_${System.currentTimeMillis()}_${displayName.replace('/', '_')}")
+        val safeName = sanitizeFileName(displayName)
+        val temp = File(context.cacheDir, "tmp_save_${System.currentTimeMillis()}_$safeName")
         try {
             temp.writeText(content, Charsets.UTF_8)
-            saveToGalleryOrDownloads(context, temp, displayName, mimeType)
+            saveToGalleryOrDownloads(context, temp, safeName, mimeType)
         } finally {
             runCatching { temp.delete() }
         }

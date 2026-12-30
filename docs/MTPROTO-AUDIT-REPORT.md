@@ -1,143 +1,73 @@
-# Laporan Audit Forensik Level-1 MTProto 2.0 (`grammers` & `gotd/td`)
 
-Audit clean-room dilakukan terhadap seluruh modul Level-1 MTProto 2.0 di workspace Kotlin Android (`core/tl`, `core/tl-codegen`, `core/mtproto`, `core/client`, `core/botpool`, `core/transfer`, `core/sync`, `core/stream`, serta alur auth/transfer terkait di `core/engine`), dibandingkan secara read-only terhadap benchmark sementara di `/tmp/audit-mtproto/`:
-- `grammers` (`https://codeberg.org/Lonami/grammers.git`)
-- `gotd/td` (`https://github.com/gotd/td.git`)
-- Spesifikasi lokal `schemas/mtproto.tl`, `schemas/telegram.tl`, `schemas/telegram_rsa_keys.json` & `core.telegram.org`.
-
-**Status kepatuhan aturan mutlak:** 100% Kotlin murni — tidak ada `grammers`, `gotd`, `tdlib`, `ferogram`, Rust, C++, atau JNI pihak ketiga yang disalin/dibundel ke proyek. Direktori sementara `/tmp/audit-mtproto/` dihapus setelah audit selesai.
 
 ---
 
-## Ringkasan Temuan & Perbaikan
+## Audit Forensik Total Putaran 5 (Perbandingan Penuh `tdlib`, `grammers`, & `gotd/td`)
 
-| ID | Tingkat | Ringkasan | Status |
-| :--- | :--- | :--- | :--- |
-| F-01 | CRITICAL | `MtprotoClient.kt:210` mengirim local counter `reqId` (bukan 64-bit wire `msg_id`) di `rpc_drop_answer` | **FIXED & TESTED** |
-| F-02 | HIGH | `MtprotoSession.kt` `TL_MSG_CONTAINER` belum cek parity inner `msg_id`, anti-replay/dedup inner message, dan tidak pernah meng-ACK inner message ber-`seq_no` ganjil | **FIXED & TESTED** |
-| F-03 | HIGH | `MtprotoSession.kt` `isClockSkewBadMsgForInflight` tidak membongkar `TL_MSG_CONTAINER` / `TL_GZIP_PACKED` sehingga `bad_msg_notification` 16/17 dalam container ditolak fatal | **FIXED & TESTED** |
-| F-04 | HIGH | `MtprotoClient.kt` belum menangani `RpcAction.AuthKeyDuplicated` (hapus auth key duplikat & tutup koneksi) | **FIXED** |
-| F-05 | HIGH | `TelegramOperations.kt` fallback bot→user di tengah part mencampur dua identitas pada satu `tgFileId` (serta race saat paralel batch) | **FIXED** |
-| F-06 | HIGH | `TransportFraming.kt` belum membatasi ukuran unframed RX buffer (`MAX_RX_BUFFER_BYTES`) pada `ObfuscatedTransport` & `AbridgedCodec` | **FIXED & TESTED** |
-| F-07 | MEDIUM | `ProxySupport.kt` memakai `firstLine.contains(" 200")` (mengabaikan `HTTP_CONNECT_OK_REGEX`) dan tidak memverifikasi terminator `\r\n\r\n` dalam 4096 byte | **FIXED & TESTED** |
-| F-08 | MEDIUM | `MtprotoSession.kt` membocorkan service messages (`msgs_ack`, `future_salts`, `msg_detailed_info`, `msg_new_detailed_info`, `rpc_answer_*`, `destroy_session_*`) sebagai `Output.Update` | **FIXED & TESTED** |
-| F-09 | MEDIUM | `MtprotoSession.kt` `bad_msg_notification` kode `34` & `35` (parity `seq_no` salah) di-retry berulang alih-alih fail-closed | **FIXED & TESTED** |
-| F-10 | MEDIUM | `MtprotoSession.kt` `onResPq` belum menolak `pq > 2^63 - 1`, `sendClientDhParams` belum zeroize `dhBBytes` lama saat retry, dan `encryptMessage`/`decryptAndDispatch` belum zeroize `plain`/`pad` | **FIXED & TESTED** |
-| F-11 | MEDIUM | `MtprotoSession.kt` `TL_NEW_SESSION_CREATED` tidak mengirim ulang request inflight dengan `msg_id < first_msg_id` | **FIXED & TESTED** |
-| F-12 | MEDIUM | `MtprotoSession.kt` padding pesan keluar deterministik `12..27B` (belum menyertakan blok acak tambahan sesuai MTProto 2.0 `12..1024B`) | **FIXED & TESTED** |
-| F-13 | MEDIUM | `MtprotoSession.kt` `recordIncomingMsgId` membandingkan `recentIncomingMsgIds.first()` padahal urutan kedatangan bisa tidak terurut | **FIXED & TESTED** |
-| F-14 | MEDIUM | `TransportFraming.kt` belum memvalidasi panjang `mtProxySecret` (`<16` / `dd != 17`) & `ProxySupport.kt` belum menolak `ee` FakeTLS lebih awal; `isTransportErrorCode` dibatasi `-999..-100` dibanding `< 0` | **FIXED & TESTED** |
-| F-15 | MEDIUM | `DriveEngine.kt` menjalankan `Srp6a.computeProof` (100.000 ronde PBKDF2-HMAC-SHA512) langsung pada thread pemanggil (tanpa `Dispatchers.Default`) | **FIXED** |
-| F-16 | LOW | `ApiTl.kt:472` komentar `// nosound_video` keliru untuk bit `1 shl 4` (`force_file` di `schemas/telegram.tl:36`; `nosound_video` adalah bit 3) | **FIXED** (komentar diperbaiki, bit `force_file` dipertahankan agar unggahan lossless) |
-| F-17 | MEDIUM | `TransportFraming.kt` `readPaddedIntermediate` belum mendeteksi error transport negatif dengan padding acak `0..15B` (`len in 4..19`) | **FIXED & TESTED** |
-| F-18 | HIGH | `MtprotoSession.kt` `TL_MSG_CONTAINER` belum menegakkan aturan `entry.msgId < container.msgId` | **FIXED & TESTED** |
-| F-19 | MEDIUM | `MtprotoSession.kt` `TL_NEW_SESSION_CREATED` tidak selalu di-ACK eksplisit bila `seq_no` genap | **FIXED & TESTED** |
-| F-20 | MEDIUM | `MtprotoSession.kt` belum menangani `TL_MSG_RESEND_REQ` (`0x7d861a08`) — berpotensi bocor ke `Output.Update` | **FIXED & TESTED** |
-| G-01 | GAP→FIXED | `updates.getChannelDifference#03173d78` (+ `Empty`/`Diff`/`TooLong` decoder, `WriteGate` READ, dan `TelegramDriveOps.fetchChannelDifference`) | **FIXED & TESTED** |
-| G-02 | GAP→FIXED | `help.getAppConfig#61e3f854` (+ `TlJsonValue` depth-capped, cache hash, `refreshAppConfig`, limit part dinamis `upload_max_fileparts_default/premium` di `uploadJob`) | **FIXED & TESTED** |
-| G-03 | GAP→FIXED | Persistensi `upload_intents.random_id` (`prepared` → `sent` → `committed`/`orphaned` + reuse saat retry & cleanup saat selesai) di `VaultDatabase` & `TelegramOperations` | **FIXED & TESTED** |
-| G-04 | GAP→FIXED | `ProxyProbe` di `ProxySupport.kt` kini menjalankan handshake nyata SOCKS5, HTTP CONNECT, dan MTProxy (`Obfuscated2` + `req_pq_multi` → `resPQ`) + validasi secret ketat | **FIXED & TESTED** |
+### Commit Referensi (Read-Only di `/tmp/audit-mtproto-r5/`, Sudah Dihapus)
+- **`tdlib`:** `61f2c63ee8aa0020f00d1d937b3eefb47a466767` (`https://github.com/tdlib/td.git`)
+- **`grammers`:** `e6d80fc016a5808ee30f47ce33cf75a009a45afd` (`https://codeberg.org/Lonami/grammers.git`)
+- **`gotd/td`:** `2e906c2bf70a63564b61b421497b5eba81177c6a` (`https://github.com/gotd/td.git`)
+- Status pembersihan: `rm -rf /tmp/audit-mtproto-r5` selesai (`TMP_CLEAN`). Tidak ada kode/library asing yang disalin ke proyek atau dibundel ke APK.
 
----
+### Daftar File yang Dibaca pada Putaran 5
 
-## Matriks Audit 8 Pilar
+**Proyek Vaultline (Kotlin murni, `core/` total 27.984 baris):**
+- `core/mtproto`: `MtprotoCrypto.kt` (183), `PrimeAndFactor.kt` (154), `RsaKeys.kt` (124), `Srp6a.kt` (110), `TransportFraming.kt` (322), `MtprotoSession.kt` (1.148) — penuh.
+- `core/tl` & `core/tl-codegen`: `MtprotoTl.kt` (480), `TlRuntime.kt` (300), `AuthTl.kt` (422), `ApiTl.kt` (764), `DriveTl.kt` (784), `core/tl-codegen/Main.kt` (198) — penuh.
+- `core/client`: `MtprotoClient.kt` (913), `ProxySupport.kt` (338), `SntpClock.kt` (68), `FloodWaitController.kt` (58), `RpcErrorClassifier.kt` (89), `WriteGate.kt` (150) — penuh.
+- `core/botpool`, `core/transfer`, `core/sync`, `core/stream`: `BotPoolScheduler.kt` (143), `TransferCore.kt` (125), `Blake3Tree.kt` (52), `SyncEngine.kt` (235), `RangeStreaming.kt` (489) — penuh.
+- `core/engine`: `AccountEngineManager.kt` (211), `AuthErrorFormatter.kt` (189), `ChannelScanner.kt` (208), `EnginePolicies.kt` (35), `Tde1Crypto.kt` (395), `TelegramOperations.kt` (1.519), `DriveEngine.kt` (2.832) — penuh.
+- `core/db`: `SecretSealer.kt` (38), `AccountsRegistry.kt` (303), serta bagian sesi/profil/proxy di `VaultDatabase.kt` (baris 175–395, 1740–1815, 2225–2265).
 
-### Pilar 1 — Transport, Framing, Obfuscated2 & Jaringan
+**Referensi `tdlib` (`61f2c63`):**
+- Penuh: `td/mtproto/Handshake.cpp` (374), `DhHandshake.cpp` (233), `KDF.cpp` (107), `RSA.cpp` (158), `ProxySecret.cpp` (56), `TcpTransport.cpp` (221), `Transport.cpp` (469), `AuthData.cpp` (178), `td/telegram/net/PublicRsaKeySharedMain.cpp` (69).
+- Hampir penuh: `td/mtproto/SessionConnection.cpp` (1–1.166 penuh termasuk chunk 801–1.000), `td/telegram/net/DcAuthManager.cpp` (43–251).
 
-| Item Protokol | Referensi (`grammers`/`gotd`/spec) | Lokasi Kode Kita (`file:line`) | Status | Risiko | Perbaikan & Test Bukti |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| Abridged framing (`0xEF`, `<127` vs `0x7F`+3B LE) | `grammers/grammers-mtproto/src/transport/abridged.rs:51-108`, `gotd/proto/codec/abridged.go:81-145` | `core/mtproto/src/main/kotlin/vaultline/mtproto/TransportFraming.kt:103-189,264-322` | PASS | — | Teruji fragmentasi 1-byte (`MtprotoAuditRegressionTest`) |
-| Negative 4-byte transport errors (`-404`, `-429`, `-444`, `-403`) | `grammers/.../abridged.rs:92-99`, `gotd/proto/codec/errors.go:67-76` | `TransportFraming.kt:184-189,200-205,225` | BUG → FIXED | MEDIUM | `isTransportErrorCode` disamakan ke `code < 0`; `readPaddedIntermediate` juga mengenali error dengan padding `0..15B` (`len in 4..19`); teruji `MtprotoProtocolVectorsTest` & `MtprotoAuditExtrasTest` |
-| Padded Intermediate (`0xDDDDDDDD`) & trailer stripping | `gotd/proto/codec/padded_intermediate.go:15-106` | `TransportFraming.kt:58-62,89-102,193-223` | PASS | — | Teruji `padLen 0..15` (`MtprotoProtocolVectorsTest`, `MtprotoAuditExtrasTest`) & vektor Obfuscated2 (`MtprotoHardeningAuditTest`) |
-| Obfuscated2 64B header, prefix terlarang, `dc_id` LE (+10000 Test DC) | `grammers/.../obfuscated.rs:60-85`, `gotd/mtproto/wire_tracer.go:68`, `gotd/mtproxy/obfuscated2/keys.go:54-75` | `TransportFraming.kt:52-86,227-242`, `core/client/src/main/kotlin/vaultline/client/MtprotoClient.kt:273` | PASS | — | Teruji vektor deterministik `MtprotoHardeningAuditTest` & live Test DC2 |
-| `mtProxySecret` validasi panjang & penolakan FakeTLS `ee` | `gotd/mtproxy/obfuscated2/keys.go:30-38` | `TransportFraming.kt:40-52`, `ProxySupport.kt:66-72` | BUG → FIXED | MEDIUM | Menolak `<16`, `dd != 17`, dan `ee` lebih awal; teruji `MtprotoAuditExtrasTest` |
-| Zeroize kunci `txKey`/`rxKey`/`iv` & batas `MAX_RX_BUFFER_BYTES` | Defense-in-depth DoS & memory hygiene | `TransportFraming.kt:81-82,131-134,252,277-280` | BUG → FIXED | HIGH | Cap `MAX_PACKET_BYTES + 1024`; teruji `MtprotoHardeningAuditTest` |
-| 2 instance `Cipher("AES/CTR/NoPadding")` terpisah & hanya `.update()` | `grammers/.../obfuscated.rs:70-85`, `gotd/mtproxy/obfuscated2/keys.go:41-50` | `TransportFraming.kt:34-35,79-85,127,135` | PASS | — | `txCipher` hanya di actor, `rxCipher` hanya di `readLoop` |
-| Tabel IP DC1–DC5 produksi & DC1–DC3 Test DC | `schemas/telegram_rsa_keys.json` | `ProxySupport.kt:27-41` | PASS | — | Cocok 100% dengan `schemas/telegram_rsa_keys.json` |
-| HTTP CONNECT header terminator & `HTTP_CONNECT_OK_REGEX` | RFC 9110 §9.3.6 | `ProxySupport.kt:55,154-168` | BUG → FIXED | MEDIUM | Pakai `terminated` + regex strict; teruji `ClientAuditRegressionTest` |
-| SOCKS5 (auth/no-auth) & CRLF injection guard | RFC 1928 / RFC 1929 | `ProxySupport.kt:94-142` | PASS | — | Teruji CRLF `ClientAuditRegressionTest` |
-| `ProxyProbe` handshake SOCKS5/HTTP/MTProxy nyata | RFC 1928, RFC 9110, `core.telegram.org/mtproto/mtproto-transports` | `ProxySupport.kt:176-302`, `DriveEngine.kt:1958-1980`, `VaultDatabase.kt:2239-2262` | GAP → FIXED | MEDIUM | Reuse `performSocks5Handshake`/`performHttpConnect`, validasi ketat secret MTProxy (`ee`/`<16`/`dd != 17`), kirim `Obfuscated2` + `req_pq_multi` & verifikasi `resPQ`; teruji `ClientAuditRegressionTest` |
+**Referensi `grammers` (`e6d80fc`):**
+- Penuh: `grammers-crypto/src/{factorize.rs (137), rsa.rs (142), aes.rs (88), auth_key.rs (162)}`, `grammers-mtproto/src/transport/{obfuscated.rs (104), intermediate.rs (181)}`, `grammers-mtproto/src/authentication.rs` (796).
+- Parsial/terfokus: `grammers-crypto/src/two_factor_auth.rs` (1–180), `grammers-mtproto/src/transport/abridged.rs` (1–130), `grammers-mtproto/src/mtp/encrypted.rs` (25–230, 337–480, 605–760, 879–1040, 1109–1260).
 
-### Pilar 2 — Handshake `auth_key` 2048-bit
+**Referensi `gotd/td` (`2e906c2b`):**
+- Penuh: `mtproxy/obfuscated2/{keys.go (75), obfuscated2.go (59)}`, `proto/codec/{abridged.go (145), padded_intermediate.go (106)}`, `crypto/{rsa_pad.go (161), check_dh.go (102), check_gp.go (61), pq.go (123), keys.go (129)}`, `crypto/srp/{srp.go (63), hash.go, new_hash.go, pad.go}`, `exchange/client_flow.go` (310), `mtproto/{handle_ack.go (23), handle_bad_msg.go (100), handle_container.go (53), handle_future_salts.go (26), handle_gzip.go (27), handle_message.go (53), handle_result.go (81), handle_session_created.go (60), salt.go (90), ack.go (74), read.go (298), write.go (129)}`.
+- Terfokus: `mtproto/ping.go` (1–180).
 
-| Item Protokol | Referensi (`grammers`/`gotd`/spec) | Lokasi Kode Kita (`file:line`) | Status | Risiko | Perbaikan & Test Bukti |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| RSA public key resmi (prod + test) & fingerprint SHA-1 | `schemas/telegram_rsa_keys.json`, `gotd/mtproto/_data/public_keys.pem` | `core/mtproto/src/main/kotlin/vaultline/mtproto/RsaKeys.kt:22-33,95-123` | PASS | — | Teruji `0xd09d1d85de64fd85` (`MtprotoProtocolVectorsTest`) & live Test DC2 |
-| `pq <= 2^63 - 1` bounds check | `gotd/exchange/client_flow.go:62-67` | `core/mtproto/src/main/kotlin/vaultline/mtproto/MtprotoSession.kt:287-290,866` | BUG → FIXED | MEDIUM | Tolak `pq > Long.MAX_VALUE`; teruji `MtprotoAuditExtrasTest` |
-| Faktorisasi `pq` Brent-Pollard Rho tanpa `Math.multiplyHigh` | `grammers/grammers-crypto/src/factorize.rs:44-60` | `core/mtproto/src/main/kotlin/vaultline/mtproto/PrimeAndFactor.kt:28-91` | PASS | — | Pakai `BigInteger`, aman `minSdk 26`; teruji 25 semiprime + vektor resmi |
-| `RSA_PAD` MTProto 2.0 (144B, 192B rev, tempKey, IGE iv=0, `m < n`) | `grammers/grammers-crypto/src/rsa.rs:51`, `gotd/crypto/rsa_pad.go:34-118` | `RsaKeys.kt:35-55` | PASS | — | Terbukti diterima live Telegram Test DC2 |
-| Safe-prime DH 2048-bit (Miller-Rabin 40 ronde `SecureRandom`, residu `g∈{2..7}`, `g_a/g_b` bounds) | `gotd/crypto/check_dh.go:26-60` | `PrimeAndFactor.kt:93-152` | PASS | — | Teruji `MtprotoCryptoTest` & live Test DC2 |
-| `server_DH_params_ok` constant-time SHA-1 & nonce check | `core.telegram.org/mtproto/auth_key` | `MtprotoSession.kt:305-345` | PASS | — | `MessageDigest.isEqual` via `constantTimeEquals` |
-| Zeroize `dhBBytes` lama saat `dh_gen_retry` | Defense-in-depth | `MtprotoSession.kt:355` | BUG → FIXED | LOW | Zeroize sebelum regenerasi |
-| `dh_gen_ok/retry/fail` (`0x01/0x02/0x03`, maks 5× retry, `aux_hash`, `auth_key_id`, `initialSalt`) | `core.telegram.org/mtproto/auth_key` | `MtprotoSession.kt:384-445` | PASS | — | Terbukti `TEST_DC2_LIVE_OK` |
+### Temuan & Perbaikan Putaran 5
 
-### Pilar 3 — Enkripsi, Framing Pesan, ACK, Replay & Error Handling
+| ID | Tingkat | Temuan & Bukti Pembanding | Lokasi Kode Kita | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| R5-01 | HIGH | **`TL_NEW_SESSION_CREATED` tidak menghapus `futureSalts` basi:** `rotateSaltFromCache` pada `encryptMessage` berikutnya berisiko menimpa `created.serverSalt` dengan salt lama pra-sesi. Acuan: `grammers/grammers-mtproto/src/mtp/encrypted.rs:1031-1036` (`self.salts.clear()`). | `core/mtproto/src/main/kotlin/vaultline/mtproto/MtprotoSession.kt` (`TL_NEW_SESSION_CREATED`) | **FIXED & TESTED** |
+| R5-02 | HIGH/MED | **`TL_BAD_SERVER_SALT` tanpa batas retry:** `resendInflight(saltMsg.badMsgId, out)` memanggil dengan `badMsgCode = null`, sehingga loop `bad_server_salt` berulang untuk request yang sama tidak pernah berhenti. Kini memakai `badMsgCode = saltMsg.errorCode` (dibatasi `MAX_BAD_MSG_RETRIES = 3`; rotasi normal 1×/jam tetap aman karena counter di-reset saat respons diterima). *(Catatan: `futureSalts.clear()` pada `TL_BAD_SERVER_SALT` sudah ada.)* | `core/mtproto/src/main/kotlin/vaultline/mtproto/MtprotoSession.kt` (`TL_BAD_SERVER_SALT`) | **FIXED & TESTED** |
+| R5-03 | MEDIUM | **Risiko `TlException` tak tertangkap di `dispatchBody`:** decode payload `TL_GZIP_PACKED`, `TL_RPC_RESULT` (`rpc_error` & `gzip_packed`), `TL_BAD_SERVER_SALT`, `TL_BAD_MSG_NOTIFICATION`, dan `TL_NEW_SESSION_CREATED` belum dibungkus `try/catch`. Kini seluruhnya mengembalikan `Output.Fatal(ProtocolError(INVALID_RECORD, ...))`. | `core/mtproto/src/main/kotlin/vaultline/mtproto/MtprotoSession.kt` (`dispatchBody`) | **FIXED & TESTED** |
+| R5-04 | HIGH | **`resendAllInflight` meninggalkan request sisa tanpa `RpcFailure`:** saat `consumeBadMsgRetry` mengembalikan `false` pada salah satu item, `return false` dini membiarkan request yang belum di-retry hilang dari `inflightByMsgId` tanpa event kegagalan untuk pemanggil sans-IO. Kini seluruh request dari indeks gagal hingga akhir menerima `Output.RpcFailure(..., -420, "MTPROTO_BAD_MSG_$badMsgCode")` dan counter retry dibersihkan. | `core/mtproto/src/main/kotlin/vaultline/mtproto/MtprotoSession.kt` (`resendAllInflight`) | **FIXED & TESTED** |
+| R5-05 | LOW-MED | **`minSeenIncomingMsgId` tidak dihitung ulang saat eviction:** setelah `recentIncomingMsgIds.removeFirst()`, `computeMsgsStateBytes` dapat mengembalikan `2` (dalam window, hilang) alih-alih `1` (terlalu rendah/terlupakan) untuk ID yang sudah dievikt. Kini `minSeenIncomingMsgId` dihitung ulang bila elemen minimum dievikt. | `core/mtproto/src/main/kotlin/vaultline/mtproto/MtprotoSession.kt` (`recordIncomingMsgId`) | **FIXED & TESTED** |
+| R5-06 | MEDIUM | **Verifikasi `server_DH_params_fail` belum memeriksa `nonce`/`server_nonce`/`new_nonce_hash`:** acuan `grammers/grammers-mtproto/src/authentication.rs:422-441` memvalidasi `nonce`, `server_nonce`, dan `SHA1(new_nonce)[4..20]`. Kini ketiganya diverifikasi dan detail mismatch dilaporkan di `Output.Fatal`. | `core/mtproto/src/main/kotlin/vaultline/mtproto/MtprotoSession.kt` (`onServerDhParams`) | **FIXED & TESTED** |
+| R5-07 | LOW | **Zeroization artefak handshake:** `innerBytes` (`pq_inner_data_dc`), `keyHash`, `data`, `withHash`, `padded` (`client_DH_inner_data`), dan `saltBytes` kini di-zeroize setelah dipakai (`try/finally`). | `core/mtproto/src/main/kotlin/vaultline/mtproto/MtprotoSession.kt` (`onResPq`, `sendClientDhParams`, `onSetClientDhParamsAnswer`) | **FIXED** |
+| R5-08 | MED-HIGH | **Race multi-waiter `initRpcFailure` di `awaitReady`:** bila dua coroutine menunggu `invoke()` lalu `initConnection` gagal RPC, coroutine pertama dulu membaca dan langsung mengosongkan `initRpcFailure = null`, sehingga waiter kedua tidak menerima error dan menggantung sampai timeout. Kini memakai generasi monotonik `initRpcFailureGen` tanpa mengosongkan error oleh waiter. | `core/client/src/main/kotlin/vaultline/client/MtprotoClient.kt` (`awaitReady`, `runActor`) | **FIXED & TESTED** |
+| R5-09 | MEDIUM | **Tik `initConnection` timeout tetap diteruskan ke `proto.handle`:** setelah `transportClosed = true` di-set pada timeout `initConnection`, loop tidak melakukan `break` sehingga event tick tetap diproses dan berisiko flush write ke koneksi mati. Kini langsung `break`. | `core/client/src/main/kotlin/vaultline/client/MtprotoClient.kt` (`runActor`) | **FIXED** |
+| R5-10 | MEDIUM | **Guard migrasi `sourceDc != targetDc`:** pada `FILE_MIGRATE`/`USER_MIGRATE`/`STATS_MIGRATE`, bila `authHomeDc == targetDc` (mis. `currentDc = 2`, `authHomeDc = 4`, error `FILE_MIGRATE_4`), kode sebelumnya tetap mencoba `auth.exportAuthorization(4)` dari DC4 ke DC4. Kini dijaga `sourceDc != targetDc`. | `core/client/src/main/kotlin/vaultline/client/MtprotoClient.kt` (`invokeWithMigrationDetailed`) | **FIXED & TESTED** |
+| R5-12 | MEDIUM | **Validasi byte versi SOCKS5 & RFC 1929:** `authResp[0]` (`0x01`) dan `hdr[0]` (`0x05`) sebelumnya tidak diperiksa. Kini ditolak dengan `IOException` bila tidak cocok. | `core/client/src/main/kotlin/vaultline/client/ProxySupport.kt` (`performSocks5Handshake`) | **FIXED & TESTED** |
+| R5-13 | MEDIUM | **Sanitasi kredensial HTTP CONNECT Basic Auth:** menolak `\r`/`\n` pada username & password serta `:` pada username (RFC 7617). | `core/client/src/main/kotlin/vaultline/client/ProxySupport.kt` (`performHttpConnect`) | **FIXED & TESTED** |
+| R5-14 | MEDIUM | **Celah DNS rebinding di `LoopbackRangeServer`:** pengecekan `host.startsWith("localhost")` sebelumnya meloloskan `localhost.evil.com` dan `127.0.0.1.evil.com`. Diganti `isAllowedLoopbackHostHeader` ketat yang hanya menerima `127.0.0.1`, `localhost`, atau `[::1]` (opsional `:port` `1..65535` tanpa leading zero). | `core/stream/src/main/kotlin/vaultline/stream/RangeStreaming.kt` (`handleClient`, `isAllowedLoopbackHostHeader`) | **FIXED & TESTED** |
 
-| Item Protokol | Referensi (`grammers`/`gotd`/spec) | Lokasi Kode Kita (`file:line`) | Status | Risiko | Perbaikan & Test Bukti |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| AES-256-IGE, KDF2, `msg_key` 128-bit & constant-time check | `core.telegram.org/mtproto/description` | `core/mtproto/src/main/kotlin/vaultline/mtproto/MtprotoCrypto.kt:56-137`, `MtprotoSession.kt:460-520` | PASS | — | Teruji round-trip, bit-flip, & live Test DC2 |
-| Random padding pesan keluar (`12..1024B`, kelipatan 16) | MTProto 2.0 spec | `MtprotoSession.kt:471-485` | BUG → FIXED | MEDIUM | Tambah `0..MAX_RANDOM_PAD_BLOCKS` blok acak; teruji `MtprotoHardeningAuditTest` |
-| Zeroize `plain` dan `pad` setelah enkripsi/dekripsi | Defense-in-depth | `MtprotoSession.kt:483,533` | BUG → FIXED | LOW | Di-zeroize setelah `aes256IgeEncrypt` / `readRaw` |
-| `TL_MSG_CONTAINER` anti-replay, parity inner `msg_id`, `entry.msgId < container.msgId`, & ACK inner `seq_no` ganjil | `gotd/mtproto/handle_container.go:37-53`, `core.telegram.org/mtproto/service_messages_about_messages` | `MtprotoSession.kt:588-615` | BUG → FIXED | HIGH | Deduplikasi + parity check + strict ordering `entry.msgId < msgId` + ACK selalu dikirim; teruji `MtprotoHardeningAuditTest` & `MtprotoAuditExtrasTest` |
-| `isClockSkewBadMsgForInflight` bongkar `TL_MSG_CONTAINER` & `TL_GZIP_PACKED` | `gotd/mtproto/handle_bad_msg.go:60-74` | `MtprotoSession.kt:545-566` | BUG → FIXED | HIGH | Rekursif terbatas `MAX_GZIP_DEPTH`; teruji `MtprotoHardeningAuditTest` |
-| `rpc_drop_answer` kirim 64-bit wire `msg_id` (bukan local `reqId`) | `schemas/mtproto.tl:121` | `MtprotoSession.kt:82,155,166-175`, `MtprotoClient.kt:208-212` | BUG → FIXED | CRITICAL | Routed via `Input.DropRequest(reqId)`; teruji `MtprotoHardeningAuditTest` |
-| Service messages & `msg_resend_req` tidak bocor ke `Output.Update` | `gotd/mtproto/handle_message.go:23-42`, `schemas/mtproto.tl:58-86` | `core/tl/src/main/kotlin/vaultline/tl/MtprotoTl.kt:45-54`, `MtprotoSession.kt:660-688` | BUG → FIXED | MEDIUM | 9 ctor layanan ditangani internal + `TL_MSG_RESEND_REQ` resend request inflight; teruji `MtprotoAuditExtrasTest` |
-| `bad_msg_notification` kode `16,17,18,19,20,32,33,34,35,48,64` | `gotd/mtproto/handle_bad_msg.go:26-75` | `MtprotoSession.kt:678-724` | BUG → FIXED | MEDIUM | Kode `34,35` kini fail-closed tanpa retry loop; teruji `MtprotoHardeningAuditTest` |
-| `new_session_created` resend request inflight `< first_msg_id` & wajib ACK | `gotd/mtproto/handle_session_created.go:44-46`, `core.telegram.org/mtproto/service_messages_about_messages` | `MtprotoSession.kt:645-660` | BUG → FIXED | MEDIUM | Resend request lama + selalu enqueue ACK meski `seq_no` genap; teruji `MtprotoAuditExtrasTest` |
-| Window replay `recentIncomingMsgIds` minimum aktual | Defense-in-depth out-of-order | `MtprotoSession.kt:805-808` | BUG → FIXED | MEDIUM | Pakai `minOrNull()` saat penuh; teruji `MtprotoAuditExtrasTest` |
-| Batas dekompresi `gzip_packed` (32 MiB) & nested depth (2) | DoS mitigation | `MtprotoTl.kt:55-71`, `MtprotoSession.kt:574-586,863` | PASS | — | Teruji `MtprotoAuditRegressionTest` & `MtprotoProtocolVectorsTest` |
+### Perbandingan Jujur & Divergensi Sengaja
+- **`bad_msg_notification` kode `17` (`msg_id` too high):** `gotd/mtproto/handle_bad_msg.go:60-73` dan `tdlib` (`AuthData.cpp` / `SessionConnection.cpp`) mereset time offset lalu membuat sesi baru. Vaultline mereset time offset dan `lastOutgoingMsgId = 0L` tanpa merotasi `sessionId` agar tidak memutus request lain yang berjalan paralel (kontrak diuji di `MtprotoAuditRegressionTest`).
+- **Keepalive `ping_delay_disconnect` & korelasi `pong`:** `gotd/mtproto/ping.go:108-124` mencocokkan `pong.PingID` pada map channel, sekaligus mereset timer tunggu saat ada data masuk (`onReceivedSome`). Vaultline mengirim ping dengan `contentRelated = false` sehingga korelasi `pong` menggunakan `serverFrameSeq > pingBaselineFrameSeq` (setara liveness `onReceivedSome` Telegram Desktop), bukan pencocokan eksplisit `pong.pingId`.
+- **`QuickAck` (`1u << 31`):** `tdlib/td/mtproto/TcpTransport.cpp:20-48` mendukung QuickAck; Vaultline sengaja tidak menyetel flag QuickAck pada frame keluar.
+- **Upload 0-byte:** `TelegramOperations.kt:652,683,702` tetap mengirim `ByteArray(0)` ke `upload.saveFilePart` (Telegram dapat menolak dengan `FILE_PART_EMPTY`).
+- **`WriteGate.kt:140-142`:** berhenti meng-unwrap `TL_INIT_CONNECTION` bila flag `proxy` (bit 0) atau `params` (bit 1) aktif (fail-closed sebagai `WRITE`).
+- **`DriveTl.kt:560`:** membatasi `dcId in 1..5` saat ekstraksi dokumen.
+- **Flake tes non-MTProto tercatat jujur:** pada run pertama batch kedua, `core:downloader-bt` `loopbackTcpPeerDownloadVerifiesSha1Piece` sempat gagal `SocketException` satu kali; pada re-run `--rerun-tasks` langsung lolos.
 
-### Pilar 4 — TL Layer 237 (`core/tl` & `core/tl-codegen`)
-
-| Item Protokol | Referensi | Lokasi Kode Kita (`file:line`) | Status | Risiko | Perbaikan & Test Bukti |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| Padding string/bytes TL (`253` vs `254` & 4B align) | `core.telegram.org/mtproto/serialize` | `core/tl/src/main/kotlin/vaultline/tl/TlRuntime.kt` | PASS | — | Teruji `TlRoundTripTest` |
-| `auth.authorization#2ea2c0d4` flag bits (`setup_password_required` & `otherwise_relogin_days` di bit 1) | `schemas/telegram.tl:246` | `core/tl/src/main/kotlin/vaultline/tl/AuthTl.kt:122-134` | PASS | — | Sesuai Layer 237; teruji `AuthTlTest` |
-| `inputMediaUploadedDocument#37c9330` bit 4 (`force_file` vs `nosound_video`) | `schemas/telegram.tl:36` | `core/tl/src/main/kotlin/vaultline/tl/ApiTl.kt:458` | BUG → FIXED | LOW | Komentar diperbaiki ke `force_file` (bit 4 tepat untuk unggahan byte eksak) |
-| `auth.sendCode` `CodeSettings` flags = 0 (tanpa Play/Firebase) | `schemas/telegram.tl` | `ApiTl.kt:264-271` | PASS | — | — |
-| `DriveTl` partial scanner (skip `messageReplyHeader` bit 7/8/14) | `schemas/telegram.tl:1448` | `core/tl/src/main/kotlin/vaultline/tl/DriveTl.kt:645-671` | GAP | LOW | Skip aman (return `false` untuk media/quote kompleks); teruji `DriveTlTest` |
-
-### Pilar 5 — Auth, QR, SRP-6a, Multi-DC, Session Isolation
-
-| Item Protokol | Referensi | Lokasi Kode Kita (`file:line`) | Status | Risiko | Perbaikan & Test Bukti |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `InvokeWithLayer(237, InitConnection(help.getConfig))` | `core.telegram.org/api/invoking` | `MtprotoClient.kt:521-539` | PASS | — | Terbukti live Test DC2 (`layer=237`) |
-| `auth.exportAuthorization` / `importAuthorization` migrasi DC | `core.telegram.org/api/datacenter` | `MtprotoClient.kt:760-780` | PASS | — | Teruji `MtprotoDcConnectionTest` |
-| `AUTH_KEY_DUPLICATED` cleanup & disconnect | `gotd` / spec | `MtprotoClient.kt:220-231` | BUG → FIXED | HIGH | Hapus auth key duplikat dari `sessionStore` & tutup socket |
-| SRP-6a `PBKDF2-HMAC-SHA512` 100k iterasi + off-main-thread | `gotd/crypto/srp/srp.go:1-63` | `core/mtproto/src/main/kotlin/vaultline/mtproto/Srp6a.kt:34-84`, `core/engine/src/main/kotlin/vaultline/engine/DriveEngine.kt:1046` | BUG → FIXED | MEDIUM | Dibungkus `withContext(Dispatchers.Default)` |
-| QR `tg://login?token=` Base64URL tanpa padding | `core.telegram.org/api/qr-login` | `AuthTl.kt:15-21` | PASS | — | Teruji `AuthTlTest` |
-
-### Pilar 6 — Media Upload/Download, `FILE_REFERENCE_EXPIRED`, `FLOOD_WAIT`, Update Sync
-
-| Item Protokol | Referensi | Lokasi Kode Kita (`file:line`) | Status | Risiko | Perbaikan & Test Bukti |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| Upload part identity consistency (1 `file_id` = 1 identitas) | `core.telegram.org/api/files` | `core/engine/src/main/kotlin/vaultline/engine/TelegramOperations.kt:638-655,702-708`, `core/db/src/main/kotlin/vaultline/db/VaultDatabase.kt:2640-2646` | BUG → FIXED | HIGH | Fallback in-place hanya saat `batch.size == 1 && idx == 0 && completedCount() == 0`; gagal tengah part/sendMedia hapus bitmask part agar resume mulai bersih |
-| `upload.getFile` alignment (`4096`/`1024`, `blockStart == blockEnd`) | `core.telegram.org/api/files` | `core/stream/src/main/kotlin/vaultline/stream/RangeStreaming.kt:33-55` | PASS | — | Teruji `UploadGetFileAlignmentPropertyTest` |
-| `FILE_REFERENCE_EXPIRED` refresh 1× & `CdnRedirect` fail-clean | `core.telegram.org/api/file-reference` | `TelegramOperations.kt:921-967` | PASS | — | `cdn_supported = false` ditangani jujur |
-| `help.getAppConfig()` limit part dinamis | `schemas/telegram.tl:1711-1712,3011`, `core.telegram.org/api/config` | `ApiTl.kt:72-80,628-699`, `TelegramOperations.kt:116-148,179-183,618-620` | GAP → FIXED | MEDIUM | Decode `JSONValue` depth-capped (16), cache hash, pakai `upload_max_fileparts_default`/`premium` sesuai `isPremium`; teruji `AppConfigAndChannelDiffTlTest` |
-| Persistensi `upload_intents.random_id` sebelum `messages.sendMedia` | `core/db/.../Migrations.kt:323` | `VaultDatabase.kt:2661-2770`, `TelegramOperations.kt:744-792,838` | GAP → FIXED | MEDIUM | Persist `prepared` → `sent` → `committed`/`orphaned`, reuse saat retry, cleanup saat selesai; teruji `UploadIntentsTest` |
-| `updates.getChannelDifference` | `schemas/telegram.tl:782-784,2983`, `core.telegram.org/api/updates` | `ApiTl.kt:81-85,604-615,701-763`, `WriteGate.kt:76`, `TelegramOperations.kt:150-177` | GAP → FIXED | MEDIUM | Klasifikasi `READ` di `WriteGate`, decode `Empty`/`Diff`/`TooLong`; teruji `AppConfigAndChannelDiffTlTest` & `ClientAuditRegressionTest` |
-
-### Pilar 7 — Concurrency, Coroutine, Secret Redaction & Read-Only Gate
-
-| Item Protokol | Referensi | Lokasi Kode Kita (`file:line`) | Status | Risiko | Perbaikan & Test Bukti |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `WriteGate` fail-closed (unwrap `InvokeWithLayer`/`InitConnection`) | `docs/SPEC.md` | `core/client/src/main/kotlin/vaultline/client/WriteGate.kt:60-146` | PASS | — | Teruji `ClientAuditRegressionTest` & `WriteGateAndErrorsTest` |
-| `CancellationException` tidak ditelan | Kotlin Coroutines contract | `MtprotoClient.kt:208-212`, `DriveEngine.kt:1066` | PASS | — | Rethrow `CancellationException` + kirim `Input.DropRequest` |
-| Redaksi rahasia (`toString()` & `Redactor`) | `docs/security.md` | `MtprotoSession.kt:48`, `MtprotoCrypto.kt:113`, `Srp6a.kt:20`, `ProxySupport.kt:51`, `core/model/.../Redactor.kt` | PASS | — | Semua mencetak `[REDACTED]` |
-
-### Pilar 8 — Uji Diferensial & Live Test DC
-
-- **Unit & Regression Tests (Putaran 2):** Seluruh modul diuji (`:app`, `:core:botpool`, `:core:client`, `:core:db`, `:core:downloader-bt`, `:core:downloader-http`, `:core:engine`, `:core:importer`, `:core:mtproto`, `:core:stream`, `:core:sync`, `:core:tl`) — **141 passed, 0 failed, 0 errors, 0 skipped**.
-- **Live Non-Account Handshake Probe (Telegram Test DC2 `149.154.167.40:443`):**
-  - `TEST_DC2_LIVE_OK: authKeyLen=256 authKeyIdLen=8 testMode=true thisDc=2 dcOptions=9 layer=237` (5,015 detik).
-  - Membuktikan interop wire nyata untuk Obfuscated2 Abridged + `req_pq_multi` + Brent-Pollard Rho + `RSA_PAD` + DH 2048-bit + AES-256-IGE/KDF2 + `InvokeWithLayer(237, InitConnection(help.getConfig))`.
-- **Build, Lint & Pemeriksaan Statis APK:**
-  - `:app:compileReleaseKotlin`, `:app:minifyReleaseWithR8`, `:app:lintVitalRelease`, dan `:app:compileReleaseArtProfile`: **PASS**.
-  - `:app:packageRelease`: gagal hanya karena file keystore eksternal `/app/applet/my-upload-key.jks` tidak tersedia di container (konfigurasi `signingConfigs` tidak diubah).
-  - `:app:assembleDebug` (`app/build/outputs/apk/debug/app-debug.apk`, 34 MB): **BUILD SUCCESSFUL**.
-    - Native libs hanya `arm64-v8a` (`libandroidx.graphics.path.so`, `libsqliteJni.so`), tanpa library asing Rust/C++/TDLib/grammers/gotd.
-    - ELF `PT_LOAD` alignment kedua `.so`: **`0x4000` (16 KB aligned = OK)**.
-    - `zipalign -c -P 16 -v 4`: **Verification successful**.
-    - `apksigner verify --print-certs`: **V2 Signer verified**.
-- **Hal yang masih memerlukan verifikasi live akun / perangkat fisik:** penandatanganan release dengan `my-upload-key.jks` resmi, login SMS/QR/2FA SRP-6a ke server produksi, upload/download file besar multi-GB & rollover channel, `FILE_REFERENCE_EXPIRED` nyata, `FLOOD_WAIT` nyata, MTProxy `dd` & SOCKS5/HTTP proxy eksternal, serta `AUTH_KEY_DUPLICATED` dari dua perangkat berbeda.
+### Hasil Verifikasi Putaran 5
+- **Unit & Regression Tests (Seluruh 12 Modul):** **180 passed, 0 failed, 0 errors, 0 skipped** (**11 test baru Putaran 5**):
+  - `app`: 20, `core:botpool`: 1, `core:client`: 29 (+4 `ClientRound5AuditTest`), `core:db`: 5, `core:downloader-bt`: 5, `core:downloader-http`: 2, `core:engine`: 14, `core:importer`: 8, `core:mtproto`: 57 (+6 `MtprotoRound5AuditTest`), `core:stream`: 9 (+1 `LoopbackHostHeaderTest`), `core:sync`: 3, `core:tl`: 27.
+- **Live Non-Account Handshake Probe (Telegram Test DC2):**
+  `TEST_DC2_LIVE_OK: authKeyLen=256 authKeyIdLen=8 testMode=true thisDc=2 dcOptions=9 layer=237`
+- **Build & Static APK Check:**
+  - `:app:assembleDebug` **OK** (`app/build/outputs/apk/debug/app-debug.apk`, 33M).
+  - ABI native libs: hanya `lib/arm64-v8a/libandroidx.graphics.path.so` dan `lib/arm64-v8a/libsqliteJni.so` (keduanya `PT_LOAD p_align=0x4000` / 16 KB). Tanpa JNI MTProto/Rust/C++ asing.
+  - `zipalign -c -P 16 -v 4`: **Verification successful**.
+  - `apksigner verify --verbose`: **Verifies** (V2 `true`).
+  - `:app:compileReleaseKotlin`: **OK** (hanya deprecation warning UI Compose yang sudah ada).
+- **Keterbatasan verifikasi yang belum dijalankan di lingkungan cloud tanpa perangkat/akun:** login produksi nyata (SMS/QR/2FA SRP-6a), upload/download multi-GB & rollover channel, `FILE_REFERENCE_EXPIRED` nyata, `FLOOD_WAIT` nyata, koneksi MTProxy `dd` & SOCKS5/HTTP eksternal nyata, `AUTH_KEY_DUPLICATED` lintas perangkat, serta signing release dengan `my-upload-key.jks`.

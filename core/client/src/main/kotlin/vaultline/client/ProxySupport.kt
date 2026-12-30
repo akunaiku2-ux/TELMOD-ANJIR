@@ -1,14 +1,13 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  */
 package vaultline.client
 
 /**
- * Simpen daftar IP bawaan DC produksi & test Telegram, plus handshake socket manual buat SOCKS5 (auth/no-auth) dan HTTP CONNECT.
- * Ada ProxyProbe juga buat ngetes apakah host:port proxy masih nyala dan ngitung latensi TCP-nya.
+ * Daftar IP bawaan DC produksi & test Telegram plus handshake socket manual buat SOCKS5 (ATYP IPv4/IPv6/domain, auth/no-auth) dan HTTP CONNECT.
+ * ProxyProbe ikut ngetes MTProxy/SOCKS5/HTTP sampe dapet resPQ biar ketahuan nyala atau cuma numpang lewat.
  */
 
 import kotlinx.coroutines.Dispatchers
@@ -118,20 +117,21 @@ object SocketConnector {
             out.flush()
             val authResp = ByteArray(2)
             readFully(input, authResp)
+            if (authResp[0].toInt() != 0x01) throw IOException("Invalid SOCKS5 auth subnegotiation version")
             if (authResp[1].toInt() != 0x00) throw IOException("SOCKS5 authentication failed")
         } else if (methodResp[1].toInt() != 0x00) {
             throw IOException("SOCKS5 auth method rejected")
         }
-        val hostBytes = host.toByteArray(StandardCharsets.UTF_8)
-        require(hostBytes.size in 1..255) { "SOCKS5 host length out of range" }
+        val addrPacket = encodeSocks5TargetAddress(host)
         out.write(
-            byteArrayOf(0x05, 0x01, 0x00, 0x03, hostBytes.size.toByte()) +
-                hostBytes +
+            byteArrayOf(0x05, 0x01, 0x00) +
+                addrPacket +
                 byteArrayOf(((port ushr 8) and 0xFF).toByte(), (port and 0xFF).toByte()),
         )
         out.flush()
         val hdr = ByteArray(4)
         readFully(input, hdr)
+        if (hdr[0].toInt() != 0x05) throw IOException("Invalid SOCKS5 reply version")
         if (hdr[1].toInt() != 0x00) throw IOException("SOCKS5 connect failed: code=${hdr[1]}")
         val skip = when (hdr[3].toInt() and 0xFF) {
             0x01 -> 4
@@ -148,7 +148,11 @@ object SocketConnector {
         val out = socket.getOutputStream()
         val req = StringBuilder("CONNECT $host:$port HTTP/1.1\r\nHost: $host:$port\r\n")
         if (!proxy.username.isNullOrEmpty()) {
-            val raw = "${proxy.username}:${proxy.password.orEmpty()}"
+            val user = proxy.username
+            val pass = proxy.password.orEmpty()
+            require(!user.contains('\r') && !user.contains('\n') && !user.contains(':')) { "Invalid HTTP proxy username" }
+            require(!pass.contains('\r') && !pass.contains('\n')) { "Invalid HTTP proxy password" }
+            val raw = "$user:$pass"
             val encoded = Base64.getEncoder().encodeToString(raw.toByteArray(StandardCharsets.UTF_8))
             req.append("Proxy-Authorization: Basic $encoded\r\n")
         }
@@ -172,6 +176,31 @@ object SocketConnector {
         if (!terminated) throw IOException("HTTP CONNECT response header exceeded 4096 bytes or was unterminated")
         val firstLine = buf.lineSequence().firstOrNull().orEmpty()
         if (!HTTP_CONNECT_OK_REGEX.containsMatchIn(firstLine)) throw IOException("HTTP CONNECT rejected: $firstLine")
+    }
+
+    internal fun encodeSocks5TargetAddress(host: String): ByteArray {
+        val clean = host.trim().removePrefix("[").removeSuffix("]")
+        val ipv4 = parseIpv4Literal(clean)
+        if (ipv4 != null) return byteArrayOf(0x01) + ipv4
+        if (clean.contains(':')) {
+            val ipv6 = runCatching { java.net.InetAddress.getByName(clean).address }.getOrNull()
+            if (ipv6 != null && ipv6.size == 16) return byteArrayOf(0x04) + ipv6
+        }
+        val hostBytes = clean.toByteArray(StandardCharsets.UTF_8)
+        require(hostBytes.size in 1..255) { "SOCKS5 host length out of range" }
+        return byteArrayOf(0x03, hostBytes.size.toByte()) + hostBytes
+    }
+
+    private fun parseIpv4Literal(host: String): ByteArray? {
+        val parts = host.split('.')
+        if (parts.size != 4) return null
+        val out = ByteArray(4)
+        for (i in 0..3) {
+            val v = parts[i].toIntOrNull() ?: return null
+            if (v !in 0..255) return null
+            out[i] = v.toByte()
+        }
+        return out
     }
 
     private fun readFully(input: java.io.InputStream, dest: ByteArray) {
@@ -270,7 +299,8 @@ object ProxyProbe {
         out.write(transport.createInitHeader())
         val nonce = ByteArray(16).also { rng.nextBytes(it) }
         val body = TlWriter(24).apply { ReqPqMulti(nonce).serialize(this) }.toByteArray()
-        val msgId = ((System.currentTimeMillis() / 1000L) shl 32)
+        val nowMs = System.currentTimeMillis().coerceAtLeast(1L)
+        val msgId = ((nowMs / 1000L) shl 32) or (((nowMs % 1000L) shl 22) and -4L)
         val packet = TlWriter(20 + body.size).apply {
             writeLong(0L)
             writeLong(msgId)

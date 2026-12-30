@@ -641,7 +641,7 @@ fun ProxiesScreen(
                         OutlinedTextField(
                             value = label,
                             onValueChange = { label = it },
-                            label = { Text("Label") },
+                            label = { Text(stringResource(R.string.proxy_label_field)) },
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth(),
@@ -650,7 +650,7 @@ fun ProxiesScreen(
                             OutlinedTextField(
                                 value = host,
                                 onValueChange = { host = it },
-                                label = { Text("Host") },
+                                label = { Text(stringResource(R.string.proxy_host_field)) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.weight(2f).testTag("proxy_host_input"),
@@ -658,7 +658,7 @@ fun ProxiesScreen(
                             OutlinedTextField(
                                 value = port,
                                 onValueChange = { port = it },
-                                label = { Text("Port") },
+                                label = { Text(stringResource(R.string.proxy_port_field)) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
@@ -1284,7 +1284,7 @@ fun DiagnosticsAboutScreen(
                         ) {
                             Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.msg_copied))
+                            Text(stringResource(R.string.action_copy_logs))
                         }
                         FilledTonalButton(
                             onClick = onClearLogs,

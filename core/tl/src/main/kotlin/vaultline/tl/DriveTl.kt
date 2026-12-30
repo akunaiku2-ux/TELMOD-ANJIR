@@ -1,13 +1,12 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  */
 package vaultline.tl
 
 /**
- * Parser respons Telegram buat kebutuhan drive: narik channel, pesan, dokumen lengkap sama fileReference, dcId, dimensi gambar/video, durasi, serta byte strippedThumb biar preview galeri enteng tanpa narik file gede.
+ * Parser respons Telegram buat kebutuhan drive: narik channel, pesan, dcOption lengkap sama flags Layer 237, dokumen lengkap fileReference, dimensi gambar/video, durasi, serta byte strippedThumb biar preview galeri enteng.
  */
 
 // Verified against /schemas/telegram.tl (Layer 237)
@@ -200,7 +199,38 @@ data class TgDcOption(
     val ipv6: Boolean,
     val mediaOnly: Boolean,
     val cdn: Boolean,
-)
+    val tcpoOnly: Boolean = false,
+    val isStatic: Boolean = false,
+    val thisPortOnly: Boolean = false,
+    val secret: ByteArray? = null,
+) {
+    override fun equals(other: Any?): Boolean =
+        other is TgDcOption &&
+            id == other.id &&
+            ipAddress == other.ipAddress &&
+            port == other.port &&
+            ipv6 == other.ipv6 &&
+            mediaOnly == other.mediaOnly &&
+            cdn == other.cdn &&
+            tcpoOnly == other.tcpoOnly &&
+            isStatic == other.isStatic &&
+            thisPortOnly == other.thisPortOnly &&
+            ((secret == null && other.secret == null) || (secret != null && other.secret != null && secret.contentEquals(other.secret)))
+
+    override fun hashCode(): Int {
+        var r = id
+        r = 31 * r + ipAddress.hashCode()
+        r = 31 * r + port
+        r = 31 * r + ipv6.hashCode()
+        r = 31 * r + mediaOnly.hashCode()
+        r = 31 * r + cdn.hashCode()
+        r = 31 * r + tcpoOnly.hashCode()
+        r = 31 * r + isStatic.hashCode()
+        r = 31 * r + thisPortOnly.hashCode()
+        r = 31 * r + (secret?.contentHashCode() ?: 0)
+        return r
+    }
+}
 
 data class TgDcConfig(
     val testMode: Boolean,
@@ -224,7 +254,7 @@ data class TgDcConfig(
                 val id = dr.readInt()
                 val ip = dr.readString()
                 val port = dr.readInt()
-                if ((df and (1 shl 10)) != 0) dr.readBytes() // secret
+                val secret = if ((df and (1 shl 10)) != 0) dr.readBytes() else null
                 TgDcOption(
                     id = id,
                     ipAddress = ip,
@@ -232,6 +262,10 @@ data class TgDcConfig(
                     ipv6 = (df and (1 shl 0)) != 0,
                     mediaOnly = (df and (1 shl 1)) != 0,
                     cdn = (df and (1 shl 3)) != 0,
+                    tcpoOnly = (df and (1 shl 2)) != 0,
+                    isStatic = (df and (1 shl 4)) != 0,
+                    thisPortOnly = (df and (1 shl 5)) != 0,
+                    secret = secret,
                 )
             }
             return TgDcConfig(testMode = testMode, thisDc = thisDc, dcOptions = options)

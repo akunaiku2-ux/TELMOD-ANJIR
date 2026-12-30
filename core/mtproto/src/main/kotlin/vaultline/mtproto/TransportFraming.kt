@@ -1,13 +1,12 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  */
 package vaultline.mtproto
 
 /**
- * Framing AES-CTR Obfuscated2 (abridged & padded intermediate) plus AbridgedCodec polos—lengkap sama filter header terlarang, pemotong trailer random, dan deteksi kode error transport negatif.
+ * Framing AES-CTR Obfuscated2 (abridged & padded intermediate) plus AbridgedCodec polos—lengkap sama filter header terlarang, pemotong trailer random, dan deteksi kode error transport negatif biar wire Telegram nggak ngadat.
  */
 
 import java.io.ByteArrayOutputStream
@@ -31,6 +30,8 @@ class ObfuscatedTransport(
     private val mtProxySecret: ByteArray? = null,
     private val rng: SecureRandom = SecureRandom(),
 ) {
+    private val usePaddedIntermediate: Boolean =
+        paddedIntermediate || (mtProxySecret != null && mtProxySecret.size == 17 && mtProxySecret[0] == 0xdd.toByte())
     private val txCipher = Cipher.getInstance("AES/CTR/NoPadding")
     private val rxCipher = Cipher.getInstance("AES/CTR/NoPadding")
     private val rxBuffer = ByteArrayOutputStream()
@@ -45,8 +46,8 @@ class ObfuscatedTransport(
                 s[0] == 0xdd.toByte() && s.size != 17 ->
                     throw IllegalArgumentException("Invalid dd MTProxy secret size: ${s.size}")
                 s.size == 17 && s[0] == 0xdd.toByte() -> s.copyOfRange(1, 17)
-                s.size < 16 ->
-                    throw IllegalArgumentException("Invalid MTProxy secret size: ${s.size}")
+                s.size != 16 ->
+                    throw IllegalArgumentException("Invalid MTProxy secret size: ${s.size} (expected 16 or 17 bytes)")
                 else -> s.copyOfRange(0, 16)
             }
         }
@@ -55,11 +56,7 @@ class ObfuscatedTransport(
             rng.nextBytes(buf)
             if (!isForbiddenInit(buf)) break
         }
-        val tag = if (paddedIntermediate || (mtProxySecret != null && mtProxySecret.size == 17 && mtProxySecret[0] == 0xdd.toByte())) {
-            0xdd.toByte()
-        } else {
-            0xef.toByte()
-        }
+        val tag = if (usePaddedIntermediate) 0xdd.toByte() else 0xef.toByte()
         buf[56] = tag
         buf[57] = tag
         buf[58] = tag
@@ -89,9 +86,10 @@ class ObfuscatedTransport(
 
     fun encodeFrame(payload: ByteArray): ByteArray {
         check(initialized) { "Call createInitHeader() before encoding frames" }
-        require(payload.size <= MAX_PACKET_BYTES) { "Packet exceeds 16 MiB limit" }
-        val framed = if (paddedIntermediate) {
-            val padLen = rng.nextInt(16)
+        val framed = if (usePaddedIntermediate) {
+            require(payload.size <= MAX_PACKET_BYTES) { "Packet exceeds 16 MiB limit" }
+            val maxPad = minOf(15, MAX_PACKET_BYTES - payload.size)
+            val padLen = if (maxPad > 0) rng.nextInt(maxPad + 1) else 0
             val total = payload.size + padLen
             val out = ByteArray(4 + total)
             out[0] = (total and 0xFF).toByte()
@@ -144,7 +142,7 @@ class ObfuscatedTransport(
         val all = rxBuffer.toByteArray()
         var offset = 0
         while (offset < all.size) {
-            val result = if (paddedIntermediate) {
+            val result = if (usePaddedIntermediate) {
                 readPaddedIntermediate(all, offset)
             } else {
                 readAbridged(all, offset)

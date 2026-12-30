@@ -1,14 +1,13 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  */
 package vaultline.client
 
 /**
- * Nerjemahin kode & string error RPC Telegram yang kadang absurd (FLOOD_WAIT, MIGRATE, FILE_REFERENCE, AUTH_KEY_DUPLICATED, dll.)
- * jadi sealed action yang gampang diproses di layer koneksi, anjay rapi banget.
+ * Nerjemahin kode & string error RPC Telegram (FLOOD_WAIT, MIGRATE, FILE_REFERENCE, AUTH_KEY_INVALID, CONNECTION_NOT_INITED, error transien TDLib/grammers)
+ * jadi sealed action yang rapi buat layer koneksi.
  */
 
 sealed interface RpcAction {
@@ -16,6 +15,7 @@ sealed interface RpcAction {
     data class FloodWait(val seconds: Int, val isSlowmode: Boolean = false) : RpcAction
     data object SessionDead : RpcAction
     data object AuthKeyDuplicated : RpcAction
+    data object ConnectionNotInited : RpcAction
     data object RefreshFileReference : RpcAction
     data class RetryMissingPart(val partIndex: Int) : RpcAction
     data object ResetUploadPart : RpcAction
@@ -50,9 +50,16 @@ object RpcErrorClassifier {
             return RpcAction.RetryMissingPart(it.groupValues[1].toInt())
         }
         return when {
-            msg in setOf("AUTH_KEY_UNREGISTERED", "SESSION_REVOKED", "SESSION_EXPIRED", "USER_DEACTIVATED") ->
-                RpcAction.SessionDead
+            msg in setOf(
+                "AUTH_KEY_UNREGISTERED",
+                "AUTH_KEY_INVALID",
+                "AUTH_KEY_PERM_EMPTY",
+                "SESSION_REVOKED",
+                "SESSION_EXPIRED",
+                "USER_DEACTIVATED",
+            ) -> RpcAction.SessionDead
             msg == "AUTH_KEY_DUPLICATED" -> RpcAction.AuthKeyDuplicated
+            msg == "CONNECTION_NOT_INITED" || msg == "CONNECTION_LAYER_INVALID" -> RpcAction.ConnectionNotInited
             msg.startsWith("FILE_REFERENCE_") -> RpcAction.RefreshFileReference
             msg == "FILE_PARTS_INVALID" || msg == "FILE_PART_SIZE_CHANGED" -> RpcAction.ResetUploadPart
             msg == "OFFSET_INVALID" || msg == "LIMIT_INVALID" -> RpcAction.BugInvalidRange
@@ -62,6 +69,18 @@ object RpcErrorClassifier {
             msg == "MESSAGE_ID_INVALID" -> RpcAction.PartMessageMissing
             msg == "PEER_FLOOD" -> RpcAction.PeerFlood
             msg == "FROZEN_METHOD_INVALID" -> RpcAction.AccountFrozen
+            msg in setOf(
+                "WORKER_BUSY_TOO_LONG_RETRY",
+                "RPC_CALL_FAIL",
+                "RPC_MCGET_FAIL",
+                "TIMEOUT",
+                "INTERDC_CALL_ERROR",
+                "INTERDC_CALL_RICH_ERROR",
+                "MSG_WAIT_FAILED",
+                "MSG_WAIT_TIMEOUT",
+                "HISTORY_GET_FAILED",
+                "PERSISTENT_TIMESTAMP_OUTDATED",
+            ) -> RpcAction.RetryTransient
             code == -500 || code == -503 || code == 500 -> RpcAction.RetryTransient
             else -> RpcAction.FatalUnhandled(code, msg)
         }

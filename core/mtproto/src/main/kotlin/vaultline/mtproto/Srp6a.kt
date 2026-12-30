@@ -1,13 +1,12 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  */
 package vaultline.mtproto
 
 /**
- * Hitungan proof SRP-6a buat 2FA password Telegram pake PBKDF2-HMAC-SHA512 100 ribu iterasi lewat BouncyCastle; langsung zeroize key sementara begitu M1 selesai diracik.
+ * Hitungan proof SRP-6a buat 2FA password Telegram pake PBKDF2-HMAC-SHA512 100 ribu iterasi lewat BouncyCastle; langsung validasi batas B/A/u/S dan zeroize semua key sementara.
  */
 
 import org.bouncycastle.crypto.digests.SHA512Digest
@@ -45,7 +44,8 @@ object Srp6a {
         require(PrimeAndFactor.validateDhParams(g, p, rng)) { "Invalid SRP safe prime parameters" }
         val gBig = BigInteger.valueOf(g.toLong())
         val bBig = MtprotoCrypto.fromUnsignedBytes(bServerBytes)
-        require(bBig > BigInteger.ZERO && bBig < p) { "Invalid SRP B parameter" }
+        val pMinusOne = p.subtract(BigInteger.ONE)
+        require(bBig > BigInteger.ONE && bBig < pMinusOne) { "Invalid SRP B parameter" }
 
         val pPad = MtprotoCrypto.toUnsignedBytes(p, 256)
         val gPad = MtprotoCrypto.toUnsignedBytes(gBig, 256)
@@ -56,30 +56,54 @@ object Srp6a {
         val ph2 = sh(stretched, salt2)
         MtprotoCrypto.zeroize(ph1, stretched)
 
-        val aBytes = fixedExponentA?.copyOf() ?: ByteArray(256).also { rng.nextBytes(it) }
+        var aBytes = ByteArray(0)
+        var sBytes = ByteArray(0)
         var kKey = ByteArray(0)
         return try {
             val x = MtprotoCrypto.fromUnsignedBytes(ph2)
             val k = MtprotoCrypto.fromUnsignedBytes(h(pPad + gPad))
             val v = gBig.modPow(x, p)
 
-            val a = MtprotoCrypto.fromUnsignedBytes(aBytes)
-            val bigA = gBig.modPow(a, p)
-            val aPad = MtprotoCrypto.toUnsignedBytes(bigA, 256)
-            val u = MtprotoCrypto.fromUnsignedBytes(h(aPad + bPad))
-            require(u != BigInteger.ZERO) { "SRP u parameter cannot be zero" }
+            var a: BigInteger
+            var aPad: ByteArray
+            var u: BigInteger
+            if (fixedExponentA != null) {
+                aBytes = fixedExponentA.copyOf()
+                a = MtprotoCrypto.fromUnsignedBytes(aBytes)
+                val bigA = gBig.modPow(a, p)
+                require(bigA > BigInteger.ONE && bigA < pMinusOne) { "Invalid SRP A parameter" }
+                aPad = MtprotoCrypto.toUnsignedBytes(bigA, 256)
+                u = MtprotoCrypto.fromUnsignedBytes(h(aPad + bPad))
+                require(u != BigInteger.ZERO) { "SRP u parameter cannot be zero" }
+            } else {
+                var attempts = 0
+                while (true) {
+                    attempts++
+                    require(attempts <= 16) { "Failed to generate valid SRP exponent" }
+                    if (aBytes.isNotEmpty()) MtprotoCrypto.zeroize(aBytes)
+                    aBytes = ByteArray(256).also { rng.nextBytes(it) }
+                    a = MtprotoCrypto.fromUnsignedBytes(aBytes)
+                    val bigA = gBig.modPow(a, p)
+                    if (bigA <= BigInteger.ONE || bigA >= pMinusOne) continue
+                    aPad = MtprotoCrypto.toUnsignedBytes(bigA, 256)
+                    u = MtprotoCrypto.fromUnsignedBytes(h(aPad + bPad))
+                    if (u != BigInteger.ZERO) break
+                }
+            }
 
             val kv = k.multiply(v).mod(p)
             val base = bBig.subtract(kv).mod(p)
             val exp = a.add(u.multiply(x))
             val s = base.modPow(exp, p)
-            kKey = h(MtprotoCrypto.toUnsignedBytes(s, 256))
+            require(s > BigInteger.ONE && s < pMinusOne) { "Invalid SRP shared secret S" }
+            sBytes = MtprotoCrypto.toUnsignedBytes(s, 256)
+            kKey = h(sBytes)
 
             val hpXorHg = MtprotoCrypto.xor(h(pPad), h(gPad))
             val m1 = h(hpXorHg + h(salt1) + h(salt2) + aPad + bPad + kKey)
             SrpProof(a = aPad, m1 = m1)
         } finally {
-            MtprotoCrypto.zeroize(ph2, aBytes, kKey)
+            MtprotoCrypto.zeroize(ph2, aBytes, sBytes, kKey)
         }
     }
 }

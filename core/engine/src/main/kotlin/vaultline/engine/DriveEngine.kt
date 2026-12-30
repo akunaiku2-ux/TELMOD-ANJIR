@@ -1,13 +1,12 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  */
 package vaultline.engine
 
 /**
- * Mesin utama Vaultline yang nyambungin SQLite, MTProto pool, scheduler bot, LoopbackRangeServer, importer, RingLogger, cache LRU terstruktur per kategori (media/thumbs/docs), reader range buat viewer internal, dan prosedur bersih-bersih aman pas ganti akun.
+ * Mesin utama Vaultline yang nyambungin SQLite, MTProto pool, scheduler bot, LoopbackRangeServer, downloader HTTP/torrent lengkap sama pause-resume-cancel, resolver folder backup, importer, dan pembersihan aman pas ganti akun.
  */
 
 import kotlinx.coroutines.CoroutineScope
@@ -102,6 +101,7 @@ import vaultline.db.loadChannelScanCursor
 import vaultline.db.loadDownloadSegments
 import vaultline.db.loadDriveEncryptionKeyBytes
 import vaultline.db.loadTorrentBitmask
+import vaultline.db.loadTorrentMetainfo
 import vaultline.db.replaceDownloadSegments
 import vaultline.db.saveDriveEncryptionKey
 import vaultline.db.setActiveDriveEncryptionKey
@@ -305,6 +305,8 @@ interface DriveGateway {
     suspend fun backupRules(): List<BackupRule>
     suspend fun upsertBackupRule(rule: BackupRule)
     suspend fun deleteBackupRule(ruleId: String)
+    suspend fun resolveBackupFolder(template: String, itemName: String, mimeType: String?, sortByMime: Boolean, baseParentId: String? = null): String? = null
+    suspend fun hasFileMatching(parentId: String?, name: String, sizeBytes: Long): Boolean = false
     suspend fun selfCheck(): List<SelfCheckItem>
 
     suspend fun downloadTasks(): List<DownloadTaskItem> = emptyList()
@@ -346,6 +348,9 @@ interface DriveGateway {
         sortByMime: Boolean = false,
     ): TorrentItem
     suspend fun setTorrentFilePriority(torrentId: String, fileIndex: Int, priority: TorrentFilePriority) {}
+    suspend fun pauseTorrent(torrentId: String) {}
+    suspend fun resumeTorrent(torrentId: String): Boolean = false
+    suspend fun cancelTorrent(torrentId: String) {}
 
     suspend fun encryptionKeys(): List<DriveEncryptionKeyItem> = emptyList()
     suspend fun createEncryptionKey(label: String, hint: String, passphrase: CharArray, iterations: Int = TdkbKeyBackup.DEFAULT_ITERATIONS): Pair<DriveEncryptionKeyItem, ByteArray>
@@ -483,6 +488,7 @@ class DriveEngine(
     private val pausedDownloadIds = ConcurrentHashMap.newKeySet<String>()
     private val activeTorrentJobs = ConcurrentHashMap<String, Job>()
     private val pausedTorrentIds = ConcurrentHashMap.newKeySet<String>()
+    private val cancelledTorrentIds = ConcurrentHashMap.newKeySet<String>()
     private val httpDownloader = HttpSegmentDownloader()
     private val trackerClient = TrackerClient()
     private val btDownloader = BitTorrentPeerDownloader()
@@ -2275,7 +2281,13 @@ class DriveEngine(
         }
     }
 
-    private suspend fun ensureFolderPath(template: String, itemName: String, mimeType: String?, sortByMime: Boolean): String? {
+    private suspend fun ensureFolderPath(
+        template: String,
+        itemName: String,
+        mimeType: String?,
+        sortByMime: Boolean,
+        baseParentId: String? = null,
+    ): String? {
         if (_settings.value.readOnlyMode) return null
         val cal = Calendar.getInstance()
         val segments = AutoFolderTemplate.expand(
@@ -2288,12 +2300,35 @@ class DriveEngine(
             mimeType = mimeType,
             sortByMime = sortByMime,
         )
-        var parentId: String? = null
+        var parentId: String? = baseParentId
         for (seg in segments) {
             val existing = database.listFiles(parentId, limit = 200).items.firstOrNull { it.isFolder && it.name.equals(seg, ignoreCase = true) }
             parentId = existing?.id ?: database.insertFolder(parentId, seg).id
         }
         return parentId
+    }
+
+    override suspend fun resolveBackupFolder(
+        template: String,
+        itemName: String,
+        mimeType: String?,
+        sortByMime: Boolean,
+        baseParentId: String?,
+    ): String? = ensureFolderPath(template, itemName, mimeType, sortByMime, baseParentId)
+
+    override suspend fun hasFileMatching(parentId: String?, name: String, sizeBytes: Long): Boolean {
+        val existingInFolder = database.listFiles(parentId, limit = 500).items.any { item ->
+            !item.isFolder && item.name.equals(name, ignoreCase = true) && item.sizeBytes == sizeBytes
+        }
+        if (existingInFolder) return true
+        return database.listTransferJobs().any { job ->
+            job.kind == TransferKind.UPLOAD &&
+                job.parentId == parentId &&
+                job.name.equals(name, ignoreCase = true) &&
+                job.sizeBytes == sizeBytes &&
+                job.state != JobState.CANCELLED &&
+                job.state != JobState.FAILED
+        }
     }
 
     private suspend fun runHttpDownloadTask(initial: DownloadTaskItem) {
@@ -2545,11 +2580,20 @@ class DriveEngine(
             val myPeerId = PeerWireProtocol.generatePeerId()
             val discoveredPeers = LinkedHashSet<vaultline.downloader.bt.PeerEndpoint>()
             for (tr in parsed.trackers) {
+                if (pausedTorrentIds.contains(initial.id) || cancelledTorrentIds.contains(initial.id)) break
                 val res = runCatching {
                     trackerClient.announce(tr, parsed.infoHash, myPeerId, downloaded = current.doneBytes, left = (parsed.totalBytes - current.doneBytes).coerceAtLeast(0L), uploaded = 0L)
                 }.getOrNull()
                 if (res != null) discoveredPeers.addAll(res.peers)
                 if (discoveredPeers.size >= initial.maxPeers) break
+            }
+            if (cancelledTorrentIds.contains(initial.id)) {
+                database.upsertTorrent(current.copy(state = DownloadTaskState.CANCELLED, errorMessage = null, updatedAtMs = System.currentTimeMillis()))
+                return
+            }
+            if (pausedTorrentIds.contains(initial.id)) {
+                database.upsertTorrent(current.copy(state = DownloadTaskState.PAUSED, errorMessage = null, updatedAtMs = System.currentTimeMillis()))
+                return
             }
             if (discoveredPeers.isEmpty()) {
                 database.upsertTorrent(current.copy(state = DownloadTaskState.FAILED, errorMessage = "Tidak ada peer aktif dari tracker.", updatedAtMs = System.currentTimeMillis()))
@@ -2559,7 +2603,7 @@ class DriveEngine(
             val priorities = database.listTorrents().firstOrNull { it.id == initial.id }?.files?.associate { it.fileIndex to it.priority } ?: emptyMap()
             val saveDir = File(initial.saveDir).apply { mkdirs() }
             for (peer in discoveredPeers.take(initial.maxPeers)) {
-                if (pausedTorrentIds.contains(initial.id)) break
+                if (pausedTorrentIds.contains(initial.id) || cancelledTorrentIds.contains(initial.id)) break
                 current = current.copy(peerCount = discoveredPeers.size, updatedAtMs = System.currentTimeMillis())
                 database.upsertTorrent(current)
                 val updatedMask = runCatching {
@@ -2575,7 +2619,7 @@ class DriveEngine(
                             current = current.copy(completedPieces = completedCount, doneBytes = done.coerceAtMost(parsed.totalBytes), updatedAtMs = System.currentTimeMillis())
                             database.upsertTorrent(current, pieceBitmask = nextMask)
                         },
-                        isPaused = { pausedTorrentIds.contains(initial.id) },
+                        isPaused = { pausedTorrentIds.contains(initial.id) || cancelledTorrentIds.contains(initial.id) },
                     )
                 }.getOrNull()
                 if (updatedMask != null) mask = updatedMask
@@ -2583,6 +2627,7 @@ class DriveEngine(
             }
             val donePieces = countBits(mask, parsed.pieceHashes.size)
             val finalState = when {
+                cancelledTorrentIds.contains(initial.id) -> DownloadTaskState.CANCELLED
                 pausedTorrentIds.contains(initial.id) -> DownloadTaskState.PAUSED
                 donePieces >= parsed.pieceHashes.size -> DownloadTaskState.COMPLETED
                 else -> DownloadTaskState.FAILED
@@ -2597,6 +2642,13 @@ class DriveEngine(
                 pieceBitmask = mask,
             )
         } catch (ce: kotlinx.coroutines.CancellationException) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                if (cancelledTorrentIds.contains(initial.id)) {
+                    database.upsertTorrent(current.copy(state = DownloadTaskState.CANCELLED, errorMessage = null, updatedAtMs = System.currentTimeMillis()))
+                } else if (pausedTorrentIds.contains(initial.id)) {
+                    database.upsertTorrent(current.copy(state = DownloadTaskState.PAUSED, errorMessage = null, updatedAtMs = System.currentTimeMillis()))
+                }
+            }
             throw ce
         } catch (t: Throwable) {
             val msg = Redactor.redact(t.message ?: t::class.java.simpleName)
@@ -2619,6 +2671,41 @@ class DriveEngine(
 
     override suspend fun setTorrentFilePriority(torrentId: String, fileIndex: Int, priority: TorrentFilePriority) {
         database.updateTorrentFilePriority(torrentId, fileIndex, priority)
+    }
+
+    override suspend fun pauseTorrent(torrentId: String) {
+        cancelledTorrentIds.remove(torrentId)
+        pausedTorrentIds.add(torrentId)
+        activeTorrentJobs.remove(torrentId)?.cancel()
+        val existing = database.listTorrents().firstOrNull { it.id == torrentId } ?: return
+        if (existing.state != DownloadTaskState.COMPLETED && existing.state != DownloadTaskState.CANCELLED) {
+            database.upsertTorrent(existing.copy(state = DownloadTaskState.PAUSED, errorMessage = null, updatedAtMs = System.currentTimeMillis()))
+        }
+    }
+
+    override suspend fun resumeTorrent(torrentId: String): Boolean {
+        val existing = database.listTorrents().firstOrNull { it.id == torrentId } ?: return false
+        if (existing.state == DownloadTaskState.COMPLETED || existing.state == DownloadTaskState.CANCELLED) return false
+        val metainfo = database.loadTorrentMetainfo(torrentId) ?: return false
+        val parsed = runCatching { TorrentMetadataParser.parseTorrentBytes(metainfo) }.getOrNull() ?: return false
+        cancelledTorrentIds.remove(torrentId)
+        pausedTorrentIds.remove(torrentId)
+        if (activeTorrentJobs[torrentId]?.isActive == true) return true
+        val queued = existing.copy(state = DownloadTaskState.QUEUED, errorMessage = null, updatedAtMs = System.currentTimeMillis())
+        database.upsertTorrent(queued)
+        val job = scope.launch {
+            runTorrentDownload(queued, parsed)
+        }
+        activeTorrentJobs[torrentId] = job
+        return true
+    }
+
+    override suspend fun cancelTorrent(torrentId: String) {
+        pausedTorrentIds.remove(torrentId)
+        cancelledTorrentIds.add(torrentId)
+        activeTorrentJobs.remove(torrentId)?.cancel()
+        val existing = database.listTorrents().firstOrNull { it.id == torrentId } ?: return
+        database.upsertTorrent(existing.copy(state = DownloadTaskState.CANCELLED, errorMessage = null, updatedAtMs = System.currentTimeMillis()))
     }
 
     override suspend fun encryptionKeys(): List<DriveEncryptionKeyItem> = database.listDriveEncryptionKeys()

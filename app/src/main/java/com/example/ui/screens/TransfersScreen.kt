@@ -88,6 +88,9 @@ fun TransfersScreen(
     onPauseDownload: (String) -> Unit = {},
     onCancelDownload: (String) -> Unit = {},
     onSetTorrentPriority: (String, Int, TorrentFilePriority) -> Unit = { _, _, _ -> },
+    onPauseTorrent: (String) -> Unit = {},
+    onResumeTorrent: (String) -> Unit = {},
+    onCancelTorrent: (String) -> Unit = {},
     isRefreshing: Boolean = false,
     onRefresh: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -210,7 +213,15 @@ fun TransfersScreen(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             filteredTorrents.forEachIndexed { idx, torrent ->
-                                TorrentCard(torrent, idx, filteredTorrents.size, onSetTorrentPriority)
+                                TorrentCard(
+                                    torrent = torrent,
+                                    idx = idx,
+                                    total = filteredTorrents.size,
+                                    onSetPriority = onSetTorrentPriority,
+                                    onPause = onPauseTorrent,
+                                    onResume = onResumeTorrent,
+                                    onCancel = onCancelTorrent,
+                                )
                             }
                         }
                     }
@@ -374,6 +385,9 @@ private fun TorrentCard(
     idx: Int,
     total: Int,
     onSetPriority: (String, Int, TorrentFilePriority) -> Unit,
+    onPause: (String) -> Unit,
+    onResume: (String) -> Unit,
+    onCancel: (String) -> Unit,
 ) {
     val progress = if (torrent.totalPieces > 0) (torrent.completedPieces.toFloat() / torrent.totalPieces.toFloat()).coerceIn(0f, 1f) else 0f
     val (label, status) = localizedTaskState(torrent.state)
@@ -405,28 +419,77 @@ private fun TorrentCard(
                 progress = progress,
                 animateWave = torrent.state == DownloadTaskState.DOWNLOADING,
             )
-            if (torrent.files.size > 1) {
-                torrent.files.take(6).forEach { f ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text(f.relativePath, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        TorrentFilePriority.entries.forEach { p ->
-                            FilterChip(
-                                selected = f.priority == p,
-                                onClick = { onSetPriority(torrent.id, f.fileIndex, p) },
-                                label = {
-                                    Text(
-                                        when (p) {
-                                            TorrentFilePriority.SKIP -> stringResource(R.string.downloads_priority_skip)
-                                            TorrentFilePriority.NORMAL -> stringResource(R.string.downloads_priority_normal)
-                                            TorrentFilePriority.HIGH -> stringResource(R.string.downloads_priority_high)
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                    )
-                                },
-                                modifier = Modifier.padding(start = 4.dp),
-                            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "${Formatters.formatBytes(torrent.doneBytes)} / ${if (torrent.totalBytes > 0) Formatters.formatBytes(torrent.totalBytes) else "?"}",
+                    style = MonoNumericStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                when (torrent.state) {
+                    DownloadTaskState.QUEUED, DownloadTaskState.PROBING, DownloadTaskState.DOWNLOADING -> {
+                        IconButton(
+                            onClick = { onPause(torrent.id) },
+                            modifier = Modifier.testTag("torrent_pause_${torrent.id}"),
+                        ) {
+                            Icon(Icons.Outlined.Pause, contentDescription = stringResource(R.string.downloads_pause))
                         }
                     }
+                    DownloadTaskState.PAUSED, DownloadTaskState.FAILED -> {
+                        IconButton(
+                            onClick = { onResume(torrent.id) },
+                            modifier = Modifier.testTag("torrent_resume_${torrent.id}"),
+                        ) {
+                            Icon(Icons.Outlined.PlayArrow, contentDescription = stringResource(R.string.downloads_resume))
+                        }
+                    }
+                    else -> Unit
+                }
+                if (torrent.state !in setOf(DownloadTaskState.COMPLETED, DownloadTaskState.CANCELLED)) {
+                    IconButton(
+                        onClick = { onCancel(torrent.id) },
+                        modifier = Modifier.testTag("torrent_cancel_${torrent.id}"),
+                    ) {
+                        Icon(Icons.Outlined.Cancel, contentDescription = stringResource(R.string.downloads_cancel))
+                    }
+                }
+            }
+            if (torrent.files.size > 1) {
+                torrent.files.take(6).forEach { f ->
+                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = f.relativePath,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            TorrentFilePriority.entries.forEach { p ->
+                                FilterChip(
+                                    selected = f.priority == p,
+                                    onClick = { onSetPriority(torrent.id, f.fileIndex, p) },
+                                    label = {
+                                        Text(
+                                            when (p) {
+                                                TorrentFilePriority.SKIP -> stringResource(R.string.downloads_priority_skip)
+                                                TorrentFilePriority.NORMAL -> stringResource(R.string.downloads_priority_normal)
+                                                TorrentFilePriority.HIGH -> stringResource(R.string.downloads_priority_high)
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                if (torrent.files.size > 6) {
+                    Text(
+                        text = stringResource(R.string.torrent_more_files, torrent.files.size - 6),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             torrent.errorMessage?.let { err ->

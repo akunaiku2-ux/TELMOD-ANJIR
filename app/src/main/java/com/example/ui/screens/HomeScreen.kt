@@ -115,6 +115,7 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onNavigate: (AppDestination) -> Unit,
     onOpenFile: (FileItem) -> Unit,
+    onOpenSafeMode: () -> Unit = { onNavigate(AppDestination.IMPORTER) },
     thumbsDir: File? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -390,7 +391,7 @@ fun HomeScreen(
                                 icon = if (state.settings.readOnlyMode) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
                                 label = stringResource(R.string.home_quick_safe_mode),
                                 isPrimary = false,
-                                onClick = { onNavigate(AppDestination.IMPORTER) },
+                                onClick = onOpenSafeMode,
                                 modifier = Modifier.weight(1f).testTag("home_safe_mode_button"),
                             )
                         }
@@ -401,7 +402,7 @@ fun HomeScreen(
                 item {
                     ReadOnlyBanner(
                         readOnly = state.settings.readOnlyMode,
-                        onClick = { onNavigate(AppDestination.IMPORTER) },
+                        onClick = onOpenSafeMode,
                         modifier = Modifier
                             .padding(horizontal = 16.dp)
                             .testTag("read_only_banner")
@@ -419,7 +420,7 @@ fun HomeScreen(
                         item {
                             PulseChip(
                                 icon = Icons.Outlined.SmartToy,
-                                label = stringResource(R.string.tool_bots).substringAfterLast(' '),
+                                label = stringResource(R.string.home_chip_bots),
                                 count = state.bots.size,
                                 highlight = state.bots.isNotEmpty(),
                                 onClick = { onNavigate(AppDestination.BOTS) },
@@ -429,7 +430,7 @@ fun HomeScreen(
                             val pending = state.syncStatus?.pendingOutboxCount ?: 0
                             PulseChip(
                                 icon = Icons.Outlined.Sync,
-                                label = stringResource(R.string.action_sync_now).substringBefore(' '),
+                                label = stringResource(R.string.home_chip_sync),
                                 count = pending,
                                 highlight = pending > 0,
                                 onClick = { onNavigate(AppDestination.SYNC) },
@@ -439,7 +440,7 @@ fun HomeScreen(
                         item {
                             PulseChip(
                                 icon = Icons.Outlined.DeleteOutline,
-                                label = stringResource(R.string.tool_trash).substringBefore(' '),
+                                label = stringResource(R.string.home_chip_trash),
                                 count = state.trashItems.size,
                                 highlight = false,
                                 onClick = { onNavigate(AppDestination.TRASH) },

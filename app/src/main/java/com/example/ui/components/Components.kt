@@ -575,26 +575,39 @@ fun encodeQrBitMatrix(payload: String, errorCorrection: ErrorCorrectionLevel = E
 
 @Composable
 fun QrCodeMatrix(payload: String, description: String, modifier: Modifier = Modifier) {
-    val matrix = remember(payload) { encodeQrBitMatrix(payload) }
+    val matrix = remember(payload) { runCatching { encodeQrBitMatrix(payload) }.getOrNull() }
     Surface(
         modifier = modifier.semantics { contentDescription = description },
-        color = Color.White,
+        color = if (matrix != null) Color.White else MaterialTheme.colorScheme.errorContainer,
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Canvas(modifier = Modifier.padding(12.dp).size(220.dp)) {
-            val moduleW = size.width / matrix.width.toFloat()
-            val moduleH = size.height / matrix.height.toFloat()
-            for (y in 0 until matrix.height) {
-                for (x in 0 until matrix.width) {
-                    if (matrix.get(x, y)) {
-                        drawRect(
-                            color = Color.Black,
-                            topLeft = Offset(x * moduleW, y * moduleH),
-                            size = Size(moduleW + 0.35f, moduleH + 0.35f),
-                        )
+        if (matrix != null) {
+            Canvas(modifier = Modifier.padding(12.dp).size(220.dp)) {
+                val moduleW = size.width / matrix.width.toFloat()
+                val moduleH = size.height / matrix.height.toFloat()
+                for (y in 0 until matrix.height) {
+                    for (x in 0 until matrix.width) {
+                        if (matrix.get(x, y)) {
+                            drawRect(
+                                color = Color.Black,
+                                topLeft = Offset(x * moduleW, y * moduleH),
+                                size = Size(moduleW + 0.35f, moduleH + 0.35f),
+                            )
+                        }
                     }
                 }
+            }
+        } else {
+            Box(
+                modifier = Modifier.padding(12.dp).size(220.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
             }
         }
     }

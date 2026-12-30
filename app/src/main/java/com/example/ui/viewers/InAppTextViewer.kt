@@ -194,8 +194,22 @@ fun InAppTextViewer(
                         }
                     }
                     if (isMarkdown && !readOnlyMode) {
-                        IconButton(onClick = { editMode = !editMode }, modifier = Modifier.testTag("text_viewer_edit_toggle")) {
-                            Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.action_edit_note))
+                        val editLargeDisabledMsg = stringResource(R.string.text_edit_large_disabled)
+                        IconButton(
+                            onClick = {
+                                if (hasMoreChunks) {
+                                    onNotify(editLargeDisabledMsg)
+                                } else {
+                                    editMode = !editMode
+                                }
+                            },
+                            modifier = Modifier.testTag("text_viewer_edit_toggle"),
+                        ) {
+                            Icon(
+                                Icons.Outlined.Edit,
+                                contentDescription = stringResource(R.string.action_edit_note),
+                                tint = if (hasMoreChunks) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f) else MaterialTheme.colorScheme.onSurface,
+                            )
                         }
                     }
                     Box {
@@ -288,7 +302,7 @@ fun InAppTextViewer(
                         VaultlineLoadingIndicator()
                     }
                 }
-                editMode && isMarkdown -> {
+                editMode && isMarkdown && !hasMoreChunks -> {
                     Column(modifier = Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(
                             value = textBuffer,
@@ -300,8 +314,10 @@ fun InAppTextViewer(
                             TextButton(onClick = { editMode = false }) { Text(stringResource(R.string.action_cancel)) }
                             Spacer(modifier = Modifier.width(8.dp))
                             Button(onClick = {
-                                onSaveNote(file, textBuffer)
-                                editMode = false
+                                if (!hasMoreChunks) {
+                                    onSaveNote(file, textBuffer)
+                                    editMode = false
+                                }
                             }) {
                                 Text(stringResource(R.string.action_save))
                             }

@@ -182,8 +182,11 @@ class VaultlineDocumentsProvider : DocumentsProvider() {
         if (!app.engine.settings.value.driveProviderEnabled || app.isAppLocked) {
             throw FileNotFoundException("Provider disabled or locked")
         }
-        if (mode != null && mode.contains('w', ignoreCase = true) && app.engine.settings.value.readOnlyMode) {
-            throw SecurityException("Read-only mode active")
+        if (mode != null && mode.contains('w', ignoreCase = true)) {
+            if (app.engine.settings.value.readOnlyMode) {
+                throw SecurityException("Read-only mode active")
+            }
+            throw UnsupportedOperationException("Write streaming not supported; upload or replace files inside Vaultline")
         }
         val id = documentId ?: throw FileNotFoundException()
         val detail = runBlocking { app.engine.getDetail(id) } ?: throw FileNotFoundException()
@@ -218,6 +221,11 @@ class VaultlineDocumentsProvider : DocumentsProvider() {
             },
             proxyHandler,
         )
+    }
+
+    override fun shutdown() {
+        proxyThread.quitSafely()
+        super.shutdown()
     }
 
     private fun addItemRow(cursor: MatrixCursor, item: FileItem, readOnly: Boolean) {

@@ -292,9 +292,10 @@ fun BackupHubScreen(
     pickedFolderUri: String?,
     onConsumePickedFolder: () -> Unit,
     onPickFolder: () -> Unit,
-    onAddRule: (String, String, Boolean, Boolean) -> Unit,
+    onAddRule: (String, String, Boolean, Boolean, String, Boolean) -> Unit,
     onToggleRule: (BackupRule) -> Unit,
     onDeleteRule: (String) -> Unit,
+    onRunNow: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showAddSheet by remember { mutableStateOf(false) }
@@ -358,6 +359,20 @@ fun BackupHubScreen(
                     )
                 }
             } else {
+                item {
+                    FilledTonalButton(
+                        onClick = onRunNow,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("backup_run_now_button"),
+                    ) {
+                        Icon(Icons.Outlined.Backup, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.backup_run_now))
+                    }
+                }
                 itemsIndexed(state.backupRules, key = { _, r -> r.id }) { idx, rule ->
                     VaultlineSegmentedItem(
                         index = idx,
@@ -402,6 +417,16 @@ fun BackupHubScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
+                                Text(
+                                    text = buildString {
+                                        append(rule.folderTemplate)
+                                        if (rule.sortByMime) append(" · MIME")
+                                    },
+                                    style = MonoCodeStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Switch(checked = rule.enabled, onCheckedChange = { onToggleRule(rule) })
@@ -572,7 +597,7 @@ fun BackupHubScreen(
                 Button(
                     onClick = {
                         if (uri.isNotBlank() && templateValid) {
-                            onAddRule(uri, exclusions, wifiOnly, chargingOnly)
+                            onAddRule(uri, exclusions, wifiOnly, chargingOnly, folderTemplate, sortByMime)
                             uri = ""
                             showAddSheet = false
                         }

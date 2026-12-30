@@ -21,6 +21,8 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import android.util.Rational
 import android.view.WindowManager
+import android.widget.Toast
+import java.io.ByteArrayOutputStream
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -56,6 +58,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Badge
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -253,12 +257,23 @@ class MainActivity : FragmentActivity() {
                             vm.stageIncomingMagnet(incomingMagnet)
                             pendingMagnet.value = null
                         } else if (incomingTorrentUri != null) {
-                            runCatching {
-                                val (name, _) = queryDisplayNameAndSize(this@MainActivity, incomingTorrentUri)
-                                val bytes = contentResolver.openInputStream(incomingTorrentUri)?.use { it.readBytes() }
-                                if (bytes != null && bytes.isNotEmpty()) {
-                                    vm.stageIncomingTorrent(name, bytes)
+                            val maxTorrentBytes = 16 * 1024 * 1024
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val (name, _) = queryDisplayNameAndSize(this@MainActivity, incomingTorrentUri)
+                                    val bytes = contentResolver.openInputStream(incomingTorrentUri)?.use { input ->
+                                        readBoundedStream(input, maxTorrentBytes)
+                                    }
+                                    name to bytes
                                 }
+                            }
+                            result.onSuccess { (name, bytes) ->
+                                when {
+                                    bytes == null -> vm.emitMessage(getString(R.string.msg_file_too_large, 16))
+                                    bytes.isNotEmpty() -> vm.stageIncomingTorrent(name, bytes)
+                                }
+                            }.onFailure { err ->
+                                vm.emitMessage("${getString(R.string.error_generic_prefix)} ${err.message.orEmpty()}")
                             }
                             pendingTorrentUri.value = null
                         }
@@ -400,17 +415,32 @@ class MainActivity : FragmentActivity() {
 
     private fun extractSharedUris(intent: Intent?): List<Uri> {
         if (intent == null) return emptyList()
-        return when (intent.action) {
+        val fromExtras = when (intent.action) {
             Intent.ACTION_SEND -> {
-                @Suppress("DEPRECATION")
-                val u = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                val u = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                }
                 listOfNotNull(u)
             }
             Intent.ACTION_SEND_MULTIPLE -> {
-                @Suppress("DEPRECATION")
-                intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+                }
             }
             else -> emptyList()
+        }
+        if (fromExtras.isNotEmpty()) return fromExtras
+        val clip = intent.clipData ?: return emptyList()
+        return buildList {
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let { add(it) }
+            }
         }
     }
 }
@@ -419,6 +449,7 @@ private fun promptBiometric(activity: FragmentActivity, onSuccess: () -> Unit) {
     val bm = BiometricManager.from(activity)
     val allowed = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
     if (bm.canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {
+        Toast.makeText(activity, activity.getString(R.string.msg_biometric_unavailable), Toast.LENGTH_LONG).show()
         onSuccess()
         return
     }
@@ -429,6 +460,18 @@ private fun promptBiometric(activity: FragmentActivity, onSuccess: () -> Unit) {
         object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 onSuccess()
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                if (errorCode != BiometricPrompt.ERROR_USER_CANCELED &&
+                    errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON
+                ) {
+                    Toast.makeText(activity, errString, Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            override fun onAuthenticationFailed() {
+                Toast.makeText(activity, activity.getString(R.string.msg_biometric_failed), Toast.LENGTH_SHORT).show()
             }
         },
     )
@@ -487,8 +530,11 @@ private fun VaultlineRoot(
 
     val dumpPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val target = copyUriToTemp(activity, uri, "import_dump.sql")
-            if (target != null) vm.importDump(target)
+            scope.launch {
+                val target = withContext(Dispatchers.IO) { copyUriToTemp(activity, uri, "import_dump.sql") }
+                if (target != null) vm.importDump(target)
+                else vm.emitMessage(activity.getString(R.string.msg_backup_save_failed))
+            }
         }
     }
     val uploadPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -523,21 +569,30 @@ private fun VaultlineRoot(
         if (uri != null) {
             val temp = File(activity.cacheDir, "export_${System.currentTimeMillis()}.tdsnap")
             vm.exportSnapshotToFile(temp) { readyFile ->
-                runCatching {
-                    activity.contentResolver.openOutputStream(uri)?.use { out ->
-                        readyFile.inputStream().use { it.copyTo(out) }
+                scope.launch {
+                    val err = withContext(Dispatchers.IO) {
+                        val res = runCatching {
+                            val out = activity.contentResolver.openOutputStream(uri)
+                                ?: error("Output stream unavailable")
+                            out.use { dst -> readyFile.inputStream().use { it.copyTo(dst) } }
+                        }
+                        readyFile.delete()
+                        res.exceptionOrNull()
                     }
-                }.onFailure { err ->
-                    vm.emitMessage("$errorPrefix ${err.message.orEmpty()}")
+                    if (err != null) {
+                        vm.emitMessage("$errorPrefix ${err.message.orEmpty()}")
+                    }
                 }
-                readyFile.delete()
             }
         }
     }
     val snapshotImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val temp = copyUriToTemp(activity, uri, "import.tdsnap")
-            if (temp != null) vm.importSnapshot(temp)
+            scope.launch {
+                val temp = withContext(Dispatchers.IO) { copyUriToTemp(activity, uri, "import.tdsnap") }
+                if (temp != null) vm.importSnapshot(temp)
+                else vm.emitMessage(activity.getString(R.string.msg_backup_save_failed))
+            }
         }
     }
 
@@ -547,11 +602,41 @@ private fun VaultlineRoot(
     val shareTitle = stringResource(R.string.action_share)
     val openExternalTitle = stringResource(R.string.player_open_with_other)
 
+    val shareHashCopiedMsg = stringResource(R.string.shares_hash_copied_notice)
+    val localizedContext = LocalContext.current
+
     LaunchedEffect(Unit) {
         vm.effects.collect { effect ->
             when (effect) {
                 is UiEffect.Message -> snackbarHostState.showSnackbar(effect.text)
+                is UiEffect.MessageRes -> {
+                    val text = if (effect.args.isEmpty()) {
+                        localizedContext.getString(effect.resId)
+                    } else {
+                        localizedContext.getString(effect.resId, *effect.args.toTypedArray())
+                    }
+                    snackbarHostState.showSnackbar(text)
+                }
                 is UiEffect.Error -> snackbarHostState.showSnackbar("$errorPrefix ${effect.text}")
+                is UiEffect.ErrorRes -> {
+                    val text = if (effect.args.isEmpty()) {
+                        localizedContext.getString(effect.resId)
+                    } else {
+                        localizedContext.getString(effect.resId, *effect.args.toTypedArray())
+                    }
+                    snackbarHostState.showSnackbar("$errorPrefix $text")
+                }
+                is UiEffect.ImportVerdictFeedback -> {
+                    val verdictRes = when (effect.verdict) {
+                        vaultline.model.ImportVerdict.PASSED -> R.string.verdict_passed
+                        vaultline.model.ImportVerdict.PASSED_WITH_WARNINGS -> R.string.verdict_warnings
+                        vaultline.model.ImportVerdict.FAILED -> R.string.verdict_failed
+                    }
+                    val verdictText = localizedContext.getString(verdictRes)
+                    snackbarHostState.showSnackbar(
+                        localizedContext.getString(R.string.msg_import_verdict, verdictText, effect.filesImported),
+                    )
+                }
                 is UiEffect.PreviewFeedback -> {
                     snackbarHostState.showSnackbar(if (effect.loaded) previewLoadedMsg else previewUnavailableMsg)
                 }
@@ -612,6 +697,7 @@ private fun VaultlineRoot(
     BackHandler(
         enabled = state.destination != AppDestination.HOME ||
             state.selectedDetail != null ||
+            state.pendingOpenChooser != null ||
             state.selectedIds.isNotEmpty() ||
             (state.destination == AppDestination.FILES && state.breadcrumbs.size > 1),
     ) {
@@ -713,11 +799,20 @@ private fun VaultlineRoot(
                                     selected = selected,
                                     onClick = { vm.navigateTo(spec.dest, rootTab = true) },
                                     icon = {
-                                        Icon(
-                                            if (selected) spec.selectedIcon else spec.icon,
-                                            contentDescription = stringResource(spec.labelRes),
-                                            modifier = Modifier.size(22.dp),
-                                        )
+                                        val badgeCount = if (spec.dest == AppDestination.TRANSFERS) activeTransfers else 0
+                                        BadgedBox(
+                                            badge = {
+                                                if (badgeCount > 0) {
+                                                    Badge { Text(if (badgeCount > 99) "99+" else badgeCount.toString()) }
+                                                }
+                                            },
+                                        ) {
+                                            Icon(
+                                                if (selected) spec.selectedIcon else spec.icon,
+                                                contentDescription = stringResource(spec.labelRes),
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        }
                                     },
                                     label = { Text(stringResource(spec.labelRes)) },
                                     modifier = Modifier.testTag("rail_${spec.dest.name.lowercase()}"),
@@ -751,6 +846,7 @@ private fun VaultlineRoot(
                                     isRefreshing = state.refreshingTab == AppDestination.HOME,
                                     onRefresh = vm::pullRefreshHome,
                                     onNavigate = { vm.navigateTo(it) },
+                                    onOpenSafeMode = vm::openSafeModeControls,
                                     thumbsDir = thumbsDir,
                                     onOpenFile = { item ->
                                         vm.openFileSmart(item, state.recentFiles)
@@ -813,6 +909,9 @@ private fun VaultlineRoot(
                                     onPauseDownload = vm::pauseDownloadTask,
                                     onCancelDownload = vm::cancelDownloadTask,
                                     onSetTorrentPriority = vm::setTorrentFilePriority,
+                                    onPauseTorrent = vm::pauseTorrent,
+                                    onResumeTorrent = vm::resumeTorrent,
+                                    onCancelTorrent = vm::cancelTorrent,
                                     isRefreshing = state.refreshingTab == AppDestination.TRANSFERS,
                                     onRefresh = vm::pullRefreshTransfers,
                                 )
@@ -840,6 +939,7 @@ private fun VaultlineRoot(
                                     onUnlockWrites = vm::unlockWriteMode,
                                     onLockReadOnly = vm::lockReadOnlyMode,
                                     onCopyNotice = { vm.emitMessage(copiedMsg) },
+                                    onConsumeExpandAdvanced = vm::consumeExpandImporterAdvanced,
                                 )
                                 AppDestination.BOTS -> BotsScreen(
                                     state = state,
@@ -859,7 +959,11 @@ private fun VaultlineRoot(
                                     onScanAllChannels = vm::scanAllChannels,
                                     onDismissAllReport = vm::dismissAllChannelsReport,
                                 )
-                                AppDestination.SHARES -> SharesScreen(state = state, onRevoke = vm::revokeShare)
+                                AppDestination.SHARES -> SharesScreen(
+                                    state = state,
+                                    onRevoke = vm::revokeShare,
+                                    onCopyNotice = { vm.emitMessage(shareHashCopiedMsg) },
+                                )
                                 AppDestination.SYNC -> SyncInspectorScreen(
                                     state = state,
                                     onSyncNow = vm::syncNow,
@@ -874,6 +978,7 @@ private fun VaultlineRoot(
                                     onAddRule = vm::addBackupRule,
                                     onToggleRule = vm::toggleBackupRule,
                                     onDeleteRule = vm::deleteBackupRule,
+                                    onRunNow = { vm.runBackupNow(activity.applicationContext) },
                                 )
                                 AppDestination.TRASH -> TrashAndPinsScreen(
                                     state = state,
@@ -1140,8 +1245,23 @@ private fun queryDisplayNameAndSize(context: Context, uri: Uri): Pair<String, Lo
 
 private fun copyUriToTemp(context: Context, uri: Uri, filename: String): File? = runCatching {
     val outFile = File(context.cacheDir, filename)
-    context.contentResolver.openInputStream(uri)?.use { input ->
-        outFile.outputStream().use { output -> input.copyTo(output) }
+    val input = context.contentResolver.openInputStream(uri) ?: return null
+    input.use { src ->
+        outFile.outputStream().use { dst -> src.copyTo(dst) }
     }
     outFile
 }.getOrNull()
+
+private fun readBoundedStream(input: java.io.InputStream, maxBytes: Int): ByteArray? {
+    val out = ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    var total = 0
+    while (true) {
+        val read = input.read(buf)
+        if (read <= 0) break
+        total += read
+        if (total > maxBytes) return null
+        out.write(buf, 0, read)
+    }
+    return out.toByteArray()
+}

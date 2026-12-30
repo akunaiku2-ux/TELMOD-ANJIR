@@ -59,6 +59,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -120,6 +121,23 @@ fun BotsScreen(
     var maxParallel by remember { mutableFloatStateOf(preset.maxParallel.toFloat()) }
     var showAdvancedRate by remember { mutableStateOf(false) }
     var pendingRemove by remember { mutableStateOf<BotItem?>(null) }
+
+    val primaryBot = state.bots.firstOrNull()
+    LaunchedEffect(primaryBot?.botId, primaryBot?.rateIntervalMs, primaryBot?.rateBurst, primaryBot?.maxParallel) {
+        if (primaryBot != null) {
+            savedIntervalMs = primaryBot.rateIntervalMs
+            savedBurst = primaryBot.rateBurst
+            savedMaxParallel = primaryBot.maxParallel
+            intervalMs = primaryBot.rateIntervalMs.toFloat()
+            burst = primaryBot.rateBurst.toFloat()
+            maxParallel = primaryBot.maxParallel.toFloat()
+            BotPreset.entries.firstOrNull {
+                it.rateIntervalMs == primaryBot.rateIntervalMs &&
+                    it.rateBurst == primaryBot.rateBurst &&
+                    it.maxParallel == primaryBot.maxParallel
+            }?.let { preset = it }
+        }
+    }
 
     val activeAdmins = state.channels.firstOrNull { it.isSelected }?.adminCountEst ?: state.bots.size
     val isCustom = intervalMs.toLong() != preset.rateIntervalMs ||
@@ -838,6 +856,7 @@ fun ChannelsScreen(
 fun SharesScreen(
     state: MainUiState,
     onRevoke: (String) -> Unit,
+    onCopyNotice: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val clipboard = LocalClipboardManager.current
@@ -895,11 +914,14 @@ fun SharesScreen(
                                 )
                             }
                             IconButton(
-                                onClick = { clipboard.setText(AnnotatedString(share.tokenPreview)) },
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(share.tokenPreview))
+                                    onCopyNotice()
+                                },
                             ) {
                                 Icon(
                                     Icons.Outlined.ContentCopy,
-                                    contentDescription = stringResource(R.string.msg_copied),
+                                    contentDescription = stringResource(R.string.shares_copy_hash_cd),
                                 )
                             }
                             TextButton(

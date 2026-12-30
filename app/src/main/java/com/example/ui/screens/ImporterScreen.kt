@@ -49,6 +49,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -93,6 +94,7 @@ fun ImporterScreen(
     onUnlockWrites: (String) -> Unit,
     onLockReadOnly: () -> Unit,
     onCopyNotice: () -> Unit,
+    onConsumeExpandAdvanced: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val clipboard = LocalClipboardManager.current
@@ -102,7 +104,13 @@ fun ImporterScreen(
     var phrase by remember { mutableStateOf("") }
     var showOfflineSection by remember { mutableStateOf(false) }
     var showAdvancedSection by remember(state.verificationReport != null) {
-        mutableStateOf(state.verificationReport != null)
+        mutableStateOf(state.verificationReport != null || state.expandImporterAdvanced)
+    }
+    LaunchedEffect(state.expandImporterAdvanced) {
+        if (state.expandImporterAdvanced) {
+            showAdvancedSection = true
+            onConsumeExpandAdvanced()
+        }
     }
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {

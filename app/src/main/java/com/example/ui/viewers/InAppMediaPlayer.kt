@@ -15,6 +15,8 @@ import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -70,9 +72,11 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.RepeatOne
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -95,6 +99,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,7 +121,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.AudioAttributes as Media3AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -127,9 +137,12 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DecoderCounters
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -140,7 +153,9 @@ import com.example.R
 import com.example.platform.MediaMimeHelper
 import com.example.ui.Formatters
 import com.example.ui.theme.MonoNumericStyle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import vaultline.model.FileItem
 import kotlin.math.roundToInt
 
@@ -163,10 +178,10 @@ fun InAppMediaPlayer(
     val activity = remember(context) { context.findActivity() }
     val baseContext = remember(context, activity) { activity ?: context }
     val view = LocalView.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val uiScope = rememberCoroutineScope()
     val audioManager = remember(baseContext) { baseContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
     val maxVolume = remember(audioManager) { (audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 15).coerceAtLeast(1) }
-
-    val mimeType = remember(file.name, file.mimeType) { MediaMimeHelper.resolveMime(file.name, file.mimeType) }
 
     var rules by remember(file.id) { mutableStateOf(MediaPlayerLogic.initialRules(0, 0)) }
     var userPickedAspect by remember(file.id) { mutableStateOf(false) }
@@ -176,18 +191,28 @@ fun InAppMediaPlayer(
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showAudioDialog by remember { mutableStateOf(false) }
     var showSubtitleDialog by remember { mutableStateOf(false) }
-    var externalSubtitleUri by remember { mutableStateOf<Uri?>(null) }
-    var externalSubtitleLabel by remember { mutableStateOf<String?>(null) }
+    var showEngineDialog by remember { mutableStateOf(false) }
+    var showTechInfoDialog by remember { mutableStateOf(false) }
+    var externalSubtitleUri by remember(file.id) { mutableStateOf<Uri?>(null) }
+    var externalSubtitleLabel by remember(file.id) { mutableStateOf<String?>(null) }
+
+    var engineMode by remember(streamUrl, isAudioOnly) { mutableStateOf(VideoEngineMode.EXO_PLAYER) }
+    var preferSoftwareDecoder by remember(streamUrl) { mutableStateOf(false) }
+    var retryNonce by remember(streamUrl) { mutableIntStateOf(0) }
+    var autoRetryCount by remember(streamUrl, engineMode) { mutableIntStateOf(0) }
+    var techInfo by remember(file.id) { mutableStateOf(StreamTechInfo(engineMode = VideoEngineMode.EXO_PLAYER)) }
 
     var isPlaying by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(true) }
-    var currentPosMs by remember { mutableLongStateOf(file.viewPositionMs.coerceAtLeast(0L)) }
+    var currentPosMs by remember(file.id) { mutableLongStateOf(file.viewPositionMs.coerceAtLeast(0L)) }
     var bufferedPosMs by remember { mutableLongStateOf(0L) }
-    var durationMs by remember { mutableLongStateOf(file.viewDurationMs.coerceAtLeast(0L)) }
-    var videoWidth by remember { mutableIntStateOf(0) }
-    var videoHeight by remember { mutableIntStateOf(0) }
+    var durationMs by remember(file.id) { mutableLongStateOf(file.viewDurationMs.coerceAtLeast(0L)) }
+    var videoWidth by remember(file.id) { mutableIntStateOf(0) }
+    var videoHeight by remember(file.id) { mutableIntStateOf(0) }
     var playbackError by remember { mutableStateOf<String?>(null) }
     var audioTracks by remember { mutableStateOf<List<PlayerTrackOption>>(emptyList()) }
+    var nativeAudioTracks by remember { mutableStateOf<List<NativeAudioTrackInfo>>(emptyList()) }
+    var selectedNativeAudioIdx by remember { mutableIntStateOf(-1) }
     var subtitleTracks by remember { mutableStateOf<List<PlayerTrackOption>>(emptyList()) }
 
     // Gesture HUD state
@@ -207,55 +232,87 @@ fun InAppMediaPlayer(
         mutableFloatStateOf(cur.toFloat() / maxVolume.toFloat())
     }
 
-    var preferSoftwareDecoder by remember(streamUrl) { mutableStateOf(false) }
+    val useNativeEngine = !isAudioOnly && engineMode == VideoEngineMode.VAULTLINE_NATIVE
 
-    val playerInitResult = remember(streamUrl, preferSoftwareDecoder) {
-        runCatching {
-            val renderersFactory = DefaultRenderersFactory(baseContext)
-                .setEnableDecoderFallback(true)
-                .setExtensionRendererMode(
-                    if (preferSoftwareDecoder) DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
-                    else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON,
-                )
-            val trackSelector = DefaultTrackSelector(baseContext).apply {
-                setParameters(
-                    buildUponParameters()
-                        .setAllowAudioMixedMimeTypeAdaptiveness(true)
-                        .setAllowVideoMixedMimeTypeAdaptiveness(true)
-                        .setExceedVideoConstraintsIfNecessary(true)
-                        .setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true),
-                )
+    fun buildMediaItemWithSub(subUri: Uri?, subLabel: String?): MediaItem {
+        val builder = MediaItem.Builder()
+            .setUri(streamUrl)
+            .setMediaId(file.id)
+        if (subUri != null) {
+            val ext = subLabel.orEmpty().substringAfterLast('.', "").lowercase()
+            val subMime = when (ext) {
+                "vtt" -> MimeTypes.TEXT_VTT
+                "ass", "ssa" -> MimeTypes.TEXT_SSA
+                else -> MimeTypes.APPLICATION_SUBRIP
             }
-            val httpFactory = DefaultHttpDataSource.Factory()
-                .setConnectTimeoutMs(30_000)
-                .setReadTimeoutMs(30_000)
-                .setAllowCrossProtocolRedirects(true)
-            val extractorsFactory = DefaultExtractorsFactory()
-                .setConstantBitrateSeekingEnabled(true)
-                .setConstantBitrateSeekingAlwaysEnabled(true)
-            val mediaSourceFactory = DefaultMediaSourceFactory(httpFactory, extractorsFactory)
-            val loadControl = DefaultLoadControl.Builder()
-                .setBufferDurationsMs(15_000, 60_000, 1_500, 3_000)
+            val subConfig = MediaItem.SubtitleConfiguration.Builder(subUri)
+                .setMimeType(subMime)
+                .setLanguage("und")
+                .setLabel(subLabel ?: "subtitle")
+                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
                 .build()
+            builder.setSubtitleConfigurations(listOf(subConfig))
+        }
+        return builder.build()
+    }
 
-            ExoPlayer.Builder(baseContext, renderersFactory)
-                .setTrackSelector(trackSelector)
-                .setMediaSourceFactory(mediaSourceFactory)
-                .setLoadControl(loadControl)
-                .build().apply {
-                    // Let Media3 sniff the actual container bytes for progressive streams instead of forcing extension MIME.
-                    val mediaItem = MediaItem.Builder()
-                        .setUri(streamUrl)
-                        .setMediaId(file.id)
-                        .build()
-                    setMediaItem(mediaItem)
-                    val resumeAt = currentPosMs.takeIf { preferSoftwareDecoder && it > 1500L } ?: file.viewPositionMs
-                    if (resumeAt > 1500L) {
-                        seekTo(resumeAt)
-                    }
-                    playWhenReady = true
-                    prepare()
+    val playerInitResult = remember(streamUrl, preferSoftwareDecoder, useNativeEngine, retryNonce) {
+        if (useNativeEngine) {
+            Result.success<ExoPlayer?>(null)
+        } else {
+            runCatching<ExoPlayer?> {
+                val codecSelector = createPreferredCodecSelector(preferSoftwareDecoder)
+                val renderersFactory = DefaultRenderersFactory(baseContext)
+                    .setEnableDecoderFallback(true)
+                    .setMediaCodecSelector(codecSelector)
+                    .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
+                val trackSelector = DefaultTrackSelector(baseContext).apply {
+                    setParameters(
+                        buildUponParameters()
+                            .clearVideoSizeConstraints()
+                            .clearViewportSizeConstraints()
+                            .setForceHighestSupportedBitrate(true)
+                            .setAllowAudioMixedMimeTypeAdaptiveness(true)
+                            .setAllowVideoMixedMimeTypeAdaptiveness(true)
+                            .setExceedVideoConstraintsIfNecessary(true)
+                            .setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true),
+                    )
                 }
+                val httpFactory = DefaultHttpDataSource.Factory()
+                    .setConnectTimeoutMs(30_000)
+                    .setReadTimeoutMs(30_000)
+                    .setAllowCrossProtocolRedirects(true)
+                val extractorsFactory = DefaultExtractorsFactory()
+                    .setConstantBitrateSeekingEnabled(true)
+                    .setConstantBitrateSeekingAlwaysEnabled(true)
+                val mediaSourceFactory = DefaultMediaSourceFactory(httpFactory, extractorsFactory)
+                val loadControl = DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(15_000, 90_000, 1_500, 3_500)
+                    .setBackBuffer(15_000, false)
+                    .build()
+                val audioAttrs = Media3AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(if (isAudioOnly) C.AUDIO_CONTENT_TYPE_MUSIC else C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build()
+
+                ExoPlayer.Builder(baseContext, renderersFactory)
+                    .setTrackSelector(trackSelector)
+                    .setMediaSourceFactory(mediaSourceFactory)
+                    .setLoadControl(loadControl)
+                    .setAudioAttributes(audioAttrs, /* handleAudioFocus = */ true)
+                    .setHandleAudioBecomingNoisy(true)
+                    .build().apply {
+                        setMediaItem(buildMediaItemWithSub(externalSubtitleUri, externalSubtitleLabel))
+                        val resumeAt = currentPosMs.takeIf { it > 1500L } ?: file.viewPositionMs
+                        if (resumeAt > 1500L) {
+                            seekTo(resumeAt)
+                        }
+                        repeatMode = if (rules.isLooping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                        playbackParameters = PlaybackParameters(rules.playbackSpeed)
+                        playWhenReady = true
+                        prepare()
+                    }
+            }
         }
     }
     val player = playerInitResult.getOrNull()
@@ -274,35 +331,124 @@ fun InAppMediaPlayer(
         }
     }
 
+    val setDurationMs: (Long) -> Unit = { durationMs = it }
+    val setTechInfo: (StreamTechInfo) -> Unit = { techInfo = it }
+    val setPlaying: (Boolean) -> Unit = { isPlaying = it }
+    val setBuffering: (Boolean) -> Unit = { isBuffering = it }
+
+    val setDurationMs: (Long) -> Unit = { durationMs = it }
+    val setTechInfo: (StreamTechInfo) -> Unit = { techInfo = it }
+    val setPlaying: (Boolean) -> Unit = { isPlaying = it }
+    val setBuffering: (Boolean) -> Unit = { isBuffering = it }
+
+    // Custom zero-dependency native MediaCodec engine instance
+    val nativeEngine = remember(streamUrl, useNativeEngine, preferSoftwareDecoder, retryNonce) {
+        if (!useNativeEngine) {
+            null
+        } else {
+            val resumeAt = currentPosMs.takeIf { it > 1500L } ?: file.viewPositionMs
+            VaultlineNativeVideoEngine(
+                context = baseContext,
+                streamUrl = streamUrl,
+                initialPositionMs = resumeAt,
+                preferSoftwareDecoder = preferSoftwareDecoder,
+                listener = object : NativeVideoListener {
+                    override fun onPrepared(
+                        durationMs: Long,
+                        techInfo: StreamTechInfo,
+                        audioTracks: List<NativeAudioTrackInfo>,
+                    ) {
+                        val preparedDur = durationMs
+                        val preparedTech = techInfo
+                        uiScope.launch(Dispatchers.Main.immediate) {
+                            if (preparedDur > 0L) setDurationMs(preparedDur)
+                            bufferedPosMs = preparedDur
+                            setTechInfo(preparedTech)
+                            nativeAudioTracks = audioTracks
+                            selectedNativeAudioIdx = audioTracks.firstOrNull()?.extractorTrackIndex ?: -1
+                            playbackError = null
+                        }
+                    }
+
+                    override fun onStateChanged(isPlaying: Boolean, isBuffering: Boolean) {
+                        val playingNow = isPlaying
+                        val bufferingNow = isBuffering
+                        uiScope.launch(Dispatchers.Main.immediate) {
+                            setPlaying(playingNow)
+                            setBuffering(bufferingNow)
+                        }
+                    }
+
+                    override fun onVideoSizeChanged(displayWidth: Int, displayHeight: Int, rawWidth: Int, rawHeight: Int, rotationDeg: Int) {
+                        uiScope.launch(Dispatchers.Main.immediate) {
+                            if (displayWidth > 0 && displayHeight > 0) {
+                                videoWidth = displayWidth
+                                videoHeight = displayHeight
+                                rules = MediaPlayerLogic.onVideoSizeKnown(rules, displayWidth, displayHeight, userPickedAspect)
+                            }
+                        }
+                    }
+
+                    override fun onPositionUpdated(positionMs: Long, durationMs: Long) {
+                        val updatedPos = positionMs
+                        val updatedDur = durationMs
+                        uiScope.launch(Dispatchers.Main.immediate) {
+                            currentPosMs = updatedPos
+                            if (updatedDur > 0L) setDurationMs(updatedDur)
+                        }
+                    }
+
+                    override fun onTechInfoUpdated(techInfo: StreamTechInfo) {
+                        val updatedTech = techInfo
+                        uiScope.launch(Dispatchers.Main.immediate) {
+                            setTechInfo(updatedTech)
+                        }
+                    }
+
+                    override fun onCompleted() {
+                        uiScope.launch(Dispatchers.Main.immediate) {
+                            isPlaying = false
+                            isBuffering = false
+                        }
+                    }
+
+                    override fun onError(message: String, isCodecUnsupported: Boolean) {
+                        uiScope.launch(Dispatchers.Main.immediate) {
+                            playbackError = message
+                            isBuffering = false
+                            isPlaying = false
+                        }
+                    }
+                },
+            ).apply {
+                setLooping(rules.isLooping)
+                setSpeed(rules.playbackSpeed)
+            }
+        }
+    }
+
     // SAF local subtitle picker (.srt / .ass / .vtt)
     val subtitlePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val p = player ?: return@rememberLauncherForActivityResult
         if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
             externalSubtitleUri = uri
             externalSubtitleLabel = queryDisplayName(context, uri) ?: uri.lastPathSegment ?: "subtitle"
-            val ext = externalSubtitleLabel.orEmpty().substringAfterLast('.', "").lowercase()
-            val subMime = when (ext) {
-                "vtt" -> MimeTypes.TEXT_VTT
-                "ass", "ssa" -> MimeTypes.TEXT_SSA
-                else -> MimeTypes.APPLICATION_SUBRIP
-            }
-            runCatching {
-                val pos = p.currentPosition
-                val wasPlaying = p.playWhenReady
-                val subConfig = MediaItem.SubtitleConfiguration.Builder(uri)
-                    .setMimeType(subMime)
-                    .setLanguage("und")
-                    .setLabel(externalSubtitleLabel)
-                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                    .build()
-                val updatedItem = MediaItem.Builder()
-                    .setUri(streamUrl)
-                    .setMediaId(file.id)
-                    .setSubtitleConfigurations(listOf(subConfig))
-                    .build()
-                p.setMediaItem(updatedItem, pos)
-                p.playWhenReady = wasPlaying
-                p.prepare()
+            val p = player
+            if (p != null) {
+                runCatching {
+                    val pos = p.currentPosition
+                    val wasPlaying = p.playWhenReady
+                    p.setMediaItem(buildMediaItemWithSub(uri, externalSubtitleLabel), pos)
+                    p.playWhenReady = wasPlaying
+                    p.prepare()
+                }.onFailure { err ->
+                    playbackError = err.localizedMessage ?: err.javaClass.simpleName
+                }
             }
         }
     }
@@ -326,9 +472,44 @@ fun InAppMediaPlayer(
         onDispose { }
     }
 
+    // Pause cleanly on background (unless Picture-in-Picture is active).
+    DisposableEffect(lifecycleOwner, player, nativeEngine, isInPipMode) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && !isInPipMode) {
+                runCatching { player?.pause() }
+                runCatching { nativeEngine?.pause() }
+                val savePos = runCatching {
+                    if (useNativeEngine) nativeEngine?.currentPositionMs() ?: currentPosMs
+                    else player?.currentPosition ?: currentPosMs
+                }.getOrDefault(currentPosMs)
+                if (savePos > 0L) onSavePosition(file.id, savePos, durationMs)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Wire native engine lifecycle & periodic position save
+    DisposableEffect(nativeEngine, file.id) {
+        val eng = nativeEngine
+        if (eng != null) {
+            techInfo = StreamTechInfo(engineMode = VideoEngineMode.VAULTLINE_NATIVE)
+            eng.start()
+        }
+        onDispose {
+            if (eng != null) {
+                val savedPos = eng.currentPositionMs().coerceAtLeast(0L)
+                val savedDur = eng.getDurationMs().coerceAtLeast(durationMs)
+                if (savedPos > 0L) onSavePosition(file.id, savedPos, savedDur)
+                eng.release()
+            }
+        }
+    }
+
     DisposableEffect(player, file.id) {
         val p = player
         if (p != null) {
+            techInfo = StreamTechInfo(engineMode = VideoEngineMode.EXO_PLAYER)
             onPlayerHandleCreated(p)
         }
         val listener = object : Player.Listener {
@@ -340,15 +521,23 @@ fun InAppMediaPlayer(
                 isBuffering = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_READY) {
                     playbackError = null
+                    autoRetryCount = 0
                     durationMs = runCatching { p?.duration?.coerceAtLeast(0L) ?: 0L }.getOrDefault(0L)
                 }
             }
 
             override fun onVideoSizeChanged(size: VideoSize) {
                 if (size.width > 0 && size.height > 0) {
-                    videoWidth = size.width
-                    videoHeight = size.height
-                    rules = MediaPlayerLogic.onVideoSizeKnown(rules, size.width, size.height, userPickedAspect)
+                    val (dispW, dispH) = MediaPlayerLogic.computeDisplayDimensions(
+                        encodedWidth = size.width,
+                        encodedHeight = size.height,
+                        rotationDeg = 0,
+                        pixelWidthHeightRatio = size.pixelWidthHeightRatio,
+                    )
+                    videoWidth = dispW
+                    videoHeight = dispH
+                    techInfo = techInfo.copy(width = dispW, height = dispH)
+                    rules = MediaPlayerLogic.onVideoSizeKnown(rules, dispW, dispH, userPickedAspect)
                 }
             }
 
@@ -366,14 +555,86 @@ fun InAppMediaPlayer(
                     preferSoftwareDecoder = true
                     isBuffering = true
                     playbackError = null
+                } else if (MediaPlayerLogic.shouldAutoRetryNetworkError(autoRetryCount, isCodecError)) {
+                    val attempt = autoRetryCount
+                    autoRetryCount = attempt + 1
+                    isBuffering = true
+                    playbackError = null
+                    uiScope.launch {
+                        delay(MediaPlayerLogic.retryBackoffMs(attempt))
+                        retryNonce++
+                    }
                 } else {
                     playbackError = error.errorCodeName
                     isBuffering = false
                 }
             }
         }
+        val analyticsListener = object : AnalyticsListener {
+            override fun onVideoDecoderInitialized(
+                eventTime: AnalyticsListener.EventTime,
+                decoderName: String,
+                initializedTimestampMs: Long,
+                initializationDurationMs: Long,
+            ) {
+                techInfo = techInfo.copy(
+                    videoDecoderName = decoderName,
+                    videoIsHardware = !MediaPlayerLogic.isSoftwareCodecName(decoderName),
+                )
+            }
+
+            override fun onAudioDecoderInitialized(
+                eventTime: AnalyticsListener.EventTime,
+                decoderName: String,
+                initializedTimestampMs: Long,
+                initializationDurationMs: Long,
+            ) {
+                techInfo = techInfo.copy(audioDecoderName = decoderName)
+            }
+
+            override fun onVideoInputFormatChanged(
+                eventTime: AnalyticsListener.EventTime,
+                format: Format,
+                decoderReuseEvaluation: DecoderReuseEvaluation?,
+            ) {
+                techInfo = techInfo.copy(
+                    videoMime = format.sampleMimeType.orEmpty(),
+                    fps = if (format.frameRate > 0f) format.frameRate else techInfo.fps,
+                    videoBitrateBps = if (format.bitrate > 0) format.bitrate else techInfo.videoBitrateBps,
+                    rotationDeg = format.rotationDegrees,
+                )
+            }
+
+            override fun onAudioInputFormatChanged(
+                eventTime: AnalyticsListener.EventTime,
+                format: Format,
+                decoderReuseEvaluation: DecoderReuseEvaluation?,
+            ) {
+                techInfo = techInfo.copy(
+                    audioMime = format.sampleMimeType.orEmpty(),
+                    audioChannels = if (format.channelCount > 0) format.channelCount else techInfo.audioChannels,
+                    audioSampleRateHz = if (format.sampleRate > 0) format.sampleRate else techInfo.audioSampleRateHz,
+                )
+            }
+
+            override fun onDroppedVideoFrames(
+                eventTime: AnalyticsListener.EventTime,
+                droppedFrames: Int,
+                elapsedMs: Long,
+            ) {
+                // Keep listener lightweight; counters remain accessible via ExoPlayer internals.
+            }
+
+            override fun onVideoDisabled(
+                eventTime: AnalyticsListener.EventTime,
+                decoderCounters: DecoderCounters,
+            ) { }
+        }
         if (p != null) {
-            runCatching { p.addListener(listener) }
+            runCatching {
+                p.addListener(listener)
+                p.addAnalyticsListener(analyticsListener)
+            }
         }
         onDispose {
             if (p != null) {
@@ -382,6 +643,7 @@ fun InAppMediaPlayer(
                 if (savedPos > 0L) {
                     onSavePosition(file.id, savedPos, savedDur)
                 }
+                runCatching { p.removeAnalyticsListener(analyticsListener) }
                 runCatching { p.removeListener(listener) }
                 runCatching { mediaSession?.release() }
                 runCatching { p.release() }
@@ -403,14 +665,19 @@ fun InAppMediaPlayer(
     }
 
     // Periodic UI position refresh + auto-save every 5 seconds.
-    LaunchedEffect(player) {
-        val p = player ?: return@LaunchedEffect
+    LaunchedEffect(player, nativeEngine) {
         var tick = 0
         while (true) {
-            runCatching {
-                currentPosMs = p.currentPosition.coerceAtLeast(0L)
-                bufferedPosMs = p.bufferedPosition.coerceAtLeast(0L)
-                if (p.duration > 0L) durationMs = p.duration
+            if (player != null) {
+                runCatching {
+                    currentPosMs = player.currentPosition.coerceAtLeast(0L)
+                    bufferedPosMs = player.bufferedPosition.coerceAtLeast(0L)
+                    if (player.duration > 0L) durationMs = player.duration
+                }
+            } else if (nativeEngine != null) {
+                currentPosMs = nativeEngine.currentPositionMs().coerceAtLeast(0L)
+                val d = nativeEngine.getDurationMs()
+                if (d > 0L) durationMs = d
             }
             tick++
             if (tick % 10 == 0 && currentPosMs > 0L) {
@@ -515,18 +782,45 @@ fun InAppMediaPlayer(
             } else {
                 Modifier.fillMaxSize()
             }
-            if (player != null) {
+            if (useNativeEngine && nativeEngine != null) {
+                AndroidView(
+                    factory = { ctx ->
+                        SurfaceView(activity ?: ctx).apply {
+                            keepScreenOn = isPlaying
+                            holder.addCallback(object : SurfaceHolder.Callback {
+                                override fun surfaceCreated(holder: SurfaceHolder) {
+                                    nativeEngine.attachSurface(holder.surface)
+                                }
+
+                                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                                    nativeEngine.attachSurface(holder.surface)
+                                }
+
+                                override fun surfaceDestroyed(holder: SurfaceHolder) {
+                                    nativeEngine.detachSurface()
+                                }
+                            })
+                        }
+                    },
+                    update = { sv ->
+                        sv.keepScreenOn = isPlaying
+                    },
+                    modifier = videoBoxModifier.testTag("native_video_surface"),
+                )
+            } else if (player != null) {
                 AndroidView(
                     factory = { ctx ->
                         PlayerView(activity ?: ctx).apply {
                             useController = false
                             setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                            keepScreenOn = isPlaying
                             this.resizeMode = resizeMode
                             this.player = player
                         }
                     },
                     update = { pv ->
                         pv.resizeMode = resizeMode
+                        pv.keepScreenOn = isPlaying
                         if (pv.player !== player) pv.player = player
                     },
                     modifier = videoBoxModifier,
@@ -539,7 +833,7 @@ fun InAppMediaPlayer(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(rules.isLocked, durationMs, rules.playbackSpeed) {
+                    .pointerInput(rules.isLocked, durationMs, rules.playbackSpeed, player, nativeEngine) {
                         detectTapGestures(
                             onTap = {
                                 if (!rules.isLocked) {
@@ -552,21 +846,26 @@ fun InAppMediaPlayer(
                             },
                             onDoubleTap = { offset ->
                                 if (rules.isLocked) return@detectTapGestures
-                                val p = player ?: return@detectTapGestures
                                 val isForward = offset.x >= boxSize.width / 2f
                                 val delta = if (isForward) 10_000L else -10_000L
-                                val cur = runCatching { p.currentPosition }.getOrDefault(currentPosMs)
+                                val cur = when {
+                                    nativeEngine != null -> nativeEngine.currentPositionMs()
+                                    player != null -> runCatching { player.currentPosition }.getOrDefault(currentPosMs)
+                                    else -> return@detectTapGestures
+                                }
                                 val next = MediaPlayerLogic.clampSeekPosition(cur, delta, durationMs)
-                                runCatching { p.seekTo(next) }
+                                if (nativeEngine != null) nativeEngine.seekTo(next)
+                                else runCatching { player?.seekTo(next) }
                                 currentPosMs = next
                                 doubleTapBadge = isForward to System.currentTimeMillis()
                                 interactionTick++
                             },
                             onLongPress = {
                                 if (rules.isLocked) return@detectTapGestures
-                                val p = player ?: return@detectTapGestures
+                                if (nativeEngine == null && player == null) return@detectTapGestures
                                 isSpeedBoostActive = true
-                                runCatching { p.playbackParameters = PlaybackParameters(2.0f) }
+                                if (nativeEngine != null) nativeEngine.setSpeed(2.0f)
+                                else runCatching { player?.playbackParameters = PlaybackParameters(2.0f) }
                             },
                             onPress = {
                                 try {
@@ -574,7 +873,8 @@ fun InAppMediaPlayer(
                                 } finally {
                                     if (isSpeedBoostActive) {
                                         isSpeedBoostActive = false
-                                        runCatching { player?.playbackParameters = PlaybackParameters(rules.playbackSpeed) }
+                                        if (nativeEngine != null) nativeEngine.setSpeed(rules.playbackSpeed)
+                                        else runCatching { player?.playbackParameters = PlaybackParameters(rules.playbackSpeed) }
                                     }
                                 }
                             },
@@ -614,12 +914,17 @@ fun InAppMediaPlayer(
                                         },
                                     )
                                 }
-                                .pointerInput(durationMs, boxSize) {
+                                .pointerInput(durationMs, boxSize, player, nativeEngine) {
+                                    if (durationMs <= 0L) return@pointerInput
                                     var startPos = 0L
                                     var totalDrag = 0f
                                     detectHorizontalDragGestures(
                                         onDragStart = {
-                                            startPos = runCatching { player?.currentPosition ?: currentPosMs }.getOrDefault(currentPosMs)
+                                            startPos = when {
+                                                nativeEngine != null -> nativeEngine.currentPositionMs()
+                                                player != null -> runCatching { player.currentPosition }.getOrDefault(currentPosMs)
+                                                else -> currentPosMs
+                                            }
                                             totalDrag = 0f
                                             scrubTargetMs = startPos
                                             scrubDeltaMs = 0L
@@ -628,7 +933,8 @@ fun InAppMediaPlayer(
                                         onDragCancel = { hudMode = null },
                                         onDragEnd = {
                                             if (durationMs > 0L) {
-                                                runCatching { player?.seekTo(scrubTargetMs) }
+                                                if (nativeEngine != null) nativeEngine.seekTo(scrubTargetMs)
+                                                else runCatching { player?.seekTo(scrubTargetMs) }
                                                 currentPosMs = scrubTargetMs
                                             }
                                             hudMode = null
@@ -786,6 +1092,68 @@ fun InAppMediaPlayer(
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.75f),
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = {
+                            playbackError = null
+                            isBuffering = true
+                            autoRetryCount = 0
+                            retryNonce++
+                        }, modifier = Modifier.testTag("player_error_retry_button")) {
+                            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(R.string.action_retry), color = Color.White)
+                        }
+                        if (!isAudioOnly) {
+                            TextButton(onClick = {
+                                playbackError = null
+                                isBuffering = true
+                                engineMode = if (engineMode == VideoEngineMode.EXO_PLAYER) {
+                                    VideoEngineMode.VAULTLINE_NATIVE
+                                } else {
+                                    VideoEngineMode.EXO_PLAYER
+                                }
+                            }, modifier = Modifier.testTag("player_error_switch_engine")) {
+                                Text(
+                                    text = stringResource(
+                                        if (engineMode == VideoEngineMode.EXO_PLAYER) R.string.player_try_native_engine
+                                        else R.string.player_try_exo_engine,
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = {
+                            playbackError = null
+                            isBuffering = true
+                            autoRetryCount = 0
+                            retryNonce++
+                        }, modifier = Modifier.testTag("player_error_retry_button")) {
+                            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(R.string.action_retry), color = Color.White)
+                        }
+                        if (!isAudioOnly) {
+                            TextButton(onClick = {
+                                playbackError = null
+                                isBuffering = true
+                                engineMode = if (engineMode == VideoEngineMode.EXO_PLAYER) {
+                                    VideoEngineMode.VAULTLINE_NATIVE
+                                } else {
+                                    VideoEngineMode.EXO_PLAYER
+                                }
+                            }, modifier = Modifier.testTag("player_error_switch_engine")) {
+                                Text(
+                                    text = stringResource(
+                                        if (engineMode == VideoEngineMode.EXO_PLAYER) R.string.player_try_native_engine
+                                        else R.string.player_try_exo_engine,
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TextButton(onClick = onBack) {
                             Text(stringResource(R.string.action_close), color = Color.White)
@@ -858,12 +1226,29 @@ fun InAppMediaPlayer(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (videoWidth > 0 && videoHeight > 0) {
+                        val resMeta = buildString {
+                            if (videoWidth > 0 && videoHeight > 0) append("${videoWidth}×${videoHeight}")
+                            if (!isAudioOnly) {
+                                val engineBadge = if (useNativeEngine) "NATIVE" else "EXO"
+                                val hwBadge = when (techInfo.videoIsHardware) {
+                                    true -> "HW"
+                                    false -> "SW"
+                                    null -> ""
+                                }
+                                if (isNotEmpty()) append(" · ")
+                                append(engineBadge)
+                                if (hwBadge.isNotEmpty()) append(" ").append(hwBadge)
+                            }
+                            if (isNotEmpty()) append(" · ")
+                            append(Formatters.formatBytes(file.sizeBytes))
+                        }
+                        if (resMeta.isNotBlank()) {
                             Text(
-                                text = "${videoWidth}×${videoHeight} · ${Formatters.formatBytes(file.sizeBytes)}",
+                                text = resMeta,
                                 style = MonoNumericStyle,
                                 color = Color.White.copy(alpha = 0.72f),
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -875,6 +1260,23 @@ fun InAppMediaPlayer(
                             Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.cd_more_options), tint = Color.White)
                         }
                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                            if (!isAudioOnly) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.player_engine_title)) },
+                                    leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        showEngineDialog = true
+                                    },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.player_stream_info_title)) },
+                                onClick = {
+                                    menuExpanded = false
+                                    showTechInfoDialog = true
+                                },
+                            )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.action_info)) },
                                 onClick = {
@@ -908,9 +1310,13 @@ fun InAppMediaPlayer(
                             }
                             .clip(CircleShape)
                             .clickable {
-                                val p = player ?: return@clickable
-                                runCatching {
-                                    if (p.isPlaying) p.pause() else p.play()
+                                if (nativeEngine != null) {
+                                    if (nativeEngine.isPlayingNow()) nativeEngine.pause() else nativeEngine.play()
+                                } else {
+                                    val p = player ?: return@clickable
+                                    runCatching {
+                                        if (p.isPlaying) p.pause() else p.play()
+                                    }
                                 }
                                 interactionTick++
                             }
@@ -963,7 +1369,8 @@ fun InAppMediaPlayer(
                                     interactionTick++
                                 },
                                 onValueChangeFinished = {
-                                    runCatching { player?.seekTo(currentPosMs) }
+                                    if (nativeEngine != null) nativeEngine.seekTo(currentPosMs)
+                                    else runCatching { player?.seekTo(currentPosMs) }
                                     interactionTick++
                                 },
                                 valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(),
@@ -1001,12 +1408,14 @@ fun InAppMediaPlayer(
                             IconButton(onClick = { showAudioDialog = true }, modifier = Modifier.testTag("player_audio_track_button")) {
                                 Icon(Icons.Outlined.Audiotrack, contentDescription = stringResource(R.string.player_audio_track), tint = Color.White)
                             }
-                            IconButton(onClick = { showSubtitleDialog = true }, modifier = Modifier.testTag("player_subtitle_button")) {
-                                Icon(
-                                    Icons.Outlined.ClosedCaption,
-                                    contentDescription = stringResource(R.string.player_subtitles),
-                                    tint = if (externalSubtitleUri != null || subtitleTracks.any { it.isSelected }) MaterialTheme.colorScheme.primary else Color.White,
-                                )
+                            if (!useNativeEngine) {
+                                IconButton(onClick = { showSubtitleDialog = true }, modifier = Modifier.testTag("player_subtitle_button")) {
+                                    Icon(
+                                        Icons.Outlined.ClosedCaption,
+                                        contentDescription = stringResource(R.string.player_subtitles),
+                                        tint = if (externalSubtitleUri != null || subtitleTracks.any { it.isSelected }) MaterialTheme.colorScheme.primary else Color.White,
+                                    )
+                                }
                             }
                             IconButton(onClick = {
                                 userPickedAspect = true
@@ -1019,7 +1428,8 @@ fun InAppMediaPlayer(
                         IconButton(onClick = {
                             val nextLoop = !rules.isLooping
                             rules = rules.copy(isLooping = nextLoop)
-                            runCatching {
+                            if (nativeEngine != null) nativeEngine.setLooping(nextLoop)
+                            else runCatching {
                                 player?.repeatMode = if (nextLoop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                             }
                             interactionTick++
@@ -1048,6 +1458,36 @@ fun InAppMediaPlayer(
         }
     }
 
+    // Engine switcher dialog
+    if (showEngineDialog) {
+        PlayerEngineDialog(
+            currentEngine = engineMode,
+            preferSoftwareDecoder = preferSoftwareDecoder,
+            onSelectEngine = { chosen ->
+                if (chosen != engineMode) {
+                    playbackError = null
+                    isBuffering = true
+                    autoRetryCount = 0
+                    engineMode = chosen
+                }
+            },
+            onToggleSoftwareDecoder = { sw ->
+                playbackError = null
+                isBuffering = true
+                preferSoftwareDecoder = sw
+            },
+            onDismiss = { showEngineDialog = false },
+        )
+    }
+
+    // Stream & decoder telemetry dialog
+    if (showTechInfoDialog) {
+        PlayerTechInfoDialog(
+            info = techInfo,
+            onDismiss = { showTechInfoDialog = false },
+        )
+    }
+
     // Speed selector dialog
     if (showSpeedDialog) {
         AlertDialog(
@@ -1062,7 +1502,8 @@ fun InAppMediaPlayer(
                                 .fillMaxWidth()
                                 .clickable {
                                     rules = rules.copy(playbackSpeed = spd)
-                                    runCatching { player?.playbackParameters = PlaybackParameters(spd) }
+                                    if (nativeEngine != null) nativeEngine.setSpeed(spd)
+                                    else runCatching { player?.playbackParameters = PlaybackParameters(spd) }
                                     showSpeedDialog = false
                                 }
                                 .padding(vertical = 12.dp, horizontal = 8.dp),
@@ -1087,7 +1528,30 @@ fun InAppMediaPlayer(
             title = { Text(stringResource(R.string.player_audio_track)) },
             text = {
                 Column {
-                    if (audioTracks.isEmpty()) {
+                    if (useNativeEngine) {
+                        if (nativeAudioTracks.isEmpty()) {
+                            Text(stringResource(R.string.player_no_extra_tracks))
+                        } else {
+                            nativeAudioTracks.forEach { opt ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            selectedNativeAudioIdx = opt.extractorTrackIndex
+                                            nativeEngine?.selectAudioTrack(opt.extractorTrackIndex)
+                                            showAudioDialog = false
+                                        }
+                                        .padding(vertical = 12.dp, horizontal = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(opt.label)
+                                    if (selectedNativeAudioIdx == opt.extractorTrackIndex) {
+                                        Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    } else if (audioTracks.isEmpty()) {
                         Text(stringResource(R.string.player_no_extra_tracks))
                     } else {
                         audioTracks.forEach { opt ->

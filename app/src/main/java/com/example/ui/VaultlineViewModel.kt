@@ -1,15 +1,16 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  */
 package com.example.ui
 
 /**
- * Pusat kendali MVVM yang nyambungin event DriveEngine ke StateFlow MainUiState dan SharedFlow UiEffect, lengkap dengan backstack manual, debounce search 180ms, aksi transfer/bot/channel/sync, plus logika pull-to-refresh per tab biar indikatornya nggak kedip kecepetan.
+ * Pusat kendali MVVM yang nyambungin event DriveEngine ke StateFlow MainUiState dan SharedFlow UiEffect berbasis resource string biar bahasa EN/ID konsisten, lengkap sama kontrol torrent pause-resume-cancel, eksekutor backup manual, dan deep-link Safe Mode.
  */
 
+import android.content.Context
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -23,11 +24,14 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.example.R
+import com.example.platform.BackupExecutor
 import com.example.platform.MediaMimeHelper
 import com.example.platform.ThumbnailPipeline
 import com.example.platform.ViewerKind
 import vaultline.engine.AuthErrorFormatter
 import vaultline.engine.DriveEngine
+import vaultline.model.ImportVerdict
 import vaultline.model.AllChannelsScanReport
 import vaultline.model.AppSettingsSnapshot
 import vaultline.model.AuthState
@@ -175,6 +179,7 @@ data class MainUiState(
     val activeViewer: ActiveViewer? = null,
     val pendingOpenChooser: Pair<FileItem, List<FileItem>>? = null,
     val thumbnailVersion: Int = 0,
+    val expandImporterAdvanced: Boolean = false,
 )
 
 sealed interface ActiveViewer {
@@ -196,7 +201,10 @@ sealed interface ActiveViewer {
 
 sealed interface UiEffect {
     data class Message(val text: String) : UiEffect
+    data class MessageRes(@StringRes val resId: Int, val args: List<Any> = emptyList()) : UiEffect
     data class Error(val text: String) : UiEffect
+    data class ErrorRes(@StringRes val resId: Int, val args: List<Any> = emptyList()) : UiEffect
+    data class ImportVerdictFeedback(val verdict: ImportVerdict, val filesImported: Long) : UiEffect
     data class OpenStream(val url: String, val mimeType: String) : UiEffect
     data class ShareLogFile(val file: File) : UiEffect
     data class PreviewFeedback(val loaded: Boolean) : UiEffect
@@ -246,9 +254,9 @@ class VaultlineViewModel(
                         _state.update { it.copy(authState = event.state, hasApiCredentials = hasCreds) }
                     }
                     is DriveEvent.ConnectionStateChanged -> _state.update { it.copy(connectionState = event.state) }
-                    is DriveEvent.AllWorkersCooldown -> _effects.tryEmit(UiEffect.Message("Workers cooling down (${event.retryInSeconds}s)"))
-                    is DriveEvent.ClockSkewWarning -> _effects.tryEmit(UiEffect.Error("Clock skew ${event.skewSeconds}s"))
-                    is DriveEvent.LowDiskSpace -> _effects.tryEmit(UiEffect.Error("Low disk space"))
+                    is DriveEvent.AllWorkersCooldown -> _effects.tryEmit(UiEffect.MessageRes(R.string.msg_workers_cooldown, listOf(event.retryInSeconds)))
+                    is DriveEvent.ClockSkewWarning -> _effects.tryEmit(UiEffect.ErrorRes(R.string.msg_clock_skew, listOf(event.skewSeconds)))
+                    is DriveEvent.LowDiskSpace -> _effects.tryEmit(UiEffect.ErrorRes(R.string.msg_low_disk_space))
                     is DriveEvent.UpdateRequired -> _effects.tryEmit(UiEffect.Error(event.reason))
                 }
             }
@@ -258,6 +266,19 @@ class VaultlineViewModel(
 
     fun emitMessage(text: String) {
         _effects.tryEmit(UiEffect.Message(text))
+    }
+
+    fun emitMessageRes(@StringRes resId: Int, vararg args: Any) {
+        _effects.tryEmit(UiEffect.MessageRes(resId, args.toList()))
+    }
+
+    fun openSafeModeControls() {
+        _state.update { it.copy(expandImporterAdvanced = true) }
+        navigateTo(AppDestination.IMPORTER)
+    }
+
+    fun consumeExpandImporterAdvanced() {
+        _state.update { it.copy(expandImporterAdvanced = false) }
     }
 
     fun navigateTo(destination: AppDestination, rootTab: Boolean = false) {
@@ -348,6 +369,7 @@ class VaultlineViewModel(
         refreshTrash()
         refreshCleaner()
         refreshProxies()
+        refreshEncryptionKeys()
         runSafe { _state.update { it.copy(hasApiCredentials = engine.hasApiCredentials()) } }
     }
 
@@ -496,7 +518,7 @@ class VaultlineViewModel(
         _state.update { it.copy(selectedDetail = null) }
     }
 
-    fun createFolder(name: String) = runSafe("Folder created") {
+    fun createFolder(name: String) = runSafeRes(R.string.msg_folder_created) {
         val parentId = _state.value.breadcrumbs.lastOrNull()?.id
         engine.createFolder(parentId, name)
         refreshFiles()
@@ -539,57 +561,57 @@ class VaultlineViewModel(
         _state.update { it.copy(isNotePreviewMode = !it.isNotePreviewMode) }
     }
 
-    fun saveActiveNote() = runSafe("Note saved") {
+    fun saveActiveNote() = runSafeRes(R.string.msg_note_saved) {
         val s = _state.value
         engine.saveNote(s.activeNoteParentId, s.activeNoteName, s.activeNoteContent, s.activeNoteFileId)
         navigateBack()
         refreshFiles()
     }
 
-    fun renameFile(fileId: String, newName: String) = runSafe("Renamed") {
+    fun renameFile(fileId: String, newName: String) = runSafeRes(R.string.msg_renamed) {
         engine.rename(fileId, newName)
         _state.update { it.copy(selectedDetail = null, selectedIds = emptySet()) }
         refreshFiles()
     }
 
-    fun moveItems(ids: List<String>, targetParentId: String?) = runSafe("Moved") {
+    fun moveItems(ids: List<String>, targetParentId: String?) = runSafeRes(R.string.msg_moved) {
         engine.moveItems(ids, targetParentId)
         _state.update { it.copy(selectedIds = emptySet(), selectedDetail = null) }
         refreshFiles()
     }
 
-    fun copyItems(ids: List<String>, targetParentId: String?) = runSafe("Copied") {
+    fun copyItems(ids: List<String>, targetParentId: String?) = runSafeRes(R.string.msg_copied_items) {
         engine.copyItems(ids, targetParentId)
         _state.update { it.copy(selectedIds = emptySet(), selectedDetail = null) }
         refreshFiles()
     }
 
-    fun trashSelected() = runSafe("Moved to trash") {
+    fun trashSelected() = runSafeRes(R.string.msg_moved_trash) {
         val ids = _state.value.selectedIds.toList()
-        if (ids.isEmpty()) return@runSafe
+        if (ids.isEmpty()) return@runSafeRes
         engine.trash(ids)
         _state.update { it.copy(selectedIds = emptySet()) }
         refreshFiles()
     }
 
-    fun trashItem(fileId: String) = runSafe("Moved to trash") {
+    fun trashItem(fileId: String) = runSafeRes(R.string.msg_moved_trash) {
         engine.trash(listOf(fileId))
         _state.update { it.copy(selectedDetail = null) }
         refreshFiles()
     }
 
-    fun restoreItem(fileId: String) = runSafe("Restored") {
+    fun restoreItem(fileId: String) = runSafeRes(R.string.msg_restored) {
         engine.restore(listOf(fileId))
         refreshTrash()
         refreshFiles()
     }
 
-    fun purgeItem(fileId: String) = runSafe("Queued for purge") {
+    fun purgeItem(fileId: String) = runSafeRes(R.string.msg_queued_purge) {
         engine.purge(listOf(fileId))
         refreshTrash()
     }
 
-    fun cancelPurge(channelId: Long, messageId: Int) = runSafe("Purge cancelled") {
+    fun cancelPurge(channelId: Long, messageId: Int) = runSafeRes(R.string.msg_purge_cancelled) {
         engine.cancelPurge(channelId, messageId)
         refreshTrash()
     }
@@ -597,12 +619,16 @@ class VaultlineViewModel(
     fun toggleBookmark(item: FileItem) = runSafe {
         engine.setBookmark(item.id, !item.bookmarked)
         refreshFiles()
+        refreshGallery()
+        refreshHome()
         _state.value.selectedDetail?.let { if (it.item.id == item.id) showFileDetail(item.id) }
     }
 
     fun toggleOfflinePin(item: FileItem) = runSafe {
         engine.setOfflinePin(item.id, !item.offline)
         refreshFiles()
+        refreshGallery()
+        refreshHome()
         refreshTrash()
         _state.value.selectedDetail?.let { if (it.item.id == item.id) showFileDetail(item.id) }
     }
@@ -669,13 +695,14 @@ class VaultlineViewModel(
             }
         }
         refreshHome()
+        refreshGallery()
     }
 
     fun saveViewPosition(fileId: String, positionMs: Long, durationMs: Long) = runSafe {
         engine.setViewState(fileId, positionMs, durationMs)
     }
 
-    fun saveEditedTextDirect(item: FileItem, content: String) = runSafe("Note saved") {
+    fun saveEditedTextDirect(item: FileItem, content: String) = runSafeRes(R.string.msg_note_saved) {
         engine.saveNote(item.parentId, item.name, content, item.id)
         refreshFiles()
     }
@@ -691,7 +718,7 @@ class VaultlineViewModel(
         }
     }
 
-    fun setCoverThumbnail(item: FileItem, sourceFile: File) = runSafe("Cover updated") {
+    fun setCoverThumbnail(item: FileItem, sourceFile: File) = runSafeRes(R.string.msg_cover_updated) {
         val generated = ThumbnailPipeline.generateFromLocalFile(sourceFile, item.name, item.mimeType)
         if (generated != null) {
             ThumbnailPipeline.saveThumbBytes(engine, item.id, generated.jpegBytes)
@@ -705,13 +732,13 @@ class VaultlineViewModel(
         refreshCleaner()
     }
 
-    fun enqueueUpload(uri: String, name: String, sizeBytes: Long) = runSafe("Upload queued") {
+    fun enqueueUpload(uri: String, name: String, sizeBytes: Long) = runSafeRes(R.string.msg_upload_queued) {
         val parentId = _state.value.breadcrumbs.lastOrNull()?.id
         engine.enqueueUpload(uri, name, sizeBytes, parentId)
         refreshTransfers()
     }
 
-    fun enqueueDownload(item: FileItem, targetUri: String) = runSafe("Download queued") {
+    fun enqueueDownload(item: FileItem, targetUri: String) = runSafeRes(R.string.msg_download_queued) {
         engine.enqueueDownload(item.id, targetUri)
         refreshTransfers()
     }
@@ -776,15 +803,15 @@ class VaultlineViewModel(
         _state.update { it.copy(transferJobs = jobs, downloadTasks = tasks, torrents = torrents) }
     }
 
-    fun saveApiCredentials(apiIdText: String, apiHash: String, useTestDc: Boolean) = runSafe("API credentials sealed") {
+    fun saveApiCredentials(apiIdText: String, apiHash: String, useTestDc: Boolean) = runSafeRes(R.string.msg_api_creds_sealed) {
         val parsed = apiIdText.trim().toIntOrNull()
             ?: throw IllegalArgumentException("API ID must be numeric")
         engine.saveApiCredentials(parsed, apiHash, useTestDc)
         _state.update { it.copy(hasApiCredentials = true) }
     }
 
-    fun setTestDcEnabled(enabled: Boolean) = runSafe(
-        if (enabled) "Switched to Telegram Test DC" else "Switched to Telegram Production DC",
+    fun setTestDcEnabled(enabled: Boolean) = runSafeRes(
+        if (enabled) R.string.msg_switched_test_dc else R.string.msg_switched_prod_dc,
     ) {
         engine.setTestDcEnabled(enabled)
         if (_state.value.destination == AppDestination.DIAGNOSTICS) {
@@ -799,7 +826,7 @@ class VaultlineViewModel(
     fun submitOtp(code: String) = runSafe { engine.submitCode(code) }
     fun submit2fa(password: String) = runSafe { engine.submitPassword(password.toCharArray()) }
     fun finishAuthSetup() = runSafe { engine.completeChannelSetup() }
-    fun logout() = runSafe("Signed out") { engine.logout() }
+    fun logout() = runSafeRes(R.string.msg_signed_out) { engine.logout() }
 
     fun importDump(sourceFile: File) = runSafe {
         _state.update { it.copy(isLoading = true, progressMessage = "Importing dump file…") }
@@ -808,12 +835,7 @@ class VaultlineViewModel(
             _state.update { it.copy(importReport = report) }
             refreshHome()
             refreshFiles()
-            val verdictText = when (report.verdict) {
-                vaultline.model.ImportVerdict.PASSED -> "Selesai"
-                vaultline.model.ImportVerdict.PASSED_WITH_WARNINGS -> "Ada peringatan"
-                vaultline.model.ImportVerdict.FAILED -> "Gagal"
-            }
-            _effects.tryEmit(UiEffect.Message("$verdictText (${report.filesImported} berkas)"))
+            _effects.tryEmit(UiEffect.ImportVerdictFeedback(report.verdict, report.filesImported))
         } finally {
             _state.update { it.copy(isLoading = false, progressMessage = null) }
         }
@@ -832,12 +854,7 @@ class VaultlineViewModel(
             refreshHome()
             refreshFiles()
             refreshChannels()
-            val verdictText = when (report.verdict) {
-                vaultline.model.ImportVerdict.PASSED -> "Selesai"
-                vaultline.model.ImportVerdict.PASSED_WITH_WARNINGS -> "Ada peringatan"
-                vaultline.model.ImportVerdict.FAILED -> "Gagal"
-            }
-            _effects.tryEmit(UiEffect.Message("$verdictText (${report.filesImported} berkas)"))
+            _effects.tryEmit(UiEffect.ImportVerdictFeedback(report.verdict, report.filesImported))
         } finally {
             _state.update { it.copy(isLoading = false, progressMessage = null) }
         }
@@ -848,7 +865,7 @@ class VaultlineViewModel(
         try {
             val report = engine.verifySample(sampleCount = 10)
             _state.update { it.copy(verificationReport = report) }
-            _effects.tryEmit(UiEffect.Message(if (report.passed) "Sample verification passed" else "Sample verification reported issues"))
+            _effects.tryEmit(UiEffect.MessageRes(if (report.passed) R.string.msg_samples_passed else R.string.msg_samples_issues))
         } finally {
             _state.update { it.copy(isLoading = false, progressMessage = null) }
         }
@@ -856,40 +873,40 @@ class VaultlineViewModel(
 
     fun backfillPartSizes() = runSafe {
         val count = engine.backfillPartSizes()
-        _effects.tryEmit(UiEffect.Message("Backfilled $count part(s)"))
+        _effects.tryEmit(UiEffect.MessageRes(R.string.msg_backfilled_parts, listOf(count)))
     }
 
-    fun unlockWriteMode(phrase: String) = runSafe("Write mode unlocked") {
+    fun unlockWriteMode(phrase: String) = runSafeRes(R.string.msg_write_unlocked) {
         engine.setReadOnlyMode(enabled = false, confirmationPhrase = phrase)
     }
 
-    fun lockReadOnlyMode() = runSafe("Read-only mode enabled") {
+    fun lockReadOnlyMode() = runSafeRes(R.string.msg_readonly_enabled) {
         engine.setReadOnlyMode(enabled = true)
     }
 
     fun refreshBots() = runSafe { _state.update { it.copy(bots = engine.bots()) } }
-    fun addBot(token: String, preset: BotPreset) = runSafe("Bot added") {
+    fun addBot(token: String, preset: BotPreset) = runSafeRes(R.string.msg_bot_added) {
         engine.addBot(token, preset)
         refreshBots()
     }
-    fun removeBot(botId: Long) = runSafe("Bot removed; auto-demote queued") {
+    fun removeBot(botId: Long) = runSafeRes(R.string.msg_bot_removed) {
         engine.removeBot(botId)
         refreshBots()
     }
-    fun applyBotPreset(preset: BotPreset) = runSafe("Preset applied") {
+    fun applyBotPreset(preset: BotPreset) = runSafeRes(R.string.msg_preset_applied) {
         engine.setBotPreset(preset)
         refreshBots()
     }
-    fun updateBotRate(intervalMs: Long, burst: Int, maxParallel: Int) = runSafe("Rate updated") {
+    fun updateBotRate(intervalMs: Long, burst: Int, maxParallel: Int) = runSafeRes(R.string.msg_rate_updated) {
         engine.updateBotRate(null, intervalMs, burst, maxParallel)
         refreshBots()
     }
-    fun botHealthCheck() = runSafe("Health check complete") {
+    fun botHealthCheck() = runSafeRes(R.string.msg_health_check_done) {
         _state.update { it.copy(bots = engine.botHealthCheck()) }
     }
 
     fun refreshChannels() = runSafe { _state.update { it.copy(channels = engine.channels()) } }
-    fun createChannel(title: String, prefix: String, asIndex: Boolean) = runSafe("Channel created") {
+    fun createChannel(title: String, prefix: String, asIndex: Boolean) = runSafeRes(R.string.msg_channel_created) {
         require(title.isNotBlank()) { "Channel title cannot be empty" }
         engine.createChannel(title, prefix, asIndex)
         refreshChannels()
@@ -901,7 +918,7 @@ class VaultlineViewModel(
     }
 
     fun refreshShares() = runSafe { _state.update { it.copy(shares = engine.shares()) } }
-    fun revokeShare(shareId: String) = runSafe("Share revoked") {
+    fun revokeShare(shareId: String) = runSafeRes(R.string.msg_share_revoked) {
         engine.revokeShare(shareId)
         refreshShares()
     }
@@ -909,23 +926,31 @@ class VaultlineViewModel(
     fun refreshSync() = runSafe {
         _state.update { it.copy(syncStatus = engine.syncStatus(), syncOutbox = engine.syncOutbox()) }
     }
-    fun syncNow() = runSafe("Sync status refreshed") {
+    fun syncNow() = runSafeRes(R.string.msg_sync_refreshed) {
         val status = engine.syncNow()
         _state.update { it.copy(syncStatus = status, syncOutbox = engine.syncOutbox()) }
     }
-    fun exportSnapshotToFile(targetFile: File, onReady: (File) -> Unit) = runSafe("Snapshot exported") {
+    fun exportSnapshotToFile(targetFile: File, onReady: (File) -> Unit) = runSafeRes(R.string.msg_snapshot_exported) {
         engine.exportSnapshot(targetFile)
         onReady(targetFile)
     }
     fun importSnapshot(sourceFile: File) = runSafe {
         val ops = engine.importSnapshot(sourceFile)
-        _effects.tryEmit(UiEffect.Message("Loaded $ops op(s) from snapshot"))
+        _effects.tryEmit(UiEffect.MessageRes(R.string.msg_snapshot_loaded, listOf(ops)))
         refreshSync()
     }
 
     fun refreshBackup() = runSafe { _state.update { it.copy(backupRules = engine.backupRules()) } }
-    fun addBackupRule(folderUri: String, exclusionsCsv: String, wifiOnly: Boolean, chargingOnly: Boolean) = runSafe("Backup rule saved") {
+    fun addBackupRule(
+        folderUri: String,
+        exclusionsCsv: String,
+        wifiOnly: Boolean,
+        chargingOnly: Boolean,
+        folderTemplate: String = "Backups/{device}/{yyyy}/{mm}",
+        sortByMime: Boolean = false,
+    ) = runSafeRes(R.string.msg_backup_rule_saved) {
         val globs = exclusionsCsv.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val safeTemplate = folderTemplate.trim().ifBlank { "Backups/{device}/{yyyy}/{mm}" }
         engine.upsertBackupRule(
             BackupRule(
                 id = Uuids.randomString(),
@@ -934,6 +959,8 @@ class VaultlineViewModel(
                 wifiOnly = wifiOnly,
                 chargingOnly = chargingOnly,
                 exclusions = globs,
+                folderTemplate = safeTemplate,
+                sortByMime = sortByMime,
             ),
         )
         refreshBackup()
@@ -942,9 +969,25 @@ class VaultlineViewModel(
         engine.upsertBackupRule(rule.copy(enabled = !rule.enabled))
         refreshBackup()
     }
-    fun deleteBackupRule(ruleId: String) = runSafe("Backup rule deleted") {
+    fun deleteBackupRule(ruleId: String) = runSafeRes(R.string.msg_backup_rule_deleted) {
         engine.deleteBackupRule(ruleId)
         refreshBackup()
+    }
+    fun runBackupNow(context: Context) = runSafe {
+        val summary = BackupExecutor.runRules(context, engine, force = true)
+        refreshBackup()
+        refreshTransfers()
+        refreshHome()
+        when {
+            summary.skippedReadOnly -> _effects.tryEmit(UiEffect.MessageRes(R.string.backup_readonly_skip))
+            summary.skippedUnauthenticated -> _effects.tryEmit(UiEffect.MessageRes(R.string.backup_auth_required))
+            else -> _effects.tryEmit(
+                UiEffect.MessageRes(
+                    R.string.backup_ran_result,
+                    listOf(summary.queuedUploads, summary.skippedDuplicates),
+                ),
+            )
+        }
     }
 
     fun refreshTrash() = runSafe {
@@ -960,23 +1003,23 @@ class VaultlineViewModel(
     fun refreshCleaner() = runSafe {
         _state.update { it.copy(cacheStats = engine.cacheStats()) }
     }
-    fun clearCache(categories: Set<CacheCategory>, includePinned: Boolean = false) = runSafe("Cache cleared") {
+    fun clearCache(categories: Set<CacheCategory>, includePinned: Boolean = false) = runSafeRes(R.string.msg_cache_cleared) {
         engine.clearCache(categories, includePinned)
         _state.update { it.copy(thumbnailVersion = it.thumbnailVersion + 1) }
         refreshCleaner()
     }
-    fun clearAllCache(includePinned: Boolean = false) = runSafe("Cache cleared") {
+    fun clearAllCache(includePinned: Boolean = false) = runSafeRes(R.string.msg_cache_cleared) {
         engine.clearCache(CacheCategory.entries.toSet(), includePinned)
         _state.update { it.copy(thumbnailVersion = it.thumbnailVersion + 1) }
         refreshCleaner()
     }
 
     fun refreshProxies() = runSafe { _state.update { it.copy(proxies = engine.proxies()) } }
-    fun upsertProxy(proxy: ProxyItem, secret: String? = null) = runSafe("Proxy saved") {
+    fun upsertProxy(proxy: ProxyItem, secret: String? = null) = runSafeRes(R.string.msg_proxy_saved) {
         engine.upsertProxy(proxy, secret)
         refreshProxies()
     }
-    fun deleteProxy(proxyId: String) = runSafe("Proxy deleted") {
+    fun deleteProxy(proxyId: String) = runSafeRes(R.string.msg_proxy_deleted) {
         engine.deleteProxy(proxyId)
         refreshProxies()
     }
@@ -998,7 +1041,7 @@ class VaultlineViewModel(
     fun clearLogs() {
         engine.logger.clear()
         _state.update { it.copy(logLines = emptyList()) }
-        _effects.tryEmit(UiEffect.Message("Logs cleared"))
+        _effects.tryEmit(UiEffect.MessageRes(R.string.msg_logs_cleared))
     }
 
     fun exportRedactedLogs(targetDir: File) = runSafe {
@@ -1061,7 +1104,7 @@ class VaultlineViewModel(
         directPipe: Boolean,
         folderTemplate: String,
         sortByMime: Boolean,
-    ) = runSafe("HTTP download queued") {
+    ) = runSafeRes(R.string.msg_http_queued) {
         val activeKeyId = _state.value.encryptionKeys.firstOrNull { it.isActiveForNewUploads }?.keyId
         engine.enqueueHttpDownload(
             url = url,
@@ -1098,7 +1141,7 @@ class VaultlineViewModel(
         deleteLocalAfterUpload: Boolean,
         folderTemplate: String,
         sortByMime: Boolean,
-    ) = runSafe("Magnet added") {
+    ) = runSafeRes(R.string.msg_magnet_added) {
         val activeKeyId = _state.value.encryptionKeys.firstOrNull { it.isActiveForNewUploads }?.keyId
         engine.enqueueMagnet(
             magnetUri = magnetUri,
@@ -1122,7 +1165,7 @@ class VaultlineViewModel(
         deleteLocalAfterUpload: Boolean,
         folderTemplate: String,
         sortByMime: Boolean,
-    ) = runSafe("Torrent started") {
+    ) = runSafeRes(R.string.msg_torrent_started) {
         val activeKeyId = _state.value.encryptionKeys.firstOrNull { it.isActiveForNewUploads }?.keyId
         engine.enqueueTorrentBytes(
             bytes = bytes,
@@ -1140,6 +1183,22 @@ class VaultlineViewModel(
 
     fun setTorrentFilePriority(torrentId: String, fileIndex: Int, priority: TorrentFilePriority) = runSafe {
         engine.setTorrentFilePriority(torrentId, fileIndex, priority)
+        refreshDownloads()
+    }
+
+    fun pauseTorrent(torrentId: String) = runSafeRes(R.string.msg_torrent_paused) {
+        engine.pauseTorrent(torrentId)
+        refreshDownloads()
+    }
+
+    fun resumeTorrent(torrentId: String) = runSafe {
+        val ok = engine.resumeTorrent(torrentId)
+        _effects.tryEmit(UiEffect.MessageRes(if (ok) R.string.msg_torrent_resumed else R.string.msg_torrent_resume_unavailable))
+        refreshDownloads()
+    }
+
+    fun cancelTorrent(torrentId: String) = runSafeRes(R.string.msg_torrent_cancelled) {
+        engine.cancelTorrent(torrentId)
         refreshDownloads()
     }
 
@@ -1274,7 +1333,7 @@ class VaultlineViewModel(
         val selected = _state.value.scanCandidates.filter { it.selected }
         val count = engine.importScannedGroups(selected, parentId = null)
         _state.update { it.copy(scanCandidates = it.scanCandidates.filterNot { g -> g.selected }) }
-        _effects.tryEmit(UiEffect.Message("Imported $count items from channel"))
+        _effects.tryEmit(UiEffect.MessageRes(R.string.msg_imported_channel_items, listOf(count)))
         refreshHome()
         refreshFiles()
     }
@@ -1289,7 +1348,7 @@ class VaultlineViewModel(
         passphrase: CharArray,
         iterations: Int,
         onBackupReady: (String, ByteArray) -> Unit,
-    ) = runSafe("TDE1 key created") {
+    ) = runSafeRes(R.string.msg_tde1_created) {
         val (item, blob) = engine.createEncryptionKey(label, hint, passphrase, iterations)
         refreshEncryptionKeys()
         onBackupReady("${item.label}.tdkb", blob)
@@ -1308,7 +1367,7 @@ class VaultlineViewModel(
     fun importEncryptedConfig(blob: ByteArray, passphrase: CharArray) = runSafe {
         val count = engine.importEncryptedConfig(blob, passphrase)
         refreshAll()
-        _effects.tryEmit(UiEffect.Message("Imported $count config entries"))
+        _effects.tryEmit(UiEffect.MessageRes(R.string.msg_imported_config_entries, listOf(count)))
     }
 
     private fun runPullRefresh(tab: AppDestination, block: suspend () -> Unit) {
@@ -1338,6 +1397,17 @@ class VaultlineViewModel(
                 if (successMessage != null) {
                     _effects.tryEmit(UiEffect.Message(successMessage))
                 }
+            } catch (t: Throwable) {
+                _effects.tryEmit(UiEffect.Error(t.message ?: t::class.simpleName.orEmpty()))
+            }
+        }
+    }
+
+    private fun runSafeRes(@StringRes successResId: Int, block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+                _effects.tryEmit(UiEffect.MessageRes(successResId))
             } catch (t: Throwable) {
                 _effects.tryEmit(UiEffect.Error(t.message ?: t::class.simpleName.orEmpty()))
             }

@@ -9,6 +9,11 @@ package com.example.ui.viewers
  * Viewer foto fullscreen (#000000): HorizontalPager lintas foto (aktif saat zoom 1x), pinch-to-zoom 1x..5x mulus tanpa restart gesture, double-tap zoom spring di titik ketuk, pan ter-clamp rapi, rotasi 90° animasi, bookmark, pin offline, simpan ke Galeri, share, hapus aman read_only, dan menu ⋮.
  */
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Rect
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -18,6 +23,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -27,14 +33,18 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -48,8 +58,10 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.OfflinePin
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -57,7 +69,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -72,6 +86,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -86,11 +101,13 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.size.Size as CoilSize
 import com.example.R
 import com.example.platform.ThumbnailPipeline
 import com.example.ui.Formatters
 import com.example.ui.theme.MonoNumericStyle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vaultline.engine.DriveEngine
@@ -98,15 +115,44 @@ import vaultline.model.CacheCategory
 import vaultline.model.FileItem
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 object ImageViewerLogic {
     const val MIN_SCALE = 1f
     const val MAX_SCALE = 5f
     const val DOUBLE_TAP_SCALE = 2.5f
+    const val FULL_RES_DIRECT_LIMIT_PX = 4096
 
     fun clampScale(raw: Float): Float = raw.coerceIn(MIN_SCALE, MAX_SCALE)
     fun nextDoubleTapScale(current: Float): Float = if (current > 1.25f) MIN_SCALE else DOUBLE_TAP_SCALE
     fun rotateNext90(currentDeg: Int): Int = (currentDeg + 90) % 360
+
+    /**
+     * Returns max decode dimension (0 means CoilSize.ORIGINAL full resolution).
+     */
+    fun selectDecodeDimension(width: Int, height: Int, isActive: Boolean): Int {
+        if (!isActive) return 2048
+        val maxSide = max(width, height)
+        return when {
+            maxSide <= 0 -> FULL_RES_DIRECT_LIMIT_PX
+            maxSide <= FULL_RES_DIRECT_LIMIT_PX -> 0
+            else -> FULL_RES_DIRECT_LIMIT_PX
+        }
+    }
+
+    fun needsRegionTileUpgrade(width: Int, height: Int, scale: Float): Boolean =
+        max(width, height) > FULL_RES_DIRECT_LIMIT_PX && scale > 1.6f
+
+    fun computeSampleSize(regionWidth: Int, regionHeight: Int, targetMaxPx: Int = 2400): Int {
+        val largest = max(regionWidth, regionHeight).coerceAtLeast(1)
+        var sample = 1
+        while (largest / (sample * 2) >= targetMaxPx) {
+            sample *= 2
+        }
+        return sample
+    }
 
     fun clampOffset(offset: Offset, scale: Float, size: IntSize): Offset {
         if (scale <= 1.01f || size.width <= 0 || size.height <= 0) return Offset.Zero
@@ -149,6 +195,7 @@ fun InAppImageViewer(
     var currentDims by remember { mutableStateOf(0 to 0) }
     var isLoadingCurrent by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
+    var retryNonce by remember { mutableIntStateOf(0) }
 
     val activeItem = safeImages[pagerState.currentPage.coerceIn(0, safeImages.lastIndex)]
 
@@ -185,6 +232,7 @@ fun InAppImageViewer(
                 engine = engine,
                 isActive = pageIdx == pagerState.currentPage,
                 rotationDeg = if (pageIdx == pagerState.currentPage) animatedRotation else 0f,
+                retryNonce = if (pageIdx == pagerState.currentPage) retryNonce else 0,
                 onTap = { chromeVisible = !chromeVisible },
                 onScaleChange = { if (pageIdx == pagerState.currentPage) currentScale = it },
                 onLoaded = { file, dims, loading, err ->
@@ -207,12 +255,39 @@ fun InAppImageViewer(
         }
 
         if (loadError != null && currentLoadedFile == null) {
-            Text(
-                text = loadError.orEmpty(),
-                color = Color.White.copy(alpha = 0.8f),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.align(Alignment.Center).padding(24.dp),
-            )
+            Column(
+                modifier = Modifier.align(Alignment.Center).padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = loadError.orEmpty(),
+                    color = Color.White.copy(alpha = 0.88f),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TextButton(
+                        onClick = {
+                            loadError = null
+                            isLoadingCurrent = true
+                            retryNonce++
+                        },
+                        modifier = Modifier.testTag("image_retry_button"),
+                    ) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.action_retry), color = Color.White)
+                    }
+                    Button(
+                        onClick = { onOpenExternal(activeItem, currentLoadedFile) },
+                        modifier = Modifier.testTag("image_error_external_button"),
+                    ) {
+                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.player_open_with_other))
+                    }
+                }
+            }
         }
 
         AnimatedVisibility(
@@ -347,30 +422,50 @@ private fun ImagePage(
     engine: DriveEngine,
     isActive: Boolean,
     rotationDeg: Float,
+    retryNonce: Int,
     onTap: () -> Unit,
     onScaleChange: (Float) -> Unit,
     onLoaded: (File?, Pair<Int, Int>, Boolean, String?) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val fallbackErrorText = stringResource(R.string.image_load_failed)
     val scaleAnim = remember(item.id) { Animatable(1f) }
     val offsetXAnim = remember(item.id) { Animatable(0f) }
     val offsetYAnim = remember(item.id) { Animatable(0f) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
     var thumbFile by remember(item.id) { mutableStateOf(ThumbnailPipeline.getCachedThumbFile(engine, item.id)) }
     var fullFile by remember(item.id) { mutableStateOf<File?>(null) }
+    var fullDims by remember(item.id) { mutableStateOf(0 to 0) }
+    var settledZoom by remember(item.id) { mutableFloatStateOf(1f) }
+    var isGesturing by remember(item.id) { mutableStateOf(false) }
+    var regionBitmap by remember(item.id) { mutableStateOf<Bitmap?>(null) }
 
     LaunchedEffect(isActive) {
         if (!isActive && scaleAnim.value != 1f) {
             scaleAnim.snapTo(1f)
             offsetXAnim.snapTo(0f)
             offsetYAnim.snapTo(0f)
+            settledZoom = 1f
+            val prev = regionBitmap
+            regionBitmap = null
+            if (prev != null) {
+                scope.launch {
+                    delay(350L)
+                    runCatching { if (!prev.isRecycled) prev.recycle() }
+                }
+            }
         }
     }
 
-    LaunchedEffect(item.id, isActive) {
+    LaunchedEffect(item.id, isActive, retryNonce) {
         if (!isActive) return@LaunchedEffect
-        onLoaded(fullFile, 0 to 0, fullFile == null, null)
+        val existing = fullFile
+        if (existing != null && existing.exists() && retryNonce == 0) {
+            onLoaded(existing, fullDims, false, null)
+            return@LaunchedEffect
+        }
+        onLoaded(fullFile, fullDims, fullFile == null, null)
         runCatching {
             val file = engine.downloadFileToCache(item.id, CacheCategory.MEDIA, item.name)
             val dims = withContext(Dispatchers.IO) { ThumbnailPipeline.decodeImageDimensions(file) }
@@ -380,13 +475,98 @@ private fun ImagePage(
                 }
             }
             fullFile = file
+            fullDims = dims
             onLoaded(file, dims, false, null)
         }.onFailure { err ->
-            onLoaded(null, 0 to 0, false, err.message ?: "Failed to load image")
+            onLoaded(null, 0 to 0, false, err.message ?: fallbackErrorText)
+        }
+    }
+
+    // For gigantic >4096 px images, decode a crisp 1:1 viewport region when zoomed past 1.6x.
+    LaunchedEffect(isActive, fullFile, fullDims, settledZoom, rotationDeg, isGesturing) {
+        val file = fullFile ?: return@LaunchedEffect
+        val imgW = fullDims.first
+        val imgH = fullDims.second
+        val shouldTile = isActive &&
+            !isGesturing &&
+            (rotationDeg.roundToInt() % 180 == 0) &&
+            ImageViewerLogic.needsRegionTileUpgrade(imgW, imgH, settledZoom) &&
+            containerSize.width > 0 && containerSize.height > 0
+        if (!shouldTile) {
+            val old = regionBitmap
+            if (old != null) {
+                regionBitmap = null
+                scope.launch {
+                    delay(350L)
+                    runCatching { if (!old.isRecycled) old.recycle() }
+                }
+            }
+            return@LaunchedEffect
+        }
+        delay(220L)
+        val decoded = withContext(Dispatchers.IO) {
+            runCatching {
+                val cw = containerSize.width.toFloat()
+                val ch = containerSize.height.toFloat()
+                val fitScale = min(cw / imgW.toFloat(), ch / imgH.toFloat())
+                val drawnW = imgW * fitScale
+                val drawnH = imgH * fitScale
+                val viewWInImg = (cw / (fitScale * settledZoom)).coerceIn(1f, imgW.toFloat())
+                val viewHInImg = (ch / (fitScale * settledZoom)).coerceIn(1f, imgH.toFloat())
+                val centerShiftX = -offsetXAnim.value / (fitScale * settledZoom)
+                val centerShiftY = -offsetYAnim.value / (fitScale * settledZoom)
+                val left = ((imgW / 2f) + centerShiftX - (viewWInImg / 2f)).roundToInt().coerceIn(0, imgW - 1)
+                val top = ((imgH / 2f) + centerShiftY - (viewHInImg / 2f)).roundToInt().coerceIn(0, imgH - 1)
+                val right = (left + viewWInImg.roundToInt()).coerceIn(left + 1, imgW)
+                val bottom = (top + viewHInImg.roundToInt()).coerceIn(top + 1, imgH)
+                if (drawnW <= 0f || drawnH <= 0f) return@runCatching null
+                val decoder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    BitmapRegionDecoder.newInstance(file.absolutePath)
+                } else {
+                    @Suppress("DEPRECATION")
+                    BitmapRegionDecoder.newInstance(file.absolutePath, false)
+                }
+                try {
+                    val sample = ImageViewerLogic.computeSampleSize(right - left, bottom - top, 2400)
+                    val opts = BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                    decoder.decodeRegion(Rect(left, top, right, bottom), opts)
+                } finally {
+                    runCatching { decoder.recycle() }
+                }
+            }.getOrNull()
+        }
+        if (decoded != null) {
+            val prev = regionBitmap
+            regionBitmap = decoded
+            if (prev != null && prev !== decoded) {
+                scope.launch {
+                    delay(350L)
+                    runCatching { if (!prev.isRecycled) prev.recycle() }
+                }
+            }
+        }
+    }
+
+    DisposableEffect(item.id) {
+        onDispose {
+            val prev = regionBitmap
+            regionBitmap = null
+            if (prev != null) {
+                kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch {
+                    delay(350L)
+                    runCatching { if (!prev.isRecycled) prev.recycle() }
+                }
+            }
         }
     }
 
     val modelFile = fullFile ?: thumbFile
+    val decodeDim = remember(fullDims, isActive) {
+        ImageViewerLogic.selectDecodeDimension(fullDims.first, fullDims.second, isActive)
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -406,6 +586,7 @@ private fun ImagePage(
                             Offset.Zero
                         }
                         onScaleChange(targetScale)
+                        settledZoom = targetScale
                         val spec = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
                         scope.launch { scaleAnim.animateTo(targetScale, spec) }
                         scope.launch { offsetXAnim.animateTo(targetOffset.x, spec) }
@@ -427,6 +608,7 @@ private fun ImagePage(
                             val shouldZoom = abs(zoomChange - 1f) > 0.002f
                             val shouldPan = panChange != Offset.Zero
                             if (shouldZoom || shouldPan) {
+                                if (!isGesturing) isGesturing = true
                                 val nextScale = (curScale * zoomChange).coerceIn(0.85f, ImageViewerLogic.MAX_SCALE)
                                 val clampedScale = ImageViewerLogic.clampScale(nextScale)
                                 val centroid = event.calculateCentroid(useCurrent = true)
@@ -452,9 +634,12 @@ private fun ImagePage(
                         }
                     } while (event.changes.any { it.pressed })
 
+                    isGesturing = false
+                    settledZoom = ImageViewerLogic.clampScale(scaleAnim.value)
                     if (scaleAnim.value < ImageViewerLogic.MIN_SCALE) {
                         val spec = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
                         onScaleChange(ImageViewerLogic.MIN_SCALE)
+                        settledZoom = ImageViewerLogic.MIN_SCALE
                         scope.launch { scaleAnim.animateTo(ImageViewerLogic.MIN_SCALE, spec) }
                         scope.launch { offsetXAnim.animateTo(0f, spec) }
                         scope.launch { offsetYAnim.animateTo(0f, spec) }
@@ -464,19 +649,30 @@ private fun ImagePage(
         contentAlignment = Alignment.Center,
     ) {
         if (modelFile != null) {
-            AsyncImage(
-                model = remember(modelFile, context) {
-                    ImageRequest.Builder(context)
-                        .data(modelFile)
-                        .size(2048, 2048)
-                        .crossfade(true)
-                        .build()
-                },
-                contentDescription = item.name,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
+            val isSideways = (rotationDeg.roundToInt() % 180) != 0
+            BoxWithConstraints(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                val baseModifier = if (isSideways) {
+                    Modifier.requiredSize(width = maxHeight, height = maxWidth)
+                } else {
+                    Modifier.fillMaxSize()
+                }
+                AsyncImage(
+                    model = remember(modelFile, context, decodeDim) {
+                        ImageRequest.Builder(context)
+                            .data(modelFile)
+                            .apply {
+                                if (decodeDim <= 0) size(CoilSize.ORIGINAL)
+                                else size(decodeDim, decodeDim)
+                            }
+                            .crossfade(true)
+                            .build()
+                    },
+                    contentDescription = item.name,
+                    contentScale = ContentScale.Fit,
+                    modifier = baseModifier.graphicsLayer {
                         val s = scaleAnim.value
                         scaleX = s
                         scaleY = s
@@ -484,7 +680,17 @@ private fun ImagePage(
                         translationY = offsetYAnim.value
                         rotationZ = rotationDeg
                     },
-            )
+                )
+            }
+            val tile = regionBitmap
+            if (tile != null && !tile.isRecycled && !isSideways && !isGesturing && settledZoom > 1.6f) {
+                Image(
+                    bitmap = tile.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 }

@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +30,8 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.example.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import vaultline.model.FileCategory
 import java.io.File
 
@@ -43,9 +47,14 @@ fun DiskThumbnail(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val thumbFile = remember(fileId, thumbsDir) {
-        if (isFolder || thumbsDir == null) null
-        else File(thumbsDir, "${fileId.replace("-", "")}.jpg").takeIf { it.exists() && it.length() > 0L }
+    val thumbFile by produceState<File?>(initialValue = null, key1 = fileId, key2 = thumbsDir, key3 = isFolder) {
+        value = if (isFolder || thumbsDir == null) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                File(thumbsDir, "${fileId.replace("-", "")}.jpg").takeIf { it.exists() && it.length() > 0L }
+            }
+        }
     }
     Box(
         modifier = modifier.background(tint.copy(alpha = 0.12f)),

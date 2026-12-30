@@ -48,10 +48,16 @@ class StreamingService : Service() {
         }
         val fileName = intent?.getStringExtra(EXTRA_FILE_NAME).orEmpty().ifBlank { getString(R.string.app_name) }
         val notification = buildNotification(fileName)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            startForeground(NOTIF_ID, notification)
+        val started = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            } else {
+                startForeground(NOTIF_ID, notification)
+            }
+        }.isSuccess
+        if (!started) {
+            stopSelf()
+            return START_NOT_STICKY
         }
         val app = applicationContext as VaultlineApp
         watcherJob?.cancel()

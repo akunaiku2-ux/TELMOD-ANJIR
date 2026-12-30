@@ -1,13 +1,12 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  */
 package vaultline.db
 
 /**
- * DAO tambahan buat tabel V005: antrean downloader HTTP multi-segmen, state torrent & prioritas file, kunci enkripsi opt-in TDE1 yang disegel, plus kursor pemindaian channel biar bisa pause-resume mulus.
+ * DAO tambahan buat tabel V005: antrean downloader HTTP multi-segmen, state torrent plus blob metainfo buat resume, kunci enkripsi opt-in TDE1 yang disegel, dan kursor scan channel biar bisa lanjut tanpa ngulang.
  */
 
 import androidx.sqlite.execSQL
@@ -336,6 +335,13 @@ suspend fun VaultDatabase.loadTorrentBitmask(torrentId: String): ByteArray = wit
     conn.prepare("SELECT piece_bitmask FROM bt_torrents WHERE id = ?").use { s ->
         s.bindText(1, torrentId)
         if (s.step() && !s.isNull(0)) s.getBlob(0) else ByteArray(0)
+    }
+}
+
+suspend fun VaultDatabase.loadTorrentMetainfo(torrentId: String): ByteArray? = withRead { conn ->
+    conn.prepare("SELECT metainfo_blob FROM bt_torrents WHERE id = ?").use { s ->
+        s.bindText(1, torrentId)
+        if (s.step() && !s.isNull(0)) s.getBlob(0) else null
     }
 }
 

@@ -1,13 +1,12 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  */
 package vaultline.tl
 
 /**
- * Definisi TL level transport MTProto: resPQ, DH params, msg_container, ACK, ping, bad_server_salt, sampe GzipCodec yang ngebatasin ukuran ekstrak biar aman dari gzip bomb.
+ * Definisi TL level transport MTProto: resPQ, DH params, msg_container, ACK, ping, bad_server_salt, future_salts, msgs_state_req/info, sampe GzipCodec yang ngebatasin ukuran ekstrak biar aman dari gzip bomb.
  */
 
 import java.io.ByteArrayInputStream
@@ -51,6 +50,11 @@ const val TL_RPC_ANSWER_UNKNOWN: Int = 0x5e2ad36e
 const val TL_RPC_ANSWER_DROPPED_RUNNING: Int = 0xcd78e586L.toInt()
 const val TL_RPC_ANSWER_DROPPED: Int = 0xa43ad8b7L.toInt()
 const val TL_MSG_RESEND_REQ: Int = 0x7d861a08
+const val TL_MSG_RESEND_ANS_REQ: Int = 0x8610baebL.toInt()
+const val TL_MSGS_STATE_REQ: Int = 0xda69fb52L.toInt()
+const val TL_MSGS_STATE_INFO: Int = 0x04deb57d
+const val TL_MSGS_ALL_INFO: Int = 0x8cc0d131L.toInt()
+const val TL_FUTURE_SALT: Int = 0x0949d9dc
 
 object GzipCodec {
     const val MAX_DECOMPRESSED_BYTES: Int = 32 * 1024 * 1024
@@ -345,6 +349,95 @@ class MtNewSessionCreated(
     }
 }
 
+class MtGetFutureSalts(val num: Int) : TlObject {
+    override val constructorId: Int = TL_GET_FUTURE_SALTS
+    override fun serialize(writer: TlWriter) {
+        writer.writeInt(constructorId)
+        writer.writeInt(num.coerceIn(1, 64))
+    }
+}
+
+data class MtFutureSalt(
+    val validSince: Int,
+    val validUntil: Int,
+    val salt: Long,
+) {
+    companion object {
+        /** Decodes bare `future_salt` element inside `future_salts.salts:vector<future_salt>`. */
+        fun decodeBare(reader: TlReader): MtFutureSalt = MtFutureSalt(
+            validSince = reader.readInt(),
+            validUntil = reader.readInt(),
+            salt = reader.readLong(),
+        )
+    }
+}
+
+data class MtFutureSalts(
+    val reqMsgId: Long,
+    val now: Int,
+    val salts: List<MtFutureSalt>,
+) {
+    companion object {
+        const val MAX_SALTS: Int = 64
+
+        fun decodeBody(reader: TlReader): MtFutureSalts {
+            val reqMsgId = reader.readLong()
+            val now = reader.readInt()
+            // Per schemas/mtproto.tl: salts is a BARE vector<future_salt> (no Vector/FutureSalt ctor IDs).
+            val count = reader.readInt()
+            if (count < 0 || count > MAX_SALTS) throw TlException.LengthOutOfRange(count.toLong())
+            val out = ArrayList<MtFutureSalt>(count)
+            repeat(count) {
+                out.add(MtFutureSalt.decodeBare(reader))
+            }
+            return MtFutureSalts(reqMsgId = reqMsgId, now = now, salts = out)
+        }
+    }
+}
+
+class MtMsgsStateReq(val msgIds: List<Long>) : TlObject {
+    override val constructorId: Int = TL_MSGS_STATE_REQ
+    override fun serialize(writer: TlWriter) {
+        writer.writeInt(constructorId)
+        writer.writeVector(msgIds) { w, v -> w.writeLong(v) }
+    }
+
+    companion object {
+        const val MAX_IDS: Int = 8192
+
+        fun decodeBody(reader: TlReader): MtMsgsStateReq {
+            val ids = reader.readVector { it.readLong() }
+            if (ids.size > MAX_IDS) throw TlException.LengthOutOfRange(ids.size.toLong())
+            return MtMsgsStateReq(ids)
+        }
+    }
+}
+
+class MtMsgsStateInfo(val reqMsgId: Long, val info: ByteArray) : TlObject {
+    override val constructorId: Int = TL_MSGS_STATE_INFO
+    override fun serialize(writer: TlWriter) {
+        writer.writeInt(constructorId)
+        writer.writeLong(reqMsgId)
+        writer.writeBytes(info)
+    }
+
+    companion object {
+        fun decodeBody(reader: TlReader): MtMsgsStateInfo = MtMsgsStateInfo(
+            reqMsgId = reader.readLong(),
+            info = reader.readBytes(),
+        )
+    }
+}
+
+class MtMsgsAllInfo(val msgIds: List<Long>, val info: ByteArray) {
+    companion object {
+        fun decodeBody(reader: TlReader): MtMsgsAllInfo = MtMsgsAllInfo(
+            msgIds = reader.readVector { it.readLong() },
+            info = reader.readBytes(),
+        )
+    }
+}
+
 data class MtContainerEntry(val msgId: Long, val seqNo: Int, val body: ByteArray)
 
 object MtContainer {
@@ -374,7 +467,7 @@ object MtContainer {
             val msgId = reader.readLong()
             val seqNo = reader.readInt()
             val len = reader.readInt()
-            if (len < 0 || len > reader.remaining || len > MAX_BYTES) {
+            if (len < 4 || len % 4 != 0 || len > reader.remaining || len > MAX_BYTES) {
                 throw TlException.LengthOutOfRange(len.toLong())
             }
             totalBytes += len.toLong()

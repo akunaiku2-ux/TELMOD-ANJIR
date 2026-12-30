@@ -704,7 +704,10 @@ fun FilesScreen(
     }
 
     state.selectedDetail?.let { detail ->
-        val isTextNote = !detail.item.isFolder && (detail.item.name.endsWith(".md") || detail.item.name.endsWith(".txt"))
+        val isTextNote = !detail.item.isFolder && (
+            detail.item.name.endsWith(".md", ignoreCase = true) ||
+                detail.item.name.endsWith(".txt", ignoreCase = true)
+            )
         ModalBottomSheet(
             onDismissRequest = onDismissDetail,
             shape = RoundedCornerShape(topStart = VaultlineExpressiveShapes.sheetTop, topEnd = VaultlineExpressiveShapes.sheetTop),

@@ -1,13 +1,12 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  */
 package com.example
 
 /**
- * Titik start Application yang ngebangun BundledSQLiteDriver, AndroidKeystoreSealer, streamProvider buat content:// URI, sama nyalain DriveEngine dan WorkManager di background; sekalian nyimpen StateFlow kesiapan engine dan status kunci biometrik biar Activity nggak balapan pas cold launch.
+ * Titik start Application yang ngebangun BundledSQLiteDriver, AndroidKeystoreSealer, streamProvider, DriveEngine, WorkManager, sekaligus mantau event transfer di semua akun aktif buat nyalain TransferService otomatis pas ada job jalan.
  */
 
 import android.app.Application
@@ -16,12 +15,14 @@ import android.os.Build
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.example.platform.AndroidKeystoreSealer
 import com.example.platform.BackgroundWorkScheduler
+import com.example.platform.TransferService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import vaultline.client.MtprotoClientMetadata
 import vaultline.db.VaultDatabase
@@ -29,6 +30,8 @@ import vaultline.engine.AccountEngineManager
 import vaultline.engine.DriveEngine
 import vaultline.engine.LocalStreamProvider
 import vaultline.model.AccountSummary
+import vaultline.model.DriveEvent
+import vaultline.model.JobState
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -134,7 +137,23 @@ class VaultlineApp : Application() {
         engine = bootstrapEngine
         _engineFlow.value = bootstrapEngine
 
+        observeTransferEvents()
         startEngineInit()
+    }
+
+    private fun observeTransferEvents() {
+        appScope.launch {
+            _engineFlow.collectLatest { active ->
+                if (active == null) return@collectLatest
+                active.events.collect { event ->
+                    if (event is DriveEvent.JobStateChanged &&
+                        (event.job.state == JobState.QUEUED || event.job.state == JobState.RUNNING)
+                    ) {
+                        TransferService.start(this@VaultlineApp)
+                    }
+                }
+            }
+        }
     }
 
     fun retryStartup() {

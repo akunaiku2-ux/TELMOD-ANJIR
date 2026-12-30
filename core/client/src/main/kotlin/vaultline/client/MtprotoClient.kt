@@ -1,15 +1,13 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  */
 package vaultline.client
 
 /**
- * Aktor koneksi MTProto per DC + pool multi-DC yang ngurusin handshake DH, initConnection, read/tick loop,
- * auto-reset auth key pas dapet -404, ping keepalive 60 detik, backoff reconnect, sama migrasi DC antar session.
- * Actor loop-nya sengaja selalu ngedrain inbox biar readLoop nggak deadlock waktu handshake, kocak dulu pernah bikin pusing itu.
+ * Aktor koneksi MTProto per DC + pool multi-DC yang ngurusin handshake DH, initConnection, rotasi future_salts,
+ * auto-reset auth key pas dapet -404/AUTH_KEY_INVALID, backoff khusus transport -429/-444/-403, ping keepalive 60 detik, sama migrasi DC antar session.
  */
 
 import kotlinx.coroutines.CancellationException
@@ -120,6 +118,7 @@ class MtprotoDcConnection(
     private val onUpdate: (ByteArray) -> Unit = {},
     private val onLog: (level: String, tag: String, message: String) -> Unit = { _, _, _ -> },
     private val initTimeoutMs: Long = INIT_TIMEOUT_MS,
+    private val isMediaDc: Boolean = false,
 ) {
     private sealed interface ActorEvent {
         data class SessionInput(val gen: Int, val input: Input) : ActorEvent
@@ -134,9 +133,11 @@ class MtprotoDcConnection(
 
     @Volatile
     private var initRpcFailure: MtprotoRpcException? = null
+    private val initRpcFailureGen = AtomicInteger(0)
 
     private val failureCount = AtomicInteger(0)
     private val authKeyResetCount = AtomicInteger(0)
+    private val transportBackoffFloorMs = AtomicLong(0L)
     private val connectionGen = AtomicInteger(0)
     private val requestIdGen = AtomicLong(1L)
     private val pendingRpcs = ConcurrentHashMap<Long, CompletableDeferred<ByteArray>>()
@@ -228,6 +229,29 @@ class MtprotoDcConnection(
                     actorInbox.trySend(ActorEvent.SessionInput(connectionGen.get(), Input.TransportClosed))
                     throw e
                 }
+                RpcAction.SessionDead -> {
+                    if (e.rpcMessage.trim() in setOf("AUTH_KEY_INVALID", "AUTH_KEY_PERM_EMPTY")) {
+                        onLog(
+                            "WARN",
+                            "MTProto",
+                            "${e.rpcMessage} on DC${dcEndpoint.id} ($ownerKind:$ownerId, test=$useTestDc); deleting key and reconnecting",
+                        )
+                        runCatching { sessionStore.delete(ownerKind, ownerId, dcEndpoint.id, useTestDc) }
+                        runCatching { socket?.close() }
+                        actorInbox.trySend(ActorEvent.SessionInput(connectionGen.get(), Input.TransportClosed))
+                    }
+                    throw e
+                }
+                RpcAction.ConnectionNotInited -> {
+                    onLog(
+                        "WARN",
+                        "MTProto",
+                        "${e.rpcMessage} on DC${dcEndpoint.id}; closing socket to re-run invokeWithLayer/initConnection",
+                    )
+                    runCatching { socket?.close() }
+                    actorInbox.trySend(ActorEvent.SessionInput(connectionGen.get(), Input.TransportClosed))
+                    throw e
+                }
                 else -> throw e
             }
         } finally {
@@ -237,13 +261,12 @@ class MtprotoDcConnection(
 
     private suspend fun awaitReady(timeoutMs: Long) {
         val startFailures = failureCount.get()
-        initRpcFailure = null
+        val startInitErrGen = initRpcFailureGen.get()
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             if (stopped) throw EngineError.NetworkUnavailable("Connection to DC${dcEndpoint.id} was closed")
-            initRpcFailure?.let { rpcErr ->
-                initRpcFailure = null
-                throw rpcErr
+            if (initRpcFailureGen.get() != startInitErrGen) {
+                initRpcFailure?.let { throw it }
             }
             if (_state.value == ConnectionState.READY) return
             val seenFailures = failureCount.get()
@@ -253,9 +276,8 @@ class MtprotoDcConnection(
             }
             delay(40L)
         }
-        initRpcFailure?.let { rpcErr ->
-            initRpcFailure = null
-            throw rpcErr
+        if (initRpcFailureGen.get() != startInitErrGen) {
+            initRpcFailure?.let { throw it }
         }
         val detail = lastFailure?.let { " ($it)" }.orEmpty()
         throw EngineError.NetworkUnavailable("Timed out connecting to DC${dcEndpoint.id}$detail")
@@ -280,7 +302,7 @@ class MtprotoDcConnection(
                 sock = connector.connect(dcEndpoint, proxy)
                 socket = sock
 
-                val protocolDcId = if (useTestDc) dcEndpoint.id + 10_000 else dcEndpoint.id
+                val protocolDcId = computeProtocolDcId(dcEndpoint.id, useTestDc = useTestDc, isMediaDc = isMediaDc)
                 val framing = ObfuscatedTransport(
                     dcId = protocolDcId,
                     paddedIntermediate = proxy?.mtProxySecret?.let { it.size == 17 && it[0] == 0xdd.toByte() } == true,
@@ -331,6 +353,7 @@ class MtprotoDcConnection(
                         when (output) {
                             is Output.AuthKeyCreated -> {
                                 handshakeDone = true
+                                authKeyResetCount.set(0)
                                 sessionStore.save(ownerKind, ownerId, dcEndpoint.id, output.record, useTestDc)
                                 onLog("INFO", "MTProto", "Auth key created for DC${dcEndpoint.id} (test=$useTestDc)")
                                 beginInitIfNeeded()
@@ -379,12 +402,22 @@ class MtprotoDcConnection(
                                 failureCount.incrementAndGet()
                                 fatalReason = msg
                                 transportClosed = true
+                                break
                             }
                             val outputs = proto.handle(event.input)
-                            applyOutputs(outputs, sock, framing) { output ->
+                            val saltRefreshOutputs = if (event.input is Input.Tick &&
+                                _state.value == ConnectionState.READY &&
+                                proto.needsFutureSalts()
+                            ) {
+                                proto.requestFutureSalts(num = 64, nowMs = event.input.nowMs)
+                            } else {
+                                emptyList()
+                            }
+                            applyOutputs(outputs + saltRefreshOutputs, sock, framing) { output ->
                                 when (output) {
                                     is Output.AuthKeyCreated -> {
                                         handshakeDone = true
+                                        authKeyResetCount.set(0)
                                         sessionStore.save(ownerKind, ownerId, dcEndpoint.id, output.record, useTestDc)
                                         onLog("INFO", "MTProto", "Auth key created for DC${dcEndpoint.id} (test=$useTestDc)")
                                         beginInitIfNeeded()
@@ -442,6 +475,7 @@ class MtprotoDcConnection(
                                             initRequestId = null
                                             lastFailure = "initConnection RPC ${output.code}: $safeMsg"
                                             initRpcFailure = MtprotoRpcException(output.code, output.message)
+                                            initRpcFailureGen.incrementAndGet()
                                             failureCount.incrementAndGet()
                                             transportClosed = true
                                         } else {
@@ -523,7 +557,8 @@ class MtprotoDcConnection(
                 if (!stopped) _state.value = ConnectionState.DISCONNECTED
             }
             if (!parentScope.isActive || stopped) break
-            val backoffMs = computeBackoffMs(reconnectAttempt++)
+            val floorMs = transportBackoffFloorMs.getAndSet(0L)
+            val backoffMs = maxOf(computeBackoffMs(reconnectAttempt++), floorMs)
             delay(backoffMs)
         }
     }
@@ -567,9 +602,23 @@ class MtprotoDcConnection(
                             lastFailure = msg
                             failureCount.incrementAndGet()
                             onLog("ERROR", "MTProto", "DC${dcEndpoint.id} $msg")
-                            if (frame.code == -404 && authKeyResetCount.compareAndSet(0, 1)) {
-                                onLog("WARN", "MTProto", "Clearing rejected auth key (-404) for $ownerKind:$ownerId DC${dcEndpoint.id} (test=$useTestDc)")
-                                runCatching { sessionStore.delete(ownerKind, ownerId, dcEndpoint.id, useTestDc) }
+                            when (frame.code) {
+                                -404 -> if (authKeyResetCount.compareAndSet(0, 1)) {
+                                    onLog("WARN", "MTProto", "Clearing rejected auth key (-404) for $ownerKind:$ownerId DC${dcEndpoint.id} (test=$useTestDc)")
+                                    runCatching { sessionStore.delete(ownerKind, ownerId, dcEndpoint.id, useTestDc) }
+                                }
+                                -429 -> {
+                                    transportBackoffFloorMs.set(5_000L)
+                                    onLog("WARN", "MTProto", "Transport flood (-429) on DC${dcEndpoint.id}; backing off >=5s")
+                                }
+                                -444 -> {
+                                    transportBackoffFloorMs.set(10_000L)
+                                    onLog("ERROR", "MTProto", "Invalid DC (-444) reported by DC${dcEndpoint.id}; backing off >=10s")
+                                }
+                                -403 -> {
+                                    transportBackoffFloorMs.set(10_000L)
+                                    onLog("ERROR", "MTProto", "Transport forbidden (-403) on DC${dcEndpoint.id}; check proxy/secret; backing off >=10s")
+                                }
                             }
                             actorInbox.trySend(ActorEvent.SessionInput(gen, Input.TransportClosed))
                             return
@@ -667,6 +716,12 @@ class MtprotoDcConnection(
         private const val PING_TIMEOUT_MS = 15_000L
         private const val FAST_FAIL_ATTEMPTS = 2
 
+        fun computeProtocolDcId(dcId: Int, useTestDc: Boolean, isMediaDc: Boolean): Int {
+            val abs = kotlin.math.abs(dcId)
+            val envId = if (useTestDc) abs + 10_000 else abs
+            return if (isMediaDc) -envId else envId
+        }
+
         fun computeBackoffMs(attempt: Int): Long {
             val base = 500L shl attempt.coerceAtMost(6)
             val capped = base.coerceAtMost(30_000L)
@@ -695,6 +750,8 @@ class MtprotoClientPool(
     private val connections = ConcurrentHashMap<String, MtprotoDcConnection>()
     private val learnedProdDcs = ConcurrentHashMap<Int, DcEndpoint>()
     private val learnedTestDcs = ConcurrentHashMap<Int, DcEndpoint>()
+    private val learnedProdMediaDcs = ConcurrentHashMap<Int, DcEndpoint>()
+    private val learnedTestMediaDcs = ConcurrentHashMap<Int, DcEndpoint>()
 
     fun endpointFor(dcId: Int): DcEndpoint {
         val isTest = useTestDcProvider()
@@ -704,11 +761,24 @@ class MtprotoClientPool(
         return list.firstOrNull { it.id == dcId } ?: list.first()
     }
 
+    fun mediaEndpointFor(dcId: Int): DcEndpoint? {
+        val isTest = useTestDcProvider()
+        val learnedMedia = if (isTest) learnedTestMediaDcs else learnedProdMediaDcs
+        return learnedMedia[dcId]
+    }
+
     private fun updateLearnedEndpoints(cfg: TgDcConfig) {
         val target = if (cfg.testMode) learnedTestDcs else learnedProdDcs
+        val mediaTarget = if (cfg.testMode) learnedTestMediaDcs else learnedProdMediaDcs
         for (opt in cfg.dcOptions) {
-            if (!opt.ipv6 && !opt.mediaOnly && !opt.cdn && opt.id in 1..5 && opt.port in 1..65535 && opt.ipAddress.isNotBlank()) {
-                target.putIfAbsent(opt.id, DcEndpoint(opt.id, opt.ipAddress, opt.port))
+            if (!opt.ipv6 && !opt.cdn && !opt.tcpoOnly && opt.id in 1..5 && opt.port in 1..65535 && opt.ipAddress.isNotBlank()) {
+                val dest = if (opt.mediaOnly) mediaTarget else target
+                val ep = DcEndpoint(opt.id, opt.ipAddress, opt.port)
+                if (opt.isStatic) {
+                    dest[opt.id] = ep
+                } else {
+                    dest.putIfAbsent(opt.id, ep)
+                }
             }
         }
     }
@@ -746,6 +816,7 @@ class MtprotoClientPool(
         methodFamily: String = "rpc",
         lane: String = "ctrl",
         allowExportAuth: Boolean = true,
+        authHomeDc: Int? = null,
     ): R = invokeWithMigrationDetailed(
         ownerKind = ownerKind,
         ownerId = ownerId,
@@ -754,6 +825,7 @@ class MtprotoClientPool(
         methodFamily = methodFamily,
         lane = lane,
         allowExportAuth = allowExportAuth,
+        authHomeDc = authHomeDc,
     ).value
 
     suspend fun <R> invokeWithMigrationDetailed(
@@ -765,27 +837,54 @@ class MtprotoClientPool(
         lane: String = "ctrl",
         allowExportAuth: Boolean = true,
         maxHops: Int = 3,
+        authHomeDc: Int? = null,
     ): MigratedResult<R> {
         var currentDc = homeDc
+        val importedDcs = HashSet<Int>()
+        val exportableMigrateKinds = setOf("FILE", "USER", "STATS")
         repeat(maxHops + 1) { hop ->
             try {
                 val res = connection(ownerKind, ownerId, currentDc, lane).invoke(function, methodFamily)
                 return MigratedResult(dcId = currentDc, value = res)
             } catch (e: MtprotoRpcException) {
                 val action = e.action
-                if (action is RpcAction.MigrateDc && action.dcId != currentDc && hop < maxHops) {
-                    val targetDc = action.dcId
-                    onLog("INFO", "MTProto", "Migrating $methodFamily (${action.kind}_MIGRATE) from DC$currentDc to DC$targetDc")
-                    if (allowExportAuth && ownerKind == "user" && ownerId != 0L) {
-                        val exportedRaw = connection("user", ownerId, currentDc, "ctrl")
-                            .invoke(ApiFunctions.authExportAuthorization(targetDc), "auth")
+                when {
+                    action is RpcAction.MigrateDc && action.dcId != currentDc && hop < maxHops -> {
+                        val targetDc = action.dcId
+                        onLog("INFO", "MTProto", "Migrating $methodFamily (${action.kind}_MIGRATE) from DC$currentDc to DC$targetDc")
+                        val sourceDc = authHomeDc ?: currentDc
+                        if (allowExportAuth &&
+                            ownerKind == "user" &&
+                            ownerId != 0L &&
+                            action.kind in exportableMigrateKinds &&
+                            sourceDc != targetDc &&
+                            importedDcs.add(targetDc)
+                        ) {
+                            val exportedRaw = connection("user", ownerId, sourceDc, "ctrl")
+                                .invoke(ApiFunctions.authExportAuthorization(targetDc), "auth")
+                            val exported = TgAuthExportedResult.decode(exportedRaw)
+                            connection("user", ownerId, targetDc, "ctrl")
+                                .invoke(ApiFunctions.authImportAuthorization(exported.id, exported.bytes), "auth")
+                        }
+                        currentDc = targetDc
+                    }
+                    action is RpcAction.SessionDead &&
+                        e.rpcMessage.equals("AUTH_KEY_UNREGISTERED", ignoreCase = true) &&
+                        allowExportAuth &&
+                        ownerKind == "user" &&
+                        ownerId != 0L &&
+                        authHomeDc != null &&
+                        authHomeDc != currentDc &&
+                        hop < maxHops &&
+                        importedDcs.add(currentDc) -> {
+                        onLog("INFO", "MTProto", "Exporting auth from DC$authHomeDc to DC$currentDc after AUTH_KEY_UNREGISTERED")
+                        val exportedRaw = connection("user", ownerId, authHomeDc, "ctrl")
+                            .invoke(ApiFunctions.authExportAuthorization(currentDc), "auth")
                         val exported = TgAuthExportedResult.decode(exportedRaw)
-                        connection("user", ownerId, targetDc, "ctrl")
+                        connection("user", ownerId, currentDc, "ctrl")
                             .invoke(ApiFunctions.authImportAuthorization(exported.id, exported.bytes), "auth")
                     }
-                    currentDc = targetDc
-                } else {
-                    throw e
+                    else -> throw e
                 }
             }
         }

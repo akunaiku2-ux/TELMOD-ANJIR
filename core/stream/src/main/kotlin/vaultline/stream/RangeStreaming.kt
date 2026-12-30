@@ -216,6 +216,10 @@ class LoopbackRangeServer(
                 lastActivityAtMs.set(clockMs())
                 try {
                     client.soTimeout = 15_000
+                    runCatching {
+                        client.tcpNoDelay = true
+                        client.sendBufferSize = 256 * 1024
+                    }
                     handleClient(client)
                 } catch (_: Throwable) {
                     // Never allow a socket/stream failure to escape onto a pool thread and kill the app process.
@@ -257,7 +261,7 @@ class LoopbackRangeServer(
             if (colon > 0) headers[line.substring(0, colon).trim().lowercase()] = line.substring(colon + 1).trim()
         }
         val host = headers["host"].orEmpty()
-        if (!host.startsWith("127.0.0.1") && !host.startsWith("localhost")) {
+        if (!isAllowedLoopbackHostHeader(host)) {
             writeStatus(out, 403, "Forbidden")
             return
         }
@@ -402,11 +406,15 @@ class LoopbackRangeServer(
             "avi" -> "video/x-msvideo"
             "ts", "m2ts" -> "video/mp2t"
             "3gp" -> "video/3gpp"
+            "3g2" -> "video/3gpp2"
+            "mpg", "mpeg", "m2v" -> "video/mpeg"
+            "ogv" -> "video/ogg"
             "flv" -> "video/x-flv"
             "wmv" -> "video/x-ms-wmv"
             "mp3" -> "audio/mpeg"
             "m4a", "aac" -> "audio/mp4"
             "flac" -> "audio/flac"
+            "mka" -> "audio/x-matroska"
             "ogg", "opus" -> "audio/ogg"
             "wav" -> "audio/wav"
             "wma" -> "audio/x-ms-wma"
@@ -416,8 +424,9 @@ class LoopbackRangeServer(
             "webp" -> "image/webp"
             "gif" -> "image/gif"
             "bmp" -> "image/bmp"
-            "heic", "heif" -> "image/heic"
+            "heic", "heif", "heix" -> "image/heic"
             "avif" -> "image/avif"
+            "jxl" -> "image/jxl"
             "pdf" -> "application/pdf"
             "txt", "log", "ini", "cfg" -> "text/plain; charset=utf-8"
             "md", "markdown" -> "text/markdown; charset=utf-8"
@@ -483,6 +492,31 @@ class LoopbackRangeServer(
     }
 
     companion object {
-        const val MAX_CONNECTIONS: Int = 8
+        const val MAX_CONNECTIONS: Int = 16
+
+        internal fun isAllowedLoopbackHostHeader(rawHost: String): Boolean {
+            val host = rawHost.trim().lowercase()
+            if (host.isEmpty()) return false
+            val (name, portStr) = if (host.startsWith("[")) {
+                val close = host.indexOf(']')
+                if (close < 0) return false
+                val bracketed = host.substring(0, close + 1)
+                val rest = host.substring(close + 1)
+                if (rest.isEmpty()) bracketed to null
+                else if (rest.startsWith(":")) bracketed to rest.substring(1)
+                else return false
+            } else {
+                val colon = host.indexOf(':')
+                if (colon < 0) host to null
+                else if (host.indexOf(':', colon + 1) >= 0) return false
+                else host.substring(0, colon) to host.substring(colon + 1)
+            }
+            if (name != "127.0.0.1" && name != "localhost" && name != "[::1]") return false
+            if (portStr != null) {
+                val p = portStr.toIntOrNull() ?: return false
+                if (p !in 1..65535 || portStr != p.toString()) return false
+            }
+            return true
+        }
     }
 }

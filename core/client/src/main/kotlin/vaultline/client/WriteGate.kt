@@ -1,8 +1,7 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  */
 package vaultline.client
 
@@ -31,6 +30,7 @@ import vaultline.tl.TL_CHANNELS_GET_MESSAGES
 import vaultline.tl.TL_CHANNELS_GET_PARTICIPANT
 import vaultline.tl.TL_CHANNELS_GET_PARTICIPANTS
 import vaultline.tl.TL_CHANNELS_INVITE_TO_CHANNEL
+import vaultline.tl.TL_GET_FUTURE_SALTS
 import vaultline.tl.TL_HELP_GET_APP_CONFIG
 import vaultline.tl.TL_HELP_GET_CONFIG
 import vaultline.tl.TL_HELP_GET_NEAREST_DC
@@ -63,6 +63,7 @@ object WriteGate {
         TL_PING,
         TL_PING_DELAY_DISCONNECT,
         TL_RPC_DROP_ANSWER,
+        TL_GET_FUTURE_SALTS,
         TL_HELP_GET_CONFIG,
         TL_HELP_GET_NEAREST_DC,
         TL_HELP_GET_APP_CONFIG,

@@ -1,8 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
 <!--
   @license
   Copyright 2027 Sikik AAAA x CPPxCBBxADB
-  Apache-2.0
-  AMAN AAAA KETUAAA
+  SPDX-License-Identifier: Apache-2.0
 
   Versi bahasa Indonesia dari semua string UI Vaultline; kalau lu nambah satu key di sini, jangan lupa pasangan Inggrisnya juga biar StringsParityTest tetep gacor.
 -->
@@ -458,6 +458,25 @@
     <string name="player_open_with_other">Buka dengan Aplikasi Lain</string>
     <string name="player_open_external_vlc">Buka dengan Pemutar Eksternal (VLC/MPV)</string>
     <string name="player_codec_error_title">Codec Tidak Didukung atau Error Stream</string>
+    <string name="player_engine_title">Engine Pemutar</string>
+    <string name="player_engine_exo">ExoPlayer (Media3)</string>
+    <string name="player_engine_exo_desc">Subtitle lengkap (.srt/.ass/.vtt), buffering halus, dan pemilihan trek adaptif.</string>
+    <string name="player_engine_native">Vaultline Native (MediaCodec)</string>
+    <string name="player_engine_native_desc">Decode hardware langsung ke SurfaceView resolusi penuh tanpa library tambahan.</string>
+    <string name="player_decoder_pref_title">Utamakan Decoder Software</string>
+    <string name="player_decoder_hw_active">Decoder hardware dulu (disarankan untuk 4K/HDR)</string>
+    <string name="player_decoder_sw_active">Decoder software dulu (fallback c2.android / OMX.google)</string>
+    <string name="player_native_honest_note">Hanya memakai codec bawaan Android. Format yang tidak didukung perangkat ini (mis. DTS, TrueHD, WMV, atau font ASS bergaya khusus) tetap memerlukan pemutar eksternal seperti VLC atau mpv.</string>
+    <string name="player_try_native_engine">Coba Native</string>
+    <string name="player_try_exo_engine">Coba ExoPlayer</string>
+    <string name="player_stream_info_title">Info Stream &amp; Decoder</string>
+    <string name="player_info_engine">Engine</string>
+    <string name="player_info_resolution">Resolusi</string>
+    <string name="player_info_video_codec">Codec Video</string>
+    <string name="player_info_decoder">Decoder Video</string>
+    <string name="player_info_bitrate">Bitrate</string>
+    <string name="player_info_audio">Audio</string>
+    <string name="player_info_audio_decoder">Decoder Audio</string>
 
     <string name="action_rotate">Putar 90°</string>
     <string name="action_share">Bagikan</string>
@@ -466,11 +485,13 @@
     <string name="action_load_preview">Muat Pratinjau</string>
     <string name="image_save_gallery">Simpan ke Galeri</string>
     <string name="image_set_cover">Jadikan Sampul Thumbnail</string>
+    <string name="image_load_failed">Gagal memuat gambar</string>
     <string name="msg_saved_to_device">Tersimpan ke penyimpanan perangkat</string>
     <string name="msg_preview_loaded">Pratinjau berhasil dimuat</string>
     <string name="msg_preview_unavailable">Pratinjau ringan tidak tersedia untuk berkas ini</string>
 
     <string name="pdf_page_counter">Halaman %1$d / %2$d</string>
+    <string name="pdf_page_cd">Halaman %1$d</string>
     <string name="pdf_toggle_mode">Ganti mode vertikal / halaman</string>
     <string name="pdf_jump_title">Lompat ke Halaman</string>
     <string name="pdf_jump_hint">Halaman (1–%1$d)</string>
@@ -615,4 +636,80 @@
     <string name="settings_theme_auto">Sistem</string>
     <string name="theme_summary_label">%1$s · %2$s</string>
     <string name="action_save_changes">Simpan Perubahan</string>
+    <string name="proxy_label_field">Label</string>
+    <string name="proxy_host_field">Host</string>
+    <string name="proxy_port_field">Port</string>
+    <string name="action_copy_logs">Salin Log</string>
+    <string name="text_edit_large_disabled">Edit dinonaktifkan untuk berkas yang lebih besar dari bagian yang dimuat.</string>
+    <string name="archive_preview_empty">Tidak ada isi yang dapat dipratinjau di berkas ini.</string>
+    <string name="archive_preview_error">Gagal memuat pratinjau: %1$s</string>
+    <string name="torrent_more_files">+%1$d berkas lainnya</string>
+    <string name="msg_backup_save_failed">Gagal menyimpan berkas cadangan.</string>
+    <string name="msg_file_too_large">Berkas terpilih melebihi batas %1$d MiB.</string>
+    <string name="msg_biometric_unavailable">Kunci layar atau biometrik belum aktif. Aktifkan di Pengaturan Android untuk perlindungan kunci aplikasi.</string>
+    <string name="msg_biometric_failed">Autentikasi gagal. Silakan coba lagi.</string>
+    <string name="backup_run_now">Jalankan Backup Sekarang</string>
+    <string name="backup_ran_result">Mengantre %1$d berkas, melewati %2$d duplikat</string>
+    <string name="backup_readonly_skip">Mode Aman aktif. Buka akses tulis untuk menjalankan backup.</string>
+    <string name="backup_auth_required">Masuk ke Telegram sebelum menjalankan backup.</string>
+    <string name="shares_copy_hash_cd">Salin hash token tersensor</string>
+    <string name="shares_hash_copied_notice">Pratinjau hash tersensor disalin (token asli tidak disimpan di perangkat)</string>
+    <string name="home_chip_bots">Bot</string>
+    <string name="home_chip_sync">Sinkron</string>
+    <string name="home_chip_trash">Sampah</string>
+    <string name="downloads_resume">Lanjutkan</string>
+    <string name="verdict_passed">Lulus</string>
+    <string name="verdict_warnings">Ada peringatan</string>
+    <string name="verdict_failed">Gagal</string>
+    <string name="msg_workers_cooldown">Worker sedang jeda (%1$dd)</string>
+    <string name="msg_clock_skew">Selisih jam %1$dd</string>
+    <string name="msg_low_disk_space">Ruang penyimpanan menipis</string>
+    <string name="msg_folder_created">Folder dibuat</string>
+    <string name="msg_note_saved">Catatan disimpan</string>
+    <string name="msg_renamed">Nama diubah</string>
+    <string name="msg_moved">Dipindahkan</string>
+    <string name="msg_copied_items">Disalin</string>
+    <string name="msg_moved_trash">Dipindahkan ke sampah</string>
+    <string name="msg_restored">Dipulihkan</string>
+    <string name="msg_queued_purge">Diantrekan untuk hapus permanen</string>
+    <string name="msg_purge_cancelled">Penghapusan dibatalkan</string>
+    <string name="msg_cover_updated">Sampul diperbarui</string>
+    <string name="msg_upload_queued">Unggahan diantrekan</string>
+    <string name="msg_download_queued">Unduhan diantrekan</string>
+    <string name="msg_api_creds_sealed">Kredensial API diamankan</string>
+    <string name="msg_switched_test_dc">Beralih ke Telegram Test DC</string>
+    <string name="msg_switched_prod_dc">Beralih ke Telegram Production DC</string>
+    <string name="msg_signed_out">Berhasil keluar</string>
+    <string name="msg_import_verdict">%1$s (%2$d berkas)</string>
+    <string name="msg_samples_passed">Verifikasi sampel lulus</string>
+    <string name="msg_samples_issues">Verifikasi sampel menemukan masalah</string>
+    <string name="msg_backfilled_parts">Melengkapi %1$d bagian</string>
+    <string name="msg_write_unlocked">Mode tulis dibuka</string>
+    <string name="msg_readonly_enabled">Mode baca-saja diaktifkan</string>
+    <string name="msg_bot_added">Bot ditambahkan</string>
+    <string name="msg_bot_removed">Bot dihapus; demote otomatis diantrekan</string>
+    <string name="msg_preset_applied">Preset diterapkan</string>
+    <string name="msg_rate_updated">Kecepatan diperbarui</string>
+    <string name="msg_health_check_done">Cek kesehatan selesai</string>
+    <string name="msg_channel_created">Channel dibuat</string>
+    <string name="msg_share_revoked">Tautan berbagi dicabut</string>
+    <string name="msg_sync_refreshed">Status sinkronisasi diperbarui</string>
+    <string name="msg_snapshot_exported">Snapshot diekspor</string>
+    <string name="msg_snapshot_loaded">Memuat %1$d operasi dari snapshot</string>
+    <string name="msg_backup_rule_saved">Aturan backup disimpan</string>
+    <string name="msg_backup_rule_deleted">Aturan backup dihapus</string>
+    <string name="msg_cache_cleared">Cache dibersihkan</string>
+    <string name="msg_proxy_saved">Proxy disimpan</string>
+    <string name="msg_proxy_deleted">Proxy dihapus</string>
+    <string name="msg_logs_cleared">Log dibersihkan</string>
+    <string name="msg_http_queued">Unduhan HTTP diantrekan</string>
+    <string name="msg_magnet_added">Magnet ditambahkan</string>
+    <string name="msg_torrent_started">Torrent dimulai</string>
+    <string name="msg_torrent_paused">Torrent dijeda</string>
+    <string name="msg_torrent_resumed">Torrent dilanjutkan</string>
+    <string name="msg_torrent_resume_unavailable">Tidak dapat melanjutkan: metadata torrent tidak tersimpan</string>
+    <string name="msg_torrent_cancelled">Torrent dibatalkan</string>
+    <string name="msg_imported_channel_items">Mengimpor %1$d berkas dari channel</string>
+    <string name="msg_tde1_created">Kunci TDE1 dibuat</string>
+    <string name="msg_imported_config_entries">Mengimpor %1$d entri konfigurasi</string>
 </resources>

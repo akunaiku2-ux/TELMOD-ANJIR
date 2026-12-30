@@ -1,13 +1,12 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  */
 package com.example.platform
 
 /**
- * Foreground Service bertipe dataSync yang jagain transfer upload/download biar nggak dibabat OS, lengkap sama notifikasi Pause All/Cancel All dan handler onTimeout biar kalau waktu FGS habis semua job dijeda dengan rapi (PAUSED by system).
+ * Foreground Service dataSync yang ngawal transfer biar nggak dibunuh OS, udah pakai guard startForeground, watcher otomatis yang berentiin notifikasi pas antrean kosong, handler onTimeout rapi, sama helper start() yang aman dipanggil dari mana aja.
  */
 
 import android.app.NotificationChannel
@@ -20,18 +19,24 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.VaultlineApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import vaultline.model.JobState
 import vaultline.model.PauseReason
 
 class TransferService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var watcherJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -42,10 +47,16 @@ class TransferService : Service() {
         val app = applicationContext as VaultlineApp
         val nm = getSystemService(NotificationManager::class.java)
         val initialNotification = buildNotification(getString(R.string.transfer_notification_title), hasPaused = false)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIF_ID, initialNotification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            startForeground(NOTIF_ID, initialNotification)
+        val promoted = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIF_ID, initialNotification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            } else {
+                startForeground(NOTIF_ID, initialNotification)
+            }
+        }.isSuccess
+        if (!promoted) {
+            stopSelf(startId)
+            return START_NOT_STICKY
         }
         when (intent?.action) {
             ACTION_PAUSE_ALL -> {
@@ -63,17 +74,51 @@ class TransferService : Service() {
             ACTION_CANCEL_ALL -> {
                 serviceScope.launch {
                     app.engine.jobs().forEach { app.engine.cancelJob(it.id) }
+                    stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
+                }
+                return START_NOT_STICKY
+            }
+        }
+        startWatcher(app, nm)
+        return START_NOT_STICKY
+    }
+
+    private fun startWatcher(app: VaultlineApp, nm: NotificationManager) {
+        if (watcherJob?.isActive == true) return
+        watcherJob = serviceScope.launch {
+            var idleTicks = 0
+            while (isActive) {
+                delay(2_000L)
+                val jobs = runCatching { app.engine.jobs() }.getOrDefault(emptyList())
+                val activeCount = jobs.count {
+                    it.state == JobState.QUEUED || it.state == JobState.RUNNING || it.state == JobState.VERIFYING
+                }
+                val pausedCount = jobs.count { it.state == JobState.PAUSED }
+                if (activeCount == 0 && pausedCount == 0) {
+                    idleTicks++
+                    if (idleTicks >= 2) {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                        break
+                    }
+                } else {
+                    idleTicks = 0
+                    val allPaused = activeCount == 0 && pausedCount > 0
+                    val text = getString(
+                        if (allPaused) R.string.transfers_state_paused_user else R.string.transfer_notification_title,
+                    )
+                    nm.notify(NOTIF_ID, buildNotification(text, hasPaused = allPaused))
                 }
             }
         }
-        return START_NOT_STICKY
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
         val app = applicationContext as VaultlineApp
         serviceScope.launch {
             app.engine.jobs().forEach { app.engine.pauseJob(it.id, PauseReason.SYSTEM) }
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf(startId)
         }
     }
@@ -81,6 +126,7 @@ class TransferService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        watcherJob?.cancel()
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -142,6 +188,13 @@ class TransferService : Service() {
         const val ACTION_PAUSE_ALL = "vaultline.action.PAUSE_ALL"
         const val ACTION_RESUME_ALL = "vaultline.action.RESUME_ALL"
         const val ACTION_CANCEL_ALL = "vaultline.action.CANCEL_ALL"
+
+        fun start(context: Context) {
+            runCatching {
+                ensureChannel(context)
+                ContextCompat.startForegroundService(context, Intent(context, TransferService::class.java))
+            }
+        }
 
         fun ensureChannel(context: Context) {
             val nm = context.getSystemService(NotificationManager::class.java)

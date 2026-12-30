@@ -12,8 +12,15 @@ package com.example.ui.screens
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -444,6 +451,7 @@ fun EncryptionWizardScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val ioScope = rememberCoroutineScope()
     var label by remember { mutableStateOf("") }
     var hint by remember { mutableStateOf("") }
     var passphrase by remember { mutableStateOf("") }
@@ -456,8 +464,16 @@ fun EncryptionWizardScreen(
         val blob = pendingSaveBlob
         pendingSaveBlob = null
         if (uri != null && blob != null) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { it.write(blob) }
+            ioScope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val out = context.contentResolver.openOutputStream(uri)
+                            ?: error("Output stream unavailable")
+                        out.use { it.write(blob) }
+                    }.isSuccess
+                }
+                val msg = if (ok) R.string.msg_saved else R.string.msg_backup_save_failed
+                Toast.makeText(context, context.getString(msg), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -693,15 +709,28 @@ fun AddDownloadDialog(
     var sequential by remember { mutableStateOf(false) }
     var autoStopSeeding by remember { mutableStateOf(true) }
 
+    val ioScope = rememberCoroutineScope()
     val torrentPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            }.getOrNull()?.let { bytes ->
-                pickedTorrentBytes = bytes
-                pickedTorrentName = uri.lastPathSegment?.substringAfterLast('/') ?: "selected.torrent"
+            ioScope.launch {
+                val maxBytes = 16 * 1024 * 1024
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { readBoundedBytes(it, maxBytes) }
+                    }
+                }
+                result.onSuccess { bytes ->
+                    if (bytes == null) {
+                        Toast.makeText(context, context.getString(R.string.msg_file_too_large, 16), Toast.LENGTH_SHORT).show()
+                    } else if (bytes.isNotEmpty()) {
+                        pickedTorrentBytes = bytes
+                        pickedTorrentName = uri.lastPathSegment?.substringAfterLast('/') ?: "selected.torrent"
+                    }
+                }.onFailure { err ->
+                    Toast.makeText(context, "${context.getString(R.string.error_generic_prefix)} ${err.message.orEmpty()}", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
@@ -1092,6 +1121,7 @@ fun EncryptedConfigCard(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val ioScope = rememberCoroutineScope()
     var passphrase by remember { mutableStateOf("") }
     var includeProxies by remember { mutableStateOf(true) }
     var pendingExportBlob by remember { mutableStateOf<ByteArray?>(null) }
@@ -1102,8 +1132,16 @@ fun EncryptedConfigCard(
         val blob = pendingExportBlob
         pendingExportBlob = null
         if (uri != null && blob != null) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { it.write(blob) }
+            ioScope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val out = context.contentResolver.openOutputStream(uri)
+                            ?: error("Output stream unavailable")
+                        out.use { it.write(blob) }
+                    }.isSuccess
+                }
+                val msg = if (ok) R.string.config_exported_ok else R.string.msg_backup_save_failed
+                Toast.makeText(context, context.getString(msg), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -1112,11 +1150,24 @@ fun EncryptedConfigCard(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null && passphrase.length >= 8) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            }.getOrNull()?.let { blob ->
-                onImportConfig(blob, passphrase.toCharArray())
-                passphrase = ""
+            val pwChars = passphrase.toCharArray()
+            ioScope.launch {
+                val maxBytes = 8 * 1024 * 1024
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { readBoundedBytes(it, maxBytes) }
+                    }
+                }
+                result.onSuccess { blob ->
+                    if (blob == null) {
+                        Toast.makeText(context, context.getString(R.string.msg_file_too_large, 8), Toast.LENGTH_SHORT).show()
+                    } else if (blob.isNotEmpty()) {
+                        onImportConfig(blob, pwChars)
+                        passphrase = ""
+                    }
+                }.onFailure { err ->
+                    Toast.makeText(context, "${context.getString(R.string.error_generic_prefix)} ${err.message.orEmpty()}", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
@@ -1195,4 +1246,18 @@ fun EncryptedConfigCard(
             }
         }
     }
+}
+
+private fun readBoundedBytes(input: InputStream, maxBytes: Int): ByteArray? {
+    val out = ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    var total = 0
+    while (true) {
+        val read = input.read(buf)
+        if (read <= 0) break
+        total += read
+        if (total > maxBytes) return null
+        out.write(buf, 0, read)
+    }
+    return out.toByteArray()
 }

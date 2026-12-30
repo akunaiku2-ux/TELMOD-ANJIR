@@ -124,6 +124,7 @@ fun InAppArchiveAndDocPreview(
     var entries by remember(file.id) { mutableStateOf<List<ZipPreviewEntry>>(emptyList()) }
     var textSnippet by remember(file.id) { mutableStateOf<String?>(null) }
     var loading by remember(file.id) { mutableStateOf(!isExternalOnly && file.sizeBytes <= 64L * 1024L * 1024L) }
+    var errorMsg by remember(file.id) { mutableStateOf<String?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(file.id) {
@@ -131,6 +132,7 @@ fun InAppArchiveAndDocPreview(
             loading = false
             return@LaunchedEffect
         }
+        errorMsg = null
         runCatching {
             val cached = engine.downloadFileToCache(file.id, CacheCategory.DOCS, file.name)
             localFile = cached
@@ -147,6 +149,8 @@ fun InAppArchiveAndDocPreview(
                     textSnippet = extractEpubTextSnippet(cached)
                 }
             }
+        }.onFailure { err ->
+            errorMsg = err.message?.takeIf { it.isNotBlank() } ?: err::class.java.simpleName
         }
         loading = false
     }
@@ -237,7 +241,58 @@ fun InAppArchiveAndDocPreview(
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     VaultlineLoadingIndicator()
                 }
+            } else if (errorMsg != null && entries.isEmpty() && textSnippet.isNullOrBlank()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.FolderZip,
+                            contentDescription = null,
+                            modifier = Modifier.size(44.dp),
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                        Text(
+                            text = stringResource(R.string.archive_preview_error, errorMsg.orEmpty()),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(onClick = { onDownload(file) }) { Text(stringResource(R.string.action_download)) }
+                            Button(onClick = { onOpenExternal(file, localFile) }) { Text(stringResource(R.string.player_open_with_other)) }
+                        }
+                    }
+                }
             } else {
+                if (coverBytes == null && textSnippet.isNullOrBlank() && entries.isEmpty()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(Icons.Outlined.FolderZip, contentDescription = null, modifier = Modifier.size(44.dp))
+                            Text(
+                                text = stringResource(R.string.archive_preview_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(onClick = { onDownload(file) }) { Text(stringResource(R.string.action_download)) }
+                                Button(onClick = { onOpenExternal(file, localFile) }) { Text(stringResource(R.string.player_open_with_other)) }
+                            }
+                        }
+                    }
+                }
                 if (!textSnippet.isNullOrBlank()) {
                     Text(stringResource(R.string.archive_text_preview), style = MaterialTheme.typography.labelLarge)
                     Surface(

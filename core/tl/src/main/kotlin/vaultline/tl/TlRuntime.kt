@@ -122,6 +122,7 @@ class TlReader(private val data: ByteArray, offset: Int = 0, length: Int = data.
                 ((data[pos + 1].toInt() and 0xFF) shl 8) or
                 ((data[pos + 2].toInt() and 0xFF) shl 16)
             pos += 3
+            if (len < 254) throw TlException.LengthOutOfRange(len.toLong())
             headerSize = 4
         } else {
             throw TlException.LengthOutOfRange(first.toLong())
@@ -154,7 +155,7 @@ class TlReader(private val data: ByteArray, offset: Int = 0, length: Int = data.
 
     fun <T> readBareVector(elementDecoder: TlDecoder<T>): List<T> {
         val count = readInt()
-        if (count < 0 || count.toLong() > remaining.toLong()) {
+        if (count < 0 || count.toLong() * 4L > remaining.toLong()) {
             throw TlException.LengthOutOfRange(count.toLong())
         }
         enterContainer()
