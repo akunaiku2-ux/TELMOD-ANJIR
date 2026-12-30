@@ -1005,11 +1005,15 @@ class VaultlineViewModel(
     }
     fun clearCache(categories: Set<CacheCategory>, includePinned: Boolean = false) = runSafeRes(R.string.msg_cache_cleared) {
         engine.clearCache(categories, includePinned)
+        if (CacheCategory.THUMBNAIL in categories) {
+            ThumbnailPipeline.clearMemoryCache()
+        }
         _state.update { it.copy(thumbnailVersion = it.thumbnailVersion + 1) }
         refreshCleaner()
     }
     fun clearAllCache(includePinned: Boolean = false) = runSafeRes(R.string.msg_cache_cleared) {
         engine.clearCache(CacheCategory.entries.toSet(), includePinned)
+        ThumbnailPipeline.clearMemoryCache()
         _state.update { it.copy(thumbnailVersion = it.thumbnailVersion + 1) }
         refreshCleaner()
     }

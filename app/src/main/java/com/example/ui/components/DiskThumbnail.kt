@@ -6,9 +6,13 @@
 package com.example.ui.components
 
 /**
- * Komponen thumbnail disk aman 200 TB: cuma nampilin cache lokal cache/thumbs/<fileId>.jpg lewat Coil3 dengan downsampling presisi dan fallback ikon kategori tanpa pernah auto-download file arsip gede.
+ * Komponen thumbnail disk native 100% bebas Coil3: langsung narik bitmap dari LRU memory cache & disk ThumbnailPipeline dengan miss-cache anti-jank, pemangkasan memori aman, dan fallback ikon kategori kalau file belum ada atau rusak.
  */
 
+import android.graphics.Bitmap
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,17 +25,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import com.example.R
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.example.platform.ThumbnailPipeline
 import vaultline.model.FileCategory
 import java.io.File
 
@@ -46,40 +46,49 @@ fun DiskThumbnail(
     targetPx: Int = 256,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val thumbFile by produceState<File?>(initialValue = null, key1 = fileId, key2 = thumbsDir, key3 = isFolder) {
+    val cachedNow = remember(fileId, targetPx, isFolder, thumbsDir) {
+        if (isFolder || thumbsDir == null) null else ThumbnailPipeline.peekMemoryThumb(fileId, targetPx)
+    }
+    val bitmap by produceState<Bitmap?>(
+        initialValue = cachedNow,
+        key1 = fileId,
+        key2 = thumbsDir,
+        key3 = isFolder to targetPx,
+    ) {
         value = if (isFolder || thumbsDir == null) {
             null
         } else {
-            withContext(Dispatchers.IO) {
-                File(thumbsDir, "${fileId.replace("-", "")}.jpg").takeIf { it.exists() && it.length() > 0L }
-            }
+            cachedNow ?: ThumbnailPipeline.loadCachedThumbBitmap(thumbsDir, fileId, targetPx)
         }
     }
+    val validBitmap = bitmap?.takeIf { !it.isRecycled }
     Box(
         modifier = modifier.background(tint.copy(alpha = 0.12f)),
         contentAlignment = Alignment.Center,
     ) {
-        if (thumbFile != null) {
-            AsyncImage(
-                model = remember(thumbFile, context, targetPx) {
-                    ImageRequest.Builder(context)
-                        .data(thumbFile)
-                        .size(targetPx, targetPx)
-                        .crossfade(true)
-                        .build()
-                },
-                contentDescription = stringResource(R.string.cd_file),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Icon(
-                imageVector = categoryIcon(isFolder, category),
-                contentDescription = stringResource(if (isFolder) R.string.cd_folder else R.string.cd_file),
-                tint = tint,
-                modifier = Modifier.size(iconSize),
-            )
+        Crossfade(
+            targetState = validBitmap,
+            animationSpec = tween(durationMillis = 160),
+            label = "disk_thumb_crossfade",
+        ) { bmp ->
+            if (bmp != null && !bmp.isRecycled) {
+                val imageBitmap = remember(bmp) { bmp.asImageBitmap() }
+                Image(
+                    bitmap = imageBitmap,
+                    contentDescription = stringResource(R.string.cd_file),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = categoryIcon(isFolder, category),
+                        contentDescription = stringResource(if (isFolder) R.string.cd_folder else R.string.cd_file),
+                        tint = tint,
+                        modifier = Modifier.size(iconSize),
+                    )
+                }
+            }
         }
     }
 }

@@ -75,9 +75,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.outlined.Info
 import com.example.R
 import com.example.platform.MediaMimeHelper
 import com.example.ui.Formatters
+import com.example.ui.components.ExtraFileProperty
+import com.example.ui.components.FilePropertiesSheet
 import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.theme.MonoNumericStyle
 import kotlinx.coroutines.launch
@@ -119,6 +122,7 @@ fun InAppTextViewer(
     var editMode by remember { mutableStateOf(false) }
     var csvTableMode by remember { mutableStateOf(isCsv) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var showPropertiesSheet by remember { mutableStateOf(false) }
 
     fun loadNextChunk() {
         val total = file.sizeBytes
@@ -259,6 +263,14 @@ fun InAppTextViewer(
                                 },
                             )
                             DropdownMenuItem(
+                                text = { Text(stringResource(R.string.action_info)) },
+                                leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    showPropertiesSheet = true
+                                },
+                            )
+                            DropdownMenuItem(
                                 text = { Text(stringResource(R.string.player_open_with_other)) },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
                                 onClick = {
@@ -392,6 +404,19 @@ fun InAppTextViewer(
                 }
             }
         }
+    }
+
+    if (showPropertiesSheet) {
+        val extras = listOf(
+            ExtraFileProperty(stringResource(R.string.properties_loaded_bytes), Formatters.formatBytes(loadedBytes)),
+            ExtraFileProperty(stringResource(R.string.properties_encoding), "UTF-8"),
+        )
+        FilePropertiesSheet(
+            file = file,
+            engine = engine,
+            extraProperties = extras,
+            onDismiss = { showPropertiesSheet = false },
+        )
     }
 }
 

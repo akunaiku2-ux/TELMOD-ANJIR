@@ -712,4 +712,21 @@
     <string name="msg_imported_channel_items">Imported %1$d items from channel</string>
     <string name="msg_tde1_created">TDE1 key created</string>
     <string name="msg_imported_config_entries">Imported %1$d config entries</string>
+    <string name="player_info_color">Color &amp; HDR</string>
+    <string name="properties_sheet_title">File properties</string>
+    <string name="properties_size">Size</string>
+    <string name="properties_type">Format</string>
+    <string name="properties_modified">Modified</string>
+    <string name="properties_duration">Duration</string>
+    <string name="properties_encryption">Encryption</string>
+    <string name="properties_technical_section">Technical details</string>
+    <string name="properties_storage_section">Storage &amp; integrity</string>
+    <string name="properties_loading">Loading file metadata…</string>
+    <string name="properties_unavailable">Additional metadata is unavailable.</string>
+    <string name="properties_pinned_offline">Pinned for offline use</string>
+    <string name="properties_pages">Pages</string>
+    <string name="properties_dimensions">Dimensions</string>
+    <string name="properties_archive_entries">Archive entries</string>
+    <string name="properties_loaded_bytes">Loaded preview</string>
+    <string name="properties_encoding">Encoding</string>
 </resources>

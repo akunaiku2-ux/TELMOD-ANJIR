@@ -6,19 +6,24 @@
 package com.example.platform
 
 /**
- * Pipeline thumbnail lengkap Vaultline (<= 512 px): bikin & nyimpen JPEG mini dari gambar (koreksi EXIF), frame video (MediaMetadataRetriever + release aman), PDF halaman 1 (lewat PdfRenderLock), CoverExtractor buat dokumen/EPUB, dan ekspansi strippedThumb Telegram. Aman 200 TB: nggak pernah auto-download file arsip gede buat bikin thumbnail di background.
+ * Pipeline thumbnail native Vaultline (<= 512 px): pake memory LRU cache + miss cache biar scroll nggak ngadat, semaphore anti-OOM, ImageDecoder (API 28+) + fallback RGB_565, 8 orientasi EXIF, album art audio, frame video berotasi, PDF halaman 1 lewat PdfRenderLock, dan CoverExtractor.
  */
 
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import vaultline.engine.DriveEngine
 import vaultline.model.CacheCategory
@@ -26,6 +31,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -39,6 +45,28 @@ data class GeneratedThumb(
 object ThumbnailPipeline {
     const val MAX_THUMB_DIM = 512
     private const val JPEG_QUALITY = 82
+    private const val EVICT_INTERVAL_MS = 15_000L
+    private const val MISS_TTL_MS = 60_000L
+
+    private val decodeSemaphore = Semaphore(4)
+    private val lastEvictAtMs = AtomicLong(0L)
+
+    // Bounded in-memory LRU cache (4–24 MiB) so gallery/file scrolling is instant and OOM-safe.
+    private val memoryCacheBytes: Int = run {
+        val target = Runtime.getRuntime().maxMemory() / 16L
+        target.coerceIn(4L * 1024L * 1024L, 24L * 1024L * 1024L).toInt()
+    }
+    private val memoryCache = object : LruCache<String, Bitmap>(memoryCacheBytes) {
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            value.allocationByteCount.coerceAtLeast(1)
+    }
+
+    // Bounded negative cache to skip repeated File.exists() / corrupt decodes during fast scroll.
+    private val missCache = LruCache<String, Long>(2_048)
+
+    private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "heix", "avif")
+    private val VIDEO_EXTS = setOf("mp4", "m4v", "mkv", "webm", "mov", "avi", "3gp", "3g2", "ts", "m2ts", "flv", "wmv", "mpg", "mpeg", "m2v", "ogv")
+    private val AUDIO_EXTS = setOf("mp3", "m4a", "aac", "flac", "ogg", "opus", "wav", "mka", "wma")
 
     // Standard Telegram PhotoStrippedSize JPEG header/footer reconstruction bytes (clean-room MTProto spec).
     private val STRIPPED_JPEG_HEADER = byteArrayOf(
@@ -53,7 +81,6 @@ object ThumbnailPipeline {
         0xff.toByte(), 0xff.toByte(), 0xfa.toByte(), 0xff.toByte(), 0xe6.toByte(), 0xfd.toByte(), 0xff.toByte(),
         0xf8.toByte(), 0xff.toByte(), 0xdb.toByte(), 0x00, 0x43, 0x01, 0x2b, 0x2d, 0x2d, 0x3c, 0x35,
         0x3c, 0x76, 0x41, 0x41, 0x76, 0xf8.toByte(), 0xa5.toByte(), 0x8c.toByte(), 0xa5.toByte(), 0xf8.toByte(),
-        0xf8.toByte(), 0xf8.toByte(), 0xf8.toByte(), 0xf8.toByte(), 0xf8.toByte(), 0xf8.toByte(), 0xf8.toByte(),
         0xf8.toByte(), 0xf8.toByte(), 0xf8.toByte(), 0xf8.toByte(), 0xf8.toByte(), 0xf8.toByte(), 0xf8.toByte(),
         0xf8.toByte(), 0xf8.toByte(), 0xf8.toByte(), 0xf8.toByte(), 0xf8.toByte(), 0xf8.toByte(), 0xf8.toByte(),
         0xf8.toByte(), 0xf8.toByte(), 0xf8.toByte(), 0xf8.toByte(), 0xf8.toByte(), 0xf8.toByte(), 0xf8.toByte(),
@@ -107,8 +134,79 @@ object ThumbnailPipeline {
         0x3f, 0x00,
     )
 
+    private fun normalizedId(fileId: String): String = fileId.replace("-", "")
+
+    private fun memKey(fileId: String, targetPx: Int): String =
+        "${normalizedId(fileId)}@${targetPx.coerceIn(64, MAX_THUMB_DIM)}"
+
+    fun clearMemoryCache() {
+        memoryCache.evictAll()
+        missCache.evictAll()
+    }
+
+    fun invalidateThumb(fileId: String) {
+        val norm = normalizedId(fileId)
+        val snap = memoryCache.snapshot().keys.filter { it.startsWith("$norm@") }
+        snap.forEach { memoryCache.remove(it) }
+        missCache.remove(norm)
+    }
+
+    fun peekMemoryThumb(fileId: String, targetPx: Int): Bitmap? {
+        val bmp = memoryCache.get(memKey(fileId, targetPx))
+        if (bmp != null && !bmp.isRecycled) return bmp
+        return memoryCache.snapshot().entries.firstOrNull { (k, v) ->
+            k.startsWith("${normalizedId(fileId)}@") && !v.isRecycled &&
+                max(v.width, v.height) >= targetPx
+        }?.value
+    }
+
+    /**
+     * Loads an already-cached thumbnail bitmap using bounded native LRU memory cache,
+     * miss cache, and concurrency semaphore. Never triggers network calls.
+     */
+    suspend fun loadCachedThumbBitmap(
+        thumbsDir: File?,
+        fileId: String,
+        targetPx: Int,
+        ignoreMissCache: Boolean = false,
+    ): Bitmap? {
+        if (thumbsDir == null) return null
+        val safeTarget = targetPx.coerceIn(64, MAX_THUMB_DIM)
+        val key = memKey(fileId, safeTarget)
+        peekMemoryThumb(fileId, safeTarget)?.let { return it }
+
+        val norm = normalizedId(fileId)
+        if (!ignoreMissCache) {
+            val missedAt = missCache.get(norm)
+            if (missedAt != null && System.currentTimeMillis() - missedAt < MISS_TTL_MS) {
+                return null
+            }
+        }
+
+        return withContext(Dispatchers.IO) {
+            decodeSemaphore.withPermit {
+                peekMemoryThumb(fileId, safeTarget)?.let { return@withPermit it }
+                val file = File(thumbsDir, "$norm.jpg")
+                if (!file.exists() || file.length() <= 0L) {
+                    missCache.put(norm, System.currentTimeMillis())
+                    return@withPermit null
+                }
+                val bmp = runCatching { decodeThumbnailFast(file, safeTarget) }.getOrNull()
+                if (bmp == null || bmp.isRecycled) {
+                    // Corrupt cached JPEG — delete so it cannot crash or stay stuck forever.
+                    runCatching { file.delete() }
+                    missCache.put(norm, System.currentTimeMillis())
+                    return@withPermit null
+                }
+                missCache.remove(norm)
+                memoryCache.put(key, bmp)
+                bmp
+            }
+        }
+    }
+
     fun thumbFile(engine: DriveEngine, fileId: String): File =
-        File(engine.thumbsCacheDir(), "${fileId.replace("-", "")}.jpg")
+        File(engine.thumbsCacheDir(), "${normalizedId(fileId)}.jpg")
 
     fun expandStrippedThumb(raw: ByteArray): ByteArray? {
         if (raw.size < 3 || raw[0].toInt() != 0x01) return null
@@ -138,14 +236,24 @@ object ThumbnailPipeline {
         withContext(Dispatchers.IO) {
             val target = thumbFile(engine, fileId)
             target.parentFile?.mkdirs()
-            val tmp = File(engine.tmpCacheDir(), "${target.name}.tmp")
-            FileOutputStream(tmp).use { it.write(bytes) }
-            if (target.exists()) target.delete()
-            if (!tmp.renameTo(target)) {
-                tmp.copyTo(target, overwrite = true)
-                tmp.delete()
+            engine.tmpCacheDir().mkdirs()
+            val tmp = File(engine.tmpCacheDir(), "${target.name}_${System.nanoTime()}.tmp")
+            try {
+                FileOutputStream(tmp).use { it.write(bytes) }
+                if (target.exists()) target.delete()
+                if (!tmp.renameTo(target)) {
+                    tmp.copyTo(target, overwrite = true)
+                    tmp.delete()
+                }
+            } finally {
+                if (tmp.exists()) runCatching { tmp.delete() }
             }
-            engine.evictCacheIfNeeded()
+            invalidateThumb(fileId)
+            val now = System.currentTimeMillis()
+            val prev = lastEvictAtMs.get()
+            if (now - prev >= EVICT_INTERVAL_MS && lastEvictAtMs.compareAndSet(prev, now)) {
+                runCatching { engine.evictCacheIfNeeded() }
+            }
             target
         }
 
@@ -164,8 +272,63 @@ object ThumbnailPipeline {
             null
         }
 
+    /** Decode safely downsampled thumbnail bitmap using RGB_565 on opaque JPEGs to halve RAM usage. */
+    private fun decodeThumbnailFast(file: File, reqMaxDim: Int): Bitmap? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val decoded = runCatching {
+                val source = ImageDecoder.createSource(file)
+                ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    decoder.isMutableRequired = false
+                    val w = info.size.width
+                    val h = info.size.height
+                    val largest = max(w, h)
+                    if (largest > reqMaxDim && largest > 0) {
+                        val ratio = reqMaxDim.toFloat() / largest.toFloat()
+                        decoder.setTargetSize(
+                            (w * ratio).roundToInt().coerceAtLeast(1),
+                            (h * ratio).roundToInt().coerceAtLeast(1),
+                        )
+                    }
+                    decoder.setMemorySizePolicy(ImageDecoder.MEMORY_POLICY_LOW_RAM)
+                }
+            }.getOrNull()
+            if (decoded != null) return decoded
+        }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val sample = calculateInSampleSize(bounds.outWidth, bounds.outHeight, reqMaxDim)
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        val decoded = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
+        val oriented = applyExifOrientation(decoded, file.absolutePath)
+        val scaled = scaleDownIfNeeded(oriented, reqMaxDim)
+        if (scaled !== oriented) oriented.recycle()
+        return scaled
+    }
+
     /** Decode safely downsampled bitmap from file (prevents OOM on 50 MP images). */
     fun decodeSampledBitmap(file: File, reqMaxDim: Int): Bitmap? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val decoded = runCatching {
+                val source = ImageDecoder.createSource(file)
+                ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    val largest = max(info.size.width, info.size.height)
+                    if (largest > reqMaxDim && largest > 0) {
+                        val ratio = reqMaxDim.toFloat() / largest.toFloat()
+                        decoder.setTargetSize(
+                            (info.size.width * ratio).roundToInt().coerceAtLeast(1),
+                            (info.size.height * ratio).roundToInt().coerceAtLeast(1),
+                        )
+                    }
+                }
+            }.getOrNull()
+            if (decoded != null) return decoded
+        }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
@@ -183,92 +346,135 @@ object ThumbnailPipeline {
 
     suspend fun generateFromLocalFile(file: File, fileName: String, mimeType: String): GeneratedThumb? =
         withContext(Dispatchers.IO) {
-            runCatching {
-                val ext = MediaMimeHelper.extOf(fileName)
-                when {
-                    mimeType.startsWith("image/") || ext in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif") -> {
-                        val (w, h) = decodeImageDimensions(file)
-                        val bmp = decodeSampledBitmap(file, MAX_THUMB_DIM) ?: return@runCatching null
-                        val scaled = scaleDownIfNeeded(bmp, MAX_THUMB_DIM)
-                        val bytes = compressJpeg(scaled)
-                        if (scaled !== bmp) scaled.recycle()
-                        bmp.recycle()
-                        GeneratedThumb(bytes, w, h)
-                    }
-                    mimeType.startsWith("video/") || ext in setOf("mp4", "m4v", "mkv", "webm", "mov", "avi", "3gp") -> {
-                        val retriever = MediaMetadataRetriever()
-                        try {
-                            retriever.setDataSource(file.absolutePath)
-                            val durMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-                            val frame = retriever.getFrameAtTime(minOf(durMs * 1000L / 4L, 2_000_000L), MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                                ?: retriever.frameAtTime
-                                ?: return@runCatching null
-                            val w = frame.width
-                            val h = frame.height
-                            val scaled = scaleDownIfNeeded(frame, MAX_THUMB_DIM)
-                            val bytes = compressJpeg(scaled)
-                            if (scaled !== frame) scaled.recycle()
-                            frame.recycle()
-                            GeneratedThumb(bytes, w, h, durMs / 1000.0)
-                        } finally {
-                            runCatching { retriever.release() }
-                        }
-                    }
-                    ext == "pdf" || mimeType == "application/pdf" -> {
-                        renderPdfFirstPageThumb(file)
-                    }
-                    else -> {
-                        val coverBytes = CoverExtractor.extractCoverBytes(fileName) { file.inputStream() }
-                            ?: return@runCatching null
-                        val bmp = decodeSampledBytes(coverBytes, MAX_THUMB_DIM) ?: return@runCatching null
-                        val scaled = scaleDownIfNeeded(bmp, MAX_THUMB_DIM)
-                        val jpeg = compressJpeg(scaled)
-                        val w = scaled.width
-                        val h = scaled.height
-                        if (scaled !== bmp) scaled.recycle()
-                        bmp.recycle()
-                        GeneratedThumb(jpeg, w, h)
-                    }
-                }
-            }.getOrNull()
+            decodeSemaphore.withPermit {
+                generateFromLocalFileUnlocked(file, fileName, mimeType)
+            }
         }
 
     suspend fun generateFromUri(context: Context, uri: Uri, fileName: String, mimeType: String): GeneratedThumb? =
         withContext(Dispatchers.IO) {
-            val tmp = File(context.cacheDir, "thumb_src_${System.currentTimeMillis()}.${MediaMimeHelper.extOf(fileName).ifEmpty { "bin" }}")
-            try {
-                // Only copy up to 48 MiB for upload thumbnailing to keep UX snappy on huge files.
+            decodeSemaphore.withPermit {
                 val ext = MediaMimeHelper.extOf(fileName)
-                if (mimeType.startsWith("video/") || ext in setOf("mp4", "mkv", "mov", "webm")) {
-                    val retriever = MediaMetadataRetriever()
-                    return@withContext try {
-                        retriever.setDataSource(context, uri)
-                        val durMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-                        val frame = retriever.getFrameAtTime(minOf(durMs * 1000L / 4L, 2_000_000L), MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                            ?: retriever.frameAtTime
-                            ?: return@withContext null
-                        val w = frame.width
-                        val h = frame.height
-                        val scaled = scaleDownIfNeeded(frame, MAX_THUMB_DIM)
-                        val bytes = compressJpeg(scaled)
-                        if (scaled !== frame) scaled.recycle()
-                        frame.recycle()
-                        GeneratedThumb(bytes, w, h, durMs / 1000.0)
-                    } catch (_: Throwable) {
-                        null
-                    } finally {
-                        runCatching { retriever.release() }
-                    }
+                if (mimeType.startsWith("video/") || ext in VIDEO_EXTS) {
+                    return@withPermit extractVideoThumb { it.setDataSource(context, uri) }
                 }
-                val copiedComplete = context.contentResolver.openInputStream(uri)?.use { input ->
-                    copyBounded(input, tmp, maxBytes = 48L * 1024L * 1024L)
-                } ?: return@withContext null
-                if (!copiedComplete) return@withContext null
-                generateFromLocalFile(tmp, fileName, mimeType)
-            } finally {
-                runCatching { tmp.delete() }
+                if (mimeType.startsWith("audio/") || ext in AUDIO_EXTS) {
+                    return@withPermit extractAudioArtThumb { it.setDataSource(context, uri) }
+                }
+                val tmp = File(context.cacheDir, "thumb_src_${System.nanoTime()}.${ext.ifEmpty { "bin" }}")
+                try {
+                    // Only copy up to 48 MiB for upload thumbnailing to keep UX snappy on huge files.
+                    val copiedComplete = context.contentResolver.openInputStream(uri)?.use { input ->
+                        copyBounded(input, tmp, maxBytes = 48L * 1024L * 1024L)
+                    } ?: return@withPermit null
+                    if (!copiedComplete) return@withPermit null
+                    generateFromLocalFileUnlocked(tmp, fileName, mimeType)
+                } finally {
+                    runCatching { tmp.delete() }
+                }
             }
         }
+
+    private suspend fun generateFromLocalFileUnlocked(file: File, fileName: String, mimeType: String): GeneratedThumb? =
+        runCatching {
+            val ext = MediaMimeHelper.extOf(fileName)
+            when {
+                mimeType.startsWith("image/") || ext in IMAGE_EXTS -> {
+                    val (w, h) = decodeImageDimensions(file)
+                    val bmp = decodeSampledBitmap(file, MAX_THUMB_DIM) ?: return@runCatching null
+                    val scaled = scaleDownIfNeeded(bmp, MAX_THUMB_DIM)
+                    val bytes = compressJpeg(scaled)
+                    val outW = if (w > 0) w else scaled.width
+                    val outH = if (h > 0) h else scaled.height
+                    if (scaled !== bmp) scaled.recycle()
+                    bmp.recycle()
+                    GeneratedThumb(bytes, outW, outH)
+                }
+                mimeType.startsWith("video/") || ext in VIDEO_EXTS -> {
+                    extractVideoThumb { it.setDataSource(file.absolutePath) }
+                }
+                mimeType.startsWith("audio/") || ext in AUDIO_EXTS -> {
+                    extractAudioArtThumb { it.setDataSource(file.absolutePath) }
+                }
+                ext == "pdf" || mimeType == "application/pdf" -> {
+                    renderPdfFirstPageThumb(file)
+                }
+                else -> {
+                    val coverBytes = CoverExtractor.extractCoverBytes(fileName) { file.inputStream() }
+                        ?: return@runCatching null
+                    val bmp = decodeSampledBytes(coverBytes, MAX_THUMB_DIM) ?: return@runCatching null
+                    val scaled = scaleDownIfNeeded(bmp, MAX_THUMB_DIM)
+                    val jpeg = compressJpeg(scaled)
+                    val w = scaled.width
+                    val h = scaled.height
+                    if (scaled !== bmp) scaled.recycle()
+                    bmp.recycle()
+                    GeneratedThumb(jpeg, w, h)
+                }
+            }
+        }.getOrNull()
+
+    private fun extractVideoThumb(bindSource: (MediaMetadataRetriever) -> Unit): GeneratedThumb? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            bindSource(retriever)
+            val durMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val rawW = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+            val rawH = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            val rot = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            val timeUs = minOf(durMs * 1000L / 4L, 2_000_000L)
+            val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 && rawW > 0 && rawH > 0) {
+                val ratio = (MAX_THUMB_DIM.toFloat() / max(rawW, rawH)).coerceAtMost(1f)
+                val targetW = (rawW * ratio).roundToInt().coerceAtLeast(64)
+                val targetH = (rawH * ratio).roundToInt().coerceAtLeast(64)
+                runCatching {
+                    retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, targetW, targetH)
+                }.getOrNull() ?: retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            } else {
+                retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            } ?: retriever.frameAtTime ?: return null
+            val displayW = if (rot == 90 || rot == 270) {
+                if (rawH > 0) rawH else frame.width
+            } else {
+                if (rawW > 0) rawW else frame.width
+            }
+            val displayH = if (rot == 90 || rot == 270) {
+                if (rawW > 0) rawW else frame.height
+            } else {
+                if (rawH > 0) rawH else frame.height
+            }
+            val scaled = scaleDownIfNeeded(frame, MAX_THUMB_DIM)
+            val bytes = compressJpeg(scaled)
+            if (scaled !== frame) scaled.recycle()
+            frame.recycle()
+            GeneratedThumb(bytes, displayW, displayH, durMs / 1000.0)
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
+    private fun extractAudioArtThumb(bindSource: (MediaMetadataRetriever) -> Unit): GeneratedThumb? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            bindSource(retriever)
+            val durMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val artBytes = retriever.embeddedPicture ?: return null
+            val bmp = decodeSampledBytes(artBytes, MAX_THUMB_DIM) ?: return null
+            val scaled = scaleDownIfNeeded(bmp, MAX_THUMB_DIM)
+            val bytes = compressJpeg(scaled)
+            val w = scaled.width
+            val h = scaled.height
+            if (scaled !== bmp) scaled.recycle()
+            bmp.recycle()
+            GeneratedThumb(bytes, w, h, durMs / 1000.0)
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
 
     private suspend fun renderPdfFirstPageThumb(pdfFile: File): GeneratedThumb? =
         PdfRenderLock.withPdfLock {
@@ -335,20 +541,33 @@ object ThumbnailPipeline {
     }
 
     private fun applyExifOrientation(bmp: Bitmap, path: String): Bitmap {
-        val deg = runCatching {
-            when (ExifInterface(path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                else -> 0f
+        val orientation = runCatching {
+            ExifInterface(path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> {
+                matrix.setRotate(180f)
+                matrix.postScale(-1f, 1f)
             }
-        }.getOrDefault(0f)
-        if (deg == 0f) return bmp
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.setRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.setRotate(-90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(270f)
+            else -> return bmp
+        }
         return runCatching {
-            val m = Matrix().apply { postRotate(deg) }
-            val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
-            if (rotated !== bmp) bmp.recycle()
-            rotated
+            val transformed = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+            if (transformed !== bmp) bmp.recycle()
+            transformed
         }.getOrDefault(bmp)
     }
 

@@ -120,10 +120,13 @@ import com.example.R
 import com.example.platform.PdfRenderLock
 import com.example.platform.ThumbnailPipeline
 import com.example.ui.Formatters
+import com.example.ui.components.ExtraFileProperty
+import com.example.ui.components.FilePropertiesSheet
 import com.example.ui.theme.MonoNumericStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vaultline.db.FileViewerMeta
@@ -140,6 +143,7 @@ object PdfViewerLogic {
     const val MAX_ZOOM = 4f
     const val DOUBLE_TAP_ZOOM = 2.4f
     const val MAX_CACHED_BITMAPS = 6
+    const val MAX_CACHE_BYTES: Long = 48L * 1024L * 1024L
 
     fun clampPageIndex(rawPage: Int, pageCount: Int): Int {
         if (pageCount <= 0) return 0
@@ -159,6 +163,22 @@ object PdfViewerLogic {
         if (cachedPages.size <= maxKeep) return emptyList()
         return cachedPages.sortedByDescending { abs(it - currentPage) }
             .take(cachedPages.size - maxKeep)
+    }
+
+    fun pagesToEvictByBytes(
+        pageSizes: Map<Int, Long>,
+        currentPage: Int,
+        maxBytes: Long = MAX_CACHE_BYTES,
+    ): List<Int> {
+        var total = pageSizes.values.sum()
+        if (total <= maxBytes) return emptyList()
+        val evict = ArrayList<Int>()
+        for (page in pageSizes.keys.sortedByDescending { abs(it - currentPage) }) {
+            if (total <= maxBytes || page == currentPage) break
+            evict.add(page)
+            total -= (pageSizes[page] ?: 0L)
+        }
+        return evict
     }
 }
 
@@ -237,7 +257,6 @@ fun InAppPdfViewer(
     var errorMessage by remember(file.id) { mutableStateOf<String?>(null) }
     var isPasswordError by remember(file.id) { mutableStateOf(false) }
     var loadRetryNonce by remember(file.id) { mutableIntStateOf(0) }
-    var loadRetryNonce by remember(file.id) { mutableIntStateOf(0) }
 
     var controller by remember(file.id) { mutableStateOf<PdfDocumentController?>(null) }
     var pageCount by remember(file.id) { mutableIntStateOf(0) }
@@ -248,6 +267,7 @@ fun InAppPdfViewer(
     var rotationDeg by remember { mutableIntStateOf(0) }
     var menuExpanded by remember { mutableStateOf(false) }
     var showJumpDialog by remember { mutableStateOf(false) }
+    var showPropertiesSheet by remember { mutableStateOf(false) }
     var jumpInput by remember { mutableStateOf("") }
 
     val scaleAnim = remember(file.id) { Animatable(1f) }
@@ -285,6 +305,10 @@ fun InAppPdfViewer(
             localFile = cached
             val doc = PdfDocumentController(cached)
             val result = doc.open()
+            if (!coroutineContext.isActive) {
+                doc.close()
+                throw CancellationException("PDF open cancelled")
+            }
             if (result.isSuccess) {
                 controller = doc
                 val totalPages = result.getOrDefault(0)
@@ -355,6 +379,18 @@ fun InAppPdfViewer(
             }
             val toEvict = PdfViewerLogic.pagesToEvict(pageBitmaps.keys.toList(), currentPage)
             toEvict.forEach { p ->
+                val evicted = pageBitmaps.remove(p)
+                if (evicted != null) {
+                    scope.launch {
+                        delay(350L)
+                        runCatching { if (!evicted.isRecycled) evicted.recycle() }
+                    }
+                }
+            }
+            val byteMap = pageBitmaps.mapValues { (_, bmp) ->
+                if (bmp.isRecycled) 0L else bmp.allocationByteCount.toLong()
+            }
+            PdfViewerLogic.pagesToEvictByBytes(byteMap, currentPage).forEach { p ->
                 val evicted = pageBitmaps.remove(p)
                 if (evicted != null) {
                     scope.launch {
@@ -669,7 +705,7 @@ fun InAppPdfViewer(
                             leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
-                                onShowDetails(file)
+                                showPropertiesSheet = true
                             },
                         )
                         DropdownMenuItem(
@@ -800,6 +836,20 @@ fun InAppPdfViewer(
             dismissButton = {
                 TextButton(onClick = { showJumpDialog = false }) { Text(stringResource(R.string.action_cancel)) }
             },
+        )
+    }
+
+    if (showPropertiesSheet) {
+        val extras = buildList {
+            if (pageCount > 0) {
+                add(ExtraFileProperty(stringResource(R.string.properties_pages), "$pageCount (${currentPage + 1} / $pageCount)"))
+            }
+        }
+        FilePropertiesSheet(
+            file = file,
+            engine = engine,
+            extraProperties = extras,
+            onDismiss = { showPropertiesSheet = false },
         )
     }
 }

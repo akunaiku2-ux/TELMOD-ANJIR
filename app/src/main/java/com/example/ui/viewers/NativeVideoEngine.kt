@@ -86,21 +86,83 @@ object NativeVideoMath {
 }
 
 object NativeCodecProbe {
-    data class SelectedDecoder(val name: String, val isHardware: Boolean)
+    data class SelectedDecoder(
+        val name: String,
+        val isHardware: Boolean,
+        val supportsSizeAndRate: Boolean = true,
+    )
 
-    fun findDecoder(mimeType: String, preferSoftware: Boolean): SelectedDecoder? = runCatching {
+    fun findDecoders(
+        mimeType: String,
+        preferSoftware: Boolean,
+        width: Int = 0,
+        height: Int = 0,
+        fps: Float = 0f,
+    ): List<SelectedDecoder> = runCatching {
         val list = MediaCodecList(MediaCodecList.ALL_CODECS)
-        val candidates = ArrayList<Pair<String, Boolean>>()
+        val matched = ArrayList<SelectedDecoder>()
         for (info in list.codecInfos) {
             if (info.isEncoder) continue
-            if (info.supportedTypes.any { it.equals(mimeType, ignoreCase = true) }) {
-                val isSoftware = isSoftwareInfo(info)
-                candidates.add(info.name to isSoftware)
+            val matchedMime = info.supportedTypes.firstOrNull { it.equals(mimeType, ignoreCase = true) } ?: continue
+            val isSoftware = isSoftwareInfo(info)
+            val supportsSize = if (mimeType.startsWith("video/") && width > 0 && height > 0) {
+                runCatching {
+                    val caps = info.getCapabilitiesForType(matchedMime).videoCapabilities ?: return@runCatching true
+                    if (fps > 1f) {
+                        caps.areSizeAndRateSupported(width, height, fps.toDouble()) || caps.isSizeSupported(width, height)
+                    } else {
+                        caps.isSizeSupported(width, height)
+                    }
+                }.getOrDefault(true)
+            } else {
+                true
             }
+            matched.add(SelectedDecoder(name = info.name, isHardware = !isSoftware, supportsSizeAndRate = supportsSize))
         }
-        val picked = NativeVideoMath.selectPreferredCodec(candidates, preferSoftware) ?: return null
-        SelectedDecoder(name = picked.first, isHardware = !picked.second)
-    }.getOrNull()
+        // Order: (supportsSize first) -> (preferred HW/SW first)
+        matched.sortedWith(
+            compareByDescending<SelectedDecoder> { it.supportsSizeAndRate }
+                .thenByDescending { if (preferSoftware) !it.isHardware else it.isHardware },
+        )
+    }.getOrDefault(emptyList())
+
+    fun findDecoder(
+        mimeType: String,
+        preferSoftware: Boolean,
+        width: Int = 0,
+        height: Int = 0,
+        fps: Float = 0f,
+    ): SelectedDecoder? = findDecoders(mimeType, preferSoftware, width, height, fps).firstOrNull()
+
+    fun describeColorInfo(format: MediaFormat): String {
+        val std = format.getIntOrDefault(MediaFormat.KEY_COLOR_STANDARD, -1)
+        val tr = format.getIntOrDefault(MediaFormat.KEY_COLOR_TRANSFER, -1)
+        val parts = ArrayList<String>(2)
+        when (std) {
+            MediaFormat.COLOR_STANDARD_BT2020 -> parts.add("BT.2020")
+            MediaFormat.COLOR_STANDARD_BT709 -> parts.add("BT.709")
+            MediaFormat.COLOR_STANDARD_BT601_PAL, MediaFormat.COLOR_STANDARD_BT601_NTSC -> parts.add("BT.601")
+        }
+        when (tr) {
+            MediaFormat.COLOR_TRANSFER_ST2084 -> parts.add("HDR10 / PQ")
+            MediaFormat.COLOR_TRANSFER_HLG -> parts.add("HLG")
+            MediaFormat.COLOR_TRANSFER_SDR_VIDEO -> if (parts.isNotEmpty()) parts.add("SDR")
+        }
+        return parts.joinToString(" · ")
+    }
+
+    fun extractCroppedSize(format: MediaFormat): Pair<Int, Int> {
+        val w = format.getIntOrDefault(MediaFormat.KEY_WIDTH, 0)
+        val h = format.getIntOrDefault(MediaFormat.KEY_HEIGHT, 0)
+        if (format.containsKey("crop-left") && format.containsKey("crop-right") &&
+            format.containsKey("crop-top") && format.containsKey("crop-bottom")
+        ) {
+            val cropW = format.getInteger("crop-right") - format.getInteger("crop-left") + 1
+            val cropH = format.getInteger("crop-bottom") - format.getInteger("crop-top") + 1
+            if (cropW > 0 && cropH > 0) return cropW to cropH
+        }
+        return w to h
+    }
 
     private fun isSoftwareInfo(info: MediaCodecInfo): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -160,6 +222,7 @@ class VaultlineNativeVideoEngine(
 
     // Shared A/V master clock (driven by AudioTrack when available, monotonic fallback otherwise)
     private val clockLock = Any()
+    private val idleLock = Object()
     @Volatile private var hasActiveAudioClock = false
     @Volatile private var audioAnchorPtsUs = 0L
     @Volatile private var audioFramesPlayedTotal = 0L
@@ -167,6 +230,12 @@ class VaultlineNativeVideoEngine(
     @Volatile private var fallbackClockBasePtsUs = 0L
     @Volatile private var fallbackClockBaseNs = 0L
     @Volatile private var activeAudioTrack: AudioTrack? = null
+
+    private fun wakeWorkers() {
+        synchronized(idleLock) {
+            idleLock.notifyAll()
+        }
+    }
 
     @Volatile private var videoThread: Thread? = null
     @Volatile private var audioThread: Thread? = null
@@ -235,6 +304,7 @@ class VaultlineNativeVideoEngine(
             fallbackClockBaseNs = System.nanoTime()
         }
         runCatching { activeAudioTrack?.play() }
+        wakeWorkers()
         listener.onStateChanged(isPlaying = true, isBuffering = !prepared.get())
     }
 
@@ -279,6 +349,7 @@ class VaultlineNativeVideoEngine(
         pendingVideoSeekUs.set(targetUs)
         pendingAudioSeekUs.set(targetUs)
         seekGeneration.incrementAndGet()
+        wakeWorkers()
         listener.onPositionUpdated(targetUs / 1_000L, maxUs / 1_000L)
     }
 
@@ -295,6 +366,7 @@ class VaultlineNativeVideoEngine(
     fun release() {
         if (!released.compareAndSet(false, true)) return
         playingRequested.set(false)
+        wakeWorkers()
         abandonAudioFocus()
         prepThread?.interrupt()
         videoThread?.interrupt()
@@ -402,28 +474,34 @@ class VaultlineNativeVideoEngine(
                 return
             }
 
+            val encW = videoFmt.getIntOrDefault(MediaFormat.KEY_WIDTH, 0)
+            val encH = videoFmt.getIntOrDefault(MediaFormat.KEY_HEIGHT, 0)
+            val (cropW, cropH) = NativeCodecProbe.extractCroppedSize(videoFmt)
+            val rot = videoFmt.getIntOrDefault(MediaFormat.KEY_ROTATION, 0)
+            val sarW = videoFmt.getIntOrDefault("sar-width", 1)
+            val sarH = videoFmt.getIntOrDefault("sar-height", 1)
+            val par = if (sarW > 0 && sarH > 0) sarW.toFloat() / sarH.toFloat() else 1f
+            val (dispW, dispH) = MediaPlayerLogic.computeDisplayDimensions(cropW, cropH, rot, par)
+            val fps = videoFmt.getFloatOrDefault(MediaFormat.KEY_FRAME_RATE, 0f)
+            val vBitrate = videoFmt.getIntOrDefault(MediaFormat.KEY_BIT_RATE, 0)
+            val colorInfo = NativeCodecProbe.describeColorInfo(videoFmt)
+
             val vMime = videoFmt.getString(MediaFormat.KEY_MIME).orEmpty()
-            val vDecoder = NativeCodecProbe.findDecoder(vMime, preferSoftwareDecoder)
+            val vDecoder = NativeCodecProbe.findDecoder(vMime, preferSoftwareDecoder, encW, encH, fps)
             if (vDecoder == null) {
                 listener.onError("Device has no native MediaCodec decoder for $vMime.", true)
                 return
             }
 
-            val encW = videoFmt.getIntOrDefault(MediaFormat.KEY_WIDTH, 0)
-            val encH = videoFmt.getIntOrDefault(MediaFormat.KEY_HEIGHT, 0)
-            val rot = videoFmt.getIntOrDefault(MediaFormat.KEY_ROTATION, 0)
-            val sarW = videoFmt.getIntOrDefault("sar-width", 1)
-            val sarH = videoFmt.getIntOrDefault("sar-height", 1)
-            val par = if (sarW > 0 && sarH > 0) sarW.toFloat() / sarH.toFloat() else 1f
-            val (dispW, dispH) = MediaPlayerLogic.computeDisplayDimensions(encW, encH, rot, par)
-            val fps = videoFmt.getFloatOrDefault(MediaFormat.KEY_FRAME_RATE, 0f)
-            val vBitrate = videoFmt.getIntOrDefault(MediaFormat.KEY_BIT_RATE, 0)
-
             val firstAudio = audioList.firstOrNull()
             val aDecoder = firstAudio?.let { NativeCodecProbe.findDecoder(it.mimeType, preferSoftwareDecoder) }
-            val warning = if (firstAudio != null && aDecoder == null) {
-                "Unsupported audio codec (${firstAudio.mimeType}); playing video without audio."
-            } else null
+            val warning = when {
+                firstAudio != null && aDecoder == null ->
+                    "Unsupported audio codec (${firstAudio.mimeType}); playing video without audio."
+                !vDecoder.supportsSizeAndRate && encW > 0 && encH > 0 ->
+                    "Video ${encW}×${encH} may exceed declared decoder capabilities on this device."
+                else -> null
+            }
 
             cachedVideoTrackIndex = videoIdx
             cachedAudioTracks = audioList
@@ -437,9 +515,12 @@ class VaultlineNativeVideoEngine(
                 videoIsHardware = vDecoder.isHardware,
                 width = dispW.takeIf { it > 0 } ?: encW,
                 height = dispH.takeIf { it > 0 } ?: encH,
+                rawWidth = encW,
+                rawHeight = encH,
                 rotationDeg = rot,
                 fps = fps,
                 videoBitrateBps = vBitrate,
+                colorInfo = colorInfo,
                 audioMime = firstAudio?.mimeType.orEmpty(),
                 audioDecoderName = aDecoder?.name.orEmpty(),
                 audioChannels = firstAudio?.channels ?: 0,
@@ -500,13 +581,41 @@ class VaultlineNativeVideoEngine(
             extractor.selectTrack(cachedVideoTrackIndex)
             val format = extractor.getTrackFormat(cachedVideoTrackIndex)
             val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
-            val selected = NativeCodecProbe.findDecoder(mime, preferSoftwareDecoder)
-                ?: throw IllegalStateException("No decoder for $mime")
-
-            codec = MediaCodec.createByCodecName(selected.name).apply {
-                configure(format, surface, null, 0)
-                start()
+            val encW = format.getIntOrDefault(MediaFormat.KEY_WIDTH, 0)
+            val encH = format.getIntOrDefault(MediaFormat.KEY_HEIGHT, 0)
+            val fps = format.getFloatOrDefault(MediaFormat.KEY_FRAME_RATE, 0f)
+            // Hint realtime priority & operating rate for smoother 4K/60fps decoding.
+            runCatching { format.setInteger(MediaFormat.KEY_PRIORITY, 0) }
+            if (fps > 1f) {
+                runCatching { format.setFloat(MediaFormat.KEY_OPERATING_RATE, fps) }
             }
+            val candidates = NativeCodecProbe.findDecoders(mime, preferSoftwareDecoder, encW, encH, fps)
+            if (candidates.isEmpty()) throw IllegalStateException("No decoder for $mime")
+
+            var activeSelected: NativeCodecProbe.SelectedDecoder? = null
+            var lastInitError: Throwable? = null
+            for (cand in candidates) {
+                var attempt: MediaCodec? = null
+                try {
+                    attempt = MediaCodec.createByCodecName(cand.name)
+                    attempt.configure(format, surface, null, 0)
+                    attempt.start()
+                    codec = attempt
+                    activeSelected = cand
+                    break
+                } catch (t: Throwable) {
+                    lastInitError = t
+                    runCatching { attempt?.release() }
+                }
+            }
+            if (codec == null || activeSelected == null) {
+                throw lastInitError ?: IllegalStateException("Failed to initialize any decoder for $mime")
+            }
+            cachedTechInfo = cachedTechInfo.copy(
+                videoDecoderName = activeSelected.name,
+                videoIsHardware = activeSelected.isHardware,
+            )
+            listener.onTechInfoUpdated(cachedTechInfo)
             synchronized(surfaceLock) {
                 activeVideoCodec = codec
             }
@@ -537,10 +646,14 @@ class VaultlineNativeVideoEngine(
                     targetDropUntilUs = seekTarget
                 }
 
-                // Pause idle wait
-                if (!playingRequested.get()) {
+                // Pause idle wait (wakes immediately on play/seek/release)
+                if (!playingRequested.get() && pendingVideoSeekUs.get() < 0L) {
                     try {
-                        Thread.sleep(25L)
+                        synchronized(idleLock) {
+                            if (!released.get() && !playingRequested.get() && pendingVideoSeekUs.get() < 0L) {
+                                idleLock.wait(120L)
+                            }
+                        }
                     } catch (_: InterruptedException) {
                         break
                     }
@@ -571,13 +684,25 @@ class VaultlineNativeVideoEngine(
                     when {
                         outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             val outFmt = codec.outputFormat
-                            val w = outFmt.getIntOrDefault(MediaFormat.KEY_WIDTH, 0)
-                            val h = outFmt.getIntOrDefault(MediaFormat.KEY_HEIGHT, 0)
+                            val (w, h) = NativeCodecProbe.extractCroppedSize(outFmt)
+                            val rawW = outFmt.getIntOrDefault(MediaFormat.KEY_WIDTH, w)
+                            val rawH = outFmt.getIntOrDefault(MediaFormat.KEY_HEIGHT, h)
                             val rot = format.getIntOrDefault(MediaFormat.KEY_ROTATION, 0)
-                            val (dw, dh) = MediaPlayerLogic.computeDisplayDimensions(w, h, rot)
+                            val sarW = format.getIntOrDefault("sar-width", 1)
+                            val sarH = format.getIntOrDefault("sar-height", 1)
+                            val par = if (sarW > 0 && sarH > 0) sarW.toFloat() / sarH.toFloat() else 1f
+                            val (dw, dh) = MediaPlayerLogic.computeDisplayDimensions(w, h, rot, par)
+                            val colorInfo = NativeCodecProbe.describeColorInfo(outFmt).ifBlank { cachedTechInfo.colorInfo }
                             if (dw > 0 && dh > 0) {
-                                cachedTechInfo = cachedTechInfo.copy(width = dw, height = dh, rotationDeg = rot)
-                                listener.onVideoSizeChanged(dw, dh, w, h, rot)
+                                cachedTechInfo = cachedTechInfo.copy(
+                                    width = dw,
+                                    height = dh,
+                                    rawWidth = rawW,
+                                    rawHeight = rawH,
+                                    rotationDeg = rot,
+                                    colorInfo = colorInfo,
+                                )
+                                listener.onVideoSizeChanged(dw, dh, rawW, rawH, rot)
                                 listener.onTechInfoUpdated(cachedTechInfo)
                             }
                         }

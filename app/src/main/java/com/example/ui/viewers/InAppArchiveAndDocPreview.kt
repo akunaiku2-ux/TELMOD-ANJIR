@@ -68,11 +68,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.runtime.produceState
 import com.example.R
 import com.example.platform.CoverExtractor
 import com.example.platform.MediaMimeHelper
 import com.example.platform.ThumbnailPipeline
 import com.example.ui.Formatters
+import com.example.ui.components.ExtraFileProperty
+import com.example.ui.components.FilePropertiesSheet
 import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.theme.MonoNumericStyle
 import kotlinx.coroutines.Dispatchers
@@ -126,6 +130,7 @@ fun InAppArchiveAndDocPreview(
     var loading by remember(file.id) { mutableStateOf(!isExternalOnly && file.sizeBytes <= 64L * 1024L * 1024L) }
     var errorMsg by remember(file.id) { mutableStateOf<String?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var showPropertiesSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(file.id) {
         if (isExternalOnly || file.sizeBytes > 64L * 1024L * 1024L) {
@@ -173,6 +178,14 @@ fun InAppArchiveAndDocPreview(
                         }
                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                             DropdownMenuItem(
+                                text = { Text(stringResource(R.string.action_info)) },
+                                leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    showPropertiesSheet = true
+                                },
+                            )
+                            DropdownMenuItem(
                                 text = { Text(stringResource(R.string.action_download)) },
                                 leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
                                 onClick = {
@@ -200,12 +213,24 @@ fun InAppArchiveAndDocPreview(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (coverBytes != null) {
-                val bmp = remember(coverBytes) {
-                    BitmapFactory.decodeByteArray(coverBytes, 0, coverBytes!!.size)
+                val bmp by produceState<android.graphics.Bitmap?>(initialValue = null, key1 = coverBytes) {
+                    val data = coverBytes ?: return@produceState
+                    value = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+                            var sample = 1
+                            val largest = maxOf(bounds.outWidth, bounds.outHeight)
+                            while (largest / sample > 1024) sample *= 2
+                            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                            BitmapFactory.decodeByteArray(data, 0, data.size, opts)
+                        }.getOrNull()
+                    }
                 }
-                if (bmp != null) {
+                val validBmp = bmp?.takeIf { !it.isRecycled }
+                if (validBmp != null) {
                     Image(
-                        bitmap = bmp.asImageBitmap(),
+                        bitmap = validBmp.asImageBitmap(),
                         contentDescription = file.name,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
@@ -394,6 +419,20 @@ fun InAppArchiveAndDocPreview(
                 }
             }
         }
+    }
+
+    if (showPropertiesSheet) {
+        val extras = buildList {
+            if (entries.isNotEmpty()) {
+                add(ExtraFileProperty(stringResource(R.string.properties_archive_entries), entries.size.toString()))
+            }
+        }
+        FilePropertiesSheet(
+            file = file,
+            engine = engine,
+            extraProperties = extras,
+            onDismiss = { showPropertiesSheet = false },
+        )
     }
 }
 

@@ -24,9 +24,9 @@ enum class ViewerKind {
 }
 
 object MediaMimeHelper {
-    private val VIDEO_EXT = setOf("mp4", "m4v", "mkv", "webm", "mov", "avi", "ts", "m2ts", "3gp", "flv", "wmv")
-    private val AUDIO_EXT = setOf("mp3", "m4a", "aac", "flac", "ogg", "opus", "wav", "wma", "amr")
-    private val IMAGE_EXT = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif")
+    private val VIDEO_EXT = setOf("mp4", "m4v", "mkv", "webm", "mov", "avi", "ts", "m2ts", "3gp", "3g2", "flv", "wmv", "mpg", "mpeg", "m2v", "ogv")
+    private val AUDIO_EXT = setOf("mp3", "m4a", "aac", "flac", "ogg", "opus", "wav", "wma", "amr", "mka")
+    private val IMAGE_EXT = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "heix", "avif", "jxl")
     private val TEXT_EXT = setOf(
         "txt", "md", "markdown", "csv", "tsv", "log", "json", "xml", "yaml", "yml",
         "ini", "cfg", "conf", "toml", "kt", "kts", "java", "py", "js", "ts", "html",
@@ -56,7 +56,7 @@ object MediaMimeHelper {
     fun isAnimatedImage(fileName: String, mimeType: String): Boolean {
         val ext = extOf(fileName)
         val mime = mimeType.lowercase(Locale.ROOT)
-        return ext == "gif" || mime == "image/gif" || ext == "webp" || mime == "image/webp"
+        return ext == "gif" || mime == "image/gif" || ext == "webp" || mime == "image/webp" || ext == "avif" || mime == "image/avif"
     }
 
     fun isMarkdown(fileName: String): Boolean = extOf(fileName) in setOf("md", "markdown")
@@ -74,10 +74,14 @@ object MediaMimeHelper {
             "avi" -> "video/x-msvideo"
             "ts", "m2ts" -> "video/mp2t"
             "3gp" -> "video/3gpp"
+            "3g2" -> "video/3gpp2"
+            "mpg", "mpeg", "m2v" -> "video/mpeg"
+            "ogv" -> "video/ogg"
             "flv" -> "video/x-flv"
             "wmv" -> "video/x-ms-wmv"
             "mp3" -> "audio/mpeg"
             "m4a", "aac" -> "audio/mp4"
+            "mka" -> "audio/x-matroska"
             "flac" -> "audio/flac"
             "ogg", "opus" -> "audio/ogg"
             "wav" -> "audio/wav"
@@ -88,8 +92,9 @@ object MediaMimeHelper {
             "webp" -> "image/webp"
             "gif" -> "image/gif"
             "bmp" -> "image/bmp"
-            "heic", "heif" -> "image/heic"
+            "heic", "heif", "heix" -> "image/heic"
             "avif" -> "image/avif"
+            "jxl" -> "image/jxl"
             "pdf" -> "application/pdf"
             "txt", "log", "ini", "cfg", "conf", "kt", "kts", "java", "py", "sh", "sql" -> "text/plain"
             "md", "markdown" -> "text/markdown"

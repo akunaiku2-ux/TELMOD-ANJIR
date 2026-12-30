@@ -340,7 +340,7 @@ class MainActivity : FragmentActivity() {
                                 onVideoActiveChanged = { isVideoViewerActive = it },
                                 onPlayerHandleChanged = { activePlayerRef = it },
                                 onRegisterForceClose = { onForceCloseViewer = it },
-                                onRequestPip = { tryEnterVideoPip() },
+                                onRequestPip = { width, height -> tryEnterVideoPip(width, height) },
                                 onAddAccount = { name ->
                                     coroutineScope.launch { app.addAccount(name) }
                                 },
@@ -358,25 +358,30 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        if (isVideoViewerActive) {
-            tryEnterVideoPip()
-        }
-    }
-
+    // PiP is strictly manual — never auto-enter when leaving the app or opening media.
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         isInPipModeState.value = isInPictureInPictureMode
     }
 
-    private fun tryEnterVideoPip() {
+    private fun tryEnterVideoPip(videoWidth: Int = 0, videoHeight: Int = 0) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isVideoViewerActive && !isInPictureInPictureMode) {
             runCatching {
-                val params = PictureInPictureParams.Builder()
-                    .setAspectRatio(Rational(16, 9))
-                    .build()
-                enterPictureInPictureMode(params)
+                val safeRatio = if (videoWidth > 0 && videoHeight > 0) {
+                    val raw = videoWidth.toFloat() / videoHeight.toFloat()
+                    // Android PictureInPictureParams requires aspect ratio within [0.4184, 2.39]
+                    val clamped = raw.coerceIn(0.42f, 2.38f)
+                    val num = (clamped * 1000f).toInt().coerceAtLeast(1)
+                    Rational(num, 1000)
+                } else {
+                    Rational(16, 9)
+                }
+                val builder = PictureInPictureParams.Builder()
+                    .setAspectRatio(safeRatio)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    builder.setAutoEnterEnabled(false)
+                }
+                enterPictureInPictureMode(builder.build())
             }
         }
     }
@@ -506,7 +511,7 @@ private fun VaultlineRoot(
     onVideoActiveChanged: (Boolean) -> Unit,
     onPlayerHandleChanged: (ExoPlayer?) -> Unit,
     onRegisterForceClose: (() -> Unit) -> Unit,
-    onRequestPip: () -> Unit,
+    onRequestPip: (Int, Int) -> Unit,
     onAddAccount: (String) -> Unit,
     onSwitchAccount: (String) -> Unit,
     onRemoveAccount: (String, Boolean) -> Unit,
@@ -1119,12 +1124,9 @@ private fun VaultlineRoot(
                         )
                     },
                     onRequestPip = onRequestPip,
-                    onShowDetails = {
-                        val fileId = activeViewer.file.id
-                        vm.closeActiveViewer()
-                        vm.navigateTo(AppDestination.FILES, rootTab = true)
-                        vm.showFileDetail(fileId)
-                    },
+                    engine = vm.engine,
+                    onToggleBookmark = vm::toggleBookmark,
+                    onToggleOfflinePin = vm::toggleOfflinePin,
                     onPlayerHandleCreated = onPlayerHandleChanged,
                     onPlayerDisposed = { onPlayerHandleChanged(null) },
                 )
@@ -1154,11 +1156,7 @@ private fun VaultlineRoot(
                             vm.openExternalStream(item)
                         }
                     },
-                    onShowDetails = { item ->
-                        vm.closeActiveViewer()
-                        vm.navigateTo(AppDestination.FILES, rootTab = true)
-                        vm.showFileDetail(item.id)
-                    },
+                    onShowDetails = { /* Handled in-place inside InAppImageViewer */ },
                     onTrash = { item ->
                         vm.trashItem(item.id)
                         vm.closeActiveViewer()
@@ -1186,11 +1184,7 @@ private fun VaultlineRoot(
                             vm.openExternalStream(item)
                         }
                     },
-                    onShowDetails = { item ->
-                        vm.closeActiveViewer()
-                        vm.navigateTo(AppDestination.FILES, rootTab = true)
-                        vm.showFileDetail(item.id)
-                    },
+                    onShowDetails = { /* Handled in-place inside InAppPdfViewer */ },
                 )
                 is ActiveViewer.Text -> InAppTextViewer(
                     file = activeViewer.file,

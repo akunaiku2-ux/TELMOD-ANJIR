@@ -152,10 +152,15 @@ import androidx.media3.ui.PlayerView
 import com.example.R
 import com.example.platform.MediaMimeHelper
 import com.example.ui.Formatters
+import com.example.ui.components.DiskThumbnail
+import com.example.ui.components.ExtraFileProperty
+import com.example.ui.components.FilePropertiesSheet
 import com.example.ui.theme.MonoNumericStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import vaultline.engine.DriveEngine
+import vaultline.model.FileCategory
 import vaultline.model.FileItem
 import kotlin.math.roundToInt
 
@@ -169,8 +174,11 @@ fun InAppMediaPlayer(
     onBack: () -> Unit,
     onSavePosition: (fileId: String, positionMs: Long, durationMs: Long) -> Unit,
     onOpenExternal: () -> Unit,
-    onRequestPip: () -> Unit,
-    onShowDetails: () -> Unit,
+    onRequestPip: (videoWidth: Int, videoHeight: Int) -> Unit,
+    onShowDetails: () -> Unit = {},
+    engine: DriveEngine? = null,
+    onToggleBookmark: ((FileItem) -> Unit)? = null,
+    onToggleOfflinePin: ((FileItem) -> Unit)? = null,
     onPlayerHandleCreated: (ExoPlayer) -> Unit = {},
     onPlayerDisposed: () -> Unit = {},
 ) {
@@ -193,6 +201,7 @@ fun InAppMediaPlayer(
     var showSubtitleDialog by remember { mutableStateOf(false) }
     var showEngineDialog by remember { mutableStateOf(false) }
     var showTechInfoDialog by remember { mutableStateOf(false) }
+    var showPropertiesSheet by remember { mutableStateOf(false) }
     var externalSubtitleUri by remember(file.id) { mutableStateOf<Uri?>(null) }
     var externalSubtitleLabel by remember(file.id) { mutableStateOf<String?>(null) }
 
@@ -330,11 +339,6 @@ fun InAppMediaPlayer(
             }.getOrNull()
         }
     }
-
-    val setDurationMs: (Long) -> Unit = { durationMs = it }
-    val setTechInfo: (StreamTechInfo) -> Unit = { techInfo = it }
-    val setPlaying: (Boolean) -> Unit = { isPlaying = it }
-    val setBuffering: (Boolean) -> Unit = { isBuffering = it }
 
     val setDurationMs: (Long) -> Unit = { durationMs = it }
     val setTechInfo: (StreamTechInfo) -> Unit = { techInfo = it }
@@ -748,16 +752,18 @@ fun InAppMediaPlayer(
                 Surface(
                     shape = RoundedCornerShape(32.dp),
                     color = Color(0xFF1F2937),
-                    modifier = Modifier.size(168.dp),
+                    modifier = Modifier.size(188.dp),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.AudioFile,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(72.dp),
-                        )
-                    }
+                    val thumbsDir = remember(engine) { engine?.thumbsCacheDir() }
+                    DiskThumbnail(
+                        fileId = file.id,
+                        thumbsDir = thumbsDir,
+                        category = FileCategory.AUDIO,
+                        tint = MaterialTheme.colorScheme.primary,
+                        iconSize = 72.dp,
+                        targetPx = 512,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
                 Spacer(modifier = Modifier.height(24.dp))
                 Text(
@@ -775,12 +781,26 @@ fun InAppMediaPlayer(
                 )
             }
         } else {
-            val videoBoxModifier = if (!rules.isLandscapeFullscreen && !rules.isPortraitVideo && rules.aspectMode != VideoAspectMode.ZOOM) {
-                Modifier.fillMaxWidth().aspectRatio(
-                    if (videoWidth > 0 && videoHeight > 0) (videoWidth.toFloat() / videoHeight.toFloat()).coerceIn(0.6f, 2.4f) else 16f / 9f,
-                ).align(Alignment.Center)
+            val naturalRatio = if (videoWidth > 0 && videoHeight > 0) {
+                (videoWidth.toFloat() / videoHeight.toFloat()).coerceIn(0.35f, 3.5f)
             } else {
-                Modifier.fillMaxSize()
+                16f / 9f
+            }
+            val videoBoxModifier = when (rules.aspectMode) {
+                VideoAspectMode.FIT -> Modifier.aspectRatio(naturalRatio).align(Alignment.Center)
+                VideoAspectMode.RATIO_16_9 -> Modifier.fillMaxWidth().aspectRatio(16f / 9f).align(Alignment.Center)
+                VideoAspectMode.FILL -> Modifier.fillMaxSize()
+                VideoAspectMode.ZOOM -> {
+                    val boxRatio = if (boxSize.width > 0 && boxSize.height > 0) {
+                        boxSize.width.toFloat() / boxSize.height.toFloat()
+                    } else naturalRatio
+                    val scaleFactor = if (naturalRatio > boxRatio) naturalRatio / boxRatio else boxRatio / naturalRatio
+                    Modifier.aspectRatio(naturalRatio).align(Alignment.Center).graphicsLayer {
+                        val s = scaleFactor.coerceIn(1f, 3f)
+                        scaleX = s
+                        scaleY = s
+                    }
+                }
             }
             if (useNativeEngine && nativeEngine != null) {
                 AndroidView(
@@ -1123,37 +1143,6 @@ fun InAppMediaPlayer(
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = {
-                            playbackError = null
-                            isBuffering = true
-                            autoRetryCount = 0
-                            retryNonce++
-                        }, modifier = Modifier.testTag("player_error_retry_button")) {
-                            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.action_retry), color = Color.White)
-                        }
-                        if (!isAudioOnly) {
-                            TextButton(onClick = {
-                                playbackError = null
-                                isBuffering = true
-                                engineMode = if (engineMode == VideoEngineMode.EXO_PLAYER) {
-                                    VideoEngineMode.VAULTLINE_NATIVE
-                                } else {
-                                    VideoEngineMode.EXO_PLAYER
-                                }
-                            }, modifier = Modifier.testTag("player_error_switch_engine")) {
-                                Text(
-                                    text = stringResource(
-                                        if (engineMode == VideoEngineMode.EXO_PLAYER) R.string.player_try_native_engine
-                                        else R.string.player_try_exo_engine,
-                                    ),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TextButton(onClick = onBack) {
                             Text(stringResource(R.string.action_close), color = Color.White)
@@ -1252,8 +1241,13 @@ fun InAppMediaPlayer(
                             )
                         }
                     }
-                    IconButton(onClick = onRequestPip, modifier = Modifier.testTag("player_pip_button")) {
-                        Icon(Icons.Outlined.PictureInPictureAlt, contentDescription = stringResource(R.string.player_pip), tint = Color.White)
+                    if (!isAudioOnly) {
+                        IconButton(
+                            onClick = { onRequestPip(videoWidth, videoHeight) },
+                            modifier = Modifier.testTag("player_pip_button"),
+                        ) {
+                            Icon(Icons.Outlined.PictureInPictureAlt, contentDescription = stringResource(R.string.player_pip), tint = Color.White)
+                        }
                     }
                     Box {
                         IconButton(onClick = { menuExpanded = true }, modifier = Modifier.testTag("player_more_menu")) {
@@ -1281,7 +1275,11 @@ fun InAppMediaPlayer(
                                 text = { Text(stringResource(R.string.action_info)) },
                                 onClick = {
                                     menuExpanded = false
-                                    onShowDetails()
+                                    if (engine != null) {
+                                        showPropertiesSheet = true
+                                    } else {
+                                        onShowDetails()
+                                    }
                                 },
                             )
                             DropdownMenuItem(
@@ -1485,6 +1483,56 @@ fun InAppMediaPlayer(
         PlayerTechInfoDialog(
             info = techInfo,
             onDismiss = { showTechInfoDialog = false },
+        )
+    }
+
+    // In-place file properties sheet — stays inside the active player without leaving video/audio.
+    if (showPropertiesSheet && engine != null) {
+        val extras = buildList {
+            if (techInfo.width > 0 && techInfo.height > 0) {
+                val fpsLabel = if (techInfo.fps > 1f) " @ %.2f fps".format(techInfo.fps) else ""
+                val rotLabel = if (techInfo.rotationDeg != 0) " (${techInfo.rotationDeg}°)" else ""
+                val rawNote = if (techInfo.rawWidth > 0 && techInfo.rawHeight > 0 &&
+                    (techInfo.rawWidth != techInfo.width || techInfo.rawHeight != techInfo.height)
+                ) " [coded ${techInfo.rawWidth}×${techInfo.rawHeight}]" else ""
+                add(ExtraFileProperty(stringResource(R.string.player_info_resolution), "${techInfo.width}×${techInfo.height}$fpsLabel$rotLabel$rawNote"))
+            }
+            if (techInfo.colorInfo.isNotBlank()) {
+                add(ExtraFileProperty(stringResource(R.string.player_info_color), techInfo.colorInfo))
+            }
+            if (techInfo.videoMime.isNotBlank()) {
+                add(ExtraFileProperty(stringResource(R.string.player_info_video_codec), techInfo.videoMime))
+            }
+            if (techInfo.videoDecoderName.isNotBlank()) {
+                val modeTag = when (techInfo.videoIsHardware) {
+                    true -> "HW"
+                    false -> "SW"
+                    null -> ""
+                }
+                add(ExtraFileProperty(stringResource(R.string.player_info_decoder), listOf(techInfo.videoDecoderName, modeTag).filter { it.isNotBlank() }.joinToString(" · ")))
+            }
+            if (techInfo.videoBitrateBps > 0) {
+                add(ExtraFileProperty(stringResource(R.string.player_info_bitrate), MediaPlayerLogic.formatBitrate(techInfo.videoBitrateBps)))
+            }
+            if (techInfo.audioMime.isNotBlank()) {
+                val audioVal = buildString {
+                    append(techInfo.audioMime)
+                    if (techInfo.audioChannels > 0) append(" · ${techInfo.audioChannels}ch")
+                    if (techInfo.audioSampleRateHz > 0) append(" · ${techInfo.audioSampleRateHz} Hz")
+                }
+                add(ExtraFileProperty(stringResource(R.string.player_info_audio), audioVal))
+            }
+            if (durationMs > 0L) {
+                add(ExtraFileProperty(stringResource(R.string.properties_duration), MediaPlayerLogic.formatDurationMs(durationMs)))
+            }
+        }
+        FilePropertiesSheet(
+            file = file,
+            engine = engine,
+            extraProperties = extras,
+            onToggleBookmark = onToggleBookmark,
+            onToggleOfflinePin = onToggleOfflinePin,
+            onDismiss = { showPropertiesSheet = false },
         )
     }
 

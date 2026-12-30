@@ -1972,6 +1972,52 @@ class VaultDatabase(
         paths
     }
 
+    suspend fun clearCacheEntriesByPaths(
+        paths: Collection<String>,
+        includePinned: Boolean = false,
+    ): List<String> = inTransaction { conn ->
+        if (paths.isEmpty()) return@inTransaction emptyList()
+        val deleted = ArrayList<String>(paths.size)
+        val pinClause = if (includePinned) "" else " AND is_pinned = 0"
+        conn.prepare("DELETE FROM cache_entries WHERE path = ?$pinClause").use { del ->
+            conn.prepare("SELECT changes()").use { ch ->
+                for (path in paths) {
+                    del.reset()
+                    del.bindText(1, path)
+                    del.step()
+                    ch.reset()
+                    if (ch.step() && ch.getLong(0) > 0L) deleted.add(path)
+                }
+            }
+        }
+        deleted
+    }
+
+    suspend fun listCachePaths(categories: Set<CacheCategory>? = null): Set<String> = withRead { conn ->
+        val out = HashSet<String>()
+        if (categories.isNullOrEmpty()) {
+            conn.prepare("SELECT path FROM cache_entries").use { s ->
+                while (s.step()) out.add(s.getText(0))
+            }
+        } else {
+            val catNames = categories.map { it.name.lowercase(Locale.ROOT) }
+            val placeholders = catNames.joinToString(",") { "?" }
+            conn.prepare("SELECT path FROM cache_entries WHERE category IN ($placeholders)").use { s ->
+                catNames.forEachIndexed { idx, name -> s.bindText(idx + 1, name) }
+                while (s.step()) out.add(s.getText(0))
+            }
+        }
+        out
+    }
+
+    suspend fun listPinnedCachePaths(): Set<String> = withRead { conn ->
+        val out = HashSet<String>()
+        conn.prepare("SELECT path FROM cache_entries WHERE is_pinned = 1").use { s ->
+            while (s.step()) out.add(s.getText(0))
+        }
+        out
+    }
+
     suspend fun evictCacheLru(
         maxTotalBytes: Long,
         categoryMaxBytes: Map<CacheCategory, Long> = emptyMap(),
@@ -2015,8 +2061,9 @@ class VaultDatabase(
         }
         // Total LRU cap (respecting keepThumbnailsWhenFull when possible).
         if (maxTotalBytes > 0L) {
-            var totalAll = nowRows.filter { it.path !in evicted && it.category != CacheCategory.LOG && !it.isPinned }
-                .sumOf { it.sizeBytes }
+            var totalAll = nowRows.filter {
+                it.path !in evicted && it.category != CacheCategory.LOG && it.category != CacheCategory.OFFLINE && !it.isPinned
+            }.sumOf { it.sizeBytes }
             if (totalAll > maxTotalBytes) {
                 for (row in nowRows) {
                     if (totalAll <= maxTotalBytes) break

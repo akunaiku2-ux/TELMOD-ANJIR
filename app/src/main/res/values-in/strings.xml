@@ -712,4 +712,21 @@
     <string name="msg_imported_channel_items">Mengimpor %1$d berkas dari channel</string>
     <string name="msg_tde1_created">Kunci TDE1 dibuat</string>
     <string name="msg_imported_config_entries">Mengimpor %1$d entri konfigurasi</string>
+    <string name="player_info_color">Warna &amp; HDR</string>
+    <string name="properties_sheet_title">Properti berkas</string>
+    <string name="properties_size">Ukuran</string>
+    <string name="properties_type">Format</string>
+    <string name="properties_modified">Diubah</string>
+    <string name="properties_duration">Durasi</string>
+    <string name="properties_encryption">Enkripsi</string>
+    <string name="properties_technical_section">Detail teknis</string>
+    <string name="properties_storage_section">Penyimpanan &amp; integritas</string>
+    <string name="properties_loading">Memuat metadata berkas…</string>
+    <string name="properties_unavailable">Metadata tambahan tidak tersedia.</string>
+    <string name="properties_pinned_offline">Disematkan untuk offline</string>
+    <string name="properties_pages">Halaman</string>
+    <string name="properties_dimensions">Dimensi</string>
+    <string name="properties_archive_entries">Isi arsip</string>
+    <string name="properties_loaded_bytes">Pratinjau termuat</string>
+    <string name="properties_encoding">Encoding</string>
 </resources>

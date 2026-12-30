@@ -12,8 +12,13 @@ package com.example.ui.viewers
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
+import android.graphics.ImageDecoder
 import android.graphics.Rect
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.Drawable
+import android.media.ExifInterface
 import android.os.Build
+import android.widget.ImageView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -98,13 +103,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
-import coil3.size.Size as CoilSize
+import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
+import com.example.platform.MediaMimeHelper
 import com.example.platform.ThumbnailPipeline
 import com.example.ui.Formatters
+import com.example.ui.components.ExtraFileProperty
+import com.example.ui.components.FilePropertiesSheet
 import com.example.ui.theme.MonoNumericStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -189,6 +194,7 @@ fun InAppImageViewer(
     )
     var chromeVisible by remember { mutableStateOf(true) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var showPropertiesSheet by remember { mutableStateOf(false) }
     var currentScale by remember { mutableFloatStateOf(1f) }
     var rotationDeg by remember { mutableIntStateOf(0) }
     var currentLoadedFile by remember { mutableStateOf<File?>(null) }
@@ -332,9 +338,10 @@ fun InAppImageViewer(
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.action_info)) },
+                            leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
-                                onShowDetails(activeItem)
+                                showPropertiesSheet = true
                             },
                         )
                         DropdownMenuItem(
@@ -403,7 +410,7 @@ fun InAppImageViewer(
                 ) {
                     Icon(Icons.Outlined.Share, contentDescription = stringResource(R.string.action_share), tint = Color.White)
                 }
-                IconButton(onClick = { onShowDetails(activeItem) }, modifier = Modifier.testTag("image_info_button")) {
+                IconButton(onClick = { showPropertiesSheet = true }, modifier = Modifier.testTag("image_info_button")) {
                     Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.action_info), tint = Color.White)
                 }
                 if (!readOnlyMode) {
@@ -413,6 +420,22 @@ fun InAppImageViewer(
                 }
             }
         }
+    }
+
+    if (showPropertiesSheet) {
+        val extras = buildList {
+            if (currentDims.first > 0 && currentDims.second > 0) {
+                add(ExtraFileProperty(stringResource(R.string.properties_dimensions), "${currentDims.first}×${currentDims.second} px"))
+            }
+        }
+        FilePropertiesSheet(
+            file = activeItem,
+            engine = engine,
+            extraProperties = extras,
+            onToggleBookmark = onToggleBookmark,
+            onToggleOfflinePin = onToggleOfflinePin,
+            onDismiss = { showPropertiesSheet = false },
+        )
     }
 }
 
@@ -437,9 +460,12 @@ private fun ImagePage(
     var thumbFile by remember(item.id) { mutableStateOf(ThumbnailPipeline.getCachedThumbFile(engine, item.id)) }
     var fullFile by remember(item.id) { mutableStateOf<File?>(null) }
     var fullDims by remember(item.id) { mutableStateOf(0 to 0) }
+    var exifNormal by remember(item.id) { mutableStateOf(true) }
     var settledZoom by remember(item.id) { mutableFloatStateOf(1f) }
     var isGesturing by remember(item.id) { mutableStateOf(false) }
     var regionBitmap by remember(item.id) { mutableStateOf<Bitmap?>(null) }
+    var nativeBitmap by remember(item.id) { mutableStateOf<Bitmap?>(null) }
+    var nativeAnimatedDrawable by remember(item.id) { mutableStateOf<Drawable?>(null) }
 
     LaunchedEffect(isActive) {
         if (!isActive && scaleAnim.value != 1f) {
@@ -469,11 +495,21 @@ private fun ImagePage(
         runCatching {
             val file = engine.downloadFileToCache(item.id, CacheCategory.MEDIA, item.name)
             val dims = withContext(Dispatchers.IO) { ThumbnailPipeline.decodeImageDimensions(file) }
+            val isNormalOrientation = withContext(Dispatchers.IO) {
+                runCatching {
+                    val o = ExifInterface(file.absolutePath).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL,
+                    )
+                    o == ExifInterface.ORIENTATION_NORMAL || o == ExifInterface.ORIENTATION_UNDEFINED
+                }.getOrDefault(true)
+            }
             if (thumbFile == null) {
                 ThumbnailPipeline.generateFromLocalFile(file, item.name, item.mimeType)?.let { gen ->
                     thumbFile = ThumbnailPipeline.saveThumbBytes(engine, item.id, gen.jpegBytes)
                 }
             }
+            exifNormal = isNormalOrientation
             fullFile = file
             fullDims = dims
             onLoaded(file, dims, false, null)
@@ -482,12 +518,47 @@ private fun ImagePage(
         }
     }
 
-    // For gigantic >4096 px images, decode a crisp 1:1 viewport region when zoomed past 1.6x.
-    LaunchedEffect(isActive, fullFile, fullDims, settledZoom, rotationDeg, isGesturing) {
+    // Native zero-dependency image decode (ImageDecoder API 28+ with AnimatedImageDrawable + BitmapFactory fallback)
+    val modelFile = fullFile ?: thumbFile
+    val decodeDim = remember(fullDims, isActive) {
+        ImageViewerLogic.selectDecodeDimension(fullDims.first, fullDims.second, isActive)
+    }
+    LaunchedEffect(modelFile, decodeDim, isActive) {
+        val file = modelFile ?: return@LaunchedEffect
+        val wantAnimated = isActive && fullFile == file && MediaMimeHelper.isAnimatedImage(item.name, item.mimeType)
+        val result = withContext(Dispatchers.IO) {
+            if (wantAnimated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val drawable = runCatching {
+                    ImageDecoder.decodeDrawable(ImageDecoder.createSource(file)) { decoder, _, _ ->
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    }
+                }.getOrNull()
+                if (drawable is AnimatedImageDrawable) {
+                    return@withContext null to drawable
+                }
+            }
+            val maxDim = if (decodeDim <= 0) 4096 else decodeDim
+            val bmp = ThumbnailPipeline.decodeSampledBitmap(file, maxDim)
+            bmp to null
+        }
+        val (bmp, anim) = result
+        if (anim != null) {
+            nativeAnimatedDrawable = anim
+            nativeBitmap = null
+        } else if (bmp != null) {
+            nativeAnimatedDrawable = null
+            nativeBitmap = bmp
+        }
+    }
+
+    // For gigantic >4096 px images with normal EXIF orientation, decode a crisp 1:1 viewport region when zoomed past 1.6x.
+    LaunchedEffect(isActive, fullFile, fullDims, exifNormal, settledZoom, rotationDeg, isGesturing) {
         val file = fullFile ?: return@LaunchedEffect
         val imgW = fullDims.first
         val imgH = fullDims.second
         val shouldTile = isActive &&
+            exifNormal &&
+            nativeAnimatedDrawable == null &&
             !isGesturing &&
             (rotationDeg.roundToInt() % 180 == 0) &&
             ImageViewerLogic.needsRegionTileUpgrade(imgW, imgH, settledZoom) &&
@@ -552,21 +623,25 @@ private fun ImagePage(
 
     DisposableEffect(item.id) {
         onDispose {
+            val prevAnim = nativeAnimatedDrawable
+            nativeAnimatedDrawable = null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                runCatching { (prevAnim as? AnimatedImageDrawable)?.stop() }
+            }
+            val prevBmp = nativeBitmap
+            nativeBitmap = null
             val prev = regionBitmap
             regionBitmap = null
-            if (prev != null) {
+            if (prev != null || prevBmp != null) {
                 kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch {
                     delay(350L)
-                    runCatching { if (!prev.isRecycled) prev.recycle() }
+                    if (prev != null) runCatching { if (!prev.isRecycled) prev.recycle() }
+                    if (prevBmp != null) runCatching { if (!prevBmp.isRecycled) prevBmp.recycle() }
                 }
             }
         }
     }
 
-    val modelFile = fullFile ?: thumbFile
-    val decodeDim = remember(fullDims, isActive) {
-        ImageViewerLogic.selectDecodeDimension(fullDims.first, fullDims.second, isActive)
-    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -648,7 +723,7 @@ private fun ImagePage(
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (modelFile != null) {
+        if (nativeAnimatedDrawable != null || nativeBitmap != null) {
             val isSideways = (rotationDeg.roundToInt() % 180) != 0
             BoxWithConstraints(
                 modifier = Modifier.fillMaxSize(),
@@ -659,28 +734,42 @@ private fun ImagePage(
                 } else {
                     Modifier.fillMaxSize()
                 }
-                AsyncImage(
-                    model = remember(modelFile, context, decodeDim) {
-                        ImageRequest.Builder(context)
-                            .data(modelFile)
-                            .apply {
-                                if (decodeDim <= 0) size(CoilSize.ORIGINAL)
-                                else size(decodeDim, decodeDim)
+                val transformModifier = baseModifier.graphicsLayer {
+                    val s = scaleAnim.value
+                    scaleX = s
+                    scaleY = s
+                    translationX = offsetXAnim.value
+                    translationY = offsetYAnim.value
+                    rotationZ = rotationDeg
+                }
+                val animDrawable = nativeAnimatedDrawable
+                val staticBmp = nativeBitmap?.takeIf { !it.isRecycled }
+                if (animDrawable != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    AndroidView(
+                        factory = { ctx ->
+                            ImageView(ctx).apply {
+                                scaleType = ImageView.ScaleType.FIT_CENTER
+                                adjustViewBounds = true
+                                setImageDrawable(animDrawable)
+                                (animDrawable as? AnimatedImageDrawable)?.start()
                             }
-                            .crossfade(true)
-                            .build()
-                    },
-                    contentDescription = item.name,
-                    contentScale = ContentScale.Fit,
-                    modifier = baseModifier.graphicsLayer {
-                        val s = scaleAnim.value
-                        scaleX = s
-                        scaleY = s
-                        translationX = offsetXAnim.value
-                        translationY = offsetYAnim.value
-                        rotationZ = rotationDeg
-                    },
-                )
+                        },
+                        update = { iv ->
+                            if (iv.drawable !== animDrawable) {
+                                iv.setImageDrawable(animDrawable)
+                                (animDrawable as? AnimatedImageDrawable)?.start()
+                            }
+                        },
+                        modifier = transformModifier,
+                    )
+                } else if (staticBmp != null) {
+                    Image(
+                        bitmap = staticBmp.asImageBitmap(),
+                        contentDescription = item.name,
+                        contentScale = ContentScale.Fit,
+                        modifier = transformModifier,
+                    )
+                }
             }
             val tile = regionBitmap
             if (tile != null && !tile.isRecycled && !isSideways && !isGesturing && settledZoom > 1.6f) {

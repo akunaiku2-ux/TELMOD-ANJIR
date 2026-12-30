@@ -1546,7 +1546,18 @@ class DriveEngine(
         }
         val (_, reader) = buildRangeReader(fileId)
         val total = reader.totalSize
-        val tmpFile = File(tmpCacheDir(), "$fileName.part")
+        // Ensure free space guard before writing large cached files to disk.
+        val usable = runCatching { cacheDir.usableSpace }.getOrDefault(Long.MAX_VALUE)
+        val minHeadroom = 64L * 1024L * 1024L
+        if (total > 0L && usable < total + minHeadroom) {
+            evictCacheIfNeeded()
+            val afterEvict = runCatching { cacheDir.usableSpace }.getOrDefault(Long.MAX_VALUE)
+            if (afterEvict < total + minHeadroom) {
+                throw java.io.IOException("Ruang penyimpanan cache tidak cukup untuk menyimpan file ini.")
+            }
+        }
+        tmpCacheDir().mkdirs()
+        val tmpFile = File(tmpCacheDir(), "${fileName}_${System.nanoTime()}.part")
         try {
             tmpFile.outputStream().buffered(64 * 1024).use { out ->
                 var pos = 0L
@@ -1602,12 +1613,16 @@ class DriveEngine(
     override suspend fun clearStreamCacheForFile(fileId: String) {
         cachedReaders.remove(fileId)
         val prefix = fileId.replace("-", "")
-        val mediaFiles = mediaCacheDir().listFiles().orEmpty().filter { it.name.startsWith(prefix) }
-        for (f in mediaFiles) {
-            runCatching { f.delete() }
-        }
-        database.clearCacheEntries(setOf(CacheCategory.MEDIA), includePinned = false).forEach { p ->
-            if (File(p).name.startsWith(prefix)) runCatching { File(p).delete() }
+        val pinnedPaths = runCatching { database.listPinnedCachePaths() }.getOrDefault(emptySet())
+        val matchingFiles = mediaCacheDir().listFiles().orEmpty()
+            .filter { it.isFile && it.name.startsWith(prefix) }
+        val dbPaths = database.listCachePaths(setOf(CacheCategory.MEDIA))
+            .filter { File(it).name.startsWith(prefix) }
+        val allPaths = (matchingFiles.map { it.absolutePath } + dbPaths).toSet()
+        val removedFromDb = database.clearCacheEntriesByPaths(allPaths, includePinned = false).toSet()
+        for (path in allPaths) {
+            if (path in pinnedPaths && path !in removedFromDb) continue
+            runCatching { File(path).delete() }
         }
     }
 
@@ -2035,7 +2050,7 @@ class DriveEngine(
             CacheCategory.OFFLINE to offlineBytes,
             CacheCategory.LOG to logBytes,
         )
-        val reclaimable = (mediaBytes + thumbBytes + docBytes + orphanSpoolBytes - dbStats.pinnedBytes).coerceAtLeast(0L)
+        val reclaimable = (mediaBytes + thumbBytes + docBytes + orphanSpoolBytes + logBytes - dbStats.pinnedBytes).coerceAtLeast(0L)
         val freeBytes = runCatching { cacheDir.usableSpace }.getOrDefault(0L)
         val totalBytes = runCatching { cacheDir.totalSpace }.getOrDefault(0L)
         return CacheStats(
@@ -2067,6 +2082,7 @@ class DriveEngine(
             tmpCacheDir().listFiles().orEmpty().forEach { runCatching { it.deleteRecursively() } }
         }
         if (CacheCategory.MEDIA in categories) {
+            cachedReaders.clear()
             val dbPaths = database.clearCacheEntries(setOf(CacheCategory.MEDIA), includePinned)
             dbPaths.forEach { runCatching { File(it).delete() } }
             if (includePinned) {
@@ -2109,6 +2125,24 @@ class DriveEngine(
 
     override suspend fun evictCacheIfNeeded() {
         val s = _settings.value
+        val nowMs = System.currentTimeMillis()
+        // 1. Clean stale temporary files older than 30 minutes so interrupted downloads never leak space.
+        val staleThresholdMs = 30L * 60L * 1000L
+        tmpCacheDir().listFiles().orEmpty().forEach { f ->
+            if (f.isFile && nowMs - f.lastModified() > staleThresholdMs) {
+                runCatching { f.delete() }
+            }
+        }
+        // 2. Prune DB rows whose underlying disk file is already gone.
+        val trackedPaths = runCatching { database.listCachePaths() }.getOrDefault(emptySet())
+        val missingPaths = trackedPaths.filter { path ->
+            val f = File(path)
+            !f.exists() || f.length() == 0L
+        }
+        if (missingPaths.isNotEmpty()) {
+            database.clearCacheEntriesByPaths(missingPaths, includePinned = true)
+        }
+        // 3. Register untracked thumbnail/media/doc files as unpinned? No, prune unpinned orphans when over category cap.
         val maxTotal = if (s.cacheUnlimited) 0L else s.cacheMaxMib.toLong() * 1024L * 1024L
         val catLimits = mapOf(
             CacheCategory.MEDIA to s.cacheMediaMaxMib.toLong() * 1024L * 1024L,
@@ -2121,6 +2155,32 @@ class DriveEngine(
             keepThumbnailsWhenFull = s.keepThumbnailsWhenFull,
         )
         evicted.forEach { path -> runCatching { File(path).delete() } }
+
+        // 4. Trim oldest untracked/orphan files in each cache directory if still exceeding its cap.
+        val pinnedSet = runCatching {
+            database.listOfflinePins(limit = 10_000).map { it.id.replace("-", "") }.toSet()
+        }.getOrDefault(emptySet())
+        val trackedAfter = trackedPaths - missingPaths.toSet() - evicted.toSet()
+        trimOrphanDir(mediaCacheDir(), catLimits[CacheCategory.MEDIA] ?: 0L, trackedAfter, pinnedSet)
+        trimOrphanDir(thumbsCacheDir(), catLimits[CacheCategory.THUMBNAIL] ?: 0L, trackedAfter, pinnedSet)
+        trimOrphanDir(docsCacheDir(), catLimits[CacheCategory.DOCS] ?: 0L, trackedAfter, pinnedSet)
+    }
+
+    private fun trimOrphanDir(dir: File, limitBytes: Long, trackedPaths: Set<String>, pinnedPrefixes: Set<String>) {
+        if (limitBytes <= 0L || !dir.exists()) return
+        val files = dir.listFiles().orEmpty().filter { it.isFile }
+        var total = files.sumOf { it.length() }
+        if (total <= limitBytes) return
+        val orphans = files
+            .filter { it.absolutePath !in trackedPaths && it.name.substringBefore('.') !in pinnedPrefixes }
+            .sortedBy { it.lastModified() }
+        for (f in orphans) {
+            if (total <= limitBytes) break
+            val len = f.length()
+            if (runCatching { f.delete() }.getOrDefault(false)) {
+                total -= len
+            }
+        }
     }
 
     suspend fun pauseAllActiveTransfersForSwitch() {

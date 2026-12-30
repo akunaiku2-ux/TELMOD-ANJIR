@@ -170,9 +170,20 @@ internal fun PlayerTechInfoDialog(
                 if (info.width > 0 && info.height > 0) {
                     val fpsLabel = if (info.fps > 1f) " @ %.2f fps".format(info.fps) else ""
                     val rotLabel = if (info.rotationDeg != 0) " (${info.rotationDeg}°)" else ""
+                    val rawNote = if (info.rawWidth > 0 && info.rawHeight > 0 &&
+                        (info.rawWidth != info.width || info.rawHeight != info.height)
+                    ) {
+                        " [coded ${info.rawWidth}×${info.rawHeight}]"
+                    } else ""
                     TechInfoLine(
                         label = stringResource(R.string.player_info_resolution),
-                        value = "${info.width}×${info.height}$fpsLabel$rotLabel",
+                        value = "${info.width}×${info.height}$fpsLabel$rotLabel$rawNote",
+                    )
+                }
+                if (info.colorInfo.isNotBlank()) {
+                    TechInfoLine(
+                        label = stringResource(R.string.player_info_color),
+                        value = info.colorInfo,
                     )
                 }
                 if (info.videoMime.isNotBlank()) {

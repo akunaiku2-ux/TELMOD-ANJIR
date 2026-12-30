@@ -180,6 +180,7 @@ class VaultlineApp : Application() {
     }
 
     suspend fun switchAccount(accountId: String): DriveEngine {
+        com.example.platform.ThumbnailPipeline.clearMemoryCache()
         val next = accountManager.switchAccount(accountId)
         engine = next
         _engineFlow.value = next
