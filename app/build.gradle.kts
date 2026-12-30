@@ -1,8 +1,7 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  *
  * Build script modul aplikasi Vaultline: ngatur SDK 26–37, Compose, signingConfigs bawaan AI Studio, secrets dari .env, dan nyambungin 11 modul core plus Media3, WorkManager, Tink, sama ZXing.
  */
@@ -24,8 +23,8 @@ android {
     applicationId = "com.aistudio.vaultline.krmqvx"
     minSdk = 26
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0.0"
+    versionCode = 2
+    versionName = "1.0.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
