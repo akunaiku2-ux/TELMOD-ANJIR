@@ -511,4 +511,194 @@ object VaultIcons {
             }
         }
     }
+
+    // YouTube Music sub-tab icons matching Vaultline 1.65f outline / EvenOdd filled language
+    val MusicExplore: ImageVector by lazy {
+        icon("VaultMusicExplore") {
+            path(
+                fill = null,
+                stroke = Ink,
+                strokeLineWidth = 1.65f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(12f, 3.2f)
+                arcTo(8.8f, 8.8f, 0f, true, true, 11.99f, 3.2f)
+                close()
+                moveTo(15.6f, 8.4f)
+                lineTo(13.5f, 13.5f)
+                lineTo(8.4f, 15.6f)
+                lineTo(10.5f, 10.5f)
+                close()
+            }
+        }
+    }
+
+    val MusicExploreActive: ImageVector by lazy {
+        icon("VaultMusicExploreActive") {
+            path(
+                fill = Ink,
+                pathFillType = PathFillType.EvenOdd,
+            ) {
+                moveTo(12f, 3f)
+                arcTo(9f, 9f, 0f, true, true, 11.99f, 3f)
+                close()
+                moveTo(15.8f, 8.2f)
+                lineTo(10.3f, 10.3f)
+                lineTo(8.2f, 15.8f)
+                lineTo(13.7f, 13.7f)
+                close()
+            }
+        }
+    }
+
+    val MusicSearch: ImageVector by lazy {
+        icon("VaultMusicSearch") {
+            path(
+                fill = null,
+                stroke = Ink,
+                strokeLineWidth = 1.65f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(10.8f, 4f)
+                arcTo(6.8f, 6.8f, 0f, true, true, 10.79f, 4f)
+                close()
+                moveTo(15.8f, 15.8f)
+                lineTo(20f, 20f)
+            }
+        }
+    }
+
+    val MusicSearchActive: ImageVector by lazy {
+        icon("VaultMusicSearchActive") {
+            path(
+                fill = Ink,
+                pathFillType = PathFillType.EvenOdd,
+            ) {
+                moveTo(10.8f, 3.6f)
+                arcTo(7.2f, 7.2f, 0f, true, true, 10.79f, 3.6f)
+                close()
+                moveTo(10.8f, 7.2f)
+                arcTo(3.6f, 3.6f, 0f, true, false, 10.81f, 7.2f)
+                close()
+            }
+            path(
+                fill = null,
+                stroke = Ink,
+                strokeLineWidth = 2.4f,
+                strokeLineCap = StrokeCap.Round,
+            ) {
+                moveTo(15.8f, 15.8f)
+                lineTo(20.1f, 20.1f)
+            }
+        }
+    }
+
+    val MusicLibrary: ImageVector by lazy {
+        icon("VaultMusicLibrary") {
+            path(
+                fill = null,
+                stroke = Ink,
+                strokeLineWidth = 1.65f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(7.8f, 4.4f)
+                horizontalLineTo(17.8f)
+                quadTo(19.6f, 4.4f, 19.6f, 6.2f)
+                verticalLineTo(14.8f)
+                quadTo(19.6f, 16.6f, 17.8f, 16.6f)
+                horizontalLineTo(7.8f)
+                quadTo(6f, 16.6f, 6f, 14.8f)
+                verticalLineTo(6.2f)
+                quadTo(6f, 4.4f, 7.8f, 4.4f)
+                close()
+                moveTo(3.4f, 8.2f)
+                verticalLineTo(17.6f)
+                quadTo(3.4f, 19.8f, 5.6f, 19.8f)
+                horizontalLineTo(15.6f)
+                moveTo(11.4f, 12.6f)
+                arcTo(1.5f, 1.5f, 0f, true, true, 11.39f, 12.6f)
+                moveTo(12.9f, 12.6f)
+                verticalLineTo(7.6f)
+                lineTo(15.8f, 6.9f)
+            }
+        }
+    }
+
+    val MusicLibraryActive: ImageVector by lazy {
+        icon("VaultMusicLibraryActive") {
+            path(
+                fill = Ink,
+                pathFillType = PathFillType.EvenOdd,
+            ) {
+                moveTo(7.8f, 4f)
+                horizontalLineTo(17.8f)
+                quadTo(20f, 4f, 20f, 6.2f)
+                verticalLineTo(14.8f)
+                quadTo(20f, 17f, 17.8f, 17f)
+                horizontalLineTo(7.8f)
+                quadTo(5.6f, 17f, 5.6f, 14.8f)
+                verticalLineTo(6.2f)
+                quadTo(5.6f, 4f, 7.8f, 4f)
+                close()
+                // Cutout note head + stem + flag
+                moveTo(12.2f, 6.8f)
+                lineTo(16.0f, 5.9f)
+                verticalLineTo(7.4f)
+                lineTo(13.6f, 7.95f)
+                verticalLineTo(12.2f)
+                arcTo(1.8f, 1.8f, 0f, true, true, 12.2f, 10.45f)
+                close()
+            }
+            path(
+                fill = null,
+                stroke = Ink,
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(3.4f, 8.2f)
+                verticalLineTo(17.6f)
+                quadTo(3.4f, 19.8f, 5.6f, 19.8f)
+                horizontalLineTo(15.6f)
+            }
+        }
+    }
+
+    val MusicSettings: ImageVector by lazy {
+        icon("VaultMusicSettings") {
+            path(
+                fill = null,
+                stroke = Ink,
+                strokeLineWidth = 1.65f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(4f, 7f)
+                horizontalLineTo(8.5f)
+                moveTo(13.5f, 7f)
+                horizontalLineTo(20f)
+                moveTo(11f, 4.6f)
+                arcTo(2.4f, 2.4f, 0f, true, true, 10.99f, 4.6f)
+                close()
+                moveTo(4f, 12f)
+                horizontalLineTo(13.5f)
+                moveTo(18.5f, 12f)
+                horizontalLineTo(20f)
+                moveTo(16f, 9.6f)
+                arcTo(2.4f, 2.4f, 0f, true, true, 15.99f, 9.6f)
+                close()
+                moveTo(4f, 17f)
+                horizontalLineTo(6.5f)
+                moveTo(11.5f, 17f)
+                horizontalLineTo(20f)
+                moveTo(9f, 14.6f)
+                arcTo(2.4f, 2.4f, 0f, true, true, 8.99f, 14.6f)
+                close()
+            }
+        }
+    }
 }
+

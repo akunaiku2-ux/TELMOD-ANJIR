@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Kumpulan panel pendukung pemutar musik gaya Apple Music dari tangkapan layar BitChord: lirik sinkron per kata lengkap dengan tombol romanisasi & sinkronisasi melayang plus fade tepi, antrean radio drag-to-reorder, sheet Opsi Lainnya (`•••`), Stats for Nerds berisi log diagnostik per klien, efek audio/EQ 5-band, dan sleep timer fade-out.
+ * Kumpulan panel pendukung pemutar musik gaya Apple Music: lirik sinkron per kata lengkap dengan terjemahan opsional, skala huruf & rata tengah, romanisasi, tombol salin lirik + shortcut pilih provider, antrean radio drag-to-reorder, sheet Opsi Lainnya (`•••`), Stats for Nerds berisi log diagnostik, efek audio/EQ 5-band (resolusi streaming sekarang diatur di tab Alat Vaultline biar nggak dobel), dan sleep timer fade-out.
  */
 
 import android.os.Build
@@ -194,7 +194,14 @@ internal fun LyricsPane(
     val offsetMs = track?.let { state.library.lyricOffsets[it.videoId] } ?: 0L
     val effectivePosMs = (state.positionMs + offsetMs).coerceAtLeast(0L)
     val listState = rememberLazyListState()
+    val clipboard = LocalClipboardManager.current
     var showSyncBar by remember { mutableStateOf(false) }
+    var copiedLyrics by remember(track?.videoId, state.lyrics.size, state.plainLyrics) { mutableStateOf(false) }
+    val fontScale = state.library.lyricsFontScale.coerceIn(0.8f, 1.35f)
+    val textAlign = if (state.library.lyricsCenterAlign) TextAlign.Center else TextAlign.Start
+    val columnAlign = if (state.library.lyricsCenterAlign) Alignment.CenterHorizontally else Alignment.Start
+    val lyricFontSp = (26f * fontScale).sp
+    val lyricLineHeightSp = (33f * fontScale).sp
 
     val activeIdx = remember(state.lyrics, effectivePosMs) {
         val idx = state.lyrics.indexOfLast { it.timeMs <= effectivePosMs }
@@ -314,6 +321,7 @@ internal fun LyricsPane(
                                 }
                                 .padding(vertical = 4.dp)
                                 .testTag("music_lyric_line_$index"),
+                            horizontalAlignment = columnAlign,
                         ) {
                             if (isActive && line.words.isNotEmpty()) {
                                 val wordAnnotated = buildAnnotatedString {
@@ -332,30 +340,46 @@ internal fun LyricsPane(
                                 }
                                 Text(
                                     text = wordAnnotated,
-                                    fontSize = 27.sp,
-                                    lineHeight = 34.sp,
+                                    fontSize = lyricFontSp,
+                                    lineHeight = lyricLineHeightSp,
                                     letterSpacing = (-0.4).sp,
-                                    textAlign = TextAlign.Start,
+                                    textAlign = textAlign,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             } else {
                                 Text(
                                     text = line.text,
-                                    fontSize = 27.sp,
-                                    lineHeight = 34.sp,
+                                    fontSize = lyricFontSp,
+                                    lineHeight = lyricLineHeightSp,
                                     letterSpacing = (-0.4).sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = if (isActive) Color.White else Color.White.copy(alpha = 0.90f),
-                                    textAlign = TextAlign.Start,
+                                    textAlign = textAlign,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                             if (!romanized.isNullOrBlank()) {
                                 Spacer(Modifier.height(3.dp))
                                 Text(
                                     text = romanized,
-                                    fontSize = 14.sp,
-                                    lineHeight = 18.sp,
+                                    fontSize = (13.5f * fontScale).sp,
+                                    lineHeight = (18f * fontScale).sp,
                                     fontWeight = FontWeight.Medium,
                                     color = Color.White.copy(alpha = if (isActive) 0.72f else 0.48f),
+                                    textAlign = textAlign,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            if (state.library.showLyricsTranslation && !line.translation.isNullOrBlank()) {
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    text = line.translation,
+                                    fontSize = (14.5f * fontScale).sp,
+                                    lineHeight = (19f * fontScale).sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFB3E5FC).copy(alpha = if (isActive) 0.90f else 0.56f),
+                                    textAlign = textAlign,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                         }
@@ -369,13 +393,16 @@ internal fun LyricsPane(
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 24.dp, vertical = 20.dp),
+                    horizontalAlignment = columnAlign,
                 ) {
                     Text(
                         text = state.plainLyrics,
-                        fontSize = 24.sp,
-                        lineHeight = 34.sp,
+                        fontSize = (22f * fontScale).sp,
+                        lineHeight = (31f * fontScale).sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White.copy(alpha = 0.90f),
+                        textAlign = textAlign,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(72.dp))
                 }
@@ -472,11 +499,68 @@ internal fun LyricsPane(
                         onClick = vm::toggleBlurInactiveLyrics,
                         testTag = "music_lyrics_blur_toggle",
                     )
+                    if (state.hasTranslations) {
+                        TonalPillChip(
+                            label = stringResource(R.string.music_settings_lyrics_translation),
+                            active = state.library.showLyricsTranslation,
+                            onClick = vm::toggleShowLyricsTranslation,
+                            testTag = "music_lyrics_translation_toggle",
+                        )
+                    }
+                    TonalPillChip(
+                        label = stringResource(R.string.music_settings_lyrics_center),
+                        active = state.library.lyricsCenterAlign,
+                        onClick = vm::toggleLyricsCenterAlign,
+                        testTag = "music_lyrics_align_toggle",
+                    )
+                    if (state.lyrics.isNotEmpty() || !state.plainLyrics.isNullOrBlank()) {
+                        TonalPillChip(
+                            label = stringResource(
+                                if (copiedLyrics) R.string.music_lyrics_copied else R.string.music_lyrics_copy,
+                            ),
+                            active = copiedLyrics,
+                            onClick = {
+                                val textToCopy = if (state.lyrics.isNotEmpty()) {
+                                    state.lyrics.joinToString("\n") { line ->
+                                        if (state.library.showLyricsTranslation && !line.translation.isNullOrBlank()) {
+                                            "${line.text}\n${line.translation}"
+                                        } else {
+                                            line.text
+                                        }
+                                    }
+                                } else {
+                                    state.plainLyrics.orEmpty()
+                                }
+                                if (textToCopy.isNotBlank()) {
+                                    clipboard.setText(AnnotatedString(textToCopy))
+                                    copiedLyrics = true
+                                }
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (copiedLyrics) Icons.Outlined.CheckCircle else Icons.Outlined.ContentCopy,
+                                    contentDescription = null,
+                                    tint = if (copiedLyrics) Color(0xFF121215) else Color.White,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            },
+                            testTag = "music_lyrics_copy_btn",
+                        )
+                    }
                     TonalPillChip(
                         label = stringResource(R.string.music_lyrics_refresh),
                         active = false,
                         onClick = vm::refreshLyrics,
                         testTag = "music_lyrics_sync_refresh",
+                    )
+                    TonalPillChip(
+                        label = stringResource(R.string.music_lyrics_provider_btn),
+                        active = false,
+                        onClick = {
+                            vm.setNowPlayingOpen(false)
+                            vm.setMusicSettingsSheetOpen(true)
+                        },
+                        testTag = "music_lyrics_provider_shortcut",
                     )
                 }
             }
@@ -1258,25 +1342,45 @@ internal fun AudioFxBottomSheet(
                 )
             }
 
-            // Streaming quality
-            Text(stringResource(R.string.music_quality_title), style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.75f))
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // Streaming quality is managed centrally in Vaultline Tools → YouTube Music (no duplication)
+            val qualityName = when (state.library.streamingQuality) {
+                StreamingQuality.LOW -> stringResource(R.string.music_quality_low)
+                StreamingQuality.MEDIUM -> stringResource(R.string.music_quality_medium)
+                StreamingQuality.HIGH -> stringResource(R.string.music_quality_high)
+            }
+            val qualitySummary = if (state.library.streamWifiOnly) {
+                "$qualityName · ${stringResource(R.string.music_tools_wifi_only)}"
+            } else {
+                qualityName
+            }
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color.White.copy(alpha = 0.08f),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                StreamingQuality.entries.forEach { q ->
-                    val labelRes = when (q) {
-                        StreamingQuality.AUTO -> R.string.music_quality_auto
-                        StreamingQuality.SAVER -> R.string.music_quality_saver
-                        StreamingQuality.HIGH -> R.string.music_quality_high
-                        StreamingQuality.WIFI_ONLY -> R.string.music_quality_wifi
-                    }
-                    TonalPillChip(
-                        label = stringResource(labelRes),
-                        active = state.library.streamingQuality == q,
-                        onClick = { vm.setStreamingQuality(q) },
-                        testTag = "music_quality_${q.name.lowercase()}",
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Info,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.72f),
+                        modifier = Modifier.size(18.dp),
                     )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${stringResource(R.string.music_quality_title)}: $qualitySummary",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                        )
+                        Text(
+                            text = stringResource(R.string.music_settings_tools_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.62f),
+                        )
+                    }
                 }
             }
 

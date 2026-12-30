@@ -114,6 +114,7 @@ import com.example.ui.components.LocalDriveEngine
 import com.example.ui.components.VaultFileIcons
 import com.example.ui.components.VaultIcons
 import com.example.ui.components.VaultlineLoadingIndicator
+import com.example.ui.screens.MusicToolsScreen
 import com.example.ui.theme.VaultlineExpressiveShapes
 import com.example.ui.viewers.InAppArchiveAndDocPreview
 import com.example.ui.viewers.InAppImageViewer
@@ -751,6 +752,7 @@ private fun VaultlineRoot(
         AppDestination.NOTE_EDITOR -> R.string.note_editor_title
         AppDestination.ACCOUNTS -> R.string.nav_accounts
         AppDestination.ENCRYPTION -> R.string.nav_encryption
+        AppDestination.MUSIC_TOOLS -> R.string.tool_music_hub
         else -> null
     }
 
@@ -975,7 +977,12 @@ private fun VaultlineRoot(
                                     isRefreshing = state.refreshingTab == AppDestination.TRANSFERS,
                                     onRefresh = vm::pullRefreshTransfers,
                                 )
-                                AppDestination.TOOLS -> ToolsHubScreen(state = state, onNavigate = { vm.navigateTo(it) })
+                                AppDestination.TOOLS -> ToolsHubScreen(
+                                    state = state,
+                                    onNavigate = { vm.navigateTo(it) },
+                                    musicCacheBytes = musicState.totalCacheBytes,
+                                    musicSignedIn = musicState.account.isSignedIn,
+                                )
                                 AppDestination.AUTH -> AuthScreen(
                                     state = state,
                                     onSaveCredentials = vm::saveApiCredentials,
@@ -1089,6 +1096,11 @@ private fun VaultlineRoot(
                                     state = state,
                                     onCreateKey = vm::createEncryptionKey,
                                     onSetActiveKey = vm::setActiveEncryptionKey,
+                                )
+                                AppDestination.MUSIC_TOOLS -> MusicToolsScreen(
+                                    musicState = musicState,
+                                    musicVm = musicVm,
+                                    onOpenMusicTab = { vm.navigateTo(AppDestination.MUSIC, rootTab = true) },
                                 )
                                 }
                             }

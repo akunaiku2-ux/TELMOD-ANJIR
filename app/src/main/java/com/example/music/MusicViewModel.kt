@@ -48,10 +48,12 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     private var suggestionsJob: Job? = null
     private var playJob: Job? = null
     private var lyricsJob: Job? = null
+    private var sponsorJob: Job? = null
     private var radioJob: Job? = null
     private var fxSaveJob: Job? = null
     private var preloadJob: Job? = null
     private var preloadedStreamStats: Pair<String, StreamStats>? = null
+    private var lastSkippedSegmentKey: String? = null
     private var lastServiceSyncMs = 0L
 
     private val transportDelegate = object : MusicTransportDelegate {
@@ -166,11 +168,23 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         MusicPlaybackBridge.delegate = transportDelegate
         viewModelScope.launch {
             val loadedLib = store.load()
+            applyLibraryConfigToClients(loadedLib)
             val totalOfflineBytes = store.cleanupOrphanedParts()
+            val artBytes = withContext(Dispatchers.IO) { MusicArtworkLoader.getDiskCacheBytes(app.cacheDir) }
+            val lyricsBytes = withContext(Dispatchers.IO) { lyricsClient.getCacheBytes(app.cacheDir) }
+            val tempBytes = withContext(Dispatchers.IO) { store.tempPartsBytes() }
             engine.setCrossfadeSeconds(loadedLib.crossfadeSec)
             engine.setNormalizeVolume(loadedLib.normalizeVolumeEnabled)
             engine.setSkipSilence(loadedLib.skipSilenceEnabled)
-            _state.update { it.copy(library = loadedLib, offlineStorageBytes = totalOfflineBytes) }
+            _state.update {
+                it.copy(
+                    library = loadedLib,
+                    offlineStorageBytes = totalOfflineBytes,
+                    artworkCacheBytes = artBytes,
+                    lyricsCacheBytes = lyricsBytes,
+                    tempCacheBytes = tempBytes,
+                )
+            }
             val session = authManager.loadSession()
             if (session != null) {
                 innerTube.authSession = session
@@ -338,11 +352,41 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                         )
                     }
                     pushMediaServiceSnapshot(force = false)
+                    maybeSkipSponsorSegment(pos)
                     maybePreloadAndCrossfade(pos, dur)
                 }
                 delay(350L)
             }
         }
+    }
+
+    private fun maybeSkipSponsorSegment(posMs: Long) {
+        val st = _state.value
+        if (!st.library.sponsorBlockEnabled) return
+        val cur = st.currentTrack ?: return
+        if (cur.localUri != null || st.sponsorSegments.isEmpty()) return
+        val activeCats = st.library.sponsorBlockCategories
+        val match = st.sponsorSegments.firstOrNull { seg ->
+            seg.category in activeCats && posMs >= seg.startMs && posMs < seg.endMs - 400L
+        } ?: return
+        val segKey = "${cur.videoId}:${match.startMs}-${match.endMs}"
+        if (segKey == lastSkippedSegmentKey) return
+        lastSkippedSegmentKey = segKey
+        engine.seekTo(match.endMs)
+        _state.update {
+            it.copy(
+                positionMs = match.endMs,
+                snackMessage = app.getString(R.string.music_sponsorblock_skipped, formatSponsorCategory(match.category)),
+            )
+        }
+    }
+
+    private fun formatSponsorCategory(category: String): String = when (category) {
+        "sponsor" -> app.getString(R.string.music_sb_sponsor)
+        "intro" -> app.getString(R.string.music_sb_intro)
+        "outro" -> app.getString(R.string.music_sb_outro)
+        "music_offtopic" -> app.getString(R.string.music_sb_offtopic)
+        else -> category
     }
 
     private fun maybePreloadAndCrossfade(posMs: Long, durMs: Long) {
@@ -409,7 +453,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 engine.preloadLocal(nextTrack.videoId, Uri.fromFile(localFile))
                 return@launch
             }
-            if (_state.value.library.streamingQuality == StreamingQuality.WIFI_ONLY && !isOnWifi()) return@launch
+            if (_state.value.library.streamWifiOnly && !isOnWifi()) return@launch
             val resolved = runCatching {
                 innerTube.resolveAudioStream(nextTrack.videoId, _state.value.library.streamingQuality)
             }.getOrNull() ?: return@launch
@@ -880,6 +924,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 lyrics = if (isFailover) it.lyrics else emptyList(),
                 plainLyrics = if (isFailover) it.plainLyrics else null,
                 lyricsSource = if (isFailover) it.lyricsSource else null,
+                sponsorSegments = if (isFailover) it.sponsorSegments else emptyList(),
                 audioStreamInfo = if (isFailover) it.audioStreamInfo else null,
                 streamStats = if (isFailover) it.streamStats else null,
                 lastDiagnostics = if (isFailover) it.lastDiagnostics else null,
@@ -893,10 +938,12 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         pushMediaServiceSnapshot(force = true)
 
         if (!isFailover) {
+            lastSkippedSegmentKey = null
             recordHistoryAndPlayCount(track)
             if (track.localUri == null) {
                 loadLyricsFor(track)
-                if (fetchRadioIfNeeded) {
+                loadSponsorSegmentsFor(track)
+                if (fetchRadioIfNeeded && _state.value.library.autoplayEnabled) {
                     loadRadioFor(track.videoId, _state.value.radioMode)
                 }
             }
@@ -939,7 +986,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 return@launch
             }
 
-            if (_state.value.library.streamingQuality == StreamingQuality.WIFI_ONLY && !isOnWifi()) {
+            if (_state.value.library.streamWifiOnly && !isOnWifi()) {
                 _state.update {
                     it.copy(
                         isBuffering = false,
@@ -1063,14 +1110,17 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     lyricsSource = null,
                 )
             }
+            val pref = _state.value.library.lyricsProviderPref
             val res = runCatching {
                 lyricsClient.fetchLyrics(
                     track = track,
                     innerTubeClient = innerTube,
                     cacheDir = app.cacheDir,
                     forceRefresh = forceRefresh,
+                    preferredProvider = pref,
                 )
             }.getOrDefault(LyricsResult())
+            val lyricsBytes = withContext(Dispatchers.IO) { lyricsClient.getCacheBytes(app.cacheDir) }
             if (_state.value.currentTrack?.videoId == track.videoId) {
                 _state.update {
                     it.copy(
@@ -1078,8 +1128,24 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                         lyrics = res.synced,
                         plainLyrics = res.plain,
                         lyricsSource = res.source,
+                        lyricsCacheBytes = lyricsBytes,
                     )
                 }
+            }
+        }
+    }
+
+    private fun loadSponsorSegmentsFor(track: MusicTrack) {
+        sponsorJob?.cancel()
+        val lib = _state.value.library
+        if (!lib.sponsorBlockEnabled || track.localUri != null) {
+            _state.update { it.copy(sponsorSegments = emptyList()) }
+            return
+        }
+        sponsorJob = viewModelScope.launch {
+            val segments = SponsorBlockClient.fetchSegments(track.videoId, lib.sponsorBlockCategories)
+            if (_state.value.currentTrack?.videoId == track.videoId) {
+                _state.update { it.copy(sponsorSegments = segments) }
             }
         }
     }
@@ -1186,8 +1252,200 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(nowPlayingTab = tab) }
     }
 
+    fun setMusicSettingsSheetOpen(open: Boolean) {
+        _state.update { it.copy(showMusicSettingsSheet = open) }
+    }
+
     fun setStreamingQuality(quality: StreamingQuality) {
         updateLibrary { lib -> lib.copy(streamingQuality = quality) }
+    }
+
+    fun setStreamWifiOnly(enabled: Boolean) {
+        updateLibrary { lib -> lib.copy(streamWifiOnly = enabled) }
+    }
+
+    fun setLyricsProviderPref(pref: LyricsProviderPref) {
+        updateLibrary { lib -> lib.copy(lyricsProviderPref = pref) }
+        _state.value.currentTrack?.let { loadLyricsFor(it, forceRefresh = true) }
+    }
+
+    fun toggleShowLyricsTranslation() {
+        updateLibrary { lib -> lib.copy(showLyricsTranslation = !lib.showLyricsTranslation) }
+    }
+
+    fun setLyricsFontScale(scale: Float) {
+        val clamped = scale.coerceIn(0.85f, 1.35f)
+        updateLibrary { lib -> lib.copy(lyricsFontScale = clamped) }
+    }
+
+    fun toggleLyricsCenterAlign() {
+        updateLibrary { lib -> lib.copy(lyricsCenterAlign = !lib.lyricsCenterAlign) }
+    }
+
+    fun setAdBlockEnabled(enabled: Boolean) {
+        innerTube.adBlockEnabled = enabled
+        updateLibrary { lib -> lib.copy(adBlockEnabled = enabled) }
+    }
+
+    fun setStripTrackingEnabled(enabled: Boolean) {
+        innerTube.stripTrackingEnabled = enabled
+        updateLibrary { lib -> lib.copy(stripTrackingEnabled = enabled) }
+    }
+
+    fun setSponsorBlockEnabled(enabled: Boolean) {
+        updateLibrary { lib -> lib.copy(sponsorBlockEnabled = enabled) }
+        if (enabled) {
+            _state.value.currentTrack?.let(::loadSponsorSegmentsFor)
+        } else {
+            _state.update { it.copy(sponsorSegments = emptyList()) }
+        }
+    }
+
+    fun toggleSponsorBlockCategory(category: String) {
+        updateLibrary { lib ->
+            val next = lib.sponsorBlockCategories.toMutableSet().apply {
+                if (contains(category)) remove(category) else add(category)
+            }
+            lib.copy(sponsorBlockCategories = next)
+        }
+        _state.value.currentTrack?.let(::loadSponsorSegmentsFor)
+    }
+
+    fun setAutoplayEnabled(enabled: Boolean) {
+        updateLibrary { lib -> lib.copy(autoplayEnabled = enabled) }
+    }
+
+    fun setPreferAudioOnly(enabled: Boolean) {
+        innerTube.preferAudioOnly = enabled
+        updateLibrary { lib -> lib.copy(preferAudioOnly = enabled) }
+    }
+
+    fun setRegionOverride(code: String?) {
+        val normalized = code?.trim()?.uppercase()?.takeIf { it.length == 2 }
+        innerTube.regionOverride = normalized
+        updateLibrary { lib -> lib.copy(regionOverride = normalized) }
+        loadHome(_state.value.selectedMoodParams)
+    }
+
+    fun setLanguageOverride(code: String?) {
+        val normalized = code?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+        innerTube.languageOverride = normalized
+        updateLibrary { lib -> lib.copy(languageOverride = normalized) }
+        loadHome(_state.value.selectedMoodParams)
+    }
+
+    fun setArtworkCacheMaxMb(mb: Int) {
+        val clamped = mb.coerceIn(10, 250)
+        MusicArtworkLoader.setMaxDiskCacheMb(clamped)
+        updateLibrary { lib -> lib.copy(artworkCacheMaxMb = clamped) }
+    }
+
+    fun setLyricsCacheMaxMb(mb: Int) {
+        val clamped = mb.coerceIn(2, 24)
+        lyricsClient.setMaxDiskCacheMb(clamped)
+        updateLibrary { lib -> lib.copy(lyricsCacheMaxMb = clamped) }
+    }
+
+    fun refreshCacheStats() {
+        viewModelScope.launch {
+            val art = withContext(Dispatchers.IO) { MusicArtworkLoader.getDiskCacheBytes(app.cacheDir) }
+            val lyr = withContext(Dispatchers.IO) { lyricsClient.getCacheBytes(app.cacheDir) }
+            val tmp = withContext(Dispatchers.IO) { store.tempPartsBytes() }
+            val off = withContext(Dispatchers.IO) { store.offlineTotalBytes() }
+            _state.update {
+                it.copy(
+                    artworkCacheBytes = art,
+                    lyricsCacheBytes = lyr,
+                    tempCacheBytes = tmp,
+                    offlineStorageBytes = off,
+                )
+            }
+        }
+    }
+
+    fun clearArtworkCache() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { MusicArtworkLoader.clearCache(app.cacheDir) }
+            _state.update {
+                it.copy(
+                    artworkCacheBytes = 0L,
+                    snackMessage = app.getString(R.string.music_tools_cache_cleared),
+                )
+            }
+        }
+    }
+
+    fun clearLyricsCache() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { lyricsClient.clearCache(app.cacheDir) }
+            _state.update {
+                it.copy(
+                    lyricsCacheBytes = 0L,
+                    snackMessage = app.getString(R.string.music_tools_cache_cleared),
+                )
+            }
+        }
+    }
+
+    fun clearTempCache() {
+        viewModelScope.launch {
+            val off = store.cleanupOrphanedParts()
+            _state.update {
+                it.copy(
+                    tempCacheBytes = 0L,
+                    offlineStorageBytes = off,
+                    snackMessage = app.getString(R.string.music_tools_cache_cleared),
+                )
+            }
+        }
+    }
+
+    fun clearAllMusicCache() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                MusicArtworkLoader.clearCache(app.cacheDir)
+                lyricsClient.clearCache(app.cacheDir)
+                SponsorBlockClient.clearCache()
+            }
+            val off = store.cleanupOrphanedParts()
+            _state.update {
+                it.copy(
+                    artworkCacheBytes = 0L,
+                    lyricsCacheBytes = 0L,
+                    tempCacheBytes = 0L,
+                    offlineStorageBytes = off,
+                    snackMessage = app.getString(R.string.music_tools_cache_cleared),
+                )
+            }
+        }
+    }
+
+    fun deleteAllOfflineDownloads() {
+        viewModelScope.launch {
+            store.deleteAllOfflineFiles()
+            updateLibrary { lib -> lib.copy(offlinePaths = emptyMap()) }
+            _state.update {
+                it.copy(
+                    offlineStorageBytes = 0L,
+                    snackMessage = app.getString(R.string.music_tools_offline_cleared),
+                )
+            }
+        }
+    }
+
+    fun resetListeningStats() {
+        updateLibrary { lib -> lib.copy(history = emptyList(), playCounts = emptyMap()) }
+        _state.update { it.copy(snackMessage = app.getString(R.string.music_settings_stats_reset_done)) }
+    }
+
+    private fun applyLibraryConfigToClients(lib: MusicLibrarySnapshot) {
+        innerTube.adBlockEnabled = lib.adBlockEnabled
+        innerTube.stripTrackingEnabled = lib.stripTrackingEnabled
+        innerTube.preferAudioOnly = lib.preferAudioOnly
+        innerTube.regionOverride = lib.regionOverride
+        innerTube.languageOverride = lib.languageOverride
+        MusicArtworkLoader.setMaxDiskCacheMb(lib.artworkCacheMaxMb)
+        lyricsClient.setMaxDiskCacheMb(lib.lyricsCacheMaxMb)
     }
 
     fun setPlayerLayout(style: PlayerLayoutStyle) {
@@ -1479,6 +1737,10 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     )
                 }
             }
+            return
+        }
+        if (_state.value.library.streamWifiOnly && !isOnWifi()) {
+            _state.update { it.copy(snackMessage = app.getString(R.string.music_quality_wifi_blocked)) }
             return
         }
         _state.update { it.copy(downloadingIds = it.downloadingIds + track.videoId) }

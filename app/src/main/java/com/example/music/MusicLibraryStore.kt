@@ -94,15 +94,41 @@ class MusicLibraryStore(private val filesDir: File) {
             root.optJSONObject("lyricOffsets")?.let { obj ->
                 obj.keys().forEach { k -> lyricOffsets[k] = obj.optLong(k, 0L) }
             }
-            val quality = runCatching {
-                StreamingQuality.valueOf(root.optString("streamingQuality", StreamingQuality.AUTO.name))
-            }.getOrDefault(StreamingQuality.AUTO)
+            val rawQuality = root.optString("streamingQuality", StreamingQuality.MEDIUM.name)
+            val quality = when (rawQuality) {
+                "SAVER", "LOW" -> StreamingQuality.LOW
+                "HIGH" -> StreamingQuality.HIGH
+                else -> StreamingQuality.MEDIUM
+            }
+            val streamWifiOnly = root.optBoolean("streamWifiOnly", rawQuality == "WIFI_ONLY")
             val crossfade = root.optInt("crossfadeSec", 0).coerceIn(0, 12)
             val gapless = root.optBoolean("gaplessEnabled", true)
             val romanize = root.optBoolean("romanizeLyrics", false)
             val blur = root.optBoolean("blurInactiveLyrics", true)
+            val showTranslation = root.optBoolean("showLyricsTranslation", true)
+            val lyricsFontScale = root.optDouble("lyricsFontScale", 1.0).toFloat().coerceIn(0.85f, 1.35f)
+            val lyricsCenterAlign = root.optBoolean("lyricsCenterAlign", false)
+            val lyricsProviderPref = runCatching {
+                LyricsProviderPref.valueOf(root.optString("lyricsProviderPref", LyricsProviderPref.AUTO.name))
+            }.getOrDefault(LyricsProviderPref.AUTO)
             val normalizeVol = root.optBoolean("normalizeVolumeEnabled", true)
             val skipSilence = root.optBoolean("skipSilenceEnabled", false)
+            val autoplayEnabled = root.optBoolean("autoplayEnabled", true)
+            val preferAudioOnly = root.optBoolean("preferAudioOnly", true)
+            val adBlockEnabled = root.optBoolean("adBlockEnabled", true)
+            val stripTrackingEnabled = root.optBoolean("stripTrackingEnabled", true)
+            val sponsorBlockEnabled = root.optBoolean("sponsorBlockEnabled", true)
+            val sponsorCategories = root.optJSONArray("sponsorBlockCategories")?.let { arr ->
+                buildSet {
+                    for (i in 0 until arr.length()) {
+                        arr.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+                    }
+                }
+            } ?: setOf("sponsor", "intro", "outro", "music_offtopic")
+            val artworkCacheMaxMb = root.optInt("artworkCacheMaxMb", 40).coerceIn(10, 250)
+            val lyricsCacheMaxMb = root.optInt("lyricsCacheMaxMb", 4).coerceIn(2, 24)
+            val regionOverride = root.optString("regionOverride").takeIf { it.isNotBlank() && it != "null" }
+            val languageOverride = root.optString("languageOverride").takeIf { it.isNotBlank() && it != "null" }
             val playerLayout = runCatching {
                 PlayerLayoutStyle.valueOf(root.optString("playerLayout", PlayerLayoutStyle.CLASSIC.name))
             }.getOrDefault(PlayerLayoutStyle.CLASSIC)
@@ -123,12 +149,27 @@ class MusicLibraryStore(private val filesDir: File) {
                 searchHistory = searchHistory,
                 lyricOffsets = lyricOffsets,
                 streamingQuality = quality,
+                streamWifiOnly = streamWifiOnly,
                 crossfadeSec = crossfade,
                 gaplessEnabled = gapless,
                 romanizeLyrics = romanize,
                 blurInactiveLyrics = blur,
+                showLyricsTranslation = showTranslation,
+                lyricsFontScale = lyricsFontScale,
+                lyricsCenterAlign = lyricsCenterAlign,
+                lyricsProviderPref = lyricsProviderPref,
                 normalizeVolumeEnabled = normalizeVol,
                 skipSilenceEnabled = skipSilence,
+                autoplayEnabled = autoplayEnabled,
+                preferAudioOnly = preferAudioOnly,
+                adBlockEnabled = adBlockEnabled,
+                stripTrackingEnabled = stripTrackingEnabled,
+                sponsorBlockEnabled = sponsorBlockEnabled,
+                sponsorBlockCategories = sponsorCategories,
+                artworkCacheMaxMb = artworkCacheMaxMb,
+                lyricsCacheMaxMb = lyricsCacheMaxMb,
+                regionOverride = regionOverride,
+                languageOverride = languageOverride,
                 playerLayout = playerLayout,
                 syncedAccountPlaylists = syncedPlaylists,
                 syncedAlbums = syncedAlbums,
@@ -199,12 +240,27 @@ class MusicLibraryStore(private val filesDir: File) {
                     },
                 )
                 put("streamingQuality", snapshot.streamingQuality.name)
+                put("streamWifiOnly", snapshot.streamWifiOnly)
                 put("crossfadeSec", snapshot.crossfadeSec.coerceIn(0, 12))
                 put("gaplessEnabled", snapshot.gaplessEnabled)
                 put("romanizeLyrics", snapshot.romanizeLyrics)
                 put("blurInactiveLyrics", snapshot.blurInactiveLyrics)
+                put("showLyricsTranslation", snapshot.showLyricsTranslation)
+                put("lyricsFontScale", snapshot.lyricsFontScale.toDouble())
+                put("lyricsCenterAlign", snapshot.lyricsCenterAlign)
+                put("lyricsProviderPref", snapshot.lyricsProviderPref.name)
                 put("normalizeVolumeEnabled", snapshot.normalizeVolumeEnabled)
                 put("skipSilenceEnabled", snapshot.skipSilenceEnabled)
+                put("autoplayEnabled", snapshot.autoplayEnabled)
+                put("preferAudioOnly", snapshot.preferAudioOnly)
+                put("adBlockEnabled", snapshot.adBlockEnabled)
+                put("stripTrackingEnabled", snapshot.stripTrackingEnabled)
+                put("sponsorBlockEnabled", snapshot.sponsorBlockEnabled)
+                put("sponsorBlockCategories", JSONArray().apply { snapshot.sponsorBlockCategories.forEach(::put) })
+                put("artworkCacheMaxMb", snapshot.artworkCacheMaxMb.coerceIn(10, 250))
+                put("lyricsCacheMaxMb", snapshot.lyricsCacheMaxMb.coerceIn(2, 24))
+                put("regionOverride", snapshot.regionOverride ?: JSONObject.NULL)
+                put("languageOverride", snapshot.languageOverride ?: JSONObject.NULL)
                 put("playerLayout", snapshot.playerLayout.name)
                 put("syncedAccountPlaylists", snapshot.syncedAccountPlaylists.toBrowseJsonArray())
                 put("syncedAlbums", snapshot.syncedAlbums.toBrowseJsonArray())
@@ -230,8 +286,15 @@ class MusicLibraryStore(private val filesDir: File) {
         offlineTotalBytes()
     }
 
+    fun tempPartsBytes(): Long =
+        offlineDir.listFiles()?.filter { it.name.endsWith(".part") || it.length() < 1024L }?.sumOf { it.length() } ?: 0L
+
     fun offlineTotalBytes(): Long =
-        offlineDir.listFiles()?.filter { !it.name.endsWith(".part") }?.sumOf { it.length() } ?: 0L
+        offlineDir.listFiles()?.filter { !it.name.endsWith(".part") && it.length() >= 1024L }?.sumOf { it.length() } ?: 0L
+
+    suspend fun deleteAllOfflineFiles() = withContext(Dispatchers.IO) {
+        offlineDir.listFiles()?.forEach { runCatching { it.delete() } }
+    }
 
     fun offlineFileFor(videoId: String, mimeType: String = "audio/mp4"): File {
         val safe = videoId.replace(Regex("[^A-Za-z0-9_-]"), "_")

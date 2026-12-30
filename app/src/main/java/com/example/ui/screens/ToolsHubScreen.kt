@@ -6,7 +6,7 @@
 package com.example.ui.screens
 
 /**
- * Pusat Kontrol Vaultline yang bersih tanpa teks debug enum, tanpa warna-warni neon di ikon baris, tanpa duplikasi judul seksi/status akun, dan subtitle ringkas 4-6 kata biar gampang dipindai.
+ * Pusat Kontrol Vaultline yang bersih tanpa teks debug enum, tanpa warna-warni neon di ikon baris, tanpa duplikasi judul seksi/status akun, lengkap dengan pintu masuk khusus YouTube Music (akun Google, kualitas Low/Medium/High, cache, & unduhan offline).
  */
 
 import androidx.compose.foundation.background
@@ -89,6 +89,8 @@ fun ToolsHubScreen(
     state: MainUiState,
     onNavigate: (AppDestination) -> Unit,
     modifier: Modifier = Modifier,
+    musicCacheBytes: Long = 0L,
+    musicSignedIn: Boolean = false,
 ) {
     val activeProxies = state.proxies.count { it.isActive }
     val pendingOps = state.syncStatus?.pendingOutboxCount ?: 0
@@ -185,6 +187,16 @@ fun ToolsHubScreen(
                 icon = Icons.Outlined.CleaningServices,
                 tag = "tool_cleaner",
                 badge = if (reclaimable > 0L) Formatters.formatBytes(reclaimable) else null,
+            ),
+            ToolEntry(
+                destination = AppDestination.MUSIC_TOOLS,
+                titleRes = R.string.tool_music_hub,
+                descRes = R.string.tool_music_hub_desc,
+                icon = VaultIcons.Music,
+                iconTint = if (musicSignedIn) StatusOkColor else null,
+                tag = "tool_music_hub",
+                badge = if (musicCacheBytes > 0L) Formatters.formatBytes(musicCacheBytes) else if (musicSignedIn) badgeActive else null,
+                badgeTint = if (musicCacheBytes == 0L && musicSignedIn) StatusOkColor else null,
             ),
         ),
         R.string.tools_section_system to listOf(

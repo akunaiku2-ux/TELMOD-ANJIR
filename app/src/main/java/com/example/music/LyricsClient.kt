@@ -9,11 +9,15 @@ package com.example.music
  * Klien lirik karaoke multi-sumber ala Aeri × BitChord: cache 2-level (LRU memori + GZIP disk maksimal 2 MiB), waterfall Better Lyrics TTML -> SimpMusic -> LRCLIB (ranking selisih durasi) -> YouTube Music polos, plus romanisasi Jepang ber-digraph & gemination っ/ッ yang aman buat teks Latin/EN/ID.
  */
 
+import android.util.Base64
 import android.util.LruCache
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -23,6 +27,7 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
+import java.util.zip.InflaterInputStream
 import kotlin.math.abs
 
 data class LyricsResult(
@@ -43,13 +48,35 @@ class LyricsClient {
     private val ttmlSpanRegex = Regex("""<span\b([^>]*)>([\s\S]*?)</span>""", RegexOption.IGNORE_CASE)
     private val ttmlAttrRegex = Regex("""\b(begin|end)\s*=\s*"([^"]+)"""", RegexOption.IGNORE_CASE)
 
+    @Volatile private var maxDiskCacheBytes: Long = 4L * 1024L * 1024L
+
+    fun setMaxDiskCacheMb(mb: Int) {
+        maxDiskCacheBytes = mb.coerceIn(2, 24).toLong() * 1024L * 1024L
+    }
+
+    fun getCacheBytes(rootCacheDir: File): Long {
+        val dir = File(rootCacheDir, LYRICS_CACHE_SUBDIR)
+        if (!dir.exists()) return 0L
+        return dir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+    }
+
+    fun clearCache(rootCacheDir: File) {
+        memoryCache.evictAll()
+        val dir = File(rootCacheDir, LYRICS_CACHE_SUBDIR)
+        if (dir.exists()) {
+            dir.listFiles()?.forEach { runCatching { it.delete() } }
+        }
+    }
+
     suspend fun fetchLyrics(
         track: MusicTrack,
         innerTubeClient: InnerTubeClient? = null,
         cacheDir: File? = null,
         forceRefresh: Boolean = false,
+        preferredProvider: LyricsProviderPref = LyricsProviderPref.AUTO,
     ): LyricsResult = withContext(Dispatchers.IO) {
-        val cacheKey = track.videoId.ifBlank { "${track.title}|${track.artist}" }
+        val baseKey = track.videoId.ifBlank { "${track.title}|${track.artist}" }
+        val cacheKey = "${preferredProvider.name}:$baseKey"
         if (!forceRefresh) {
             memoryCache.get(cacheKey)?.let { return@withContext it }
             if (cacheDir != null) {
@@ -67,61 +94,90 @@ class LyricsClient {
             .substringBefore(",")
             .trim()
         val durationSec = (track.durationMs / 1000L).toInt().takeIf { it > 0 }
+        val hasVideoId = track.videoId.isNotBlank() && !track.videoId.startsWith("local_")
 
-        var bestPlainFallback: LyricsResult? = null
-
-        // 1. Better Lyrics API (Apple-Music-style word-synced TTML)
-        val betterLyrics = runCatching { queryBetterLyrics(cleanTitle, cleanArtist) }.getOrNull()
-        if (betterLyrics != null && betterLyrics.synced.isNotEmpty()) {
-            cacheResult(cacheDir, cacheKey, betterLyrics)
-            return@withContext betterLyrics
-        } else if (betterLyrics != null && betterLyrics.hasContent && bestPlainFallback == null) {
-            bestPlainFallback = betterLyrics
+        val defaultOrder = listOf(
+            LyricsProviderPref.UNISON,
+            LyricsProviderPref.BETTER_LYRICS,
+            LyricsProviderPref.SIMP_MUSIC,
+            LyricsProviderPref.LRCLIB,
+            LyricsProviderPref.NETEASE,
+            LyricsProviderPref.KUGOU,
+            LyricsProviderPref.YTM,
+        )
+        val order = if (preferredProvider == LyricsProviderPref.AUTO) {
+            defaultOrder
+        } else {
+            listOf(preferredProvider) + defaultOrder.filter { it != preferredProvider }
         }
 
-        // 2. SimpMusic crowd-sourced lyrics indexed by YouTube videoId
-        if (track.videoId.isNotBlank() && !track.videoId.startsWith("local_")) {
-            val simp = runCatching { querySimpMusic(track.videoId) }.getOrNull()
-            if (simp != null && simp.synced.isNotEmpty()) {
-                cacheResult(cacheDir, cacheKey, simp)
-                return@withContext simp
-            } else if (simp != null && simp.hasContent && bestPlainFallback == null) {
-                bestPlainFallback = simp
+        var bestPlainFallback: LyricsResult? = null
+        var bestLineSyncedFallback: LyricsResult? = null
+
+        for (provider in order) {
+            val result = try {
+                when (provider) {
+                    LyricsProviderPref.UNISON -> if (hasVideoId) queryUnison(track.videoId) else null
+                    LyricsProviderPref.BETTER_LYRICS -> queryBetterLyrics(cleanTitle, cleanArtist)
+                    LyricsProviderPref.SIMP_MUSIC -> if (hasVideoId) querySimpMusic(track.videoId) else null
+                    LyricsProviderPref.LRCLIB -> {
+                        val exact = queryLrcLibGet(cleanTitle, cleanArtist, durationSec)
+                        if (exact != null && exact.synced.isNotEmpty()) exact
+                        else queryLrcLibSearch("$cleanTitle $cleanArtist", durationSec) ?: exact
+                    }
+                    LyricsProviderPref.NETEASE -> queryNetEase(cleanTitle, cleanArtist, durationSec)
+                    LyricsProviderPref.KUGOU -> queryKuGou(cleanTitle, cleanArtist, durationSec)
+                    LyricsProviderPref.YTM -> {
+                        if (hasVideoId) {
+                            val ytPlain = innerTubeClient?.fetchLyricsPlain(track.videoId)
+                            if (!ytPlain.isNullOrBlank()) LyricsResult(plain = ytPlain, source = SOURCE_YTM) else null
+                        } else null
+                    }
+                    LyricsProviderPref.AUTO -> null
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                null
+            }
+
+            if (result == null || !result.hasContent) continue
+
+            // If user explicitly chose this provider and it returned synced or plain, honor immediately if synced
+            if (provider == preferredProvider && result.synced.isNotEmpty()) {
+                cacheResult(cacheDir, cacheKey, result)
+                return@withContext result
+            }
+            // Prefer rich word-synced lyrics immediately!
+            if (result.isWordSynced) {
+                cacheResult(cacheDir, cacheKey, result)
+                return@withContext result
+            }
+            // Save best line-synced (preferring one that has translations if both line-synced)
+            if (result.synced.isNotEmpty()) {
+                val cur = bestLineSyncedFallback
+                val hasTrans = result.synced.any { !it.translation.isNullOrBlank() }
+                val curHasTrans = cur?.synced?.any { !it.translation.isNullOrBlank() } == true
+                if (cur == null || (hasTrans && !curHasTrans)) {
+                    bestLineSyncedFallback = result
+                }
+                // On AUTO, keep scanning only if we haven't checked Unison/BetterLyrics/SimpMusic/KuGou yet?
+                // Actually if LRCLIB/NetEase gave line-synced with no word-sync, return fast once we've tried top sources.
+                if (provider == LyricsProviderPref.SIMP_MUSIC || provider == LyricsProviderPref.LRCLIB || provider == LyricsProviderPref.NETEASE || provider == LyricsProviderPref.KUGOU) {
+                    if (preferredProvider == LyricsProviderPref.AUTO && hasTrans) {
+                        cacheResult(cacheDir, cacheKey, result)
+                        return@withContext result
+                    }
+                }
+            } else if (bestPlainFallback == null) {
+                bestPlainFallback = result
             }
         }
 
-        // 3. LRCLIB exact match
-        val exact = runCatching { queryLrcLibGet(cleanTitle, cleanArtist, durationSec) }.getOrNull()
-        if (exact != null && exact.synced.isNotEmpty()) {
-            cacheResult(cacheDir, cacheKey, exact)
-            return@withContext exact
-        } else if (exact != null && exact.hasContent && bestPlainFallback == null) {
-            bestPlainFallback = exact
-        }
-
-        // 4. LRCLIB search ranked by duration delta
-        val searched = runCatching { queryLrcLibSearch("$cleanTitle $cleanArtist", durationSec) }.getOrNull()
-        if (searched != null && searched.synced.isNotEmpty()) {
-            cacheResult(cacheDir, cacheKey, searched)
-            return@withContext searched
-        } else if (searched != null && searched.hasContent && bestPlainFallback == null) {
-            bestPlainFallback = searched
-        }
-
-        // 5. Any plain result we already retrieved before hitting InnerTube
-        if (bestPlainFallback != null) {
-            cacheResult(cacheDir, cacheKey, bestPlainFallback)
-            return@withContext bestPlainFallback
-        }
-
-        // 6. YouTube Music InnerTube plain lyrics fallback
-        val ytPlain = innerTubeClient?.let {
-            runCatching { it.fetchLyricsPlain(track.videoId) }.getOrNull()
-        }
-        if (!ytPlain.isNullOrBlank()) {
-            val res = LyricsResult(plain = ytPlain, source = SOURCE_YTM)
-            cacheResult(cacheDir, cacheKey, res)
-            return@withContext res
+        val winner = bestLineSyncedFallback ?: bestPlainFallback
+        if (winner != null) {
+            cacheResult(cacheDir, cacheKey, winner)
+            return@withContext winner
         }
 
         LyricsResult()
@@ -179,6 +235,7 @@ class LyricsClient {
                             text = o.optString("text"),
                             endMs = o.optLong("endMs"),
                             words = words,
+                            translation = o.optString("tr").takeIf { it.isNotBlank() && it != "null" },
                         ),
                     )
                 }
@@ -201,6 +258,9 @@ class LyricsClient {
                                 put("timeMs", line.timeMs)
                                 put("endMs", line.endMs)
                                 put("text", line.text)
+                                if (!line.translation.isNullOrBlank()) {
+                                    put("tr", line.translation)
+                                }
                                 if (line.words.isNotEmpty()) {
                                     put(
                                         "words",
@@ -230,12 +290,13 @@ class LyricsClient {
     }
 
     private fun trimDiskCacheIfNeeded(dir: File) {
+        val limit = maxDiskCacheBytes
         val files = dir.listFiles()?.filter { it.isFile } ?: return
         var total = files.sumOf { it.length() }
-        if (total <= MAX_DISK_CACHE_BYTES) return
+        if (total <= limit) return
         val oldestFirst = files.sortedBy { it.lastModified() }
         for (f in oldestFirst) {
-            if (total <= MAX_DISK_CACHE_BYTES * 3 / 4) break
+            if (total <= limit * 3 / 4) break
             val len = f.length()
             if (f.delete()) total -= len
         }
@@ -248,15 +309,231 @@ class LyricsClient {
             .replace(Regex("""\bft\.?.*$""", RegexOption.IGNORE_CASE), "")
             .trim()
 
+    private fun queryUnison(videoId: String): LyricsResult? {
+        val vEnc = URLEncoder.encode(videoId, "UTF-8")
+        val body = httpGet("https://unison.betterlyrics.org/lyrics?v=$vEnc") ?: return null
+        val root = JSONObject(body)
+        if (!root.optBoolean("success", false)) return null
+        val data = root.optJSONObject("data") ?: return null
+        val raw = data.optString("lyrics").takeIf { it.isNotBlank() && it != "null" } ?: return null
+        val format = data.optString("format").lowercase()
+        val submitter = data.optJSONObject("submitter")?.optString("displayName")?.takeIf { it.isNotBlank() }
+        val sourceLabel = if (submitter != null) "$SOURCE_UNISON · $submitter" else SOURCE_UNISON
+        return when {
+            format == "ttml" || raw.contains("<tt", ignoreCase = true) -> {
+                val lines = parseTtml(raw)
+                if (lines.isNotEmpty()) LyricsResult(synced = lines, source = sourceLabel) else null
+            }
+            format == "lrc" || raw.contains(lrcRegex) -> {
+                val lines = parseLrc(raw)
+                if (lines.isNotEmpty()) LyricsResult(synced = lines, source = sourceLabel) else null
+            }
+            else -> LyricsResult(plain = raw, source = sourceLabel)
+        }
+    }
+
     private fun queryBetterLyrics(title: String, artist: String): LyricsResult? {
         if (title.isBlank() || artist.isBlank()) return null
         val tEnc = URLEncoder.encode(title, "UTF-8")
         val aEnc = URLEncoder.encode(artist, "UTF-8")
-        val body = httpGet("https://lyrics-api.boidu.dev/getLyrics?s=$tEnc&a=$aEnc") ?: return null
-        val json = JSONObject(body)
-        val ttml = json.optString("ttml").takeIf { it.isNotBlank() && it != "null" } ?: return null
-        val lines = parseTtml(ttml)
-        return if (lines.isNotEmpty()) LyricsResult(synced = lines, source = SOURCE_BETTER_LYRICS) else null
+        val endpoints = listOf(
+            "https://api.betterlyrics.org/getLyrics?a=$aEnc&s=$tEnc",
+            "https://lyrics-api.boidu.dev/getLyrics?s=$tEnc&a=$aEnc",
+        )
+        for (url in endpoints) {
+            val body = httpGet(url) ?: continue
+            val json = runCatching { JSONObject(body) }.getOrNull() ?: continue
+            val ttml = json.optString("ttml").takeIf { it.isNotBlank() && it != "null" } ?: continue
+            val lines = parseTtml(ttml)
+            if (lines.isNotEmpty()) {
+                return LyricsResult(synced = lines, source = SOURCE_BETTER_LYRICS)
+            }
+        }
+        return null
+    }
+
+    private fun queryNetEase(title: String, artist: String, durationSec: Int?): LyricsResult? {
+        if (title.isBlank()) return null
+        val query = "$title $artist".trim()
+        val qEnc = URLEncoder.encode(query, "UTF-8")
+        val searchHeaders = mapOf("Referer" to "https://music.163.com/")
+        val searchBody = httpGet(
+            url = "https://music.163.com/api/cloudsearch/pc?s=$qEnc&type=1&limit=6",
+            extraHeaders = searchHeaders,
+        ) ?: return null
+        val songs = JSONObject(searchBody).optJSONObject("result")?.optJSONArray("songs") ?: return null
+        if (songs.length() == 0) return null
+
+        var bestId: Long? = null
+        var bestDelta = Int.MAX_VALUE
+        for (i in 0 until songs.length()) {
+            val s = songs.optJSONObject(i) ?: continue
+            val id = s.optLong("id", -1L).takeIf { it > 0L } ?: continue
+            val durSec = (s.optLong("dt", 0L) / 1000L).toInt()
+            val delta = if (durationSec != null && durSec > 0) abs(durSec - durationSec) else i * 2
+            if (delta < bestDelta) {
+                bestDelta = delta
+                bestId = id
+            }
+        }
+        val songId = bestId ?: return null
+        val lyricBody = httpGet(
+            url = "https://music.163.com/api/song/lyric?id=$songId&lv=-1&tv=-1&kv=-1",
+            extraHeaders = searchHeaders,
+        ) ?: return null
+        val json = JSONObject(lyricBody)
+        val rawLrc = json.optJSONObject("lrc")?.optString("lyric")?.takeIf { it.isNotBlank() && it != "null" }
+            ?: return null
+        val rawTrans = json.optJSONObject("tlyric")?.optString("lyric")?.takeIf { it.isNotBlank() && it != "null" }
+        val lines = parseLrc(rawLrc)
+        if (lines.isEmpty()) {
+            val cleanPlain = rawLrc.replace(lrcRegex, "").trim()
+            return if (cleanPlain.isNotBlank()) LyricsResult(plain = cleanPlain, source = SOURCE_NETEASE) else null
+        }
+        val merged = if (!rawTrans.isNullOrBlank()) {
+            val transLines = parseLrc(rawTrans)
+            val transMap = transLines.associateBy { it.timeMs / 250L }
+            lines.map { line ->
+                val tr = transMap[line.timeMs / 250L]?.text
+                    ?: transLines.minByOrNull { abs(it.timeMs - line.timeMs) }
+                        ?.takeIf { abs(it.timeMs - line.timeMs) <= 650L }
+                        ?.text
+                if (!tr.isNullOrBlank() && tr != line.text) line.copy(translation = tr) else line
+            }
+        } else {
+            lines
+        }
+        return LyricsResult(synced = merged, source = SOURCE_NETEASE)
+    }
+
+    private fun queryKuGou(title: String, artist: String, durationSec: Int?): LyricsResult? {
+        if (title.isBlank()) return null
+        val keyword = "$artist - $title".trim(' ', '-')
+        val kEnc = URLEncoder.encode(keyword, "UTF-8")
+        val durMs = (durationSec ?: 0) * 1000
+        val searchBody = httpGet("https://msearchcdn.kugou.com/api/v3/search/song?keyword=$kEnc&page=1&pagesize=5")
+            ?: return null
+        val infoArr = JSONObject(searchBody).optJSONObject("data")?.optJSONArray("info") ?: return null
+        var bestHash: String? = null
+        var bestDurMs = durMs
+        var bestDelta = Int.MAX_VALUE
+        for (i in 0 until infoArr.length()) {
+            val item = infoArr.optJSONObject(i) ?: continue
+            val hash = item.optString("hash").takeIf { it.isNotBlank() } ?: continue
+            val d = item.optInt("duration", 0)
+            val delta = if (durationSec != null && d > 0) abs(d - durationSec) else i * 2
+            if (delta < bestDelta) {
+                bestDelta = delta
+                bestHash = hash
+                if (d > 0) bestDurMs = d * 1000
+            }
+        }
+        val candUrl = buildString {
+            append("https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=").append(kEnc)
+            if (bestDurMs > 0) append("&duration=").append(bestDurMs)
+            if (!bestHash.isNullOrBlank()) append("&hash=").append(URLEncoder.encode(bestHash, "UTF-8"))
+        }
+        val candBody = httpGet(candUrl) ?: return null
+        val candidates = JSONObject(candBody).optJSONArray("candidates") ?: return null
+        if (candidates.length() == 0) return null
+        val top = candidates.optJSONObject(0) ?: return null
+        val id = top.optString("id").takeIf { it.isNotBlank() } ?: return null
+        val accesskey = top.optString("accesskey").takeIf { it.isNotBlank() } ?: return null
+
+        // Try word-level KRC first
+        val krcBody = httpGet(
+            "https://lyrics.kugou.com/download?ver=1&client=pc&id=$id&accesskey=$accesskey&fmt=krc&charset=utf8",
+        )
+        if (!krcBody.isNullOrBlank()) {
+            val contentB64 = runCatching { JSONObject(krcBody).optString("content") }.getOrNull().orEmpty()
+            if (contentB64.isNotBlank()) {
+                val decoded = runCatching { decodeKrc(Base64.decode(contentB64, Base64.DEFAULT)) }.getOrNull()
+                if (!decoded.isNullOrBlank()) {
+                    val krcLines = parseKrc(decoded)
+                    if (krcLines.isNotEmpty()) {
+                        return LyricsResult(synced = krcLines, source = SOURCE_KUGOU)
+                    }
+                }
+            }
+        }
+
+        // Fallback to standard LRC from KuGou
+        val lrcBody = httpGet(
+            "https://lyrics.kugou.com/download?ver=1&client=pc&id=$id&accesskey=$accesskey&fmt=lrc&charset=utf8",
+        ) ?: return null
+        val lrcB64 = runCatching { JSONObject(lrcBody).optString("content") }.getOrNull().orEmpty()
+        if (lrcB64.isBlank()) return null
+        val lrcText = runCatching { String(Base64.decode(lrcB64, Base64.DEFAULT), Charsets.UTF_8) }.getOrNull()
+            ?: return null
+        val lines = parseLrc(lrcText)
+        return if (lines.isNotEmpty()) LyricsResult(synced = lines, source = SOURCE_KUGOU) else null
+    }
+
+    private fun decodeKrc(bytes: ByteArray): String? {
+        if (bytes.size <= 4) return null
+        if (bytes[0] != 'k'.code.toByte() || bytes[1] != 'r'.code.toByte() ||
+            bytes[2] != 'c'.code.toByte() || bytes[3] != '1'.code.toByte()
+        ) {
+            return null
+        }
+        val xored = ByteArray(bytes.size - 4)
+        for (i in xored.indices) {
+            xored[i] = (bytes[i + 4].toInt() xor KRC_KEY[i % KRC_KEY.size]).toByte()
+        }
+        val out = ByteArrayOutputStream()
+        InflaterInputStream(ByteArrayInputStream(xored)).use { input ->
+            val buf = ByteArray(4096)
+            var total = 0
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                total += n
+                if (total > MAX_RESPONSE_BYTES) return null
+                out.write(buf, 0, n)
+            }
+        }
+        return out.toString("UTF-8")
+    }
+
+    private fun parseKrc(raw: String): List<LyricLine> {
+        val lineRegex = Regex("""^\[(\d+),(\d+)\](.*)$""")
+        val wordRegex = Regex("""<(\d+),(\d+),\d+>([^<]*)""")
+        val lines = mutableListOf<LyricLine>()
+        raw.lineSequence().forEach { line ->
+            val m = lineRegex.matchEntire(line.trim()) ?: return@forEach
+            val lineStart = m.groupValues[1].toLongOrNull() ?: return@forEach
+            val lineDur = m.groupValues[2].toLongOrNull() ?: 0L
+            val content = m.groupValues[3]
+            val words = mutableListOf<LyricWord>()
+            val textBuilder = StringBuilder()
+            for (wm in wordRegex.findAll(content)) {
+                val offset = wm.groupValues[1].toLongOrNull() ?: 0L
+                val dur = wm.groupValues[2].toLongOrNull() ?: 0L
+                val wText = wm.groupValues[3]
+                if (wText.isNotEmpty()) {
+                    words.add(
+                        LyricWord(
+                            startMs = lineStart + offset,
+                            endMs = lineStart + offset + dur.coerceAtLeast(60L),
+                            text = wText,
+                        ),
+                    )
+                    textBuilder.append(wText)
+                }
+            }
+            val fullText = textBuilder.toString().trim()
+            if (fullText.isNotEmpty()) {
+                lines.add(
+                    LyricLine(
+                        timeMs = lineStart,
+                        text = fullText,
+                        endMs = lineStart + lineDur,
+                        words = words,
+                    ),
+                )
+            }
+        }
+        return lines.sortedBy { it.timeMs }
     }
 
     private fun querySimpMusic(videoId: String): LyricsResult? {
@@ -476,17 +753,31 @@ class LyricsClient {
             .replace("&#39;", "'")
             .replace("&apos;", "'")
 
-    private fun httpGet(url: String): String? {
+    private fun httpGet(url: String, extraHeaders: Map<String, String> = emptyMap()): String? {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 6_500
             readTimeout = 8_500
             requestMethod = "GET"
-            setRequestProperty("User-Agent", "VaultlineMusic/1.0 (Android)")
-            setRequestProperty("Accept", "application/json")
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) VaultlineMusic/1.0")
+            setRequestProperty("Accept", "application/json, text/plain, */*")
+            extraHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
         }
         return try {
             if (conn.responseCode in 200..299) {
-                conn.inputStream.bufferedReader().use { it.readText() }
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(4096)
+                var total = 0
+                conn.inputStream.use { input ->
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (total > MAX_RESPONSE_BYTES) return null
+                        out.write(buf, 0, n)
+                    }
+                }
+                out.toString("UTF-8")
             } else {
                 null
             }
@@ -496,13 +787,20 @@ class LyricsClient {
     }
 
     companion object {
+        const val SOURCE_UNISON = "Unison"
         const val SOURCE_BETTER_LYRICS = "BetterLyrics"
         const val SOURCE_SIMPMUSIC = "SimpMusic"
         const val SOURCE_LRCLIB = "LRCLIB"
+        const val SOURCE_NETEASE = "NetEase"
+        const val SOURCE_KUGOU = "KuGou"
         const val SOURCE_YTM = "YouTube Music"
 
         private const val LYRICS_CACHE_SUBDIR = "music_lyrics"
-        private const val MAX_DISK_CACHE_BYTES = 2L * 1024L * 1024L // 2 MiB LRU cap
+        private const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+        private val KRC_KEY = intArrayOf(
+            0x40, 0x47, 0x61, 0x77, 0x5E, 0x32, 0x74, 0x47,
+            0x51, 0x36, 0x31, 0x2D, 0xCE, 0xD2, 0x6E, 0x69,
+        )
 
         private val hangulInitials = arrayOf(
             "g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj", "ch", "k", "t", "p", "h",

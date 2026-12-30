@@ -72,9 +72,18 @@ class InnerTubeClient {
     @Volatile var visitorData: String? = null
     @Volatile var authSession: MusicAuthSession? = null
     @Volatile private var liveWebRemixVersion: String = "1.20250401.01.00"
+    @Volatile var adBlockEnabled: Boolean = true
+    @Volatile var stripTrackingEnabled: Boolean = true
+    @Volatile var preferAudioOnly: Boolean = true
+    @Volatile var regionOverride: String? = null
+    @Volatile var languageOverride: String? = null
 
-    private fun deviceLang(): String = Locale.getDefault().language.ifBlank { "en" }
-    private fun deviceCountry(): String = Locale.getDefault().country.ifBlank { "US" }
+    private fun deviceLang(): String =
+        languageOverride?.trim()?.takeIf { it.isNotBlank() } ?: Locale.getDefault().language.ifBlank { "en" }
+
+    private fun deviceCountry(): String =
+        regionOverride?.trim()?.uppercase(Locale.US)?.takeIf { it.length == 2 } ?: Locale.getDefault().country.ifBlank { "US" }
+
     private fun acceptLanguageHeader(): String {
         val lang = deviceLang()
         val country = deviceCountry()
@@ -83,6 +92,66 @@ class InnerTubeClient {
         } else {
             "$lang-$country,$lang;q=0.9,en;q=0.7"
         }
+    }
+
+    private fun isAdOrPromoKey(key: String): Boolean {
+        return key == "adSlotRenderer" ||
+            key == "musicPromotedShelfRenderer" ||
+            key == "promotedSparklesWebRenderer" ||
+            key == "promotedSparklesTextSearchRenderer" ||
+            key == "promotedVideoRenderer" ||
+            key == "bannerPromoRenderer" ||
+            key == "statementBannerRenderer" ||
+            key == "paidContentOverlayRenderer" ||
+            key == "compactPromotedItemRenderer" ||
+            key == "searchPyvRenderer" ||
+            key == "displayAdRenderer" ||
+            key == "mealbarPromoRenderer" ||
+            key == "inFeedAdLayoutRenderer"
+    }
+
+    private fun hasAdMarker(obj: JSONObject): Boolean {
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            if (isAdOrPromoKey(k)) return true
+        }
+        return false
+    }
+
+    private fun sanitizePlayerJson(json: JSONObject): JSONObject {
+        if (adBlockEnabled) {
+            json.remove("adPlacements")
+            json.remove("playerAds")
+            json.remove("adSlots")
+            json.remove("adBreakHeartbeatParams")
+            json.remove("auxiliaryUi")
+            json.remove("messages")
+        }
+        if (stripTrackingEnabled) {
+            json.remove("playbackTracking")
+            json.remove("attestation")
+            json.remove("trackingParams")
+            json.optJSONObject("responseContext")?.let { rc ->
+                rc.remove("serviceTrackingParams")
+                rc.remove("webResponseContextExtensionData")
+            }
+        }
+        return json
+    }
+
+    private fun sanitizeStreamUrl(rawUrl: String): String {
+        if (!stripTrackingEnabled) return rawUrl
+        val trackingKeys = setOf("ei", "gclid", "fbclid", "dclid", "utm_source", "utm_medium", "utm_campaign", "cpn", "ptk", "pltype")
+        val qIdx = rawUrl.indexOf('?')
+        if (qIdx < 0) return rawUrl
+        val base = rawUrl.substring(0, qIdx)
+        val query = rawUrl.substring(qIdx + 1)
+        val kept = query.split('&').filter { part ->
+            val key = part.substringBefore('=').lowercase(Locale.US)
+            key !in trackingKeys
+        }
+        return if (kept.isEmpty()) base else "$base?${kept.joinToString("&")}"
     }
 
     fun syncVisitorData(value: String?) {
@@ -285,8 +354,13 @@ class InnerTubeClient {
             extractVisitorData(json)
             val results = mutableListOf<MusicBrowseItem>()
             collectSearchItems(json, results)
+            val filtered = if (preferAudioOnly && filter == MusicSearchFilter.ALL) {
+                results.sortedBy { if (it.kind == MusicItemKind.VIDEO) 1 else 0 }
+            } else {
+                results
+            }
             SearchPageResult(
-                items = results.distinctBy { "${it.kind}_${it.id}_${it.title}" },
+                items = filtered.distinctBy { "${it.kind}_${it.id}_${it.title}" },
                 continuation = findContinuationToken(json),
             )
         }
@@ -388,7 +462,7 @@ class InnerTubeClient {
 
     suspend fun resolveAudioStream(
         videoId: String,
-        quality: StreamingQuality = StreamingQuality.AUTO,
+        quality: StreamingQuality = StreamingQuality.MEDIUM,
         excludeClients: Set<String> = emptySet(),
     ): ResolvedStream = withContext(Dispatchers.IO) {
         val sess = authSession
@@ -769,6 +843,7 @@ class InnerTubeClient {
             if (spec.sendVisitorData) {
                 extractVisitorData(resp)
             }
+            sanitizePlayerJson(resp)
             val statusObj = resp.optJSONObject("playabilityStatus")
             val status = statusObj?.optString("status").orEmpty()
             if (status.isNotBlank() && status != "OK") {
@@ -900,8 +975,9 @@ class InnerTubeClient {
                 val cipher = f.optString("signatureCipher").takeIf { it.isNotBlank() }
                     ?: f.optString("cipher").takeIf { it.isNotBlank() }
                 if (directUrl == null && cipher != null) cipherCount++
-                val streamUrl = runCatching { playerCipher.resolveFormatUrl(directUrl, cipher) }.getOrNull()
+                val resolvedStreamUrl = runCatching { playerCipher.resolveFormatUrl(directUrl, cipher) }.getOrNull()
                     ?: continue
+                val streamUrl = sanitizeStreamUrl(resolvedStreamUrl)
                 // Skip SABR/UMP server-abr URLs which ExoPlayer ProgressiveMediaSource cannot decode
                 if (streamUrl.contains("sabr=1", ignoreCase = true) || streamUrl.contains("ump=1", ignoreCase = true)) {
                     continue
@@ -1010,7 +1086,7 @@ class InnerTubeClient {
             val jsonStr = extractJsonObjectAfterMarker(html, "ytInitialPlayerResponse = ")
                 ?: extractJsonObjectAfterMarker(html, "var ytInitialPlayerResponse = ")
                 ?: continue
-            val playerJson = runCatching { JSONObject(jsonStr) }.getOrNull() ?: continue
+            val playerJson = runCatching { JSONObject(jsonStr) }.getOrNull()?.let(::sanitizePlayerJson) ?: continue
             val statusObj = playerJson.optJSONObject("playabilityStatus")
             val status = statusObj?.optString("status").orEmpty()
             if (status.isNotBlank() && status != "OK") {
@@ -1155,12 +1231,31 @@ class InnerTubeClient {
     private fun orderByQuality(candidates: List<ResolvedStream>, quality: StreamingQuality): List<ResolvedStream> {
         if (candidates.isEmpty()) return emptyList()
         return when (quality) {
-            StreamingQuality.SAVER -> candidates.sortedBy { it.bitrate.takeIf { b -> b > 0 } ?: Int.MAX_VALUE }
+            // Low: target ~48-70 kbps data-saving audio (Opus itag 249/250 or HE-AAC itag 139)
+            StreamingQuality.LOW -> candidates.sortedWith(
+                compareBy<ResolvedStream> {
+                    val b = it.bitrate.takeIf { v -> v > 0 } ?: 128_000
+                    when {
+                        b in 40_000..85_000 -> 0
+                        b < 40_000 -> 1
+                        else -> 2
+                    }
+                }.thenBy { it.bitrate.takeIf { v -> v > 0 } ?: Int.MAX_VALUE },
+            )
+            // Medium: balanced ~128-160 kbps (Opus itag 251 / AAC itag 140)
+            StreamingQuality.MEDIUM -> candidates.sortedWith(
+                compareBy<ResolvedStream> {
+                    val b = it.bitrate.takeIf { v -> v > 0 } ?: 0
+                    kotlin.math.abs(b - 132_000)
+                }.thenByDescending { it.mimeType.contains("mp4", true) },
+            )
+            // High: highest bitrate available, favoring modern Opus/WebM or high-bitrate AAC
             StreamingQuality.HIGH -> candidates.sortedByDescending {
-                it.bitrate + if (it.mimeType.contains("webm", true) || it.mimeType.contains("opus", true)) 12_000 else 8_000
-            }
-            StreamingQuality.AUTO, StreamingQuality.WIFI_ONLY -> candidates.sortedByDescending {
-                it.bitrate + if (it.mimeType.contains("mp4", true)) 15_000 else 0
+                it.bitrate + when {
+                    it.itag == 774 -> 24_000
+                    it.mimeType.contains("webm", true) || it.mimeType.contains("opus", true) -> 16_000
+                    else -> 8_000
+                }
             }
         }
     }
@@ -1421,17 +1516,20 @@ class InnerTubeClient {
     private fun collectShelves(node: Any?, out: MutableList<MusicShelf>) {
         when (node) {
             is JSONObject -> {
+                if (adBlockEnabled && hasAdMarker(node)) return
                 node.optJSONObject("musicCarouselShelfRenderer")?.let { shelf ->
                     val title = shelf.optJSONObject("header")
                         ?.optJSONObject("musicCarouselShelfBasicHeaderRenderer")
                         ?.optJSONObject("title")
                         ?.runsText()
                         .orEmpty()
+                    if (adBlockEnabled && isPromotedTitle(title)) return
                     val contents = shelf.optJSONArray("contents")
                     val items = mutableListOf<MusicBrowseItem>()
                     if (contents != null) {
                         for (i in 0 until contents.length()) {
                             val itemObj = contents.optJSONObject(i) ?: continue
+                            if (adBlockEnabled && hasAdMarker(itemObj)) continue
                             itemObj.optJSONObject("musicTwoRowItemRenderer")?.let { parseTwoRowItem(it) }?.let { items.add(it) }
                             itemObj.optJSONObject("musicResponsiveListItemRenderer")?.let { parseResponsiveItem(it) }?.let { items.add(it) }
                         }
@@ -1444,11 +1542,13 @@ class InnerTubeClient {
                 }
                 node.optJSONObject("musicShelfRenderer")?.let { shelf ->
                     val title = shelf.optJSONObject("title")?.runsText().orEmpty()
+                    if (adBlockEnabled && isPromotedTitle(title)) return
                     val contents = shelf.optJSONArray("contents")
                     val items = mutableListOf<MusicBrowseItem>()
                     if (contents != null) {
                         for (i in 0 until contents.length()) {
                             val itemObj = contents.optJSONObject(i) ?: continue
+                            if (adBlockEnabled && hasAdMarker(itemObj)) continue
                             itemObj.optJSONObject("musicResponsiveListItemRenderer")?.let { parseResponsiveItem(it) }?.let { items.add(it) }
                         }
                     }
@@ -1457,7 +1557,9 @@ class InnerTubeClient {
                 }
                 val keys = node.keys()
                 while (keys.hasNext()) {
-                    collectShelves(node.opt(keys.next()), out)
+                    val k = keys.next()
+                    if (adBlockEnabled && isAdOrPromoKey(k)) continue
+                    collectShelves(node.opt(k), out)
                 }
             }
             is JSONArray -> {
@@ -1466,9 +1568,15 @@ class InnerTubeClient {
         }
     }
 
+    private fun isPromotedTitle(title: String): Boolean {
+        val t = title.lowercase(Locale.US)
+        return t == "promoted" || t == "sponsored" || t == "disponsori" || t == "iklan"
+    }
+
     private fun collectCollectionItems(node: Any?, out: MutableList<MusicBrowseItem>) {
         when (node) {
             is JSONObject -> {
+                if (adBlockEnabled && hasAdMarker(node)) return
                 node.optJSONObject("musicTwoRowItemRenderer")?.let { r ->
                     parseTwoRowItem(r)?.let { out.add(it) }
                     return
@@ -1478,7 +1586,11 @@ class InnerTubeClient {
                     return
                 }
                 val keys = node.keys()
-                while (keys.hasNext()) collectCollectionItems(node.opt(keys.next()), out)
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    if (adBlockEnabled && isAdOrPromoKey(k)) continue
+                    collectCollectionItems(node.opt(k), out)
+                }
             }
             is JSONArray -> {
                 for (i in 0 until node.length()) collectCollectionItems(node.opt(i), out)
@@ -1489,12 +1601,17 @@ class InnerTubeClient {
     private fun collectSearchItems(node: Any?, out: MutableList<MusicBrowseItem>) {
         when (node) {
             is JSONObject -> {
+                if (adBlockEnabled && hasAdMarker(node)) return
                 node.optJSONObject("musicResponsiveListItemRenderer")?.let { r ->
                     parseResponsiveItem(r)?.let { out.add(it) }
                     return
                 }
                 val keys = node.keys()
-                while (keys.hasNext()) collectSearchItems(node.opt(keys.next()), out)
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    if (adBlockEnabled && isAdOrPromoKey(k)) continue
+                    collectSearchItems(node.opt(k), out)
+                }
             }
             is JSONArray -> {
                 for (i in 0 until node.length()) collectSearchItems(node.opt(i), out)

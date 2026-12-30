@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Antarmuka pemutar musik penuh adaptasi langsung dari 3 tangkapan layar BitChord bergaya Apple Music: tampilan lagu dengan sampul full-bleed memudar mulus ke gradien gelap album, info codec inline yang bisa diketuk buat buka Stats for Nerds, tombol Star & titik tiga polos tanpa lingkaran, pratinjau lirik sebaris, scrubber datar, tombol transport besar polos, slider volume hardware STREAM_MUSIC real-time, bar 3 ikon bawah polos, plus mode lirik & layar penuh.
+ * Antarmuka pemutar musik penuh adaptasi gaya Apple Music × BitChord: sampul full-bleed memudar ke gradien gelap album, info codec inline ke Stats for Nerds, badge sumber lirik yang bisa diketuk buat buka pengaturan provider, penanda segmen SponsorBlock halus di scrubber, transport besar polos, slider volume hardware STREAM_MUSIC real-time, plus mode lirik & layar penuh.
  */
 
 import android.content.BroadcastReceiver
@@ -481,25 +481,32 @@ fun NowPlayingSheet(
                             .padding(horizontal = 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        // Underlined "Lyrics by <source>" caption right above scrubber in Lyrics view (Screenshot 1)
+                        // Underlined "Lyrics by <source>" caption right above scrubber in Lyrics view (tap to configure provider)
                         if (state.nowPlayingTab == NowPlayingTab.LYRICS && !state.lyricsSource.isNullOrBlank()) {
                             Text(
                                 text = stringResource(R.string.music_lyrics_by, state.lyricsSource),
                                 fontSize = 12.sp,
-                                color = Color.White.copy(alpha = 0.56f),
+                                color = Color.White.copy(alpha = 0.62f),
                                 textDecoration = TextDecoration.Underline,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(bottom = 8.dp),
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        vm.setNowPlayingOpen(false)
+                                        vm.setMusicSettingsSheetOpen(true)
+                                    }
+                                    .padding(vertical = 4.dp)
+                                    .testTag("music_lyrics_source_caption"),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
 
-                        // Flat Apple-Music progress bar scrubber
+                        // Flat Apple-Music progress bar scrubber with subtle SponsorBlock markers
                         AppleMusicScrubber(
                             positionMs = state.positionMs,
                             durationMs = state.durationMs,
+                            sponsorSegments = if (state.library.sponsorBlockEnabled) state.sponsorSegments else emptyList(),
                             onSeekTo = vm::seekTo,
                         )
 
@@ -1144,6 +1151,7 @@ private fun CompactTrackHeader(
 private fun AppleMusicScrubber(
     positionMs: Long,
     durationMs: Long,
+    sponsorSegments: List<SponsorBlockSegment> = emptyList(),
     onSeekTo: (Long) -> Unit,
 ) {
     var isDragging by remember { mutableStateOf(false) }
@@ -1214,6 +1222,28 @@ private fun AppleMusicScrubber(
                     size = Size(size.width, h),
                     cornerRadius = r,
                 )
+                if (durationMs > 0L && sponsorSegments.isNotEmpty()) {
+                    sponsorSegments.forEach { seg ->
+                        val startF = (seg.startMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                        val endF = (seg.endMs.toFloat() / durationMs.toFloat()).coerceIn(startF, 1f)
+                        val segW = (endF - startF) * size.width
+                        if (segW > 2f) {
+                            val segColor = when (seg.category) {
+                                "sponsor" -> Color(0xFFFFB300)
+                                "intro" -> Color(0xFF4FC3F7)
+                                "outro" -> Color(0xFFBA68C8)
+                                "music_offtopic" -> Color(0xFF81C784)
+                                else -> Color(0xFFFFCA28)
+                            }.copy(alpha = 0.72f)
+                            drawRoundRect(
+                                color = segColor,
+                                topLeft = Offset(startF * size.width, 0f),
+                                size = Size(segW, h),
+                                cornerRadius = r,
+                            )
+                        }
+                    }
+                }
                 val filledW = (size.width * fraction).coerceIn(0f, size.width)
                 if (filledW > 0f) {
                     drawRoundRect(

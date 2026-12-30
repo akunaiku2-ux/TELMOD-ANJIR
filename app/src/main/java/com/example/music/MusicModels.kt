@@ -94,7 +94,26 @@ data class LyricLine(
     val text: String,
     val endMs: Long = 0L,
     val words: List<LyricWord> = emptyList(),
+    val translation: String? = null,
 )
+
+@Immutable
+data class SponsorBlockSegment(
+    val startMs: Long,
+    val endMs: Long,
+    val category: String,
+)
+
+enum class LyricsProviderPref(val displayName: String) {
+    AUTO("Auto"),
+    UNISON("Unison"),
+    BETTER_LYRICS("Better Lyrics"),
+    SIMP_MUSIC("SimpMusic"),
+    LRCLIB("LRCLIB"),
+    NETEASE("NetEase"),
+    KUGOU("KuGou"),
+    YTM("YouTube Music"),
+}
 
 @Immutable
 data class MusicAccountState(
@@ -128,10 +147,9 @@ enum class RadioMode(val suffixParams: String) {
 }
 
 enum class StreamingQuality {
-    AUTO,
-    SAVER,
+    LOW,
+    MEDIUM,
     HIGH,
-    WIFI_ONLY,
 }
 
 enum class AudioFxPreset(val speed: Float, val pitch: Float) {
@@ -202,13 +220,28 @@ data class MusicLibrarySnapshot(
     val trackFx: Map<String, TrackFxMemory> = emptyMap(),
     val searchHistory: List<String> = emptyList(),
     val lyricOffsets: Map<String, Long> = emptyMap(),
-    val streamingQuality: StreamingQuality = StreamingQuality.AUTO,
+    val streamingQuality: StreamingQuality = StreamingQuality.MEDIUM,
+    val streamWifiOnly: Boolean = false,
     val crossfadeSec: Int = 0,
     val gaplessEnabled: Boolean = true,
     val romanizeLyrics: Boolean = false,
     val blurInactiveLyrics: Boolean = true,
+    val showLyricsTranslation: Boolean = true,
+    val lyricsFontScale: Float = 1.0f,
+    val lyricsCenterAlign: Boolean = false,
+    val lyricsProviderPref: LyricsProviderPref = LyricsProviderPref.AUTO,
     val normalizeVolumeEnabled: Boolean = true,
     val skipSilenceEnabled: Boolean = false,
+    val autoplayEnabled: Boolean = true,
+    val preferAudioOnly: Boolean = true,
+    val adBlockEnabled: Boolean = true,
+    val stripTrackingEnabled: Boolean = true,
+    val sponsorBlockEnabled: Boolean = true,
+    val sponsorBlockCategories: Set<String> = setOf("sponsor", "intro", "outro", "music_offtopic"),
+    val artworkCacheMaxMb: Int = 40,
+    val lyricsCacheMaxMb: Int = 4,
+    val regionOverride: String? = null,
+    val languageOverride: String? = null,
     val playerLayout: PlayerLayoutStyle = PlayerLayoutStyle.CLASSIC,
     val syncedAccountPlaylists: List<MusicBrowseItem> = emptyList(),
     val syncedAlbums: List<MusicBrowseItem> = emptyList(),
@@ -222,6 +255,7 @@ data class MusicUiState(
     val account: MusicAccountState = MusicAccountState(),
     val showLoginSheet: Boolean = false,
     val showAccountSheet: Boolean = false,
+    val showMusicSettingsSheet: Boolean = false,
     val showStatsSheet: Boolean = false,
     val showStreamStatsSheet: Boolean = false,
     val isSyncingAccount: Boolean = false,
@@ -272,17 +306,21 @@ data class MusicUiState(
     // Player UI state
     val isNowPlayingOpen: Boolean = false,
     val nowPlayingTab: NowPlayingTab = NowPlayingTab.SONG,
-    // Lyrics
+    // Lyrics & SponsorBlock
     val lyrics: List<LyricLine> = emptyList(),
     val plainLyrics: String? = null,
     val lyricsSource: String? = null,
     val isLoadingLyrics: Boolean = false,
+    val sponsorSegments: List<SponsorBlockSegment> = emptyList(),
     // Stream info & FX
     val audioStreamInfo: String? = null,
     val streamStats: StreamStats? = null,
     val lastDiagnostics: String? = null,
     val trackLoudnessDb: Float? = null,
     val offlineStorageBytes: Long = 0L,
+    val artworkCacheBytes: Long = 0L,
+    val lyricsCacheBytes: Long = 0L,
+    val tempCacheBytes: Long = 0L,
     val fxPreset: AudioFxPreset = AudioFxPreset.NORMAL,
     val eqEnabled: Boolean = false,
     val eqPreset: EqPreset = EqPreset.FLAT,
@@ -295,4 +333,9 @@ data class MusicUiState(
     // Offline downloads
     val downloadingIds: Set<String> = emptySet(),
     val snackMessage: String? = null,
-)
+) {
+    val totalCacheBytes: Long get() = artworkCacheBytes + lyricsCacheBytes + tempCacheBytes
+    val hasTranslations: Boolean get() = lyrics.any { !it.translation.isNullOrBlank() }
+    val hasWordSyncedLyrics: Boolean get() = lyrics.any { it.words.isNotEmpty() }
+}
+

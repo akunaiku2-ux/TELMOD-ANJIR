@@ -98,6 +98,7 @@ enum class AppDestination {
     NOTE_EDITOR,
     ACCOUNTS,
     ENCRYPTION,
+    MUSIC_TOOLS,
 }
 
 enum class FilesQuickMode {

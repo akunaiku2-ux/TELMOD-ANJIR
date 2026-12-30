@@ -55,7 +55,26 @@ object MusicArtworkLoader {
     private val memoryCache = LruCache<String, Bitmap>(64)
     private val paletteCache = LruCache<String, ArtworkPalette>(64)
 
-    private const val MAX_DISK_CACHE_BYTES = 40L * 1024L * 1024L
+    @Volatile private var maxDiskCacheBytes: Long = 40L * 1024L * 1024L
+
+    fun setMaxDiskCacheMb(mb: Int) {
+        maxDiskCacheBytes = mb.coerceIn(10, 250).toLong() * 1024L * 1024L
+    }
+
+    fun getDiskCacheBytes(cacheDir: File): Long {
+        val dir = File(cacheDir, "music_art")
+        if (!dir.exists()) return 0L
+        return dir.listFiles()?.sumOf { it.length() } ?: 0L
+    }
+
+    fun clearCache(cacheDir: File) {
+        memoryCache.evictAll()
+        paletteCache.evictAll()
+        val dir = File(cacheDir, "music_art")
+        if (dir.exists()) {
+            dir.listFiles()?.forEach { runCatching { it.delete() } }
+        }
+    }
 
     fun upgradeArtworkUrl(rawUrl: String?): String? {
         val u = rawUrl?.trim()?.takeIf { it.startsWith("http") } ?: return null
@@ -123,12 +142,13 @@ object MusicArtworkLoader {
     }
 
     private fun trimDiskCacheIfNeeded(dir: File) {
+        val limit = maxDiskCacheBytes
         val files = dir.listFiles()?.toList() ?: return
         var total = files.sumOf { it.length() }
-        if (total <= MAX_DISK_CACHE_BYTES) return
+        if (total <= limit) return
         val oldestFirst = files.sortedBy { it.lastModified() }
         for (f in oldestFirst) {
-            if (total <= (MAX_DISK_CACHE_BYTES * 3L) / 4L) break
+            if (total <= (limit * 3L) / 4L) break
             val len = f.length()
             if (f.delete()) total -= len
         }

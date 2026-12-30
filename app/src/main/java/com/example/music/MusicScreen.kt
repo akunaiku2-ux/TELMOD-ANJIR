@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Layar tab Musik ala Aeri × BitChord: pull-to-refresh + shimmer loading di Beranda & Jelajah, pagination otomatis, riwayat pencarian lokal & error/empty state jujur, sinkronisasi koleksi akun (playlist/album/artis/riwayat), manajemen playlist lengkap (rename/export JSON+M3U/import/reorder), recap statistik putar, dan pemindai audio lokal MediaStore berizin runtime.
+ * Layar tab Musik ala Aeri × BitChord: header bersih dengan tombol pengaturan rinci YTM di kanan atas, tab atas Beranda/Jelajah/Cari/Koleksi berikon Vaultline + label aktif, pull-to-refresh + shimmer loading, pagination otomatis, riwayat pencarian lokal, sinkronisasi akun, manajemen playlist, recap statistik, dan pemindai audio lokal MediaStore.
  */
 
 import android.Manifest
@@ -91,10 +91,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import com.example.R
 import com.example.ui.Formatters
+import com.example.ui.components.VaultIcons
 import com.example.ui.theme.MonoNumericStyle
-import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.VaultlineExpressiveShapes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -115,6 +117,7 @@ fun MusicScreen(
     var localCollectionView by remember { mutableStateOf<Pair<String, List<MusicTrack>>?>(null) }
     var openLocalPlaylistId by remember { mutableStateOf<String?>(null) }
     var pendingExport by remember { mutableStateOf<Pair<MusicPlaylist, String>?>(null) }
+    var showFxFromSettings by remember { mutableStateOf(false) }
 
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -193,7 +196,7 @@ fun MusicScreen(
                 .fillMaxSize()
                 .widthIn(max = 1000.dp),
         ) {
-            // Clean Header: Title + Account/Sign-in Pill + Search/Refresh
+            // Clean Header: Title + YTM Client Settings Button + Search/Refresh
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -208,53 +211,16 @@ fun MusicScreen(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
-                Surface(
-                    shape = CircleShape,
-                    color = if (state.account.isSignedIn) {
-                        StatusOkColor.copy(alpha = 0.14f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(CircleShape)
-                        .clickable {
-                            if (state.account.isSignedIn) vm.openAccountSheet() else vm.openLoginSheet()
-                        }
-                        .testTag("music_account_button"),
+                IconButton(
+                    onClick = { vm.setMusicSettingsSheetOpen(true) },
+                    modifier = Modifier.testTag("music_settings_button"),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        if (!state.account.avatarUrl.isNullOrBlank()) {
-                            MusicArtwork(
-                                url = state.account.avatarUrl,
-                                contentDescription = state.account.displayName,
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape),
-                                iconSize = 14.dp,
-                            )
-                        } else {
-                            Icon(
-                                Icons.Outlined.AccountCircle,
-                                contentDescription = null,
-                                tint = if (state.account.isSignedIn) StatusOkColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        Text(
-                            text = if (state.account.isSignedIn) {
-                                state.account.displayName?.substringBefore(" ")?.take(12)
-                                    ?: stringResource(R.string.nav_music)
-                            } else {
-                                stringResource(R.string.music_sign_in)
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = VaultIcons.MusicSettings,
+                            contentDescription = stringResource(R.string.music_settings_title),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
@@ -269,46 +235,77 @@ fun MusicScreen(
                     modifier = Modifier.testTag("music_refresh_button"),
                 ) {
                     Icon(
-                        imageVector = if (state.activeSubTab == MusicSubTab.SEARCH) Icons.Outlined.Search else Icons.Outlined.Refresh,
+                        imageVector = if (state.activeSubTab == MusicSubTab.SEARCH) {
+                            VaultIcons.MusicSearch
+                        } else {
+                            VaultIcons.Refresh
+                        },
                         contentDescription = stringResource(R.string.action_refresh),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }
 
-            // Minimal underline tab bar
+            // Vaultline-style icon + label underline tab bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 6.dp),
             ) {
-                val tabs = listOf(
-                    MusicSubTab.HOME to R.string.music_tab_home,
-                    MusicSubTab.EXPLORE to R.string.music_tab_explore,
-                    MusicSubTab.SEARCH to R.string.music_tab_search,
-                    MusicSubTab.LIBRARY to R.string.music_tab_library,
+                data class MusicTabSpec(
+                    val tab: MusicSubTab,
+                    val labelRes: Int,
+                    val icon: ImageVector,
+                    val activeIcon: ImageVector,
                 )
-                tabs.forEach { (tab, labelRes) ->
-                    val selected = state.activeSubTab == tab
+                val tabs = listOf(
+                    MusicTabSpec(MusicSubTab.HOME, R.string.music_tab_home, VaultIcons.Home, VaultIcons.HomeActive),
+                    MusicTabSpec(MusicSubTab.EXPLORE, R.string.music_tab_explore, VaultIcons.MusicExplore, VaultIcons.MusicExploreActive),
+                    MusicTabSpec(MusicSubTab.SEARCH, R.string.music_tab_search, VaultIcons.MusicSearch, VaultIcons.MusicSearchActive),
+                    MusicTabSpec(MusicSubTab.LIBRARY, R.string.music_tab_library, VaultIcons.MusicLibrary, VaultIcons.MusicLibraryActive),
+                )
+                tabs.forEach { spec ->
+                    val selected = state.activeSubTab == spec.tab
+                    val tint by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = tween(180),
+                        label = "music_tab_tint_${spec.tab.name}",
+                    )
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clickable { vm.selectSubTab(tab) }
-                            .testTag("music_tab_${tab.name.lowercase()}"),
+                            .heightIn(min = 56.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { vm.selectSubTab(spec.tab) }
+                            .testTag("music_tab_${spec.tab.name.lowercase()}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Bottom,
                     ) {
+                        Spacer(Modifier.height(6.dp))
+                        Icon(
+                            imageVector = if (selected) spec.activeIcon else spec.icon,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(21.dp),
+                        )
+                        Spacer(Modifier.height(3.dp))
                         Text(
-                            text = stringResource(labelRes),
-                            style = MaterialTheme.typography.labelLarge,
+                            text = stringResource(spec.labelRes),
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = tint,
                             maxLines = 1,
-                            modifier = Modifier.padding(vertical = 12.dp),
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(bottom = 7.dp),
                         )
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(0.56f)
+                                .fillMaxWidth(if (selected) 0.56f else 0f)
                                 .height(3.dp)
                                 .clip(CircleShape)
                                 .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent),
@@ -626,6 +623,24 @@ fun MusicScreen(
                 vm.createPlaylistAndAddTracks(name, targets)
                 playlistBatchTarget = null
             },
+        )
+    }
+
+    if (state.showMusicSettingsSheet) {
+        MusicSettingsSheet(
+            state = state,
+            vm = vm,
+            onDismiss = { vm.setMusicSettingsSheetOpen(false) },
+            onOpenAudioFx = { showFxFromSettings = true },
+        )
+    }
+
+    if (showFxFromSettings) {
+        AudioFxBottomSheet(
+            state = state,
+            vm = vm,
+            palette = ArtworkPalette(),
+            onDismiss = { showFxFromSettings = false },
         )
     }
 }
