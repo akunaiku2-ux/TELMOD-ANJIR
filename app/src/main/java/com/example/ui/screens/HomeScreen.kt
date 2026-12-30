@@ -6,7 +6,7 @@
 package com.example.ui.screens
 
 /**
- * Beranda Sovereign Expressive Vaultline: hero Katalog Arsip tanpa border 1dp, header bebas titik ganda, tombol cepat ringkas (Hubungkan/Impor Teldrive/Mode Aman), strip status full-bleed, kartu Mulai Cepat 3 langkah pas masih kosong & belum login, progress transfer bergelombang, continue watching, dan berkas terbaru.
+ * Beranda Sovereign Expressive Vaultline: hero Katalog Arsip tanpa border 1dp, header bebas titik ganda, tombol cepat ringkas (Hubungkan/Impor Teldrive), strip status full-bleed, hub Transfer & Unduhan interaktif bergaya Ukuran Katalog (gantiin tab Transfer & Mulai Cepat), continue watching, dan berkas terbaru.
  */
 
 import androidx.compose.animation.AnimatedVisibility
@@ -111,7 +111,7 @@ import vaultline.model.AuthStep
 import vaultline.model.CategoryStorageStat
 import vaultline.model.FileCategory
 import vaultline.model.FileItem
-import vaultline.model.JobState
+import vaultline.model.TorrentFilePriority
 import java.io.File
 import java.util.Locale
 
@@ -123,16 +123,23 @@ fun HomeScreen(
     onNavigate: (AppDestination) -> Unit,
     onOpenFile: (FileItem) -> Unit,
     onOpenCategory: (FileCategory?) -> Unit = { onNavigate(AppDestination.FILES) },
+    onPauseTransfer: (String) -> Unit = {},
+    onResumeTransfer: (String) -> Unit = {},
+    onCancelTransfer: (String) -> Unit = {},
+    onRetryTransfer: (String) -> Unit = {},
+    onOpenAddDownload: () -> Unit = {},
+    onPauseDownload: (String) -> Unit = {},
+    onResumeDownload: (String) -> Unit = {},
+    onCancelDownload: (String) -> Unit = {},
+    onSetTorrentPriority: (String, Int, TorrentFilePriority) -> Unit = { _, _, _ -> },
+    onPauseTorrent: (String) -> Unit = {},
+    onResumeTorrent: (String) -> Unit = {},
+    onCancelTorrent: (String) -> Unit = {},
     thumbsDir: File? = null,
     modifier: Modifier = Modifier,
 ) {
     val isSignedIn = state.authState.step == AuthStep.AUTHENTICATED
     val recentSlice = state.recentFiles.take(12)
-    val isFreshStart = !isSignedIn && state.summary.totalBytes == 0L && recentSlice.isEmpty()
-
-    val activeTransfer = state.transferJobs.firstOrNull {
-        it.state == JobState.RUNNING || it.state == JobState.QUEUED || it.state == JobState.PAUSED
-    }
     val orderedCategories = remember {
         listOf(
             FileCategory.VIDEO,
@@ -180,16 +187,16 @@ fun HomeScreen(
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().widthIn(max = 760.dp),
-                contentPadding = PaddingValues(top = 14.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp),
+                contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Header: single clean status pill (no redundant dot beside app name)
                 item {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -279,14 +286,14 @@ fun HomeScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
+                            .padding(horizontal = 4.dp)
                             .staggeredEntrance(0),
                         shape = RoundedCornerShape(VaultlineExpressiveShapes.cardHero),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         Column(
-                            modifier = Modifier.padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -469,16 +476,16 @@ fun HomeScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
+                            .padding(horizontal = 4.dp)
                             .staggeredEntrance(1),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ExpressiveActionPill(
                             icon = Icons.Outlined.CloudUpload,
                             label = stringResource(R.string.home_quick_import),
                             isPrimary = true,
                             onClick = { onNavigate(AppDestination.IMPORTER) },
-                            modifier = Modifier.weight(1.2f).testTag("home_import_button"),
+                            modifier = Modifier.weight(1f).testTag("home_import_button"),
                         )
                         if (!isSignedIn) {
                             ExpressiveActionPill(
@@ -491,7 +498,7 @@ fun HomeScreen(
                         } else {
                             ExpressiveActionPill(
                                 icon = Icons.Outlined.Dns,
-                                label = stringResource(R.string.tool_channels),
+                                label = stringResource(R.string.home_quick_channels),
                                 isPrimary = false,
                                 onClick = { onNavigate(AppDestination.CHANNELS) },
                                 modifier = Modifier.weight(1f).testTag("home_channels_button"),
@@ -500,134 +507,61 @@ fun HomeScreen(
                     }
                 }
 
-                // Full-bleed edge-to-edge pulse status chips (no redundant dots beside icons)
+                // Full-width evenly spaced pulse status chips
                 item {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth().staggeredEntrance(3),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp)
+                            .staggeredEntrance(3),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        item {
-                            PulseChip(
-                                icon = Icons.Outlined.SmartToy,
-                                label = stringResource(R.string.home_chip_bots),
-                                count = state.bots.size,
-                                highlight = state.bots.isNotEmpty(),
-                                onClick = { onNavigate(AppDestination.BOTS) },
-                            )
-                        }
-                        item {
-                            val pending = state.syncStatus?.pendingOutboxCount ?: 0
-                            PulseChip(
-                                icon = Icons.Outlined.Sync,
-                                label = stringResource(R.string.home_chip_sync),
-                                count = pending,
-                                highlight = pending > 0,
-                                onClick = { onNavigate(AppDestination.SYNC) },
-                                modifier = Modifier.testTag("home_sync_button"),
-                            )
-                        }
-                        item {
-                            PulseChip(
-                                icon = Icons.Outlined.DeleteOutline,
-                                label = stringResource(R.string.home_chip_trash),
-                                count = state.trashItems.size,
-                                highlight = false,
-                                onClick = { onNavigate(AppDestination.TRASH) },
-                            )
-                        }
+                        PulseChip(
+                            icon = Icons.Outlined.SmartToy,
+                            label = stringResource(R.string.home_chip_bots),
+                            count = state.bots.size,
+                            highlight = state.bots.isNotEmpty(),
+                            onClick = { onNavigate(AppDestination.BOTS) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        val pending = state.syncStatus?.pendingOutboxCount ?: 0
+                        PulseChip(
+                            icon = Icons.Outlined.Sync,
+                            label = stringResource(R.string.home_chip_sync),
+                            count = pending,
+                            highlight = pending > 0,
+                            onClick = { onNavigate(AppDestination.SYNC) },
+                            modifier = Modifier.weight(1f).testTag("home_sync_button"),
+                        )
+                        PulseChip(
+                            icon = Icons.Outlined.DeleteOutline,
+                            label = stringResource(R.string.home_chip_trash),
+                            count = state.trashItems.size,
+                            highlight = false,
+                            onClick = { onNavigate(AppDestination.TRASH) },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
 
-                // Active transfer card with expressive wavy progress bar
-                if (activeTransfer != null) {
-                    item {
-                        AnimatedVisibility(
-                            visible = true,
-                            enter = expandVertically(VaultlineMotion.spatialSpring()) + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
-                            val progress = if (activeTransfer.sizeBytes > 0L) {
-                                (activeTransfer.doneBytes.toFloat() / activeTransfer.sizeBytes.toFloat()).coerceIn(0f, 1f)
-                            } else {
-                                0f
-                            }
-                            ExpressiveGroupCard(
-                                shape = RoundedCornerShape(VaultlineExpressiveShapes.cardStandard),
-                                onClick = { onNavigate(AppDestination.TRANSFERS) },
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        ExpressiveIconBadge(
-                                            icon = VaultIcons.Transfers,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            sizeDp = 36,
-                                        )
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Text(
-                                            text = activeTransfer.name,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = "${Formatters.formatBytes(activeTransfer.doneBytes)} / ${Formatters.formatBytes(activeTransfer.sizeBytes)}",
-                                            style = MonoNumericStyle,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    VaultlineWavyLinearProgressIndicator(
-                                        progress = progress,
-                                        animateWave = activeTransfer.state == JobState.RUNNING,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Adaptive Home: 3-step onboarding checklist when signed out & 0 B
-                if (isFreshStart) {
-                    item {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                            shape = RoundedCornerShape(VaultlineExpressiveShapes.cardHero),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.home_onboard_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                OnboardingStepRow(
-                                    stepNumber = "1",
-                                    text = stringResource(R.string.home_onboard_step1),
-                                    onClick = { onNavigate(AppDestination.AUTH) },
-                                )
-                                OnboardingStepRow(
-                                    stepNumber = "2",
-                                    text = stringResource(R.string.home_onboard_step2),
-                                    onClick = { onNavigate(AppDestination.IMPORTER) },
-                                )
-                                OnboardingStepRow(
-                                    stepNumber = "3",
-                                    text = stringResource(R.string.home_onboard_step3),
-                                    onClick = { onNavigate(AppDestination.SETTINGS) },
-                                )
-                            }
-                        }
-                    }
+                // Full embedded Transfers & Downloads hub styled like Ukuran Katalog
+                item(key = "home_transfers_hub_item") {
+                    HomeTransfersHub(
+                        state = state,
+                        onPause = onPauseTransfer,
+                        onResume = onResumeTransfer,
+                        onCancel = onCancelTransfer,
+                        onRetry = onRetryTransfer,
+                        onOpenAddDownload = onOpenAddDownload,
+                        onPauseDownload = onPauseDownload,
+                        onResumeDownload = onResumeDownload,
+                        onCancelDownload = onCancelDownload,
+                        onSetTorrentPriority = onSetTorrentPriority,
+                        onPauseTorrent = onPauseTorrent,
+                        onResumeTorrent = onResumeTorrent,
+                        onCancelTorrent = onCancelTorrent,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
                 }
 
                 if (state.continueWatching.isNotEmpty()) {
@@ -635,10 +569,10 @@ fun HomeScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             SectionHeader(
                                 title = stringResource(R.string.home_continue_watching),
-                                modifier = Modifier.padding(horizontal = 16.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp),
                             )
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                contentPadding = PaddingValues(horizontal = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 items(state.continueWatching, key = { it.id }) { item ->
@@ -707,96 +641,45 @@ fun HomeScreen(
                     }
                 }
 
-                if (!isFreshStart) {
+                item {
+                    SectionHeader(
+                        title = stringResource(R.string.home_recent),
+                        trailing = recentSlice.size.toString(),
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                }
+
+                if (recentSlice.isEmpty()) {
                     item {
-                        SectionHeader(
-                            title = stringResource(R.string.home_recent),
-                            trailing = recentSlice.size.toString(),
-                            modifier = Modifier.padding(horizontal = 16.dp),
+                        VaultlineEmptyState(
+                            icon = VaultIcons.Files,
+                            title = stringResource(R.string.home_empty_title),
+                            body = stringResource(R.string.home_empty_body),
+                            actionLabel = stringResource(R.string.home_quick_import),
+                            actionIcon = Icons.Outlined.CloudUpload,
+                            onAction = { onNavigate(AppDestination.IMPORTER) },
                         )
                     }
-
-                    if (recentSlice.isEmpty()) {
-                        item {
-                            VaultlineEmptyState(
-                                icon = VaultIcons.Files,
-                                title = stringResource(R.string.home_empty_title),
-                                body = stringResource(R.string.home_empty_body),
-                                actionLabel = stringResource(R.string.home_quick_import),
-                                actionIcon = Icons.Outlined.CloudUpload,
-                                onAction = { onNavigate(AppDestination.IMPORTER) },
-                            )
-                        }
-                    } else {
-                        item(key = "recent_group") {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                recentSlice.forEachIndexed { index, item ->
-                                    CompactFileRow(
-                                        item = item,
-                                        thumbsDir = thumbsDir,
-                                        thumbnailVersion = state.thumbnailVersion,
-                                        shape = expressiveGroupShape(index, recentSlice.size),
-                                        onClick = { onOpenFile(item) },
-                                    )
-                                }
+                } else {
+                    item(key = "recent_group") {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            recentSlice.forEachIndexed { index, item ->
+                                CompactFileRow(
+                                    item = item,
+                                    thumbsDir = thumbsDir,
+                                    thumbnailVersion = state.thumbnailVersion,
+                                    shape = expressiveGroupShape(index, recentSlice.size),
+                                    onClick = { onOpenFile(item) },
+                                )
                             }
                         }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun OnboardingStepRow(
-    stepNumber: String,
-    text: String,
-    onClick: () -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(),
-                onClick = onClick,
-            )
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = stepNumber,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-        }
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            imageVector = VaultIcons.ChevronRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-            modifier = Modifier.size(18.dp),
-        )
     }
 }
 
@@ -1007,9 +890,9 @@ private fun PulseChip(
         shape = CircleShape,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
         ) {
             Icon(
                 imageVector = icon,

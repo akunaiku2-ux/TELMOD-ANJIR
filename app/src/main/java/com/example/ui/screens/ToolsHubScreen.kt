@@ -226,8 +226,8 @@ fun ToolsHubScreen(
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().widthIn(max = 720.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
+            modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp),
+            contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             item {
@@ -235,7 +235,7 @@ fun ToolsHubScreen(
                     text = stringResource(R.string.tools_title),
                     style = MaterialTheme.typography.headlineLarge,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 2.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
 

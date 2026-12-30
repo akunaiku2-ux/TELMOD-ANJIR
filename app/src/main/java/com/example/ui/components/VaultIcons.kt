@@ -314,6 +314,65 @@ object VaultIcons {
         }
     }
 
+    // Music: minimalist beamed note / disc silhouette
+    val Music: ImageVector by lazy {
+        icon("VaultMusic") {
+            path(
+                fill = null,
+                stroke = Ink,
+                strokeLineWidth = 1.65f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(9.4f, 17.6f)
+                verticalLineTo(6.2f)
+                lineTo(19f, 4.4f)
+                verticalLineTo(15.6f)
+                moveTo(9.4f, 9.6f)
+                lineTo(19f, 7.8f)
+            }
+            path(fill = null, stroke = Ink, strokeLineWidth = 1.65f) {
+                moveTo(4.8f, 17.6f)
+                arcTo(2.3f, 2.3f, 0f, true, true, 9.4f, 17.6f)
+                arcTo(2.3f, 2.3f, 0f, true, true, 4.8f, 17.6f)
+                close()
+                moveTo(14.4f, 15.6f)
+                arcTo(2.3f, 2.3f, 0f, true, true, 19f, 15.6f)
+                arcTo(2.3f, 2.3f, 0f, true, true, 14.4f, 15.6f)
+                close()
+            }
+        }
+    }
+
+    val MusicActive: ImageVector by lazy {
+        icon("VaultMusicActive") {
+            path(
+                fill = null,
+                stroke = Ink,
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(9.4f, 17.6f)
+                verticalLineTo(6.0f)
+                lineTo(19f, 4.2f)
+                verticalLineTo(15.6f)
+                moveTo(9.4f, 9.4f)
+                lineTo(19f, 7.6f)
+            }
+            path(fill = Ink) {
+                moveTo(4.4f, 17.6f)
+                arcTo(2.7f, 2.7f, 0f, true, true, 9.8f, 17.6f)
+                arcTo(2.7f, 2.7f, 0f, true, true, 4.4f, 17.6f)
+                close()
+                moveTo(14f, 15.6f)
+                arcTo(2.7f, 2.7f, 0f, true, true, 19.4f, 15.6f)
+                arcTo(2.7f, 2.7f, 0f, true, true, 14f, 15.6f)
+                close()
+            }
+        }
+    }
+
     // Tools: Swiss 2x2 minimalist rounded-square grid
     val Tools: ImageVector by lazy {
         icon("VaultTools") {

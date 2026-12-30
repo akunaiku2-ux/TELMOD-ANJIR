@@ -1105,6 +1105,51 @@ class TelegramDriveOps(
         return updated
     }
 
+    /**
+     * Fetches the best available Telegram thumbnail for a document part.
+     * Returns (bytes, isStripped) where isStripped=false means a full JPEG/WebP thumbnail.
+     */
+    suspend fun fetchDocumentThumbnail(
+        userId: Long,
+        homeDc: Int,
+        part: FilePartRecord,
+    ): Pair<ByteArray, Boolean>? {
+        val doc = refreshPartMetadata(userId, homeDc, listOf(part)).values.firstOrNull() ?: return null
+        val thumbType = doc.thumbSizeType?.takeIf { it.isNotEmpty() }
+        if (thumbType != null) {
+            val crisp = runCatching {
+                val loc = InputDocumentFileLocation(doc.id, doc.accessHash, doc.fileReference, thumbSize = thumbType)
+                val out = java.io.ByteArrayOutputStream()
+                var offset = 0L
+                val chunkLimit = 128 * 1024
+                val maxTotal = 512 * 1024
+                while (offset < maxTotal) {
+                    val res = clientPool.invokeWithMigration(
+                        ownerKind = "user",
+                        ownerId = userId,
+                        homeDc = doc.dcId,
+                        function = ApiFunctions.uploadGetFile(loc, offset, chunkLimit, precise = false),
+                        methodFamily = "upload",
+                        lane = "dl",
+                        authHomeDc = homeDc,
+                    )
+                    when (res) {
+                        is UploadFileResult.Data -> {
+                            if (res.bytes.isNotEmpty()) out.write(res.bytes)
+                            if (res.bytes.size < chunkLimit) break
+                            offset += res.bytes.size
+                        }
+                        is UploadFileResult.CdnRedirect -> break
+                    }
+                }
+                out.toByteArray().takeIf { it.size >= 32 }
+            }.getOrNull()
+            if (crisp != null) return crisp to false
+        }
+        val stripped = doc.strippedThumb?.takeIf { it.size >= 3 } ?: return null
+        return stripped to true
+    }
+
     suspend fun backfillPartSizes(userId: Long, homeDc: Int): Int {
         var totalUpdated = 0
         while (true) {

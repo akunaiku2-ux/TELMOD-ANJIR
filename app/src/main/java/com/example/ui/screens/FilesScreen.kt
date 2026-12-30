@@ -100,7 +100,9 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.ui.FilesQuickMode
 import com.example.ui.Formatters
@@ -199,7 +201,7 @@ fun FilesScreen(
     )
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(modifier = Modifier.fillMaxSize().widthIn(max = 840.dp)) {
+        Column(modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp)) {
             // Borderless tonal search bar
             OutlinedTextField(
                 value = state.searchQuery,
@@ -267,14 +269,14 @@ fun FilesScreen(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(horizontal = 6.dp, vertical = 10.dp)
                     .testTag("files_search_input"),
             )
 
             // Full-bleed breadcrumbs
             if (state.breadcrumbs.size > 1 || state.filesQuickMode == FilesQuickMode.FOLDER) {
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -375,7 +377,7 @@ fun FilesScreen(
                         } else if (gridMode) {
                             LazyVerticalGrid(
                                 columns = GridCells.Adaptive(minSize = 156.dp),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+                                contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 104.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.fillMaxSize(),
@@ -441,7 +443,7 @@ fun FilesScreen(
                             }
                         } else {
                             LazyColumn(
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+                                contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 104.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                                 modifier = Modifier.fillMaxSize(),
                             ) {
@@ -601,6 +603,8 @@ fun FilesScreen(
         var folderName by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showNewFolderDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
             title = { Text(stringResource(R.string.dialog_new_folder_title)) },
             text = {
@@ -629,6 +633,8 @@ fun FilesScreen(
     if (showTrashConfirm) {
         AlertDialog(
             onDismissRequest = { showTrashConfirm = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
             title = { Text(stringResource(R.string.action_trash)) },
             text = { Text(stringResource(R.string.files_selected_count, state.selectedIds.size)) },
@@ -655,6 +661,8 @@ fun FilesScreen(
         }
         AlertDialog(
             onDismissRequest = { renameTarget = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
             title = { Text(stringResource(R.string.dialog_rename_title)) },
             text = {
@@ -710,11 +718,12 @@ fun FilesScreen(
             )
         ModalBottomSheet(
             onDismissRequest = onDismissDetail,
+            sheetMaxWidth = Dp.Unspecified,
             shape = RoundedCornerShape(topStart = VaultlineExpressiveShapes.sheetTop, topEnd = VaultlineExpressiveShapes.sheetTop),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(detail.item.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -864,6 +873,8 @@ private fun FolderPickerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
         shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
         title = { Text(title) },
         text = {

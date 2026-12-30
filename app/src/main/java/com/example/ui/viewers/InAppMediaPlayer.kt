@@ -15,8 +15,15 @@ import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.graphics.Bitmap
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import com.example.platform.ThumbnailPipeline
+import java.io.ByteArrayOutputStream
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -106,6 +113,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -802,11 +810,62 @@ fun InAppMediaPlayer(
                     }
                 }
             }
+            var activeVideoSurface by remember(file.id) { mutableStateOf<SurfaceView?>(null) }
+            var activePlayerView by remember(file.id) { mutableStateOf<PlayerView?>(null) }
+            var thumbSavedForVideo by remember(file.id) { mutableStateOf(false) }
+
+            LaunchedEffect(file.id, isAudioOnly, isPlaying, videoWidth, videoHeight, engine, activeVideoSurface, activePlayerView) {
+                if (isAudioOnly || thumbSavedForVideo || !isPlaying || videoWidth <= 0 || videoHeight <= 0 || engine == null) return@LaunchedEffect
+                if (ThumbnailPipeline.getCachedThumbFile(engine, file.id) != null) {
+                    thumbSavedForVideo = true
+                    return@LaunchedEffect
+                }
+                delay(650L)
+                val targetSurface = activeVideoSurface ?: (activePlayerView?.videoSurfaceView as? SurfaceView) ?: return@LaunchedEffect
+                if (!targetSurface.holder.surface.isValid || targetSurface.width <= 0 || targetSurface.height <= 0) return@LaunchedEffect
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val maxDim = ThumbnailPipeline.MAX_THUMB_DIM
+                    val srcW = targetSurface.width
+                    val srcH = targetSurface.height
+                    val scale = (maxDim.toFloat() / maxOf(srcW, srcH).toFloat()).coerceAtMost(1f)
+                    val dstW = (srcW * scale).roundToInt().coerceAtLeast(64)
+                    val dstH = (srcH * scale).roundToInt().coerceAtLeast(64)
+                    val bmp = Bitmap.createBitmap(dstW, dstH, Bitmap.Config.ARGB_8888)
+                    val handler = Handler(Looper.getMainLooper())
+                    runCatching {
+                        PixelCopy.request(
+                            targetSurface,
+                            bmp,
+                            { result ->
+                                if (result == PixelCopy.SUCCESS) {
+                                    uiScope.launch(Dispatchers.IO) {
+                                        val baos = ByteArrayOutputStream()
+                                        bmp.compress(Bitmap.CompressFormat.JPEG, 82, baos)
+                                        val bytes = baos.toByteArray()
+                                        bmp.recycle()
+                                        if (bytes.size >= 128) {
+                                            runCatching { ThumbnailPipeline.saveThumbBytes(engine, file.id, bytes) }
+                                            thumbSavedForVideo = true
+                                        }
+                                    }
+                                } else {
+                                    bmp.recycle()
+                                }
+                            },
+                            handler,
+                        )
+                    }.onFailure {
+                        bmp.recycle()
+                    }
+                }
+            }
+
             if (useNativeEngine && nativeEngine != null) {
                 AndroidView(
                     factory = { ctx ->
                         SurfaceView(activity ?: ctx).apply {
                             keepScreenOn = isPlaying
+                            activeVideoSurface = this
                             holder.addCallback(object : SurfaceHolder.Callback {
                                 override fun surfaceCreated(holder: SurfaceHolder) {
                                     nativeEngine.attachSurface(holder.surface)
@@ -824,6 +883,7 @@ fun InAppMediaPlayer(
                     },
                     update = { sv ->
                         sv.keepScreenOn = isPlaying
+                        activeVideoSurface = sv
                     },
                     modifier = videoBoxModifier.testTag("native_video_surface"),
                 )
@@ -836,12 +896,14 @@ fun InAppMediaPlayer(
                             keepScreenOn = isPlaying
                             this.resizeMode = resizeMode
                             this.player = player
+                            activePlayerView = this
                         }
                     },
                     update = { pv ->
                         pv.resizeMode = resizeMode
                         pv.keepScreenOn = isPlaying
                         if (pv.player !== player) pv.player = player
+                        activePlayerView = pv
                     },
                     modifier = videoBoxModifier,
                 )
@@ -1540,6 +1602,8 @@ fun InAppMediaPlayer(
     if (showSpeedDialog) {
         AlertDialog(
             onDismissRequest = { showSpeedDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             title = { Text(stringResource(R.string.player_speed)) },
             text = {
                 Column {
@@ -1573,6 +1637,8 @@ fun InAppMediaPlayer(
     if (showAudioDialog) {
         AlertDialog(
             onDismissRequest = { showAudioDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             title = { Text(stringResource(R.string.player_audio_track)) },
             text = {
                 Column {
@@ -1632,6 +1698,8 @@ fun InAppMediaPlayer(
     if (showSubtitleDialog) {
         AlertDialog(
             onDismissRequest = { showSubtitleDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             title = { Text(stringResource(R.string.player_subtitles)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

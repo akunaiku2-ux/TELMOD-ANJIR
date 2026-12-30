@@ -15,7 +15,7 @@
     <string name="nav_tools">Alat</string>
 
 
-    <string name="home_subtitle">Arsip MTProto 2.0 tanpa server</string>
+    <string name="home_subtitle">Sikik AAAA</string>
     <string name="home_storage_files">Berkas</string>
     <string name="home_storage_folders">Folder</string>
     <string name="home_storage_parts">Bagian</string>
@@ -189,7 +189,7 @@
     <string name="settings_theme_system">Sistem</string>
     <string name="settings_theme_light">Terang</string>
     <string name="settings_theme_dark">Gelap</string>
-    <string name="settings_theme_amoled">AMOLED Murni</string>
+    <string name="settings_theme_amoled">AMOLED</string>
     <string name="settings_dynamic_color">Warna Dinamis (Monet)</string>
     <string name="settings_language">Bahasa</string>
     <string name="settings_biometric">Kunci Biometrik Aplikasi</string>
@@ -251,6 +251,12 @@
     <string name="palette_emerald">Moss Green</string>
     <string name="palette_amber">Warm Sand</string>
     <string name="palette_coral">Rose Clay</string>
+    <string name="palette_tropical_dusk">Senja Tropis</string>
+    <string name="palette_cyan">Biru Laut</string>
+    <string name="palette_crimson">Bara Merah</string>
+    <string name="palette_sage">Hijau Sage</string>
+    <string name="palette_slate">Grafit Mono</string>
+    <string name="home_quick_channels">Channel</string>
     <string name="settings_parallel_files">Berkas paralel</string>
     <string name="settings_cache_max">Batas cache (MiB)</string>
     <string name="settings_purge_grace">Masa tunggu hapus permanen (jam)</string>
@@ -598,8 +604,13 @@
     <string name="diag_logs_subtitle">Keluaran sistem teredaksi untuk pengecekan</string>
 
     <string name="style_tonal">Tonal</string>
-    <string name="style_vibrant">Cerahkan</string>
+    <string name="style_vibrant">Cerah</string>
     <string name="style_expressive">Ekspresif</string>
+    <string name="style_desc_tonal">Latar netral bersih dengan sentuhan warna aksen yang kalem.</string>
+    <string name="style_desc_vibrant">Warna aksen lebih terasa dan hidup di kartu serta tombol.</string>
+    <string name="style_desc_expressive">Perpaduan dua warna aksen yang berani pada latar dan kartu.</string>
+    <string name="settings_dynamic_color_hint">Ikut warna wallpaper (Android 12+); menimpa pilihan palet di atas.</string>
+    <string name="settings_palette_count">%1$d palet</string>
 
     <string name="auth_step_credentials">Kredensial</string>
     <string name="auth_step_phone">Nomor</string>
@@ -764,4 +775,88 @@
     <string name="importer_mismatch_body">user_id DB sumber: %1$s · user_id akun aktif: %2$s. Katalog tetap bisa dijelajahi lokal, tetapi unduh/stream memerlukan akses akun ini ke channel terkait.</string>
     <string name="importer_bound_channels_label">Channel terkait di katalog: %1$d</string>
     <string name="importer_open_channels">Kelola Channel</string>
+
+    <string name="nav_music">Musik</string>
+    <string name="home_transfers_title">Transfer &amp; Unduhan</string>
+    <string name="home_transfers_active">Aktif</string>
+    <string name="home_transfers_queued">Antre</string>
+    <string name="home_transfers_done">Selesai</string>
+    <string name="home_transfers_empty_title">Belum ada transfer</string>
+    <string name="home_transfers_empty_body">Tambahkan tautan HTTP, magnet URI, atau berkas .torrent untuk mulai mengunduh.</string>
+
+    <string name="torrent_files_button">Berkas (%1$d/%2$d)</string>
+    <string name="torrent_files_title">Pilih Berkas Torrent</string>
+    <string name="torrent_files_select_all">Pilih Semua</string>
+    <string name="torrent_files_select_none">Lewati Semua</string>
+    <string name="torrent_files_summary">%1$d dipilih · %2$s dari %3$s</string>
+    <string name="torrent_files_waiting">Mengambil metadata torrent dari peer/DHT… Daftar berkas akan muncul otomatis.</string>
+    <string name="torrent_dht_hint">Tracker + DHT aktif</string>
+
+    <string name="music_tab_home">Beranda</string>
+    <string name="music_tab_explore">Jelajah</string>
+    <string name="music_tab_search">Cari</string>
+    <string name="music_tab_library">Koleksi</string>
+    <string name="music_search_hint">Lagu, album, artis…</string>
+    <string name="music_filter_all">Semua</string>
+    <string name="music_filter_songs">Lagu</string>
+    <string name="music_filter_videos">Video</string>
+    <string name="music_filter_albums">Album</string>
+    <string name="music_filter_artists">Artis</string>
+    <string name="music_filter_playlists">Playlist</string>
+    <string name="music_play_all">Putar Semua</string>
+    <string name="music_shuffle">Acak</string>
+    <string name="music_now_playing_tab">Lagu</string>
+    <string name="music_lyrics_tab">Lirik</string>
+    <string name="music_queue_tab">Antrean</string>
+    <string name="music_lyrics_loading">Mencari lirik sinkron…</string>
+    <string name="music_lyrics_empty">Lirik sinkron tidak ditemukan untuk lagu ini.</string>
+    <string name="music_liked_songs">Lagu Disukai</string>
+    <string name="music_offline_tracks">Unduhan Offline</string>
+    <string name="music_recent_history">Baru Diputar</string>
+    <string name="music_playlists">Playlist</string>
+    <string name="music_new_playlist">Playlist Baru</string>
+    <string name="music_playlist_name_hint">Nama playlist</string>
+    <string name="music_radio_normal">Biasa</string>
+    <string name="music_radio_familiar">Familiar</string>
+    <string name="music_radio_discover">Jelajah</string>
+    <string name="music_radio_deep">Deep Cuts</string>
+    <string name="music_fx_title">Efek Audio &amp; Equalizer</string>
+    <string name="music_speed_normal">Normal</string>
+    <string name="music_speed_slowed">Slowed</string>
+    <string name="music_speed_spedup">Sped Up</string>
+    <string name="music_speed_nightcore">Nightcore</string>
+    <string name="music_speed_daycore">Daycore</string>
+    <string name="music_sleep_timer">Timer Tidur</string>
+    <string name="music_sleep_off">Nonaktif</string>
+    <string name="music_sleep_end_track">Akhir Lagu</string>
+    <string name="music_download_saved">Tersimpan offline</string>
+    <string name="music_stream_error">Gagal memuat aliran audio</string>
+    <string name="music_retry">Coba Lagi</string>
+    <string name="music_stats_title">Statistik Dengar</string>
+    <string name="music_stats_plays">%1$d putar</string>
+    <string name="music_add_to_playlist">Tambah ke playlist</string>
+    <string name="music_play_next">Putar berikutnya</string>
+    <string name="music_add_to_queue">Tambah ke antrean</string>
+    <string name="music_empty_library">Koleksi musik masih kosong. Putar atau sukai lagu untuk mengisinya.</string>
+    <string name="music_offline_badge">Offline</string>
+    <string name="music_loading_feed">Memuat YouTube Music…</string>
+    <string name="music_error_feed">Tidak dapat menjangkau YouTube Music saat ini. Periksa koneksi lalu coba lagi.</string>
+    <string name="music_bass_boost">Bass Boost</string>
+    <string name="music_eq_enable">Aktifkan Equalizer</string>
+    <string name="music_action_like">Suka</string>
+    <string name="music_action_liked">Disukai</string>
+    <string name="music_sign_in">Masuk</string>
+    <string name="music_sign_in_ytm">Masuk YouTube Music</string>
+    <string name="music_sign_in_hint">Masuk sekali lewat WebView bawaan Android untuk melewati cek bot dan memuat beranda pribadimu.</string>
+    <string name="music_signed_in_as">Masuk sebagai %1$s</string>
+    <string name="music_sign_out">Keluar</string>
+    <string name="music_sign_in_done">YouTube Music terhubung</string>
+    <string name="music_signed_out_done">Keluar dari YouTube Music</string>
+    <string name="music_account_title">Akun YouTube Music</string>
+    <string name="music_account_guest">Belum masuk · Mode tamu</string>
+    <string name="music_account_encrypted_note">Cookie sesi dienkripsi lokal memakai Android Keystore.</string>
+    <string name="music_play_webview">Putar via WebView</string>
+    <string name="music_webview_active">Audio WebView</string>
+    <string name="music_bot_check_hint">YouTube meminta login untuk memastikan bukan bot. Masuk lewat WebView agar pemutaran lancar.</string>
+    <string name="music_refresh_session">Ganti / Segarkan Akun</string>
 </resources>

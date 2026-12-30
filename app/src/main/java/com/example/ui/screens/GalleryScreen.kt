@@ -163,14 +163,14 @@ fun GalleryScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 900.dp)
-                    .padding(top = 14.dp, bottom = 4.dp),
+                    .widthIn(max = 1000.dp)
+                    .padding(top = 12.dp, bottom = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -256,8 +256,8 @@ fun GalleryScreen(
             } else if (isListMode) {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth().widthIn(max = 900.dp),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth().widthIn(max = 1000.dp),
+                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     grouped.forEach { (date, items) ->
@@ -292,8 +292,8 @@ fun GalleryScreen(
                 LazyVerticalGrid(
                     state = gridState,
                     columns = GridCells.Fixed(gridColumns),
-                    modifier = Modifier.weight(1f).fillMaxWidth().widthIn(max = 900.dp),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 28.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth().widthIn(max = 1000.dp),
+                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 28.dp),
                     horizontalArrangement = Arrangement.spacedBy(spacing),
                     verticalArrangement = Arrangement.spacedBy(spacing),
                 ) {

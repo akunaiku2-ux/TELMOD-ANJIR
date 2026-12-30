@@ -1,13 +1,12 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  */
 package vaultline.model
 
 /**
- * Kontrak data @Serializable lintas modul Vaultline: model katalog, transfer, bot, sync, viewer/open preference, sampai kebijakan cache per kategori dan auto-clear saat ganti akun.
+ * Kontrak data @Serializable lintas modul Vaultline: model katalog, transfer, bot, sync, viewer/open preference, daftar 12 palet aksen termasuk Senja Tropis, sampai kebijakan cache dan auto-clear saat ganti akun.
  */
 
 import kotlinx.serialization.Serializable
@@ -498,6 +497,11 @@ enum class AccentPalette {
     EMERALD,
     AMBER,
     CORAL,
+    TROPICAL_DUSK,
+    CYAN,
+    CRIMSON,
+    SAGE,
+    SLATE,
 }
 
 @Serializable

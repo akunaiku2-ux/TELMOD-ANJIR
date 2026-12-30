@@ -1,13 +1,12 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  */
 package com.example.ui.theme
 
 /**
- * Ngerakit MaterialTheme M3 Expressive milik Vaultline dari kombinasi ThemeMode (Light/Dark/AMOLED/System), AccentPalette, ColorStyle, plus dynamic color Android 12+ dengan tangga surface tonal lengkap (Lowest sampai Highest) biar bebas border 1dp.
+ * Ngerakit MaterialTheme M3 Expressive Vaultline dari ThemeMode, 12 AccentPalette (termasuk tint kanvas Senja Tropis), 3 ColorStyle yang jelas beda nuansanya, plus dynamic color Android 12+.
  */
 
 import android.os.Build
@@ -117,33 +116,48 @@ val VaultlineSquircleShape: Shape = RoundedCornerShape(percent = 32)
 
 private fun buildLightScheme(palette: AccentPalette, style: ColorStyle): ColorScheme {
     val s = swatchesFor(palette)
+    val baseBg = s.lightCanvasTint ?: LightBackground
     val bgTint = when (style) {
-        ColorStyle.TONAL_SPOT -> LightBackground
-        ColorStyle.VIBRANT -> lerp(LightBackground, s.lightPrimaryContainer, 0.22f)
-        ColorStyle.EXPRESSIVE -> lerp(LightBackground, s.lightPrimaryContainer, 0.36f)
+        ColorStyle.TONAL_SPOT -> baseBg
+        ColorStyle.VIBRANT -> lerp(baseBg, s.lightPrimaryContainer, 0.30f)
+        ColorStyle.EXPRESSIVE -> lerp(lerp(baseBg, s.lightPrimaryContainer, 0.38f), s.lightSecondaryContainer, 0.24f)
     }
     val containerTint = when (style) {
-        ColorStyle.TONAL_SPOT -> LightSurfaceContainer
-        ColorStyle.VIBRANT -> lerp(LightSurfaceContainer, s.lightPrimaryContainer, 0.28f)
-        ColorStyle.EXPRESSIVE -> lerp(LightSurfaceContainer, s.lightPrimaryContainer, 0.42f)
+        ColorStyle.TONAL_SPOT -> lerp(LightSurfaceContainer, s.lightPrimaryContainer, if (s.lightCanvasTint != null) 0.14f else 0.04f)
+        ColorStyle.VIBRANT -> lerp(LightSurfaceContainer, s.lightPrimaryContainer, 0.38f)
+        ColorStyle.EXPRESSIVE -> lerp(LightSurfaceContainer, s.lightSecondaryContainer, 0.45f)
     }
     val cardTint = when (style) {
         ColorStyle.TONAL_SPOT -> LightSurfaceContainerLow
-        ColorStyle.VIBRANT -> lerp(LightSurfaceContainerLow, s.lightPrimaryContainer, 0.06f)
-        ColorStyle.EXPRESSIVE -> lerp(LightSurfaceContainerLow, s.lightPrimaryContainer, 0.14f)
+        ColorStyle.VIBRANT -> lerp(LightSurfaceContainerLow, s.lightPrimaryContainer, 0.10f)
+        ColorStyle.EXPRESSIVE -> lerp(LightSurfaceContainerLow, s.lightPrimaryContainer, 0.18f)
     }
-    val highTint = lerp(LightSurfaceContainerHigh, s.lightPrimaryContainer, if (style == ColorStyle.TONAL_SPOT) 0f else 0.22f)
-    val highestTint = lerp(LightSurfaceContainerHighest, s.lightPrimaryContainer, if (style == ColorStyle.TONAL_SPOT) 0f else 0.24f)
+    val highTint = when (style) {
+        ColorStyle.TONAL_SPOT -> lerp(LightSurfaceContainerHigh, s.lightPrimaryContainer, if (s.lightCanvasTint != null) 0.16f else 0.03f)
+        ColorStyle.VIBRANT -> lerp(LightSurfaceContainerHigh, s.lightPrimaryContainer, 0.34f)
+        ColorStyle.EXPRESSIVE -> lerp(LightSurfaceContainerHigh, s.lightSecondaryContainer, 0.42f)
+    }
+    val highestTint = when (style) {
+        ColorStyle.TONAL_SPOT -> LightSurfaceContainerHighest
+        ColorStyle.VIBRANT -> lerp(LightSurfaceContainerHighest, s.lightPrimaryContainer, 0.38f)
+        ColorStyle.EXPRESSIVE -> lerp(LightSurfaceContainerHighest, s.lightSecondaryContainer, 0.48f)
+    }
+    val primaryContainer = when (style) {
+        ColorStyle.TONAL_SPOT -> s.lightPrimaryContainer
+        ColorStyle.VIBRANT -> lerp(s.lightPrimaryContainer, s.previewSwatch, 0.14f)
+        ColorStyle.EXPRESSIVE -> lerp(s.lightPrimaryContainer, s.lightSecondaryContainer, 0.26f)
+    }
     return lightColorScheme(
         primary = s.lightPrimary,
         onPrimary = s.lightOnPrimary,
-        primaryContainer = s.lightPrimaryContainer,
+        primaryContainer = primaryContainer,
         onPrimaryContainer = s.lightOnPrimaryContainer,
         secondary = s.lightSecondary,
         onSecondary = Color.White,
         secondaryContainer = s.lightSecondaryContainer,
         onSecondaryContainer = s.lightOnSecondaryContainer,
-        tertiary = s.previewSwatch,
+        tertiary = s.lightTertiary,
+        onTertiary = Color.White,
         background = bgTint,
         onBackground = LightOnSurface,
         surface = bgTint,
@@ -165,52 +179,62 @@ private fun buildLightScheme(palette: AccentPalette, style: ColorStyle): ColorSc
 
 private fun buildDarkScheme(palette: AccentPalette, style: ColorStyle, amoled: Boolean): ColorScheme {
     val s = swatchesFor(palette)
+    val baseBg = s.darkCanvasTint ?: DarkBackground
     val bg = if (amoled) {
         AmoledBackground
     } else when (style) {
-        ColorStyle.TONAL_SPOT -> DarkBackground
-        ColorStyle.VIBRANT -> lerp(DarkBackground, s.darkPrimaryContainer, 0.08f)
-        ColorStyle.EXPRESSIVE -> lerp(DarkBackground, s.darkPrimaryContainer, 0.14f)
+        ColorStyle.TONAL_SPOT -> baseBg
+        ColorStyle.VIBRANT -> lerp(baseBg, s.darkPrimaryContainer, 0.18f)
+        ColorStyle.EXPRESSIVE -> lerp(lerp(baseBg, s.darkPrimaryContainer, 0.22f), s.darkSecondaryContainer, 0.16f)
     }
-    val lowest = if (amoled) AmoledSurfaceContainerLowest else DarkSurfaceContainerLowest
+    val lowest = if (amoled) AmoledSurfaceContainerLowest else lerp(DarkSurfaceContainerLowest, baseBg, 0.4f)
     val surfaceLow = if (amoled) {
-        AmoledSurfaceContainerLow
+        if (s.darkCanvasTint != null && style != ColorStyle.TONAL_SPOT) lerp(AmoledSurfaceContainerLow, s.darkPrimaryContainer, 0.08f)
+        else AmoledSurfaceContainerLow
     } else when (style) {
-        ColorStyle.TONAL_SPOT -> DarkSurfaceContainerLow
-        ColorStyle.VIBRANT -> lerp(DarkSurfaceContainerLow, s.darkPrimaryContainer, 0.07f)
-        ColorStyle.EXPRESSIVE -> lerp(DarkSurfaceContainerLow, s.darkPrimaryContainer, 0.13f)
+        ColorStyle.TONAL_SPOT -> lerp(DarkSurfaceContainerLow, baseBg, if (s.darkCanvasTint != null) 0.45f else 0f)
+        ColorStyle.VIBRANT -> lerp(DarkSurfaceContainerLow, s.darkPrimaryContainer, 0.18f)
+        ColorStyle.EXPRESSIVE -> lerp(DarkSurfaceContainerLow, s.darkSecondaryContainer, 0.24f)
     }
     val surface = if (amoled) {
-        AmoledSurfaceContainer
+        if (s.darkCanvasTint != null && style != ColorStyle.TONAL_SPOT) lerp(AmoledSurfaceContainer, s.darkPrimaryContainer, 0.10f)
+        else AmoledSurfaceContainer
     } else when (style) {
-        ColorStyle.TONAL_SPOT -> DarkSurfaceContainer
-        ColorStyle.VIBRANT -> lerp(DarkSurfaceContainer, s.darkPrimaryContainer, 0.10f)
-        ColorStyle.EXPRESSIVE -> lerp(DarkSurfaceContainer, s.darkPrimaryContainer, 0.16f)
+        ColorStyle.TONAL_SPOT -> lerp(DarkSurfaceContainer, baseBg, if (s.darkCanvasTint != null) 0.42f else 0f)
+        ColorStyle.VIBRANT -> lerp(DarkSurfaceContainer, s.darkPrimaryContainer, 0.22f)
+        ColorStyle.EXPRESSIVE -> lerp(DarkSurfaceContainer, s.darkSecondaryContainer, 0.28f)
     }
     val surfaceHigh = if (amoled) {
-        AmoledSurfaceContainerHigh
+        if (s.darkCanvasTint != null && style != ColorStyle.TONAL_SPOT) lerp(AmoledSurfaceContainerHigh, s.darkPrimaryContainer, 0.12f)
+        else AmoledSurfaceContainerHigh
     } else when (style) {
-        ColorStyle.TONAL_SPOT -> DarkSurfaceContainerHigh
-        ColorStyle.VIBRANT -> lerp(DarkSurfaceContainerHigh, s.darkPrimaryContainer, 0.12f)
-        ColorStyle.EXPRESSIVE -> lerp(DarkSurfaceContainerHigh, s.darkPrimaryContainer, 0.19f)
+        ColorStyle.TONAL_SPOT -> lerp(DarkSurfaceContainerHigh, baseBg, if (s.darkCanvasTint != null) 0.35f else 0f)
+        ColorStyle.VIBRANT -> lerp(DarkSurfaceContainerHigh, s.darkPrimaryContainer, 0.26f)
+        ColorStyle.EXPRESSIVE -> lerp(DarkSurfaceContainerHigh, s.darkSecondaryContainer, 0.34f)
     }
     val surfaceHighest = if (amoled) {
         AmoledSurfaceContainerHighest
     } else when (style) {
         ColorStyle.TONAL_SPOT -> DarkSurfaceContainerHighest
-        ColorStyle.VIBRANT -> lerp(DarkSurfaceContainerHighest, s.darkPrimaryContainer, 0.14f)
-        ColorStyle.EXPRESSIVE -> lerp(DarkSurfaceContainerHighest, s.darkPrimaryContainer, 0.22f)
+        ColorStyle.VIBRANT -> lerp(DarkSurfaceContainerHighest, s.darkPrimaryContainer, 0.28f)
+        ColorStyle.EXPRESSIVE -> lerp(DarkSurfaceContainerHighest, s.darkSecondaryContainer, 0.38f)
+    }
+    val primaryContainer = when (style) {
+        ColorStyle.TONAL_SPOT -> s.darkPrimaryContainer
+        ColorStyle.VIBRANT -> lerp(s.darkPrimaryContainer, s.previewSwatch, 0.18f)
+        ColorStyle.EXPRESSIVE -> lerp(s.darkPrimaryContainer, s.darkSecondaryContainer, 0.32f)
     }
     return darkColorScheme(
         primary = s.darkPrimary,
         onPrimary = s.darkOnPrimary,
-        primaryContainer = s.darkPrimaryContainer,
+        primaryContainer = primaryContainer,
         onPrimaryContainer = s.darkOnPrimaryContainer,
         secondary = s.darkSecondary,
         onSecondary = s.darkOnPrimary,
         secondaryContainer = s.darkSecondaryContainer,
         onSecondaryContainer = s.darkOnSecondaryContainer,
-        tertiary = s.previewSwatch,
+        tertiary = s.darkTertiary,
+        onTertiary = s.darkOnPrimary,
         background = bg,
         onBackground = DarkOnSurface,
         surface = if (amoled) AmoledSurface else bg,

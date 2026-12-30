@@ -68,7 +68,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.ui.Formatters
 import com.example.ui.MainUiState
@@ -101,8 +103,8 @@ fun SyncInspectorScreen(
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().widthIn(max = 720.dp),
-            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
@@ -316,8 +318,8 @@ fun BackupHubScreen(
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().widthIn(max = 720.dp),
-            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
@@ -472,6 +474,7 @@ fun BackupHubScreen(
         ModalBottomSheet(
             onDismissRequest = { showAddSheet = false },
             sheetState = sheetState,
+            sheetMaxWidth = Dp.Unspecified,
             shape = RoundedCornerShape(
                 topStart = VaultlineExpressiveShapes.sheetTop,
                 topEnd = VaultlineExpressiveShapes.sheetTop,
@@ -483,7 +486,7 @@ fun BackupHubScreen(
                     .fillMaxWidth()
                     .imePadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = 12.dp)
                     .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -649,8 +652,8 @@ fun TrashAndPinsScreen(
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().widthIn(max = 720.dp),
-            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item { SectionHeader(stringResource(R.string.tool_trash), trailing = state.trashItems.size.toString()) }
@@ -788,6 +791,8 @@ fun TrashAndPinsScreen(
         val isImportedChannel = item.sourceOrigin == "imported_channel"
         AlertDialog(
             onDismissRequest = { pendingPurgeItem = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = {

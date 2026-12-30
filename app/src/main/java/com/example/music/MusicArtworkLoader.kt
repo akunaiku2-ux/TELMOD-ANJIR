@@ -1,0 +1,229 @@
+/**
+ * @license
+ * Copyright 2027 Sikik AAAA x CPPxCBBxADB
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package com.example.music
+
+/**
+ * Loader artwork musik natif tanpa library gambar tambahan: LruCache RAM + disk cache cacheDir/music_art, sekaligus ekstraktor palet warna dominan/aksen dari cover album buat backdrop ambient ala Aeri Kawarp & BitChord.
+ */
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+@Immutable
+data class ArtworkPalette(
+    val dominant: Color = Color(0xFF1F2B48),
+    val accent: Color = Color(0xFF6B8AFF),
+    val deep: Color = Color(0xFF0A0D16),
+)
+
+object MusicArtworkLoader {
+    private val memoryCache = LruCache<String, Bitmap>(64)
+    private val paletteCache = LruCache<String, ArtworkPalette>(64)
+
+    private fun hashKey(url: String): String {
+        val md = MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
+        return md.take(12).joinToString("") { "%02x".format(it) }
+    }
+
+    suspend fun load(cacheDir: File, rawUrl: String?): Bitmap? {
+        val url = rawUrl?.takeIf { it.startsWith("http") } ?: return null
+        val key = hashKey(url)
+        memoryCache.get(key)?.let { return it }
+
+        return withContext(Dispatchers.IO) {
+            val artDir = File(cacheDir, "music_art").apply { mkdirs() }
+            val diskFile = File(artDir, "$key.img")
+            val fromDisk = if (diskFile.exists() && diskFile.length() > 100L) {
+                runCatching { decodeSampled(diskFile.readBytes()) }.getOrNull()
+            } else {
+                null
+            }
+            if (fromDisk != null) {
+                memoryCache.put(key, fromDisk)
+                return@withContext fromDisk
+            }
+
+            val bytes = runCatching {
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 10000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Android 14; Mobile) Vaultline/1.0")
+                }
+                try {
+                    if (conn.responseCode !in 200..299) null
+                    else conn.inputStream.use { it.readBytes() }
+                } finally {
+                    conn.disconnect()
+                }
+            }.getOrNull() ?: return@withContext null
+
+            val bmp = runCatching { decodeSampled(bytes) }.getOrNull() ?: return@withContext null
+            runCatching { diskFile.writeBytes(bytes) }
+            memoryCache.put(key, bmp)
+            bmp
+        }
+    }
+
+    suspend fun loadPalette(cacheDir: File, rawUrl: String?): ArtworkPalette {
+        val url = rawUrl?.takeIf { it.startsWith("http") } ?: return ArtworkPalette()
+        val key = hashKey(url)
+        paletteCache.get(key)?.let { return it }
+        val bmp = load(cacheDir, url) ?: return ArtworkPalette()
+        return withContext(Dispatchers.Default) {
+            val extracted = extractPalette(bmp)
+            paletteCache.put(key, extracted)
+            extracted
+        }
+    }
+
+    private fun extractPalette(bitmap: Bitmap): ArtworkPalette {
+        val scaled = Bitmap.createScaledBitmap(bitmap, 28, 28, true)
+        val hsv = FloatArray(3)
+        var rWeighted = 0f
+        var gWeighted = 0f
+        var bWeighted = 0f
+        var wTotal = 0f
+
+        var bestSatScore = -1f
+        var accentColor = android.graphics.Color.rgb(122, 162, 255)
+        var secondScore = -1f
+        var secondColor = android.graphics.Color.rgb(66, 92, 168)
+
+        for (y in 0 until scaled.height) {
+            for (x in 0 until scaled.width) {
+                val px = scaled.getPixel(x, y)
+                val r = android.graphics.Color.red(px)
+                val g = android.graphics.Color.green(px)
+                val b = android.graphics.Color.blue(px)
+
+                android.graphics.Color.RGBToHSV(r, g, b, hsv)
+                val sat = hsv[1]
+                val valB = hsv[2]
+                // Weight pixels by saturation so dark backgrounds (e.g. black covers) don't drown out vibrant highlights
+                val weight = if (valB > 0.08f) 0.12f + sat * sat * 2.4f else 0.02f
+                rWeighted += r * weight
+                gWeighted += g * weight
+                bWeighted += b * weight
+                wTotal += weight
+
+                if (valB in 0.22f..0.96f && sat > 0.25f) {
+                    val score = sat * 1.6f + (1f - kotlin.math.abs(valB - 0.65f)) * 0.8f
+                    if (score > bestSatScore) {
+                        secondScore = bestSatScore
+                        secondColor = accentColor
+                        bestSatScore = score
+                        accentColor = px
+                    } else if (score > secondScore) {
+                        secondScore = score
+                        secondColor = px
+                    }
+                }
+            }
+        }
+        if (scaled !== bitmap) scaled.recycle()
+
+        val avgR = (rWeighted / wTotal.coerceAtLeast(0.01f)).toInt().coerceIn(0, 255)
+        val avgG = (gWeighted / wTotal.coerceAtLeast(0.01f)).toInt().coerceIn(0, 255)
+        val avgB = (bWeighted / wTotal.coerceAtLeast(0.01f)).toInt().coerceIn(0, 255)
+
+        val domSource = if (bestSatScore > 0.8f) accentColor else android.graphics.Color.rgb(avgR, avgG, avgB)
+        android.graphics.Color.colorToHSV(domSource, hsv)
+        val domH = hsv[0]
+        val domS = hsv[1].coerceIn(0.28f, 0.72f)
+        val domInt = android.graphics.Color.HSVToColor(floatArrayOf(domH, domS, 0.30f))
+        val deepInt = android.graphics.Color.HSVToColor(floatArrayOf(domH, domS.coerceAtMost(0.58f), 0.07f))
+
+        android.graphics.Color.colorToHSV(accentColor, hsv)
+        val accInt = android.graphics.Color.HSVToColor(
+            floatArrayOf(hsv[0], hsv[1].coerceIn(0.45f, 0.88f), hsv[2].coerceIn(0.62f, 0.94f)),
+        )
+        return ArtworkPalette(
+            dominant = Color(domInt),
+            accent = Color(accInt),
+            deep = Color(deepInt),
+        )
+    }
+
+    private fun decodeSampled(bytes: ByteArray, maxDim: Int = 512): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        val maxSide = maxOf(bounds.outWidth, bounds.outHeight)
+        while (maxSide / sample > maxDim) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }
+}
+
+@Composable
+fun MusicArtwork(
+    url: String?,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    iconSize: Dp = 24.dp,
+    contentScale: ContentScale = ContentScale.Crop,
+) {
+    val context = LocalContext.current
+    var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(url) {
+        bitmap = MusicArtworkLoader.load(context.cacheDir, url)
+    }
+
+    Box(
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        contentAlignment = Alignment.Center,
+    ) {
+        val current = bitmap
+        if (current != null) {
+            Image(
+                bitmap = current.asImageBitmap(),
+                contentDescription = contentDescription,
+                contentScale = contentScale,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Outlined.MusicNote,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                modifier = Modifier.size(iconSize),
+            )
+        }
+    }
+}

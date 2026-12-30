@@ -1,8 +1,7 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  */
 package vaultline.downloader.http
 
@@ -272,7 +271,7 @@ class HttpSegmentDownloader(
         val (conn, finalUrl) = openWithSafeRedirects(rawUrl, "HEAD", allowLan, proxy, maxRedirects, connectTimeoutMs, readTimeoutMs)
         try {
             val code = conn.responseCode
-            if (code == 405 || code == 403 || code == 501) {
+            if (code == 400 || code == 403 || code == 405 || code == 501) {
                 conn.disconnect()
                 return@withContext probeViaGetRangeZero(finalUrl, allowLan, proxy, maxRedirects, connectTimeoutMs, readTimeoutMs)
             }

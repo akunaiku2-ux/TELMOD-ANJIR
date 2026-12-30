@@ -80,6 +80,7 @@ enum class AppDestination {
     HOME,
     FILES,
     GALLERY,
+    MUSIC,
     TRANSFERS,
     TOOLS,
     AUTH,
@@ -246,6 +247,7 @@ class VaultlineViewModel(
                     }
                     is DriveEvent.JobStateChanged -> refreshTransfers()
                     is DriveEvent.JobProgress -> _state.update { it.copy(transferJobs = event.jobs) }
+                    is DriveEvent.DownloadsChanged -> refreshDownloads()
                     is DriveEvent.BotStatusChanged -> refreshBots()
                     is DriveEvent.SyncStatusChanged -> _state.update { it.copy(syncStatus = event.status) }
                     is DriveEvent.AuthStateChanged -> {
@@ -286,16 +288,22 @@ class VaultlineViewModel(
     }
 
     fun navigateTo(destination: AppDestination, rootTab: Boolean = false) {
+        val resolved = if (destination == AppDestination.TRANSFERS) AppDestination.HOME else destination
         if (rootTab) {
             backstack.clear()
-        } else if (_state.value.destination != destination) {
+        } else if (_state.value.destination != resolved) {
             backstack.addLast(_state.value.destination)
         }
-        _state.update { it.copy(destination = destination, selectedDetail = null) }
-        when (destination) {
-            AppDestination.HOME -> refreshHome()
+        _state.update { it.copy(destination = resolved, selectedDetail = null) }
+        when (resolved) {
+            AppDestination.HOME -> {
+                refreshHome()
+                refreshTransfers()
+                refreshDownloads()
+            }
             AppDestination.FILES -> refreshFiles()
             AppDestination.GALLERY -> refreshGallery()
+            AppDestination.MUSIC -> Unit
             AppDestination.TRANSFERS -> {
                 refreshTransfers()
                 refreshDownloads()
@@ -389,8 +397,19 @@ class VaultlineViewModel(
         val recent = engine.recent()
         val watching = engine.continueWatching()
         val sync = engine.syncStatus()
+        val jobs = engine.jobs()
+        val tasks = engine.downloadTasks()
+        val torrents = engine.torrents()
         _state.update {
-            it.copy(summary = summary, recentFiles = recent, continueWatching = watching, syncStatus = sync)
+            it.copy(
+                summary = summary,
+                recentFiles = recent,
+                continueWatching = watching,
+                syncStatus = sync,
+                transferJobs = jobs,
+                downloadTasks = tasks,
+                torrents = torrents,
+            )
         }
     }
 
@@ -690,7 +709,7 @@ class VaultlineViewModel(
 
     fun closeActiveViewer() {
         val current = _state.value.activeViewer ?: return
-        _state.update { it.copy(activeViewer = null) }
+        _state.update { it.copy(activeViewer = null, thumbnailVersion = it.thumbnailVersion + 1) }
         if (current is ActiveViewer.Media) {
             runSafe {
                 engine.revokeStreamUrl(current.streamUrl)
@@ -1097,7 +1116,7 @@ class VaultlineViewModel(
                 pendingIncomingTorrentBytes = null,
                 pendingIncomingTorrentName = null,
                 showAddDownloadDialog = true,
-                destination = AppDestination.TRANSFERS,
+                destination = AppDestination.HOME,
             )
         }
         refreshDownloads()
@@ -1110,7 +1129,7 @@ class VaultlineViewModel(
                 pendingIncomingTorrentBytes = bytes,
                 pendingIncomingTorrentName = name,
                 showAddDownloadDialog = true,
-                destination = AppDestination.TRANSFERS,
+                destination = AppDestination.HOME,
             )
         }
         refreshDownloads()
@@ -1147,6 +1166,11 @@ class VaultlineViewModel(
 
     fun pauseDownloadTask(taskId: String) = runSafe {
         engine.pauseDownloadTask(taskId)
+        refreshDownloads()
+    }
+
+    fun resumeDownloadTask(taskId: String) = runSafe {
+        engine.resumeDownloadTask(taskId)
         refreshDownloads()
     }
 

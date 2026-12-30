@@ -17,3 +17,8 @@ local.properties
 .env
 debug.keystore
 .android-preview/
+public/assets/aistudio/*.jpg
+public/assets/aistudio/*.jpeg
+public/assets/aistudio/*.png
+Screenshot_*.jpg
+Screenshot_*.png

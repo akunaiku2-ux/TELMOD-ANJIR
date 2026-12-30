@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.platform.MediaMimeHelper
@@ -95,6 +96,7 @@ fun FilePropertiesSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        sheetMaxWidth = Dp.Unspecified,
         shape = RoundedCornerShape(
             topStart = VaultlineExpressiveShapes.sheetTop,
             topEnd = VaultlineExpressiveShapes.sheetTop,
@@ -106,7 +108,7 @@ fun FilePropertiesSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 6.dp)
+                .padding(horizontal = 12.dp, vertical = 6.dp)
                 .testTag("in_place_properties_sheet"),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

@@ -165,7 +165,7 @@ fun VaultlineEmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 28.dp, vertical = 40.dp),
+            .padding(horizontal = 16.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -354,7 +354,7 @@ fun <T> VaultlineFilterChipRow(
     selected: T,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
-    horizontalPadding: Dp = 16.dp,
+    horizontalPadding: Dp = 6.dp,
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),

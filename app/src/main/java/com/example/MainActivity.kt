@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -85,15 +86,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
 import androidx.media3.exoplayer.ExoPlayer
+import com.example.music.DockedMusicMiniPlayer
+import com.example.music.MusicScreen
+import com.example.music.MusicViewModel
+import com.example.music.NowPlayingSheet
 import com.example.platform.MediaMimeHelper
 import com.example.platform.MediaStoreSaver
 import com.example.platform.StreamingService
@@ -103,6 +110,7 @@ import com.example.ui.UiEffect
 import com.example.ui.VaultlineViewModel
 import com.example.ui.components.DockedBottomNavBar
 import com.example.ui.components.DockedNavItem
+import com.example.ui.components.LocalDriveEngine
 import com.example.ui.components.VaultFileIcons
 import com.example.ui.components.VaultIcons
 import com.example.ui.components.VaultlineLoadingIndicator
@@ -286,7 +294,7 @@ class MainActivity : FragmentActivity() {
                             val (name, size) = queryDisplayNameAndSize(this@MainActivity, uri)
                             vm.enqueueUpload(uri.toString(), name, size)
                         }
-                        vm.navigateTo(AppDestination.TRANSFERS, rootTab = true)
+                        vm.navigateTo(AppDestination.HOME, rootTab = true)
                         pendingSharedUris.value = emptyList()
                     }
                 }
@@ -513,10 +521,22 @@ private fun VaultlineRoot(
     onRemoveAccount: (String, Boolean) -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val musicVm: MusicViewModel = viewModel(
+        factory = ViewModelProvider.AndroidViewModelFactory.getInstance(activity.application),
+    )
+    val musicState by musicVm.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val thumbsDir = remember(vm.engine) { vm.thumbsDir() }
+
+    LaunchedEffect(musicState.snackMessage) {
+        val msg = musicState.snackMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            musicVm.consumeSnackMessage()
+        }
+    }
 
     DisposableEffect(vm) {
         onRegisterForceClose { vm.closeActiveViewer() }
@@ -672,16 +692,24 @@ private fun VaultlineRoot(
         }
     }
 
-    val activeTransfers = remember(state.transferJobs) {
+    val activeTransfers = remember(state.transferJobs, state.downloadTasks, state.torrents) {
         state.transferJobs.count {
             it.state == JobState.RUNNING || it.state == JobState.QUEUED || it.state == JobState.PAUSED
+        } + state.downloadTasks.count {
+            it.state == vaultline.model.DownloadTaskState.DOWNLOADING ||
+                it.state == vaultline.model.DownloadTaskState.PROBING ||
+                it.state == vaultline.model.DownloadTaskState.QUEUED
+        } + state.torrents.count {
+            it.state == vaultline.model.DownloadTaskState.DOWNLOADING ||
+                it.state == vaultline.model.DownloadTaskState.PROBING ||
+                it.state == vaultline.model.DownloadTaskState.QUEUED
         }
     }
     val topLevelTabs = listOf(
         TopTabSpec(AppDestination.HOME, R.string.nav_home, VaultIcons.Home, VaultIcons.HomeActive),
         TopTabSpec(AppDestination.FILES, R.string.nav_files, VaultIcons.Files, VaultIcons.FilesActive),
         TopTabSpec(AppDestination.GALLERY, R.string.nav_gallery, VaultIcons.Gallery, VaultIcons.GalleryActive),
-        TopTabSpec(AppDestination.TRANSFERS, R.string.nav_transfers, VaultIcons.Transfers, VaultIcons.TransfersActive),
+        TopTabSpec(AppDestination.MUSIC, R.string.nav_music, VaultIcons.Music, VaultIcons.MusicActive),
         TopTabSpec(AppDestination.TOOLS, R.string.nav_tools, VaultIcons.Tools, VaultIcons.ToolsActive),
     )
     val dockedNavItems = topLevelTabs.map { spec ->
@@ -691,7 +719,7 @@ private fun VaultlineRoot(
             icon = spec.icon,
             selectedIcon = spec.selectedIcon,
             testTag = "nav_${spec.dest.name.lowercase()}",
-            badgeCount = if (spec.dest == AppDestination.TRANSFERS) activeTransfers else 0,
+            badgeCount = if (spec.dest == AppDestination.HOME) activeTransfers else 0,
         )
     }
     val topOrder = remember { topLevelTabs.map { it.dest } }
@@ -728,6 +756,7 @@ private fun VaultlineRoot(
 
     val saveableStateHolder = rememberSaveableStateHolder()
 
+    CompositionLocalProvider(LocalDriveEngine provides vm.engine) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -750,11 +779,21 @@ private fun VaultlineRoot(
             },
             bottomBar = {
                 if (!useRail && isTopLevel) {
-                    DockedBottomNavBar(
-                        items = dockedNavItems,
-                        selected = state.destination,
-                        onSelect = { vm.navigateTo(it, rootTab = true) },
-                    )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (musicState.currentTrack != null && !musicState.isNowPlayingOpen) {
+                            DockedMusicMiniPlayer(
+                                state = musicState,
+                                onExpand = { musicVm.setNowPlayingOpen(true) },
+                                onTogglePlayPause = musicVm::togglePlayPause,
+                                onSkipNext = musicVm::skipNext,
+                            )
+                        }
+                        DockedBottomNavBar(
+                            items = dockedNavItems,
+                            selected = state.destination,
+                            onSelect = { vm.navigateTo(it, rootTab = true) },
+                        )
+                    }
                 }
             },
             topBar = {
@@ -802,7 +841,7 @@ private fun VaultlineRoot(
                                     selected = selected,
                                     onClick = { vm.navigateTo(spec.dest, rootTab = true) },
                                     icon = {
-                                        val badgeCount = if (spec.dest == AppDestination.TRANSFERS) activeTransfers else 0
+                                        val badgeCount = if (spec.dest == AppDestination.HOME) activeTransfers else 0
                                         BadgedBox(
                                             badge = {
                                                 if (badgeCount > 0) {
@@ -850,6 +889,18 @@ private fun VaultlineRoot(
                                     onRefresh = vm::pullRefreshHome,
                                     onNavigate = { vm.navigateTo(it) },
                                     onOpenCategory = vm::navigateToFilesCategory,
+                                    onPauseTransfer = vm::pauseJob,
+                                    onResumeTransfer = vm::resumeJob,
+                                    onCancelTransfer = vm::cancelJob,
+                                    onRetryTransfer = vm::retryJob,
+                                    onOpenAddDownload = { vm.setAddDownloadDialogVisible(true) },
+                                    onPauseDownload = vm::pauseDownloadTask,
+                                    onResumeDownload = vm::resumeDownloadTask,
+                                    onCancelDownload = vm::cancelDownloadTask,
+                                    onSetTorrentPriority = vm::setTorrentFilePriority,
+                                    onPauseTorrent = vm::pauseTorrent,
+                                    onResumeTorrent = vm::resumeTorrent,
+                                    onCancelTorrent = vm::cancelTorrent,
                                     thumbsDir = thumbsDir,
                                     onOpenFile = { item ->
                                         vm.openFileSmart(item, state.recentFiles)
@@ -902,6 +953,10 @@ private fun VaultlineRoot(
                                     onRefresh = vm::pullRefreshGallery,
                                     onOpenBackupHub = { vm.navigateTo(AppDestination.BACKUP) },
                                 )
+                                AppDestination.MUSIC -> MusicScreen(
+                                    state = musicState,
+                                    vm = musicVm,
+                                )
                                 AppDestination.TRANSFERS -> TransfersScreen(
                                     state = state,
                                     onPause = vm::pauseJob,
@@ -910,6 +965,7 @@ private fun VaultlineRoot(
                                     onRetry = vm::retryJob,
                                     onOpenAddDownload = { vm.setAddDownloadDialogVisible(true) },
                                     onPauseDownload = vm::pauseDownloadTask,
+                                    onResumeDownload = vm::resumeDownloadTask,
                                     onCancelDownload = vm::cancelDownloadTask,
                                     onSetTorrentPriority = vm::setTorrentFilePriority,
                                     onPauseTorrent = vm::pauseTorrent,
@@ -1036,6 +1092,15 @@ private fun VaultlineRoot(
                                 }
                             }
                         }
+                        if (useRail && musicState.currentTrack != null && !musicState.isNowPlayingOpen) {
+                            DockedMusicMiniPlayer(
+                                state = musicState,
+                                onExpand = { musicVm.setNowPlayingOpen(true) },
+                                onTogglePlayPause = musicVm::togglePlayPause,
+                                onSkipNext = musicVm::skipNext,
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -1069,6 +1134,8 @@ private fun VaultlineRoot(
     state.pendingOpenChooser?.let { (item, contextImages) ->
         AlertDialog(
             onDismissRequest = vm::dismissOpenChooser,
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.open_chooser_title, item.name)) },
@@ -1216,6 +1283,12 @@ private fun VaultlineRoot(
                 )
             }
         }
+    }
+
+    NowPlayingSheet(
+        state = musicState,
+        vm = musicVm,
+    )
     }
 }
 

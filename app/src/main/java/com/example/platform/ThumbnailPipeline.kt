@@ -6,7 +6,7 @@
 package com.example.platform
 
 /**
- * Pipeline thumbnail native Vaultline (<= 512 px): pake memory LRU cache + miss cache biar scroll nggak ngadat, semaphore anti-OOM, ImageDecoder (API 28+) + fallback RGB_565, 8 orientasi EXIF, album art audio, frame video berotasi, PDF halaman 1 lewat PdfRenderLock, dan CoverExtractor.
+ * Pipeline thumbnail native Vaultline (<= 512 px): memory LRU + miss cache biar scroll santuy, auto-fetch remote dengan semaphore anti-banjir, SharedFlow `thumbUpdated` biar kartu langsung refresh, ImageDecoder (API 28+) + fallback RGB_565, EXIF, album art audio, frame video, PDF halaman 1 lewat PdfRenderLock, dan CoverExtractor.
  */
 
 import android.content.Context
@@ -22,11 +22,17 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import vaultline.engine.DriveEngine
 import vaultline.model.CacheCategory
+import vaultline.model.FileCategory
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -47,9 +53,16 @@ object ThumbnailPipeline {
     private const val JPEG_QUALITY = 82
     private const val EVICT_INTERVAL_MS = 15_000L
     private const val MISS_TTL_MS = 60_000L
+    private const val REMOTE_MISS_TTL_MS = 5 * 60_000L
 
     private val decodeSemaphore = Semaphore(4)
+    private val autoFetchSemaphore = Semaphore(3)
     private val lastEvictAtMs = AtomicLong(0L)
+    private val inFlightAutoFetch: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
+    private val remoteMissCache = LruCache<String, Long>(2_048)
+
+    private val _thumbUpdated = MutableSharedFlow<String>(extraBufferCapacity = 64)
+    val thumbUpdated: SharedFlow<String> = _thumbUpdated.asSharedFlow()
 
     // Bounded in-memory LRU cache (4–24 MiB) so gallery/file scrolling is instant and OOM-safe.
     private val memoryCacheBytes: Int = run {
@@ -142,6 +155,7 @@ object ThumbnailPipeline {
     fun clearMemoryCache() {
         memoryCache.evictAll()
         missCache.evictAll()
+        remoteMissCache.evictAll()
     }
 
     fun invalidateThumb(fileId: String) {
@@ -149,6 +163,7 @@ object ThumbnailPipeline {
         val snap = memoryCache.snapshot().keys.filter { it.startsWith("$norm@") }
         snap.forEach { memoryCache.remove(it) }
         missCache.remove(norm)
+        remoteMissCache.remove(norm)
     }
 
     fun peekMemoryThumb(fileId: String, targetPx: Int): Bitmap? {
@@ -249,6 +264,7 @@ object ThumbnailPipeline {
                 if (tmp.exists()) runCatching { tmp.delete() }
             }
             invalidateThumb(fileId)
+            _thumbUpdated.tryEmit(normalizedId(fileId))
             val now = System.currentTimeMillis()
             val prev = lastEvictAtMs.get()
             if (now - prev >= EVICT_INTERVAL_MS && lastEvictAtMs.compareAndSet(prev, now)) {
@@ -257,11 +273,63 @@ object ThumbnailPipeline {
             target
         }
 
-    /** Explicit user-initiated lightweight preview fetch (checks disk -> strippedThumb metadata -> local offline cache). */
+    fun isSameThumbId(a: String, b: String): Boolean = normalizedId(a) == normalizedId(b)
+
+    /**
+     * Automatically fetches a thumbnail for gallery/list tiles when missing from disk cache.
+     * Uses bounded concurrency (Semaphore 3), in-flight dedupe, and negative TTL cache.
+     */
+    suspend fun ensureAutoThumb(
+        engine: DriveEngine,
+        fileId: String,
+        category: FileCategory,
+    ): File? = withContext(Dispatchers.IO) {
+        if (category != FileCategory.IMAGE && category != FileCategory.VIDEO && category != FileCategory.AUDIO && category != FileCategory.DOCUMENT) {
+            return@withContext null
+        }
+        getCachedThumbFile(engine, fileId)?.let { return@withContext it }
+        val norm = normalizedId(fileId)
+        val missedAt = remoteMissCache.get(norm)
+        if (missedAt != null && System.currentTimeMillis() - missedAt < REMOTE_MISS_TTL_MS) {
+            return@withContext null
+        }
+        if (!inFlightAutoFetch.add(norm)) return@withContext null
+        try {
+            autoFetchSemaphore.withPermit {
+                getCachedThumbFile(engine, fileId)?.let { return@withPermit it }
+                val remote = runCatching { engine.fetchRemoteThumbnail(fileId) }.getOrNull()
+                if (remote != null) {
+                    val (rawBytes, isStripped) = remote
+                    val finalBytes = if (isStripped) expandStrippedThumb(rawBytes) else rawBytes
+                    if (finalBytes != null && finalBytes.size >= 32) {
+                        val saved = saveThumbBytes(engine, fileId, finalBytes)
+                        remoteMissCache.remove(norm)
+                        return@withPermit saved
+                    }
+                }
+                remoteMissCache.put(norm, System.currentTimeMillis())
+                null
+            }
+        } finally {
+            inFlightAutoFetch.remove(norm)
+        }
+    }
+
+    /** Explicit user-initiated lightweight preview fetch (checks disk -> remote JPEG/strippedThumb metadata). */
     suspend fun fetchExplicitPreview(engine: DriveEngine, fileId: String): File? =
         withContext(Dispatchers.IO) {
             getCachedThumbFile(engine, fileId)?.let { return@withContext it }
-            // Step 1: Try lightweight Telegram strippedThumb metadata first (safe for large archives).
+            val norm = normalizedId(fileId)
+            remoteMissCache.remove(norm)
+            val remote = runCatching { engine.fetchRemoteThumbnail(fileId) }.getOrNull()
+            if (remote != null) {
+                val (rawBytes, isStripped) = remote
+                val finalBytes = if (isStripped) expandStrippedThumb(rawBytes) else rawBytes
+                if (finalBytes != null && finalBytes.size >= 32) {
+                    return@withContext saveThumbBytes(engine, fileId, finalBytes)
+                }
+            }
+            // Fallback to legacy stripped helper for compatibility.
             val stripped = engine.fetchLightStrippedThumb(fileId)
             if (stripped != null) {
                 val expanded = expandStrippedThumb(stripped)

@@ -80,7 +80,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.ui.Formatters
 import com.example.ui.MainUiState
@@ -154,9 +156,9 @@ fun BotsScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 720.dp)
+                .widthIn(max = 1000.dp)
                 .imePadding(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
@@ -412,6 +414,8 @@ fun BotsScreen(
     pendingRemove?.let { bot ->
         AlertDialog(
             onDismissRequest = { pendingRemove = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.dialog_remove_bot_title)) },
@@ -487,13 +491,13 @@ fun ChannelsScreen(
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().widthIn(max = 720.dp),
-            contentPadding = PaddingValues(vertical = 16.dp),
+            modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp),
+            contentPadding = PaddingValues(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 Surface(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     shape = RoundedCornerShape(VaultlineExpressiveShapes.cardHero),
                 ) {
@@ -613,7 +617,7 @@ fun ChannelsScreen(
             state.lastAllChannelsReport?.let { report ->
                 item {
                     Surface(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         shape = RoundedCornerShape(VaultlineExpressiveShapes.cardStandard),
                     ) {
@@ -685,7 +689,7 @@ fun ChannelsScreen(
                             shape = CircleShape,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
+                                .padding(horizontal = 6.dp)
                                 .testTag("channels_search_input"),
                         )
                         val filterItems = buildList {
@@ -742,7 +746,7 @@ fun ChannelsScreen(
                         } else {
                             MaterialTheme.colorScheme.surfaceContainerLow
                         },
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = 4.dp),
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -917,6 +921,8 @@ fun ChannelsScreen(
     pendingIndexAsPrimary?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingIndexAsPrimary = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.channels_confirm_index_as_primary_title)) },
@@ -944,6 +950,7 @@ fun ChannelsScreen(
         ModalBottomSheet(
             onDismissRequest = { showCreateSheet = false },
             sheetState = sheetState,
+            sheetMaxWidth = Dp.Unspecified,
             shape = RoundedCornerShape(
                 topStart = VaultlineExpressiveShapes.sheetTop,
                 topEnd = VaultlineExpressiveShapes.sheetTop,
@@ -955,7 +962,7 @@ fun ChannelsScreen(
                     .fillMaxWidth()
                     .imePadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = 12.dp)
                     .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -1036,8 +1043,8 @@ fun SharesScreen(
     val clipboard = LocalClipboardManager.current
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().widthIn(max = 720.dp),
-            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {

@@ -98,7 +98,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.ui.Formatters
 import com.example.ui.MainUiState
@@ -162,8 +164,8 @@ fun AccountsManagerScreen(
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().widthIn(max = 760.dp),
-            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
@@ -317,6 +319,8 @@ fun AccountsManagerScreen(
     detailAccount?.let { acc ->
         AlertDialog(
             onDismissRequest = { detailAccount = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.accounts_details_title)) },
@@ -356,6 +360,8 @@ fun AccountsManagerScreen(
     if (showAddDialog) {
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.accounts_add_title)) },
@@ -393,6 +399,8 @@ fun AccountsManagerScreen(
     pendingRemove?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingRemove = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.accounts_remove_title)) },
@@ -473,8 +481,8 @@ fun EncryptionWizardScreen(
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().widthIn(max = 760.dp).imePadding(),
-            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp).imePadding(),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
@@ -644,6 +652,7 @@ fun EncryptionWizardScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddDownloadDialog(
     initialMagnet: String? = null,
@@ -727,23 +736,38 @@ fun AddDownloadDialog(
         }
     }
 
-    AlertDialog(
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = {
+        sheetState = sheetState,
+        sheetMaxWidth = Dp.Unspecified,
+        shape = RoundedCornerShape(
+            topStart = VaultlineExpressiveShapes.sheetTop,
+            topEnd = VaultlineExpressiveShapes.sheetTop,
+        ),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Text(
-                if (startsOnBt) stringResource(R.string.downloads_confirm_intent_title)
+                text = if (startsOnBt) stringResource(R.string.downloads_confirm_intent_title)
                 else stringResource(R.string.downloads_modal_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
             )
-        },
-        text = {
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .imePadding()
+                    .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (onCellular) {
                     Surface(
@@ -752,7 +776,7 @@ fun AddDownloadDialog(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
-                            modifier = Modifier.padding(10.dp),
+                            modifier = Modifier.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = statusWarnForeground(), modifier = Modifier.size(18.dp))
@@ -861,37 +885,43 @@ fun AddDownloadDialog(
                 )
                 SwitchRow(stringResource(R.string.downloads_sort_mime), sortByMime) { sortByMime = it }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val safeTemplate = if (AutoFolderTemplate.validate(template)) template else "Downloads/HTTP"
-                    if (tabIndex == 0) {
-                        onStartHttp(url, connections.toInt(), allowLan, checksum.ifBlank { null }, autoUpload, deleteLocal, directPipe, safeTemplate, sortByMime)
-                    } else {
-                        val tb = pickedTorrentBytes
-                        if (tb != null) {
-                            onStartTorrentBytes(tb, sequential, autoStopSeeding, autoUpload, deleteLocal, safeTemplate, sortByMime)
-                        } else {
-                            onStartMagnet(magnetUri, sequential, autoStopSeeding, autoUpload, deleteLocal, safeTemplate, sortByMime)
-                        }
-                    }
-                },
-                enabled = if (tabIndex == 0) url.trim().startsWith("http") else (magnetUri.trim().startsWith("magnet:") || pickedTorrentBytes != null),
-                shape = CircleShape,
-                modifier = Modifier.testTag("confirm_start_download_button"),
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(stringResource(R.string.downloads_start))
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+                Button(
+                    onClick = {
+                        val safeTemplate = if (AutoFolderTemplate.validate(template)) template else "Downloads/HTTP"
+                        if (tabIndex == 0) {
+                            onStartHttp(url, connections.toInt(), allowLan, checksum.ifBlank { null }, autoUpload, deleteLocal, directPipe, safeTemplate, sortByMime)
+                        } else {
+                            val tb = pickedTorrentBytes
+                            if (tb != null) {
+                                onStartTorrentBytes(tb, sequential, autoStopSeeding, autoUpload, deleteLocal, safeTemplate, sortByMime)
+                            } else {
+                                onStartMagnet(magnetUri, sequential, autoStopSeeding, autoUpload, deleteLocal, safeTemplate, sortByMime)
+                            }
+                        }
+                    },
+                    enabled = if (tabIndex == 0) url.trim().startsWith("http") else (magnetUri.trim().startsWith("magnet:") || pickedTorrentBytes != null),
+                    shape = CircleShape,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("confirm_start_download_button"),
+                ) {
+                    Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.downloads_start))
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -940,6 +970,7 @@ fun ChannelScannerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        sheetMaxWidth = Dp.Unspecified,
         shape = RoundedCornerShape(
             topStart = VaultlineExpressiveShapes.sheetTop,
             topEnd = VaultlineExpressiveShapes.sheetTop,
@@ -949,7 +980,7 @@ fun ChannelScannerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

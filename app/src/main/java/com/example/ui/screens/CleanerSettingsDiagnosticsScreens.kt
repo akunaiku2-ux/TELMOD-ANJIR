@@ -16,6 +16,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -97,6 +98,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -183,8 +185,8 @@ fun CleanerPermissionsScreen(
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().widthIn(max = 720.dp).imePadding(),
-            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp).imePadding(),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { SectionHeader(stringResource(R.string.cache_section_title)) }
@@ -522,6 +524,8 @@ fun CleanerPermissionsScreen(
     if (showClearAllConfirm) {
         AlertDialog(
             onDismissRequest = { showClearAllConfirm = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.cache_clear_all_title)) },
@@ -603,8 +607,8 @@ fun ProxiesScreen(
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().widthIn(max = 720.dp).imePadding(),
-            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp).imePadding(),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
@@ -820,8 +824,8 @@ fun SettingsScreen(
     val s = state.settings
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().widthIn(max = 720.dp).imePadding(),
-            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp).imePadding(),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item { SectionHeader(stringResource(R.string.settings_appearance_section)) }
@@ -833,7 +837,7 @@ fun SettingsScreen(
                     shape = RoundedCornerShape(VaultlineExpressiveShapes.cardHero),
                 ) {
                     Column(
-                        modifier = Modifier.padding(18.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -848,6 +852,7 @@ fun SettingsScreen(
                                 stringResource(R.string.settings_theme),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
                             )
                         }
                         VaultlineConnectedButtonGroup(
@@ -861,86 +866,127 @@ fun SettingsScreen(
                             onSelect = { mode -> onUpdate { it.copy(themeMode = mode) } },
                         )
 
-                        Text(
-                            stringResource(R.string.settings_accent_palette),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(AccentPalette.entries) { palette ->
-                                val swatch = swatchesFor(palette).previewSwatch
-                                val selected = s.accentPalette == palette
-                                val label = stringResource(paletteLabelRes(palette))
-                                Surface(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clip(CircleShape)
-                                        .clickable { onUpdate { it.copy(accentPalette = palette, dynamicColor = false) } }
-                                        .semantics { contentDescription = label }
-                                        .testTag("accent_${palette.name.lowercase()}"),
-                                    shape = CircleShape,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHigh
-                                    },
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                stringResource(R.string.settings_accent_palette),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                stringResource(R.string.settings_palette_count, AccentPalette.entries.size),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AccentPalette.entries.chunked(2).forEach { rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Box(
+                                    rowItems.forEach { palette ->
+                                        val sw = swatchesFor(palette)
+                                        val selected = !s.dynamicColor && s.accentPalette == palette
+                                        val label = stringResource(paletteLabelRes(palette))
+                                        Surface(
                                             modifier = Modifier
-                                                .size(18.dp)
-                                                .clip(CircleShape)
-                                                .background(swatch),
-                                            contentAlignment = Alignment.Center,
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .clickable { onUpdate { it.copy(accentPalette = palette, dynamicColor = false) } }
+                                                .semantics { contentDescription = label }
+                                                .testTag("accent_${palette.name.lowercase()}"),
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.primaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                            },
                                         ) {
-                                            if (selected) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Check,
-                                                    contentDescription = null,
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(12.dp),
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(22.dp)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            Brush.linearGradient(
+                                                                listOf(sw.previewSwatch, sw.previewSecondary),
+                                                            ),
+                                                        ),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    if (selected) {
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.Check,
+                                                            contentDescription = null,
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(13.dp),
+                                                        )
+                                                    }
+                                                }
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = if (selected) {
+                                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    },
+                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                 )
                                             }
                                         }
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = if (selected) {
-                                                MaterialTheme.colorScheme.onPrimaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurface
-                                            },
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                            maxLines = 1,
-                                        )
+                                    }
+                                    if (rowItems.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
                                     }
                                 }
                             }
                         }
 
-                        Text(
-                            stringResource(R.string.settings_color_style),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        VaultlineConnectedButtonGroup(
-                            options = ColorStyle.entries.map { style ->
-                                ConnectedOption(
-                                    value = style,
-                                    label = stringResource(colorStyleLabelRes(style)),
-                                    testTag = "color_style_${style.name.lowercase()}",
-                                )
-                            },
-                            selected = s.colorStyle,
-                            onSelect = { style -> onUpdate { it.copy(colorStyle = style, dynamicColor = false) } },
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                stringResource(R.string.settings_color_style),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            VaultlineConnectedButtonGroup(
+                                options = ColorStyle.entries.map { style ->
+                                    ConnectedOption(
+                                        value = style,
+                                        label = stringResource(colorStyleLabelRes(style)),
+                                        testTag = "color_style_${style.name.lowercase()}",
+                                    )
+                                },
+                                selected = s.colorStyle,
+                                onSelect = { style -> onUpdate { it.copy(colorStyle = style, dynamicColor = false) } },
+                            )
+                            Text(
+                                text = stringResource(colorStyleDescRes(s.colorStyle)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
 
-                        SettingToggle(stringResource(R.string.settings_dynamic_color), s.dynamicColor) { v ->
-                            onUpdate { it.copy(dynamicColor = v) }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            SettingToggle(stringResource(R.string.settings_dynamic_color), s.dynamicColor) { v ->
+                                onUpdate { it.copy(dynamicColor = v) }
+                            }
+                            Text(
+                                text = stringResource(R.string.settings_dynamic_color_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
 
                         Text(
@@ -1093,8 +1139,8 @@ fun DiagnosticsAboutScreen(
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().widthIn(max = 720.dp),
-            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
@@ -1344,7 +1390,7 @@ fun NoteEditorScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 6.dp)
                 .padding(top = 12.dp, bottom = 84.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -1414,12 +1460,23 @@ private fun paletteLabelRes(palette: AccentPalette): Int = when (palette) {
     AccentPalette.EMERALD -> R.string.palette_emerald
     AccentPalette.AMBER -> R.string.palette_amber
     AccentPalette.CORAL -> R.string.palette_coral
+    AccentPalette.TROPICAL_DUSK -> R.string.palette_tropical_dusk
+    AccentPalette.CYAN -> R.string.palette_cyan
+    AccentPalette.CRIMSON -> R.string.palette_crimson
+    AccentPalette.SAGE -> R.string.palette_sage
+    AccentPalette.SLATE -> R.string.palette_slate
 }
 
 private fun colorStyleLabelRes(style: ColorStyle): Int = when (style) {
     ColorStyle.TONAL_SPOT -> R.string.style_tonal
     ColorStyle.VIBRANT -> R.string.style_vibrant
     ColorStyle.EXPRESSIVE -> R.string.style_expressive
+}
+
+private fun colorStyleDescRes(style: ColorStyle): Int = when (style) {
+    ColorStyle.TONAL_SPOT -> R.string.style_desc_tonal
+    ColorStyle.VIBRANT -> R.string.style_desc_vibrant
+    ColorStyle.EXPRESSIVE -> R.string.style_desc_expressive
 }
 
 private fun themeModeLabelRes(mode: ThemeMode): Int = when (mode) {
@@ -1431,15 +1488,22 @@ private fun themeModeLabelRes(mode: ThemeMode): Int = when (mode) {
 
 @Composable
 private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
-    val swatch = swatchesFor(s.accentPalette).previewSwatch
+    val sw = swatchesFor(s.accentPalette)
+    val accentBrush = Brush.linearGradient(listOf(sw.previewSwatch, sw.previewSecondary))
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(VaultlineExpressiveShapes.cardHero),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .background(accentBrush),
+            )
             Column(
-                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(
@@ -1473,7 +1537,7 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(40.dp)
+                        .height(44.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainer),
                     contentAlignment = Alignment.CenterStart,
@@ -1483,20 +1547,51 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Box(modifier = Modifier.size(16.dp).clip(RoundedCornerShape(5.dp)).background(swatch))
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(6.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)),
-                        )
+                        Box(modifier = Modifier.size(18.dp).clip(CircleShape).background(accentBrush))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.7f)
+                                    .height(6.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.45f)
+                                    .height(5.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .width(44.dp)
-                                .height(14.dp)
+                                .height(16.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.primary),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(
+                        MaterialTheme.colorScheme.primary,
+                        MaterialTheme.colorScheme.secondary,
+                        MaterialTheme.colorScheme.tertiary,
+                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ).forEach { chipColor ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(10.dp)
+                                .clip(CircleShape)
+                                .background(chipColor),
                         )
                     }
                 }

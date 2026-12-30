@@ -6,7 +6,7 @@
 package vaultline.tl
 
 /**
- * Parser respons Telegram buat kebutuhan drive: narik channel, pesan, dcOption lengkap sama flags Layer 237, dokumen lengkap fileReference, dimensi gambar/video, durasi, serta byte strippedThumb biar preview galeri enteng.
+ * Parser respons Telegram buat kebutuhan drive: narik channel, pesan, dcOption lengkap sama flags Layer 237, dokumen lengkap fileReference, dimensi gambar/video, durasi, byte strippedThumb, plus kode thumbSizeType biar thumbnail HD bisa langsung ditarik.
  */
 
 // Verified against /schemas/telegram.tl (Layer 237)
@@ -134,6 +134,7 @@ data class TgDocumentInfo(
     val width: Int = 0,
     val height: Int = 0,
     val durationSec: Double = 0.0,
+    val thumbSizeType: String? = null,
 ) {
     override fun equals(other: Any?): Boolean =
         other is TgDocumentInfo &&
@@ -149,7 +150,8 @@ data class TgDocumentInfo(
                 (strippedThumb != null && other.strippedThumb != null && strippedThumb.contentEquals(other.strippedThumb))) &&
             width == other.width &&
             height == other.height &&
-            durationSec == other.durationSec
+            durationSec == other.durationSec &&
+            thumbSizeType == other.thumbSizeType
 
     override fun hashCode(): Int {
         var r = id.hashCode()
@@ -164,6 +166,7 @@ data class TgDocumentInfo(
         r = 31 * r + width
         r = 31 * r + height
         r = 31 * r + durationSec.hashCode()
+        r = 31 * r + (thumbSizeType?.hashCode() ?: 0)
         return r
     }
 }
@@ -462,13 +465,23 @@ object DriveTlDecoder {
         val mimeType = r.readString()
         val size = r.readLong()
         var strippedThumb: ByteArray? = null
+        var bestThumbType: String? = null
+        var bestThumbRank = Int.MAX_VALUE
         if ((flags and (1 shl 0)) != 0) {
             val count = r.readVectorCount()
             repeat(count) {
-                val (ok, bytes) = readPhotoSize(r)
-                if (!ok) return null
-                if (strippedThumb == null && bytes != null && bytes.isNotEmpty()) {
-                    strippedThumb = bytes
+                val read = readPhotoSize(r)
+                if (!read.ok) return null
+                if (strippedThumb == null && read.bytes != null && read.bytes.isNotEmpty()) {
+                    strippedThumb = read.bytes
+                }
+                val sizeType = read.sizeType
+                if (sizeType != null && sizeType.isNotEmpty() && read.isFetchable) {
+                    val rank = thumbSizePriority(sizeType)
+                    if (rank < bestThumbRank) {
+                        bestThumbRank = rank
+                        bestThumbType = sizeType
+                    }
                 }
             }
         }
@@ -543,6 +556,7 @@ object DriveTlDecoder {
             width = width,
             height = height,
             durationSec = durationSec,
+            thumbSizeType = bestThumbType,
         )
     }
 
@@ -737,14 +751,58 @@ object DriveTlDecoder {
         return count
     }
 
-    private fun readPhotoSize(r: TlReader): Pair<Boolean, ByteArray?> = when (r.readInt()) {
-        TL_PHOTO_SIZE_EMPTY -> { r.readString(); true to null }
-        TL_PHOTO_SIZE -> { r.readString(); r.readInt(); r.readInt(); r.readInt(); true to null }
-        TL_PHOTO_CACHED_SIZE -> { r.readString(); r.readInt(); r.readInt(); val b = r.readBytes(); true to b }
-        TL_PHOTO_STRIPPED_SIZE -> { r.readString(); val b = r.readBytes(); true to b }
-        TL_PHOTO_SIZE_PROGRESSIVE -> { r.readString(); r.readInt(); r.readInt(); r.readVector { it.readInt() }; true to null }
-        TL_PHOTO_PATH_SIZE -> { r.readString(); r.readBytes(); true to null }
-        else -> false to null
+    private data class PhotoSizeRead(
+        val ok: Boolean,
+        val sizeType: String? = null,
+        val bytes: ByteArray? = null,
+        val isFetchable: Boolean = false,
+    )
+
+    private fun thumbSizePriority(type: String): Int = when (type) {
+        "m" -> 0 // 320px JPEG — sharp and tiny for gallery tiles
+        "x" -> 1 // 800px
+        "s" -> 2 // 100px
+        "y" -> 3 // 1280px
+        else -> 4
+    }
+
+    private fun readPhotoSize(r: TlReader): PhotoSizeRead = when (r.readInt()) {
+        TL_PHOTO_SIZE_EMPTY -> {
+            r.readString()
+            PhotoSizeRead(ok = true)
+        }
+        TL_PHOTO_SIZE -> {
+            val type = r.readString()
+            r.readInt()
+            r.readInt()
+            r.readInt()
+            PhotoSizeRead(ok = true, sizeType = type, isFetchable = true)
+        }
+        TL_PHOTO_CACHED_SIZE -> {
+            val type = r.readString()
+            r.readInt()
+            r.readInt()
+            val b = r.readBytes()
+            PhotoSizeRead(ok = true, sizeType = type, bytes = b, isFetchable = false)
+        }
+        TL_PHOTO_STRIPPED_SIZE -> {
+            r.readString()
+            val b = r.readBytes()
+            PhotoSizeRead(ok = true, bytes = b, isFetchable = false)
+        }
+        TL_PHOTO_SIZE_PROGRESSIVE -> {
+            val type = r.readString()
+            r.readInt()
+            r.readInt()
+            r.readVector { it.readInt() }
+            PhotoSizeRead(ok = true, sizeType = type, isFetchable = true)
+        }
+        TL_PHOTO_PATH_SIZE -> {
+            r.readString()
+            r.readBytes()
+            PhotoSizeRead(ok = true)
+        }
+        else -> PhotoSizeRead(ok = false)
     }
 
     private fun skipVideoSize(r: TlReader): Boolean = when (r.readInt()) {
