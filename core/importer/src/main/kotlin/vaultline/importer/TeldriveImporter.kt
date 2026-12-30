@@ -161,27 +161,38 @@ class TeldriveImporter(
                     }
                 }
                 val importedChannelIds = LinkedHashSet<Long>()
-                var sawSelectedChannel = false
+                val channelMetaById = LinkedHashMap<Long, Pair<String, Boolean>>()
                 for (ch in stagedChannels) {
                     val uid = ch["user_id"]?.toLongOrNull()
                     if (effectiveUserId != null && uid != null && uid != effectiveUserId) continue
                     val cid = ch["channel_id"]?.toLongOrNull() ?: continue
                     channelsSrc++
-                    val title = ch["name"] ?: ch["title"] ?: "Channel $cid"
+                    val rawTitle = (ch["name"] ?: ch["title"])?.trim().orEmpty()
                     val selectedRaw = parseBool(ch["selected"])
-                    val selected = selectedRaw && !sawSelectedChannel
-                    if (selected) sawSelectedChannel = true
+                    val prev = channelMetaById[cid]
+                    if (prev == null) {
+                        channelMetaById[cid] = (rawTitle.ifEmpty { "Channel $cid" }) to selectedRaw
+                    } else {
+                        val mergedTitle = if (prev.first == "Channel $cid" && rawTitle.isNotEmpty()) rawTitle else prev.first
+                        channelMetaById[cid] = mergedTitle to (prev.second || selectedRaw)
+                    }
+                }
+                var preferredSelectedChannelId: Long? = null
+                for ((cid, meta) in channelMetaById) {
+                    val (title, selectedRaw) = meta
+                    if (selectedRaw && preferredSelectedChannelId == null) {
+                        preferredSelectedChannelId = cid
+                    }
                     conn.prepare(
                         """
                         INSERT OR IGNORE INTO channels(channel_id, title, is_selected, created_at_ms, updated_at_ms)
-                        VALUES (?, ?, ?, ?, ?)
+                        VALUES (?, ?, 0, ?, ?)
                         """.trimIndent(),
                     ).use { s ->
                         s.bindLong(1, cid)
                         s.bindText(2, title)
-                        s.bindLong(3, if (selected) 1L else 0L)
+                        s.bindLong(3, clockMs())
                         s.bindLong(4, clockMs())
-                        s.bindLong(5, clockMs())
                         s.step()
                     }
                     importedChannelIds.add(cid)
@@ -414,19 +425,16 @@ class TeldriveImporter(
                 var autoRegisteredChannels = 0
                 for (cid in partChannelIds) {
                     if (cid !in importedChannelIds) {
-                        val shouldSelect = !sawSelectedChannel
-                        if (shouldSelect) sawSelectedChannel = true
                         conn.prepare(
                             """
                             INSERT OR IGNORE INTO channels(channel_id, title, is_selected, created_at_ms, updated_at_ms)
-                            VALUES (?, ?, ?, ?, ?)
+                            VALUES (?, ?, 0, ?, ?)
                             """.trimIndent(),
                         ).use { s ->
                             s.bindLong(1, cid)
                             s.bindText(2, "Channel $cid")
-                            s.bindLong(3, if (shouldSelect) 1L else 0L)
+                            s.bindLong(3, clockMs())
                             s.bindLong(4, clockMs())
-                            s.bindLong(5, clockMs())
                             s.step()
                         }
                         importedChannelIds.add(cid)
@@ -436,10 +444,11 @@ class TeldriveImporter(
                 if (autoRegisteredChannels > 0) {
                     warnings.add("Registered $autoRegisteredChannels channel(s) referenced by file_parts that had no metadata row.")
                 }
-                if (!sawSelectedChannel && importedChannelIds.isNotEmpty()) {
-                    val fallbackCid = importedChannelIds.first()
+                val selectedChannelToMark = preferredSelectedChannelId ?: importedChannelIds.firstOrNull()
+                if (selectedChannelToMark != null) {
+                    conn.execSQL("UPDATE channels SET is_selected = 0 WHERE is_selected = 1")
                     conn.prepare("UPDATE channels SET is_selected = 1 WHERE channel_id = ?").use { s ->
-                        s.bindLong(1, fallbackCid)
+                        s.bindLong(1, selectedChannelToMark)
                         s.step()
                     }
                 }

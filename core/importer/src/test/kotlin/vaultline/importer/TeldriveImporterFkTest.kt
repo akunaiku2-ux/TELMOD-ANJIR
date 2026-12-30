@@ -224,4 +224,137 @@ class TeldriveImporterFkTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun importWhenIndexChannelIsSelectedDoesNotThrowUniqueConstraint2067() = runTest {
+        val dir = Files.createTempDirectory("vl_imp_idx_sel_").toFile()
+        try {
+            val driver = BundledSQLiteDriver()
+            val sealer = FkTestSealer()
+            val targetDbFile = File(dir, "index.db")
+            val backupDir = File(dir, "backups")
+
+            // Exact crash scenario from screenshot: user's index_channel_id holds is_selected = 1.
+            val seedDb = VaultDatabase(driver, targetDbFile, backupDir, sealer)
+            seedDb.open()
+            seedDb.saveUserProfile(
+                userId = 777L,
+                username = "vault_owner",
+                displayName = "Vault Owner",
+                isPremium = false,
+                homeDc = 5,
+            )
+            seedDb.upsertChannel(
+                vaultline.model.ChannelItem(
+                    channelId = 9001L,
+                    accessHash = 555555L,
+                    title = "Vaultline Index",
+                    isSelected = true,
+                ),
+            )
+            seedDb.setIndexChannel(9001L, 555555L)
+            seedDb.close()
+
+            val dump = File(dir, "teldrive_pg.sql")
+            dump.writeText(
+                """
+                COPY teldrive.channels (channel_id, name, selected, user_id) FROM stdin;
+                2001	Imported Storage A	f	777
+                2002	Imported Storage B	t	777
+                2002		t	777
+                \.
+                COPY teldrive.files (id, name, kind, mime_type, size, user_id, status, parent_id, encryption, created_at, updated_at) FROM stdin;
+                cccccccc-3333-3333-3333-333333333333	video.mkv	file	video/x-matroska	4096	777	active	\N	f	2025-03-01 10:00:00+00	2025-03-01 10:00:00+00
+                \.
+                COPY teldrive.file_parts (file_id, part_no, channel_id, message_id, plain_size, stored_size, salt) FROM stdin;
+                cccccccc-3333-3333-3333-333333333333	1	2002	55	4096	4096	\N
+                \.
+                """.trimIndent() + "\n",
+            )
+
+            val report = TeldriveImporter(driver, sealer).importPlainDump(
+                sourceFile = dump,
+                stagingDbFile = File(dir, "staging.db"),
+                targetDbFile = targetDbFile,
+                backupDir = backupDir,
+                selectedUserId = 777L,
+            )
+
+            assertTrue("Expected zero errors (no SQLite 2067), got: ${report.errors}", report.errors.isEmpty())
+            assertEquals(2L, report.channelsImported)
+            assertEquals(1L, report.filesImported)
+            assertEquals(1L, report.partsImported)
+
+            val checkDb = VaultDatabase(driver, targetDbFile, backupDir, sealer)
+            checkDb.open()
+            val channels = checkDb.listChannels()
+            assertEquals(3, channels.size)
+            assertEquals(1, channels.count { it.isSelected })
+            val selectedCh = channels.first { it.isSelected }
+            assertEquals(2002L, selectedCh.channelId)
+            assertEquals("Imported Storage B", selectedCh.title)
+            val idxCh = channels.first { it.channelId == 9001L }
+            assertTrue(idxCh.isIndexChannel)
+            assertEquals(555555L, idxCh.accessHash)
+            checkDb.close()
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun importWithOnlyFilePartsChannelsWhenIndexChannelIsSelectedDoesNotThrow2067() = runTest {
+        val dir = Files.createTempDirectory("vl_imp_parts_only_").toFile()
+        try {
+            val driver = BundledSQLiteDriver()
+            val sealer = FkTestSealer()
+            val targetDbFile = File(dir, "index.db")
+            val backupDir = File(dir, "backups")
+
+            val seedDb = VaultDatabase(driver, targetDbFile, backupDir, sealer)
+            seedDb.open()
+            seedDb.upsertChannel(
+                vaultline.model.ChannelItem(
+                    channelId = 9001L,
+                    accessHash = 123456L,
+                    title = "Index Only",
+                    isSelected = true,
+                ),
+            )
+            seedDb.setIndexChannel(9001L, 123456L)
+            seedDb.close()
+
+            // No channels rows in dump; channel 3003 only appears in file_parts.
+            val dump = File(dir, "teldrive_no_channels.sql")
+            dump.writeText(
+                """
+                COPY teldrive.files (id, name, kind, mime_type, size, user_id, status, parent_id, encryption, created_at, updated_at) FROM stdin;
+                dddddddd-4444-4444-4444-444444444444	archive.zip	file	application/zip	1024	777	active	\N	f	2025-03-01 10:00:00+00	2025-03-01 10:00:00+00
+                \.
+                COPY teldrive.file_parts (file_id, part_no, channel_id, message_id, plain_size, stored_size, salt) FROM stdin;
+                dddddddd-4444-4444-4444-444444444444	1	3003	77	1024	1024	\N
+                \.
+                """.trimIndent() + "\n",
+            )
+
+            val report = TeldriveImporter(driver, sealer).importPlainDump(
+                sourceFile = dump,
+                stagingDbFile = File(dir, "staging.db"),
+                targetDbFile = targetDbFile,
+                backupDir = backupDir,
+                selectedUserId = 777L,
+            )
+
+            assertTrue("Expected zero errors (no SQLite 2067), got: ${report.errors}", report.errors.isEmpty())
+            val checkDb = VaultDatabase(driver, targetDbFile, backupDir, sealer)
+            checkDb.open()
+            val channels = checkDb.listChannels()
+            assertEquals(2, channels.size)
+            assertEquals(1, channels.count { it.isSelected })
+            assertEquals(3003L, channels.first { it.isSelected }.channelId)
+            checkDb.close()
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

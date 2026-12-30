@@ -1495,10 +1495,13 @@ class VaultDatabase(
                 }
 
                 // Merge channels while preserving any existing access_hash, is_selected, prefix, and rollover settings.
-                val hasSelectedStorage = conn.prepare(
-                    "SELECT 1 FROM channels WHERE is_selected = 1 AND channel_id != COALESCE((SELECT index_channel_id FROM account_profile WHERE id = 'default'), -999999999) LIMIT 1",
-                ).use { s -> s.step() }
-                var selectedAssigned = hasSelectedStorage
+                // Never INSERT a row with is_selected = 1 directly because idx_channels_one_selected allows at most
+                // ONE row with is_selected = 1 globally — including when the index channel currently holds that flag.
+                val existingSelectedId = conn.prepare(
+                    "SELECT channel_id FROM channels WHERE is_selected = 1 LIMIT 1",
+                ).use { s -> if (s.step()) s.getLong(0) else null }
+                val hasSelectedStorage = existingSelectedId != null && existingSelectedId != indexChannelId
+                var preferredImportedSelectedId: Long? = null
                 val boundChannelIds = LinkedHashSet<Long>()
                 data class StagedCh(val id: Long, val title: String, val isSelected: Boolean, val createdMs: Long, val updatedMs: Long)
                 val stagedChannels = ArrayList<StagedCh>()
@@ -1513,31 +1516,34 @@ class VaultDatabase(
                 }
                 for (ch in stagedChannels) {
                     boundChannelIds.add(ch.id)
-                    val exists = conn.prepare("SELECT 1 FROM channels WHERE channel_id = ?").use { s ->
-                        s.bindLong(1, ch.id)
-                        s.step()
+                    if (ch.isSelected && preferredImportedSelectedId == null && ch.id != indexChannelId) {
+                        preferredImportedSelectedId = ch.id
                     }
-                    if (exists) {
+                    val existingTitle = conn.prepare("SELECT title FROM channels WHERE channel_id = ?").use { s ->
+                        s.bindLong(1, ch.id)
+                        if (s.step()) s.getText(0) else null
+                    }
+                    if (existingTitle != null) {
+                        val incomingGeneric = ch.title.isBlank() || ch.title == "Channel ${ch.id}"
+                        val existingIsReal = existingTitle.isNotBlank() && existingTitle != "Channel ${ch.id}"
+                        val titleToKeep = if (incomingGeneric && existingIsReal) existingTitle else ch.title.ifBlank { existingTitle }
                         conn.prepare("UPDATE channels SET title = ?, updated_at_ms = ? WHERE channel_id = ?").use { s ->
-                            s.bindText(1, ch.title)
+                            s.bindText(1, titleToKeep)
                             s.bindLong(2, ch.updatedMs)
                             s.bindLong(3, ch.id)
                             s.step()
                         }
                     } else {
-                        val sel = ch.isSelected && !selectedAssigned && ch.id != indexChannelId
-                        if (sel) selectedAssigned = true
                         conn.prepare(
                             """
                             INSERT INTO channels(channel_id, title, is_selected, created_at_ms, updated_at_ms)
-                            VALUES (?, ?, ?, ?, ?)
+                            VALUES (?, ?, 0, ?, ?)
                             """.trimIndent(),
                         ).use { s ->
                             s.bindLong(1, ch.id)
-                            s.bindText(2, ch.title)
-                            s.bindLong(3, if (sel) 1L else 0L)
-                            s.bindLong(4, ch.createdMs)
-                            s.bindLong(5, ch.updatedMs)
+                            s.bindText(2, ch.title.ifBlank { "Channel ${ch.id}" })
+                            s.bindLong(3, ch.createdMs)
+                            s.bindLong(4, ch.updatedMs)
                             s.step()
                         }
                     }
@@ -1734,13 +1740,15 @@ class VaultDatabase(
                     """.trimIndent(),
                 )
 
-                // Ensure at least one non-index channel is selected if none was selected yet.
-                if (!selectedAssigned) {
-                    val fallbackCid = boundChannelIds.firstOrNull { it != indexChannelId }
-                    if (fallbackCid != null) {
+                // Ensure at least one non-index storage channel is selected when no storage channel is currently selected.
+                // Clear any existing is_selected = 1 row (e.g., if the index channel held the flag) to avoid SQLITE_CONSTRAINT_UNIQUE (2067).
+                if (!hasSelectedStorage) {
+                    val targetCid = preferredImportedSelectedId ?: boundChannelIds.firstOrNull { it != indexChannelId }
+                    if (targetCid != null) {
+                        conn.execSQL("UPDATE channels SET is_selected = 0 WHERE is_selected = 1")
                         conn.prepare("UPDATE channels SET is_selected = 1, updated_at_ms = ? WHERE channel_id = ?").use { s ->
                             s.bindLong(1, nowMs)
-                            s.bindLong(2, fallbackCid)
+                            s.bindLong(2, targetCid)
                             s.step()
                         }
                     }
