@@ -786,6 +786,7 @@ private fun VaultlineRoot(
                                 onExpand = { musicVm.setNowPlayingOpen(true) },
                                 onTogglePlayPause = musicVm::togglePlayPause,
                                 onSkipNext = musicVm::skipNext,
+                                onSkipPrevious = musicVm::skipPrevious,
                             )
                         }
                         DockedBottomNavBar(
@@ -1098,6 +1099,7 @@ private fun VaultlineRoot(
                                 onExpand = { musicVm.setNowPlayingOpen(true) },
                                 onTogglePlayPause = musicVm::togglePlayPause,
                                 onSkipNext = musicVm::skipNext,
+                                onSkipPrevious = musicVm::skipPrevious,
                                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
                             )
                         }

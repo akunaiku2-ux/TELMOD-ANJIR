@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Loader artwork musik natif tanpa library gambar tambahan: LruCache RAM + disk cache cacheDir/music_art, sekaligus ekstraktor palet warna dominan/aksen dari cover album buat backdrop ambient ala Aeri Kawarp & BitChord.
+ * Loader artwork musik natif tanpa library gambar tambahan: LruCache RAM + disk cache berbatas 40 MiB (cacheDir/music_art), otomatis upgrade thumbnail lh3.googleusercontent ke 544×544 biar tajam, plus ekstraktor palet warna dominan/kedua/aksen buat backdrop ambient ala Aeri Kawarp & BitChord.
  */
 
 import android.graphics.Bitmap
@@ -46,6 +46,7 @@ import java.security.MessageDigest
 @Immutable
 data class ArtworkPalette(
     val dominant: Color = Color(0xFF1F2B48),
+    val secondColor: Color = Color(0xFF425CA8),
     val accent: Color = Color(0xFF6B8AFF),
     val deep: Color = Color(0xFF0A0D16),
 )
@@ -54,13 +55,29 @@ object MusicArtworkLoader {
     private val memoryCache = LruCache<String, Bitmap>(64)
     private val paletteCache = LruCache<String, ArtworkPalette>(64)
 
+    private const val MAX_DISK_CACHE_BYTES = 40L * 1024L * 1024L
+
+    fun upgradeArtworkUrl(rawUrl: String?): String? {
+        val u = rawUrl?.trim()?.takeIf { it.startsWith("http") } ?: return null
+        return when {
+            u.contains("googleusercontent.com") || u.contains("ggpht.com") -> {
+                u.replace(Regex("=w\\d+-h\\d+[^/?&]*"), "=w544-h544-l90-rj")
+                    .replace(Regex("=s\\d+[^/?&]*"), "=s544")
+            }
+            u.contains("i.ytimg.com/vi/") && u.contains("/default.jpg") -> {
+                u.replace("/default.jpg", "/hqdefault.jpg")
+            }
+            else -> u
+        }
+    }
+
     private fun hashKey(url: String): String {
         val md = MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
         return md.take(12).joinToString("") { "%02x".format(it) }
     }
 
     suspend fun load(cacheDir: File, rawUrl: String?): Bitmap? {
-        val url = rawUrl?.takeIf { it.startsWith("http") } ?: return null
+        val url = upgradeArtworkUrl(rawUrl) ?: return null
         val key = hashKey(url)
         memoryCache.get(key)?.let { return it }
 
@@ -68,7 +85,10 @@ object MusicArtworkLoader {
             val artDir = File(cacheDir, "music_art").apply { mkdirs() }
             val diskFile = File(artDir, "$key.img")
             val fromDisk = if (diskFile.exists() && diskFile.length() > 100L) {
-                runCatching { decodeSampled(diskFile.readBytes()) }.getOrNull()
+                runCatching {
+                    diskFile.setLastModified(System.currentTimeMillis())
+                    decodeSampled(diskFile.readBytes())
+                }.getOrNull()
             } else {
                 null
             }
@@ -93,9 +113,24 @@ object MusicArtworkLoader {
             }.getOrNull() ?: return@withContext null
 
             val bmp = runCatching { decodeSampled(bytes) }.getOrNull() ?: return@withContext null
-            runCatching { diskFile.writeBytes(bytes) }
+            runCatching {
+                diskFile.writeBytes(bytes)
+                trimDiskCacheIfNeeded(artDir)
+            }
             memoryCache.put(key, bmp)
             bmp
+        }
+    }
+
+    private fun trimDiskCacheIfNeeded(dir: File) {
+        val files = dir.listFiles()?.toList() ?: return
+        var total = files.sumOf { it.length() }
+        if (total <= MAX_DISK_CACHE_BYTES) return
+        val oldestFirst = files.sortedBy { it.lastModified() }
+        for (f in oldestFirst) {
+            if (total <= (MAX_DISK_CACHE_BYTES * 3L) / 4L) break
+            val len = f.length()
+            if (f.delete()) total -= len
         }
     }
 
@@ -168,12 +203,17 @@ object MusicArtworkLoader {
         val domInt = android.graphics.Color.HSVToColor(floatArrayOf(domH, domS, 0.30f))
         val deepInt = android.graphics.Color.HSVToColor(floatArrayOf(domH, domS.coerceAtMost(0.58f), 0.07f))
 
+        android.graphics.Color.colorToHSV(secondColor, hsv)
+        val secInt = android.graphics.Color.HSVToColor(
+            floatArrayOf(hsv[0], hsv[1].coerceIn(0.32f, 0.78f), hsv[2].coerceIn(0.34f, 0.72f)),
+        )
         android.graphics.Color.colorToHSV(accentColor, hsv)
         val accInt = android.graphics.Color.HSVToColor(
             floatArrayOf(hsv[0], hsv[1].coerceIn(0.45f, 0.88f), hsv[2].coerceIn(0.62f, 0.94f)),
         )
         return ArtworkPalette(
             dominant = Color(domInt),
+            secondColor = Color(secInt),
             accent = Color(accInt),
             deep = Color(deepInt),
         )

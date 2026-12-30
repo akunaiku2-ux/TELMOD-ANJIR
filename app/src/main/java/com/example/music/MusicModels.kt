@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Kumpulan model data inti klien musik ala Aeri × BitChord buat tab Musik Vaultline: lagu, shelf beranda/jelajah, detail album/artis/playlist, mode radio, preset speed/pitch/EQ, lirik karaoke LRC, status akun WebView terenkripsi, plus state penuh MusicUiState.
+ * Kumpulan model data klien musik bergaya BitChord × Aeri di tab Musik Vaultline: lagu, shelf beranda/jelajah, detail album/artis/playlist, lirik per kata, gaya layout pemutar Classic/Centered, telemetry Stats for Nerds, memori FX/EQ kustom per lagu, kualitas streaming, dan state lengkap MusicUiState.
  */
 
 import androidx.compose.runtime.Immutable
@@ -23,6 +23,7 @@ data class MusicTrack(
     val durationMs: Long = 0L,
     val thumbnailUrl: String? = null,
     val isVideo: Boolean = false,
+    val localUri: String? = null,
 )
 
 @Immutable
@@ -66,6 +67,10 @@ data class MusicBrowseDetail(
     val thumbnailUrl: String? = null,
     val kind: MusicItemKind = MusicItemKind.PLAYLIST,
     val tracks: List<MusicTrack> = emptyList(),
+    val shelves: List<MusicShelf> = emptyList(),
+    val continuation: String? = null,
+    val isLocalPlaylist: Boolean = false,
+    val localPlaylistId: String? = null,
 )
 
 @Immutable
@@ -77,9 +82,18 @@ data class MusicPlaylist(
 )
 
 @Immutable
+data class LyricWord(
+    val startMs: Long,
+    val endMs: Long,
+    val text: String,
+)
+
+@Immutable
 data class LyricLine(
     val timeMs: Long,
     val text: String,
+    val endMs: Long = 0L,
+    val words: List<LyricWord> = emptyList(),
 )
 
 @Immutable
@@ -113,6 +127,13 @@ enum class RadioMode(val suffixParams: String) {
     DEEP_CUTS("wAEB8gECRAE%3D"),
 }
 
+enum class StreamingQuality {
+    AUTO,
+    SAVER,
+    HIGH,
+    WIFI_ONLY,
+}
+
 enum class AudioFxPreset(val speed: Float, val pitch: Float) {
     NORMAL(1.0f, 1.0f),
     SLOWED(0.85f, 0.85f),
@@ -136,6 +157,11 @@ enum class RepeatMode {
     ONE,
 }
 
+enum class PlayerLayoutStyle {
+    CLASSIC,
+    CENTERED,
+}
+
 enum class NowPlayingTab {
     SONG,
     LYRICS,
@@ -143,19 +169,51 @@ enum class NowPlayingTab {
 }
 
 @Immutable
+data class StreamStats(
+    val sourceClient: String = "",
+    val audioCodec: String? = null,
+    val container: String? = null,
+    val itag: Int? = null,
+    val bitrateKbps: Int = 0,
+    val sampleRateHz: Int = 0,
+    val channels: Int = 0,
+    val loudnessDb: Float? = null,
+    val contentLengthBytes: Long = -1L,
+    val streamMode: String = "Range 1 MiB",
+    val diagnostics: String? = null,
+)
+
+@Immutable
 data class TrackFxMemory(
     val fxPreset: AudioFxPreset = AudioFxPreset.NORMAL,
     val eqPreset: EqPreset = EqPreset.FLAT,
+    val customBandLevels: List<Int>? = null,
+    val bassBoostStrength: Int? = null,
 )
 
 @Immutable
 data class MusicLibrarySnapshot(
     val likedTracks: List<MusicTrack> = emptyList(),
+    val dislikedIds: Set<String> = emptySet(),
     val playlists: List<MusicPlaylist> = emptyList(),
     val history: List<MusicTrack> = emptyList(),
     val playCounts: Map<String, Int> = emptyMap(),
     val offlinePaths: Map<String, String> = emptyMap(),
     val trackFx: Map<String, TrackFxMemory> = emptyMap(),
+    val searchHistory: List<String> = emptyList(),
+    val lyricOffsets: Map<String, Long> = emptyMap(),
+    val streamingQuality: StreamingQuality = StreamingQuality.AUTO,
+    val crossfadeSec: Int = 0,
+    val gaplessEnabled: Boolean = true,
+    val romanizeLyrics: Boolean = false,
+    val blurInactiveLyrics: Boolean = true,
+    val normalizeVolumeEnabled: Boolean = true,
+    val skipSilenceEnabled: Boolean = false,
+    val playerLayout: PlayerLayoutStyle = PlayerLayoutStyle.CLASSIC,
+    val syncedAccountPlaylists: List<MusicBrowseItem> = emptyList(),
+    val syncedAlbums: List<MusicBrowseItem> = emptyList(),
+    val syncedArtists: List<MusicBrowseItem> = emptyList(),
+    val syncedHistory: List<MusicTrack> = emptyList(),
 )
 
 @Immutable
@@ -164,24 +222,39 @@ data class MusicUiState(
     val account: MusicAccountState = MusicAccountState(),
     val showLoginSheet: Boolean = false,
     val showAccountSheet: Boolean = false,
+    val showStatsSheet: Boolean = false,
+    val showStreamStatsSheet: Boolean = false,
+    val isSyncingAccount: Boolean = false,
     val homeMoods: List<MusicMoodChip> = emptyList(),
     val selectedMoodParams: String? = null,
     val homeShelves: List<MusicShelf> = emptyList(),
+    val homeContinuation: String? = null,
+    val isLoadingMoreHome: Boolean = false,
     val isLoadingHome: Boolean = false,
     val homeError: String? = null,
     val exploreShelves: List<MusicShelf> = emptyList(),
+    val exploreContinuation: String? = null,
+    val isLoadingMoreExplore: Boolean = false,
     val isLoadingExplore: Boolean = false,
     val exploreError: String? = null,
     val searchQuery: String = "",
     val searchFilter: MusicSearchFilter = MusicSearchFilter.ALL,
     val searchSuggestions: List<String> = emptyList(),
     val searchResults: List<MusicBrowseItem> = emptyList(),
+    val searchContinuation: String? = null,
+    val isLoadingMoreSearch: Boolean = false,
     val isSearching: Boolean = false,
     val searchError: String? = null,
     val activeDetail: MusicBrowseDetail? = null,
     val isLoadingDetail: Boolean = false,
+    val isLoadingMoreDetail: Boolean = false,
     val detailError: String? = null,
     val library: MusicLibrarySnapshot = MusicLibrarySnapshot(),
+    // Local device audio
+    val localAudioTracks: List<MusicTrack> = emptyList(),
+    val isScanningLocalAudio: Boolean = false,
+    val localAudioPermissionDenied: Boolean = false,
+    val localAudioScannedOnce: Boolean = false,
     // Playback state
     val currentTrack: MusicTrack? = null,
     val queue: List<MusicTrack> = emptyList(),
@@ -196,17 +269,20 @@ data class MusicUiState(
     val isLoadingRadio: Boolean = false,
     val playbackError: String? = null,
     val isBotCheckError: Boolean = false,
-    val useWebViewFallback: Boolean = false,
-    val webViewCommandSeq: Int = 0,
-    val webViewSeekTargetMs: Long = -1L,
     // Player UI state
     val isNowPlayingOpen: Boolean = false,
     val nowPlayingTab: NowPlayingTab = NowPlayingTab.SONG,
     // Lyrics
     val lyrics: List<LyricLine> = emptyList(),
     val plainLyrics: String? = null,
+    val lyricsSource: String? = null,
     val isLoadingLyrics: Boolean = false,
-    // FX & Equalizer
+    // Stream info & FX
+    val audioStreamInfo: String? = null,
+    val streamStats: StreamStats? = null,
+    val lastDiagnostics: String? = null,
+    val trackLoudnessDb: Float? = null,
+    val offlineStorageBytes: Long = 0L,
     val fxPreset: AudioFxPreset = AudioFxPreset.NORMAL,
     val eqEnabled: Boolean = false,
     val eqPreset: EqPreset = EqPreset.FLAT,

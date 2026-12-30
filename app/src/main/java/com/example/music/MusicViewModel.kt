@@ -6,12 +6,19 @@
 package com.example.music
 
 /**
- * ViewModel pusat klien Musik Vaultline: nyambungin InnerTubeClient, LyricsClient, MusicLibraryStore, MusicAuthManager terenkripsi Android Keystore, ExoPlayer, serta fallback WebView audio bridge ke StateFlow MusicUiState lengkap sama sinkronisasi like, radio tuning, memori FX per lagu, dan sleep timer.
+ * ViewModel pusat klien Musik Vaultline 100% native Kotlin adaptasi Aeri × BitChord: nyambungin InnerTubeClient (rotasi VISIONOS/ANDROID_VR/ANDROID_MUSIC/IOS/TVHTML5/MWEB/WEB_REMIX + dekripsi signatureCipher), LyricsClient (ELRC/TTML), MusicLibraryStore, MusicAuthManager Keystore, ExoPlayer ber-chunked Range/crossfade/gapless dengan auto-failover 8 klien saat 403/2004, telemetri live Stats for Nerds, toggle layout Classic/Centered, kontrol MediaSession background, sinkronisasi akun, dan pemindai audio lokal MediaStore.
  */
 
 import android.app.Application
+import android.content.ContentUris
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.provider.MediaStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.R
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,10 +27,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
-class MusicViewModel(app: Application) : AndroidViewModel(app) {
+class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     private val innerTube = InnerTubeClient()
     private val lyricsClient = LyricsClient()
     private val store = MusicLibraryStore(app.filesDir)
@@ -32,42 +40,118 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(MusicUiState())
     val state: StateFlow<MusicUiState> = _state.asStateFlow()
 
+    private val failedClientsByTrack = mutableMapOf<String, MutableSet<String>>()
+    private var activeStreamSource: String? = null
+
     private var positionJob: Job? = null
     private var sleepJob: Job? = null
     private var suggestionsJob: Job? = null
     private var playJob: Job? = null
     private var lyricsJob: Job? = null
     private var radioJob: Job? = null
+    private var fxSaveJob: Job? = null
+    private var preloadJob: Job? = null
+    private var preloadedStreamStats: Pair<String, StreamStats>? = null
+    private var lastServiceSyncMs = 0L
+
+    private val transportDelegate = object : MusicTransportDelegate {
+        override fun onRemotePlayPause() = togglePlayPause()
+        override fun onRemotePlay() {
+            if (!_state.value.isPlaying) togglePlayPause()
+        }
+        override fun onRemotePause() {
+            if (_state.value.isPlaying) togglePlayPause()
+        }
+        override fun onRemoteNext() = skipNext()
+        override fun onRemotePrevious() = skipPrevious()
+        override fun onRemoteSeekTo(posMs: Long) = seekTo(posMs)
+        override fun onRemoteStop() {
+            engine.pause()
+            _state.update { it.copy(isPlaying = false) }
+            pushMediaServiceSnapshot(force = true)
+        }
+        override fun onRemoteDuckVolume(volume: Float) {
+            engine.setVolumeScale(volume)
+        }
+    }
 
     private val engine: MusicPlaybackEngine = MusicPlaybackEngine(
         context = app.applicationContext,
         callback = object : MusicPlayerCallback {
             override fun onStateChanged(isPlaying: Boolean, isBuffering: Boolean) {
-                if (_state.value.useWebViewFallback) return
+                val decoder = if (!isBuffering) engine.getAudioDecoderStats() else null
                 _state.update {
+                    val updatedStats = it.streamStats?.let { st ->
+                        if (decoder != null) {
+                            st.copy(
+                                sampleRateHz = if (decoder.first > 0) decoder.first else st.sampleRateHz,
+                                channels = if (decoder.second > 0) decoder.second else st.channels,
+                                bitrateKbps = if (decoder.third > 0) decoder.third / 1000 else st.bitrateKbps,
+                            )
+                        } else {
+                            st
+                        }
+                    }
                     it.copy(
                         isPlaying = isPlaying,
                         isBuffering = isBuffering,
                         durationMs = if (engine.durationMs() > 0L) engine.durationMs() else it.durationMs,
+                        streamStats = updatedStats,
                     )
                 }
+                pushMediaServiceSnapshot(force = true)
             }
 
             override fun onTrackEnded() {
-                if (!_state.value.useWebViewFallback) handleTrackEnded()
+                handleTrackEnded()
             }
 
-            override fun onError(message: String) {
-                if (_state.value.useWebViewFallback) return
+            override fun onError(message: String, httpStatusCode: Int?) {
+                val cur = _state.value.currentTrack
+                val isStreamReject = httpStatusCode in listOf(400, 403, 404, 410, 416, 429) ||
+                    message.contains("403", ignoreCase = true) ||
+                    message.contains("410", ignoreCase = true) ||
+                    message.contains("416", ignoreCase = true) ||
+                    message.contains("2004", ignoreCase = true) ||
+                    message.contains("Source error", ignoreCase = true) ||
+                    message.contains("UnexpectedLoaderException", ignoreCase = true) ||
+                    message.contains("expired", ignoreCase = true)
+                val isRemote = cur != null && cur.localUri == null && !_state.value.library.offlinePaths.containsKey(cur.videoId)
+                if (isRemote && cur != null && isStreamReject) {
+                    val failed = failedClientsByTrack.getOrPut(cur.videoId) { linkedSetOf() }
+                    activeStreamSource?.takeIf { it.isNotBlank() }?.let { failed.add(it) }
+                    if (failed.size < 12) {
+                        val resumeAt = engine.currentPositionMs().takeIf { it > 0L } ?: _state.value.positionMs
+                        playTrackInternal(
+                            track = cur,
+                            fetchRadioIfNeeded = false,
+                            startPositionMs = resumeAt,
+                            isFailover = true,
+                        )
+                        return
+                    }
+                }
+                val errText = message.ifBlank { app.getString(R.string.music_error_playback) }
+                val failDiag = buildString {
+                    val prev = _state.value.lastDiagnostics
+                    if (!prev.isNullOrBlank()) appendLine(prev)
+                    append("ExoPlayer: $errText")
+                    if (httpStatusCode != null) append(" (HTTP $httpStatusCode)")
+                }
                 _state.update {
                     it.copy(
                         isBuffering = false,
                         isPlaying = false,
-                        playbackError = message,
+                        playbackError = errText,
                         isBotCheckError = message.contains("bot", ignoreCase = true) ||
-                            message.contains("403", ignoreCase = true),
+                            message.contains("sign in", ignoreCase = true) ||
+                            message.contains("LOGIN_REQUIRED", ignoreCase = true) ||
+                            httpStatusCode == 403,
+                        lastDiagnostics = failDiag,
+                        streamStats = it.streamStats?.copy(diagnostics = failDiag),
                     )
                 }
+                pushMediaServiceSnapshot(force = true)
             }
 
             override fun onAudioSessionReady(bandFreqsHz: List<Int>) {
@@ -79,12 +163,18 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     init {
+        MusicPlaybackBridge.delegate = transportDelegate
         viewModelScope.launch {
             val loadedLib = store.load()
-            _state.update { it.copy(library = loadedLib) }
+            val totalOfflineBytes = store.cleanupOrphanedParts()
+            engine.setCrossfadeSeconds(loadedLib.crossfadeSec)
+            engine.setNormalizeVolume(loadedLib.normalizeVolumeEnabled)
+            engine.setSkipSilence(loadedLib.skipSilenceEnabled)
+            _state.update { it.copy(library = loadedLib, offlineStorageBytes = totalOfflineBytes) }
             val session = authManager.loadSession()
             if (session != null) {
                 innerTube.authSession = session
+                innerTube.syncVisitorData(session.visitorData)
                 _state.update {
                     it.copy(
                         account = MusicAccountState(
@@ -96,6 +186,9 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 refreshAccountProfile()
+            } else {
+                // Non-blocking cold-start browseVisitorData bootstrap (Aeri × BitChord pattern)
+                launch { innerTube.ensureVisitorData() }
             }
             loadHome()
         }
@@ -107,13 +200,14 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
             val profile = runCatching { innerTube.fetchAccountInfo() }.getOrNull() ?: return@launch
             _state.update { it.copy(account = profile) }
             val current = innerTube.authSession ?: return@launch
-            authManager.saveSession(
-                current.copy(
-                    accountName = profile.displayName ?: current.accountName,
-                    accountHandle = profile.handle ?: current.accountHandle,
-                    avatarUrl = profile.avatarUrl ?: current.avatarUrl,
-                ),
+            val updated = current.copy(
+                accountName = profile.displayName ?: current.accountName,
+                accountHandle = profile.handle ?: current.accountHandle,
+                avatarUrl = profile.avatarUrl ?: current.avatarUrl,
+                visitorData = innerTube.visitorData ?: current.visitorData,
             )
+            innerTube.authSession = updated
+            authManager.saveSession(updated)
         }
     }
 
@@ -133,20 +227,31 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(showAccountSheet = false) }
     }
 
+    fun setStatsSheetOpen(open: Boolean) {
+        _state.update { it.copy(showStatsSheet = open) }
+    }
+
+    fun setStreamStatsSheetOpen(open: Boolean) {
+        _state.update { it.copy(showStreamStatsSheet = open) }
+    }
+
     fun onWebViewSessionCaptured(session: MusicAuthSession) {
         viewModelScope.launch {
             innerTube.authSession = session
+            innerTube.syncVisitorData(session.visitorData)
             authManager.saveSession(session)
+            failedClientsByTrack.clear()
+            activeStreamSource = null
             _state.update {
                 it.copy(
                     showLoginSheet = false,
                     account = MusicAccountState(isSignedIn = true, displayName = "YouTube Music"),
-                    snackMessage = "YouTube Music connected",
+                    snackMessage = app.getString(R.string.music_sign_in_done),
                 )
             }
             refreshAccountProfile()
+            syncAccountLibrary(silent = true)
             loadHome(_state.value.selectedMoodParams)
-            // Automatically retry blocked track after successful login
             if (_state.value.playbackError != null || _state.value.isBotCheckError) {
                 retryCurrentTrack()
             }
@@ -157,70 +262,50 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             innerTube.authSession = null
             authManager.clearSession()
+            failedClientsByTrack.clear()
+            activeStreamSource = null
             _state.update {
                 it.copy(
                     account = MusicAccountState(),
                     showAccountSheet = false,
-                    snackMessage = "Signed out from YouTube Music",
+                    snackMessage = app.getString(R.string.music_signed_out_done),
                 )
             }
             loadHome(null)
         }
     }
 
-    fun activateWebViewPlaybackFallback() {
-        val track = _state.value.currentTrack ?: return
-        engine.pause()
-        _state.update {
-            it.copy(
-                useWebViewFallback = true,
-                playbackError = null,
-                isBotCheckError = false,
-                isBuffering = true,
-                isPlaying = true,
-                webViewCommandSeq = it.webViewCommandSeq + 1,
-                webViewSeekTargetMs = -1L,
-            )
-        }
-        // Keep radio queue populated even in WebView mode
-        if (_state.value.queue.size <= 1) {
-            loadRadioFor(track.videoId, _state.value.radioMode)
-        }
-    }
-
-    fun onWebViewProgress(posMs: Long, durMs: Long, playing: Boolean, buffering: Boolean = false) {
-        if (!_state.value.useWebViewFallback) return
-        _state.update {
-            it.copy(
-                positionMs = posMs.coerceAtLeast(0L),
-                durationMs = if (durMs > 0L) durMs else it.durationMs,
-                isPlaying = playing,
-                isBuffering = buffering,
-                playbackError = null,
-            )
-        }
-    }
-
-    fun onWebViewStreamIntercepted(url: String, userAgent: String, headers: Map<String, String>) {
-        // Keep a note for potential future native handoff; WebView itself is already streaming cleanly.
-        val current = _state.value.currentTrack ?: return
-        if (current.videoId.isBlank() || !url.startsWith("http")) return
-        // If user currently isn't actively playing yet via WebView, we can let WebView continue
-        // without interrupting BotGuard/PO token playback.
-    }
-
-    fun onWebViewEnded() {
-        if (_state.value.useWebViewFallback) handleTrackEnded()
-    }
-
-    fun onWebViewError(message: String) {
-        if (!_state.value.useWebViewFallback) return
-        _state.update {
-            it.copy(
-                isBuffering = false,
-                isPlaying = false,
-                playbackError = message,
-            )
+    fun syncAccountLibrary(silent: Boolean = false) {
+        if (!_state.value.account.isSignedIn || _state.value.isSyncingAccount) return
+        viewModelScope.launch {
+            _state.update { it.copy(isSyncingAccount = true) }
+            runCatching { innerTube.fetchAccountLibrary() }
+                .onSuccess { synced ->
+                    updateLibrary { lib ->
+                        val mergedLikes = (synced.likedTracks + lib.likedTracks).distinctBy { it.videoId }
+                        lib.copy(
+                            likedTracks = mergedLikes,
+                            syncedAccountPlaylists = synced.playlists,
+                            syncedAlbums = synced.albums,
+                            syncedArtists = synced.artists,
+                            syncedHistory = synced.history,
+                        )
+                    }
+                    _state.update {
+                        it.copy(
+                            isSyncingAccount = false,
+                            snackMessage = if (silent) it.snackMessage else app.getString(R.string.music_sync_done),
+                        )
+                    }
+                }
+                .onFailure {
+                    _state.update {
+                        it.copy(
+                            isSyncingAccount = false,
+                            snackMessage = if (silent) it.snackMessage else app.getString(R.string.music_sync_failed),
+                        )
+                    }
+                }
         }
     }
 
@@ -228,6 +313,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.sleepAtEndOfTrack) {
             _state.update { it.copy(sleepAtEndOfTrack = false, isPlaying = false) }
             engine.pause()
+            pushMediaServiceSnapshot(force = true)
             return
         }
         when (_state.value.repeatMode) {
@@ -242,7 +328,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         positionJob?.cancel()
         positionJob = viewModelScope.launch {
             while (isActive) {
-                if (!_state.value.useWebViewFallback && (_state.value.isPlaying || _state.value.isBuffering)) {
+                if (_state.value.isPlaying || _state.value.isBuffering) {
                     val pos = engine.currentPositionMs()
                     val dur = engine.durationMs()
                     _state.update {
@@ -251,10 +337,138 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
                             durationMs = if (dur > 0L) dur else it.durationMs,
                         )
                     }
+                    pushMediaServiceSnapshot(force = false)
+                    maybePreloadAndCrossfade(pos, dur)
                 }
                 delay(350L)
             }
         }
+    }
+
+    private fun maybePreloadAndCrossfade(posMs: Long, durMs: Long) {
+        if (durMs <= 8000L) return
+        val remaining = durMs - posMs
+        val lib = _state.value.library
+        val nextIdx = peekNextIndex() ?: return
+        val nextTrack = _state.value.queue.getOrNull(nextIdx) ?: return
+        if (lib.gaplessEnabled && remaining in 8_000L..20_000L && !engine.isPreloadedFor(nextTrack.videoId)) {
+            preloadNextTrack(nextTrack)
+        }
+        val cfMs = lib.crossfadeSec * 1000L
+        if (cfMs > 0 && remaining in 250L..cfMs.toLong() && engine.isPreloadedFor(nextTrack.videoId)) {
+            if (engine.promotePreloadedIfMatches(nextTrack.videoId, lib.crossfadeSec)) {
+                val restoredStats = preloadedStreamStats?.takeIf { it.first == nextTrack.videoId }?.second
+                val restoredLabel = restoredStats?.let { st ->
+                    val kHz = if (st.sampleRateHz > 0) "%.1f kHz".format(st.sampleRateHz / 1000f) else null
+                    val kbps = if (st.bitrateKbps > 0) "${st.bitrateKbps} kbps" else null
+                    listOfNotNull(st.audioCodec, kHz, kbps).joinToString(" · ").takeIf { it.isNotBlank() }
+                }
+                if (restoredStats != null) {
+                    activeStreamSource = restoredStats.sourceClient
+                }
+                _state.update {
+                    it.copy(
+                        currentTrack = nextTrack,
+                        queueIndex = nextIdx,
+                        positionMs = 0L,
+                        durationMs = nextTrack.durationMs,
+                        trackLoudnessDb = restoredStats?.loudnessDb,
+                        audioStreamInfo = restoredLabel,
+                        streamStats = restoredStats,
+                    )
+                }
+                recordHistoryAndPlayCount(nextTrack)
+                loadLyricsFor(nextTrack)
+                pushMediaServiceSnapshot(force = true)
+            }
+        }
+    }
+
+    private fun peekNextIndex(): Int? {
+        val q = _state.value.queue
+        if (q.size <= 1) return null
+        val nextIdx = _state.value.queueIndex + 1
+        return when {
+            nextIdx in q.indices -> nextIdx
+            _state.value.repeatMode == RepeatMode.ALL -> 0
+            else -> null
+        }
+    }
+
+    private fun preloadNextTrack(nextTrack: MusicTrack) {
+        preloadJob?.cancel()
+        preloadJob = viewModelScope.launch {
+            val localUri = nextTrack.localUri?.let(Uri::parse)
+            if (localUri != null) {
+                engine.preloadLocal(nextTrack.videoId, localUri)
+                return@launch
+            }
+            val offlinePath = _state.value.library.offlinePaths[nextTrack.videoId]
+            val localFile = offlinePath?.let(::File)?.takeIf { it.exists() && it.length() > 1024L }
+            if (localFile != null) {
+                engine.preloadLocal(nextTrack.videoId, Uri.fromFile(localFile))
+                return@launch
+            }
+            if (_state.value.library.streamingQuality == StreamingQuality.WIFI_ONLY && !isOnWifi()) return@launch
+            val resolved = runCatching {
+                innerTube.resolveAudioStream(nextTrack.videoId, _state.value.library.streamingQuality)
+            }.getOrNull() ?: return@launch
+            preloadedStreamStats = nextTrack.videoId to StreamStats(
+                sourceClient = resolved.source,
+                audioCodec = resolved.audioCodec,
+                container = resolved.mimeType.substringBefore(';').substringAfter('/').uppercase(),
+                itag = resolved.itag,
+                bitrateKbps = if (resolved.bitrate > 0) resolved.bitrate / 1000 else 0,
+                sampleRateHz = resolved.sampleRateHz,
+                channels = resolved.channels,
+                loudnessDb = resolved.loudnessDb,
+                contentLengthBytes = resolved.contentLengthBytes,
+                streamMode = if (resolved.useQueryRange) "Query range 1 MiB" else "Range 1 MiB",
+                diagnostics = resolved.diagnostics,
+            )
+            engine.preloadRemote(
+                nextTrack.videoId,
+                resolved.url,
+                resolved.userAgent,
+                resolved.headers,
+                contentLengthHint = resolved.contentLengthBytes,
+                mimeTypeHint = resolved.mimeType.substringBefore(';').trim(),
+                useQueryRange = resolved.useQueryRange,
+            )
+        }
+    }
+
+    private fun pushMediaServiceSnapshot(force: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastServiceSyncMs < 1000L) return
+        lastServiceSyncMs = now
+        val s = _state.value
+        val track = s.currentTrack
+        val snap = track?.let {
+            MusicMediaSnapshot(
+                videoId = it.videoId,
+                title = it.title,
+                artist = it.artist,
+                album = it.album,
+                thumbnailUrl = it.thumbnailUrl,
+                isPlaying = s.isPlaying,
+                isBuffering = s.isBuffering,
+                positionMs = s.positionMs,
+                durationMs = s.durationMs,
+                playbackSpeed = s.fxPreset.speed,
+                queueIndex = s.queueIndex.coerceAtLeast(0),
+                queueSize = s.queue.size,
+            )
+        }
+        MusicPlaybackBridge.syncState(app.applicationContext, snap)
+    }
+
+    private fun isOnWifi(): Boolean {
+        val cm = app.getSystemService(ConnectivityManager::class.java) ?: return true
+        val net = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }
 
     fun selectSubTab(tab: MusicSubTab) {
@@ -274,12 +488,39 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
                             isLoadingHome = false,
                             homeMoods = if (moodParams == null && res.moods.isNotEmpty()) res.moods else it.homeMoods,
                             homeShelves = res.shelves,
+                            homeContinuation = res.continuation,
                             homeError = null,
                         )
                     }
                 }
                 .onFailure { err ->
-                    _state.update { it.copy(isLoadingHome = false, homeError = err.message ?: "Failed to load home") }
+                    _state.update {
+                        it.copy(
+                            isLoadingHome = false,
+                            homeError = err.message?.takeIf { m -> m.isNotBlank() } ?: app.getString(R.string.music_error_home),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun loadMoreHome() {
+        val token = _state.value.homeContinuation ?: return
+        if (_state.value.isLoadingMoreHome) return
+        viewModelScope.launch {
+            _state.update { it.copy(isLoadingMoreHome = true) }
+            runCatching { innerTube.fetchHome(continuation = token) }
+                .onSuccess { res ->
+                    _state.update {
+                        it.copy(
+                            isLoadingMoreHome = false,
+                            homeShelves = (it.homeShelves + res.shelves).distinctBy { s -> "${s.title}_${s.items.firstOrNull()?.id}" },
+                            homeContinuation = res.continuation,
+                        )
+                    }
+                }
+                .onFailure {
+                    _state.update { it.copy(isLoadingMoreHome = false) }
                 }
         }
     }
@@ -288,11 +529,44 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _state.update { it.copy(isLoadingExplore = true, exploreError = null) }
             runCatching { innerTube.fetchExplore() }
-                .onSuccess { shelves ->
-                    _state.update { it.copy(isLoadingExplore = false, exploreShelves = shelves, exploreError = null) }
+                .onSuccess { res ->
+                    _state.update {
+                        it.copy(
+                            isLoadingExplore = false,
+                            exploreShelves = res.shelves,
+                            exploreContinuation = res.continuation,
+                            exploreError = null,
+                        )
+                    }
                 }
                 .onFailure { err ->
-                    _state.update { it.copy(isLoadingExplore = false, exploreError = err.message ?: "Failed to load explore") }
+                    _state.update {
+                        it.copy(
+                            isLoadingExplore = false,
+                            exploreError = err.message?.takeIf { m -> m.isNotBlank() } ?: app.getString(R.string.music_error_explore),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun loadMoreExplore() {
+        val token = _state.value.exploreContinuation ?: return
+        if (_state.value.isLoadingMoreExplore) return
+        viewModelScope.launch {
+            _state.update { it.copy(isLoadingMoreExplore = true) }
+            runCatching { innerTube.fetchExplore(continuation = token) }
+                .onSuccess { res ->
+                    _state.update {
+                        it.copy(
+                            isLoadingMoreExplore = false,
+                            exploreShelves = (it.exploreShelves + res.shelves).distinctBy { s -> "${s.title}_${s.items.firstOrNull()?.id}" },
+                            exploreContinuation = res.continuation,
+                        )
+                    }
+                }
+                .onFailure {
+                    _state.update { it.copy(isLoadingMoreExplore = false) }
                 }
         }
     }
@@ -301,7 +575,14 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(searchQuery = query) }
         suggestionsJob?.cancel()
         if (query.isBlank()) {
-            _state.update { it.copy(searchSuggestions = emptyList(), searchResults = emptyList(), searchError = null) }
+            _state.update {
+                it.copy(
+                    searchSuggestions = emptyList(),
+                    searchResults = emptyList(),
+                    searchContinuation = null,
+                    searchError = null,
+                )
+            }
             return
         }
         suggestionsJob = viewModelScope.launch {
@@ -314,24 +595,69 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     fun submitSearch(query: String = _state.value.searchQuery, filter: MusicSearchFilter = _state.value.searchFilter) {
         val q = query.trim()
         if (q.isEmpty()) return
+        updateLibrary { lib ->
+            lib.copy(searchHistory = (listOf(q) + lib.searchHistory.filterNot { it.equals(q, ignoreCase = true) }).take(20))
+        }
         _state.update {
             it.copy(
                 searchQuery = q,
                 searchFilter = filter,
                 searchSuggestions = emptyList(),
                 isSearching = true,
+                searchContinuation = null,
                 searchError = null,
             )
         }
         viewModelScope.launch {
             runCatching { innerTube.search(q, filter) }
-                .onSuccess { items ->
-                    _state.update { it.copy(isSearching = false, searchResults = items, searchError = null) }
+                .onSuccess { res ->
+                    _state.update {
+                        it.copy(
+                            isSearching = false,
+                            searchResults = res.items,
+                            searchContinuation = res.continuation,
+                            searchError = null,
+                        )
+                    }
                 }
                 .onFailure { err ->
-                    _state.update { it.copy(isSearching = false, searchError = err.message ?: "Search failed") }
+                    _state.update {
+                        it.copy(
+                            isSearching = false,
+                            searchError = err.message?.takeIf { m -> m.isNotBlank() } ?: app.getString(R.string.music_error_search),
+                        )
+                    }
                 }
         }
+    }
+
+    fun loadMoreSearch() {
+        val token = _state.value.searchContinuation ?: return
+        if (_state.value.isLoadingMoreSearch) return
+        viewModelScope.launch {
+            _state.update { it.copy(isLoadingMoreSearch = true) }
+            runCatching { innerTube.search(_state.value.searchQuery, _state.value.searchFilter, continuation = token) }
+                .onSuccess { res ->
+                    _state.update {
+                        it.copy(
+                            isLoadingMoreSearch = false,
+                            searchResults = (it.searchResults + res.items).distinctBy { r -> "${r.kind}_${r.id}_${r.title}" },
+                            searchContinuation = res.continuation,
+                        )
+                    }
+                }
+                .onFailure {
+                    _state.update { it.copy(isLoadingMoreSearch = false) }
+                }
+        }
+    }
+
+    fun removeSearchHistoryItem(query: String) {
+        updateLibrary { lib -> lib.copy(searchHistory = lib.searchHistory.filterNot { it == query }) }
+    }
+
+    fun clearSearchHistory() {
+        updateLibrary { lib -> lib.copy(searchHistory = emptyList()) }
     }
 
     fun selectSearchFilter(filter: MusicSearchFilter) {
@@ -363,13 +689,72 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
                     _state.update { it.copy(isLoadingDetail = false, activeDetail = detail, detailError = null) }
                 }
                 .onFailure { err ->
-                    _state.update { it.copy(isLoadingDetail = false, detailError = err.message ?: "Failed to load") }
+                    _state.update {
+                        it.copy(
+                            isLoadingDetail = false,
+                            detailError = err.message?.takeIf { m -> m.isNotBlank() } ?: app.getString(R.string.music_error_detail),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun openArtistById(artistId: String, artistName: String) {
+        _state.update { it.copy(isNowPlayingOpen = false) }
+        openBrowseItem(
+            MusicBrowseItem(
+                id = artistId,
+                title = artistName,
+                subtitle = app.getString(R.string.music_kind_artist),
+                kind = MusicItemKind.ARTIST,
+            ),
+        )
+    }
+
+    fun openAlbumById(albumId: String, albumName: String, thumbUrl: String? = null) {
+        _state.update { it.copy(isNowPlayingOpen = false) }
+        openBrowseItem(
+            MusicBrowseItem(
+                id = albumId,
+                title = albumName,
+                subtitle = app.getString(R.string.music_kind_album),
+                thumbnailUrl = thumbUrl,
+                kind = MusicItemKind.ALBUM,
+            ),
+        )
+    }
+
+    fun loadMoreDetail() {
+        val detail = _state.value.activeDetail ?: return
+        val token = detail.continuation ?: return
+        if (_state.value.isLoadingMoreDetail) return
+        viewModelScope.launch {
+            _state.update { it.copy(isLoadingMoreDetail = true) }
+            runCatching { innerTube.fetchBrowseDetail(detail.browseId, detail.kind, continuation = token) }
+                .onSuccess { nextPage ->
+                    _state.update {
+                        val cur = it.activeDetail
+                        if (cur != null && cur.browseId == detail.browseId) {
+                            it.copy(
+                                isLoadingMoreDetail = false,
+                                activeDetail = cur.copy(
+                                    tracks = (cur.tracks + nextPage.tracks).distinctBy { t -> t.videoId },
+                                    continuation = nextPage.continuation,
+                                ),
+                            )
+                        } else {
+                            it.copy(isLoadingMoreDetail = false)
+                        }
+                    }
+                }
+                .onFailure {
+                    _state.update { it.copy(isLoadingMoreDetail = false) }
                 }
         }
     }
 
     fun dismissDetail() {
-        _state.update { it.copy(activeDetail = null, detailError = null, isLoadingDetail = false) }
+        _state.update { it.copy(activeDetail = null, detailError = null, isLoadingDetail = false, isLoadingMoreDetail = false) }
     }
 
     fun playTrack(track: MusicTrack, queueContext: List<MusicTrack>? = null, startRadio: Boolean = queueContext == null) {
@@ -390,24 +775,37 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         playTrackInternal(track, fetchRadioIfNeeded = startRadio)
     }
 
-    fun playQueueAt(index: Int) {
+    fun playQueueAt(index: Int, allowCrossfadeOnSkip: Boolean = false) {
         val q = _state.value.queue
         val track = q.getOrNull(index) ?: return
         _state.update { it.copy(queueIndex = index, playbackError = null, isBotCheckError = false) }
-        playTrackInternal(track, fetchRadioIfNeeded = false)
+        playTrackInternal(track, fetchRadioIfNeeded = false, allowCrossfadeOnSkip = allowCrossfadeOnSkip)
     }
 
     fun playNextInQueue(track: MusicTrack) {
         val current = _state.value.queue.toMutableList()
         val insertIdx = (_state.value.queueIndex + 1).coerceIn(0, current.size)
         current.add(insertIdx, track)
-        _state.update { it.copy(queue = current, snackMessage = "Added to play next") }
+        _state.update { it.copy(queue = current, snackMessage = app.getString(R.string.music_added_play_next)) }
+    }
+
+    fun playAllNext(tracks: List<MusicTrack>) {
+        if (tracks.isEmpty()) return
+        val current = _state.value.queue.toMutableList()
+        val insertIdx = (_state.value.queueIndex + 1).coerceIn(0, current.size)
+        current.addAll(insertIdx, tracks)
+        _state.update {
+            it.copy(
+                queue = current,
+                snackMessage = app.getString(R.string.music_all_added_play_next, tracks.size),
+            )
+        }
     }
 
     fun addToQueue(track: MusicTrack) {
         val current = _state.value.queue.toMutableList()
         current.add(track)
-        _state.update { it.copy(queue = current, snackMessage = "Added to queue") }
+        _state.update { it.copy(queue = current, snackMessage = app.getString(R.string.music_added_queue)) }
     }
 
     fun removeFromQueue(index: Int) {
@@ -418,99 +816,293 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(queue = q, queueIndex = newIdx) }
     }
 
-    private fun playTrackInternal(track: MusicTrack, fetchRadioIfNeeded: Boolean) {
-        playJob?.cancel()
-        val remembered = _state.value.library.trackFx[track.videoId]
-        if (remembered != null) {
-            engine.applyFxPreset(remembered.fxPreset)
-            engine.applyEqualizer(_state.value.eqEnabled, remembered.eqPreset.gainsDb, remembered.eqPreset.bassStrength)
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        val q = _state.value.queue.toMutableList()
+        if (fromIndex !in q.indices || toIndex !in q.indices || fromIndex == toIndex) return
+        val moved = q.removeAt(fromIndex)
+        q.add(toIndex, moved)
+        val curIdx = _state.value.queueIndex
+        val newCurIdx = when {
+            curIdx == fromIndex -> toIndex
+            fromIndex < curIdx && toIndex >= curIdx -> curIdx - 1
+            fromIndex > curIdx && toIndex <= curIdx -> curIdx + 1
+            else -> curIdx
         }
+        _state.update { it.copy(queue = q, queueIndex = newCurIdx) }
+    }
+
+    fun clearQueue() {
+        val cur = _state.value.currentTrack
+        val kept = if (cur != null) listOf(cur) else emptyList()
+        _state.update { it.copy(queue = kept, queueIndex = if (cur != null) 0 else -1) }
+    }
+
+    fun saveQueueAsPlaylist(name: String) {
+        val q = _state.value.queue
+        val clean = name.trim()
+        if (clean.isEmpty() || q.isEmpty()) return
+        val playlist = MusicPlaylist(id = UUID.randomUUID().toString(), name = clean, tracks = q)
+        updateLibrary { lib -> lib.copy(playlists = listOf(playlist) + lib.playlists) }
+        _state.update { it.copy(snackMessage = app.getString(R.string.music_queue_saved, clean)) }
+    }
+
+    private fun playTrackInternal(
+        track: MusicTrack,
+        fetchRadioIfNeeded: Boolean,
+        allowCrossfadeOnSkip: Boolean = false,
+        startPositionMs: Long = 0L,
+        isFailover: Boolean = false,
+    ) {
+        playJob?.cancel()
+        if (!isFailover) {
+            failedClientsByTrack.remove(track.videoId)
+            activeStreamSource = null
+        }
+        val remembered = _state.value.library.trackFx[track.videoId]
+        val bandLevels = remembered?.customBandLevels ?: remembered?.eqPreset?.gainsDb ?: _state.value.eqBandLevels
+        val bass = remembered?.bassBoostStrength ?: remembered?.eqPreset?.bassStrength ?: _state.value.bassBoostStrength
+        val fxPreset = remembered?.fxPreset ?: _state.value.fxPreset
+        val eqPreset = remembered?.eqPreset ?: _state.value.eqPreset
+        engine.applyFxPreset(fxPreset)
+        engine.applyEqualizer(_state.value.eqEnabled, bandLevels, bass)
+        engine.setTrackLoudnessDb(null)
+        engine.setVolumeScale(1.0f)
 
         _state.update {
             it.copy(
                 currentTrack = track,
                 isBuffering = true,
-                isPlaying = false,
-                useWebViewFallback = false,
-                positionMs = 0L,
-                durationMs = track.durationMs,
+                isPlaying = isFailover && it.isPlaying,
+                positionMs = if (isFailover) startPositionMs else 0L,
+                durationMs = if (isFailover && it.durationMs > 0L) it.durationMs else track.durationMs,
                 playbackError = null,
                 isBotCheckError = false,
-                lyrics = emptyList(),
-                plainLyrics = null,
-                fxPreset = remembered?.fxPreset ?: it.fxPreset,
-                eqPreset = remembered?.eqPreset ?: it.eqPreset,
-                eqBandLevels = remembered?.eqPreset?.gainsDb ?: it.eqBandLevels,
-                bassBoostStrength = remembered?.eqPreset?.bassStrength ?: it.bassBoostStrength,
+                lyrics = if (isFailover) it.lyrics else emptyList(),
+                plainLyrics = if (isFailover) it.plainLyrics else null,
+                lyricsSource = if (isFailover) it.lyricsSource else null,
+                audioStreamInfo = if (isFailover) it.audioStreamInfo else null,
+                streamStats = if (isFailover) it.streamStats else null,
+                lastDiagnostics = if (isFailover) it.lastDiagnostics else null,
+                trackLoudnessDb = if (isFailover) it.trackLoudnessDb else null,
+                fxPreset = fxPreset,
+                eqPreset = eqPreset,
+                eqBandLevels = bandLevels,
+                bassBoostStrength = bass,
             )
         }
+        pushMediaServiceSnapshot(force = true)
 
-        recordHistoryAndPlayCount(track)
-        loadLyricsFor(track)
-        if (fetchRadioIfNeeded) {
-            loadRadioFor(track.videoId, _state.value.radioMode)
+        if (!isFailover) {
+            recordHistoryAndPlayCount(track)
+            if (track.localUri == null) {
+                loadLyricsFor(track)
+                if (fetchRadioIfNeeded) {
+                    loadRadioFor(track.videoId, _state.value.radioMode)
+                }
+            }
         }
 
         playJob = viewModelScope.launch {
-            val offlinePath = _state.value.library.offlinePaths[track.videoId]
-            val localFile = offlinePath?.let { File(it) }?.takeIf { it.exists() && it.length() > 1024L }
-            if (localFile != null) {
-                engine.playLocal(localFile)
+            val localUri = track.localUri?.let(Uri::parse)
+            if (localUri != null) {
+                activeStreamSource = "local"
+                val localInfo = app.getString(R.string.music_audio_info_local)
+                _state.update {
+                    it.copy(
+                        audioStreamInfo = localInfo,
+                        streamStats = StreamStats(
+                            sourceClient = "LOCAL",
+                            streamMode = app.getString(R.string.music_stream_mode_local),
+                        ),
+                    )
+                }
+                engine.playUri(localUri, allowCrossfadeOnSkip = allowCrossfadeOnSkip)
                 return@launch
             }
-            runCatching { innerTube.resolveAudioStream(track.videoId) }
+            val offlinePath = _state.value.library.offlinePaths[track.videoId]
+            val localFile = offlinePath?.let(::File)?.takeIf { it.exists() && it.length() > 1024L }
+            if (localFile != null) {
+                activeStreamSource = "offline"
+                val extLabel = localFile.extension.uppercase().ifBlank { "M4A" }
+                _state.update {
+                    it.copy(
+                        audioStreamInfo = app.getString(R.string.music_audio_info_offline, extLabel),
+                        streamStats = StreamStats(
+                            sourceClient = "OFFLINE",
+                            container = extLabel,
+                            contentLengthBytes = localFile.length(),
+                            streamMode = app.getString(R.string.music_stream_mode_local),
+                        ),
+                    )
+                }
+                engine.playLocal(localFile, allowCrossfadeOnSkip = allowCrossfadeOnSkip)
+                return@launch
+            }
+
+            if (_state.value.library.streamingQuality == StreamingQuality.WIFI_ONLY && !isOnWifi()) {
+                _state.update {
+                    it.copy(
+                        isBuffering = false,
+                        isPlaying = false,
+                        playbackError = app.getString(R.string.music_quality_wifi_blocked),
+                    )
+                }
+                pushMediaServiceSnapshot(force = true)
+                return@launch
+            }
+
+            val excluded = failedClientsByTrack[track.videoId]?.toSet().orEmpty()
+            runCatching {
+                innerTube.resolveAudioStream(
+                    videoId = track.videoId,
+                    quality = _state.value.library.streamingQuality,
+                    excludeClients = excluded,
+                )
+            }
                 .onSuccess { stream ->
                     if (_state.value.currentTrack?.videoId == track.videoId) {
-                        if (stream.durationMs > 0L && _state.value.durationMs <= 0L) {
-                            _state.update { it.copy(durationMs = stream.durationMs) }
+                        activeStreamSource = stream.source
+                        engine.setTrackLoudnessDb(stream.loudnessDb)
+                        val container = stream.mimeType
+                            .substringBefore(';')
+                            .substringAfter('/', "")
+                            .uppercase()
+                            .ifBlank { null }
+                        val infoParts = buildList {
+                            stream.audioCodec?.takeIf { it.isNotBlank() }?.let { add(it) }
+                            if (stream.bitrate > 0) add("${stream.bitrate / 1000} kbps")
+                            add(stream.source)
                         }
-                        engine.playRemote(stream.url, stream.userAgent, stream.headers)
+                        val modeLabel = if (stream.useQueryRange) {
+                            app.getString(R.string.music_stream_mode_qrange)
+                        } else {
+                            app.getString(R.string.music_stream_mode_chunked)
+                        }
+                        val stats = StreamStats(
+                            sourceClient = stream.source,
+                            audioCodec = stream.audioCodec,
+                            container = container,
+                            itag = stream.itag,
+                            bitrateKbps = if (stream.bitrate > 0) stream.bitrate / 1000 else 0,
+                            sampleRateHz = stream.sampleRateHz,
+                            channels = stream.channels,
+                            loudnessDb = stream.loudnessDb,
+                            contentLengthBytes = stream.contentLengthBytes,
+                            streamMode = modeLabel,
+                            diagnostics = stream.diagnostics,
+                        )
+                        _state.update {
+                            it.copy(
+                                durationMs = if (stream.durationMs > 0L && it.durationMs <= 0L) stream.durationMs else it.durationMs,
+                                trackLoudnessDb = stream.loudnessDb,
+                                audioStreamInfo = infoParts.joinToString(" · "),
+                                streamStats = stats,
+                                lastDiagnostics = stream.diagnostics,
+                            )
+                        }
+                        engine.playRemote(
+                            url = stream.url,
+                            userAgent = stream.userAgent,
+                            headers = stream.headers,
+                            startPositionMs = startPositionMs,
+                            allowCrossfadeOnSkip = allowCrossfadeOnSkip && !isFailover,
+                            contentLengthHint = stream.contentLengthBytes,
+                            mimeTypeHint = stream.mimeType.substringBefore(';').trim(),
+                            useQueryRange = stream.useQueryRange,
+                        )
                     }
                 }
                 .onFailure { err ->
                     if (_state.value.currentTrack?.videoId != track.videoId) return@onFailure
+                    val rawMsg = err.message.orEmpty()
+                    val firstLine = rawMsg.substringBefore("\n\n").trim()
+                    val diagBlock = rawMsg.substringAfter("\n\n", "").trim().ifBlank { rawMsg.trim() }
                     val isBot = err is BotCheckException ||
-                        err.message.orEmpty().contains("bot", ignoreCase = true) ||
-                        err.message.orEmpty().contains("sign in", ignoreCase = true) ||
-                        err.message.orEmpty().contains("403", ignoreCase = true) ||
-                        err.message.orEmpty().contains("LOGIN_REQUIRED", ignoreCase = true)
-                    // Seamlessly hand off to the signed-in Chromium WebView audio engine
-                    // instead of dead-ending on a giant blocking error banner!
-                    if (isBot || _state.value.account.isSignedIn) {
-                        activateWebViewPlaybackFallback()
-                    } else {
-                        _state.update {
-                            it.copy(
-                                isBuffering = false,
-                                isPlaying = false,
-                                playbackError = err.message ?: "Stream unavailable",
-                                isBotCheckError = isBot,
-                            )
-                        }
+                        rawMsg.contains("bot", ignoreCase = true) ||
+                        rawMsg.contains("sign in", ignoreCase = true) ||
+                        rawMsg.contains("403", ignoreCase = true) ||
+                        rawMsg.contains("LOGIN_REQUIRED", ignoreCase = true)
+                    _state.update {
+                        it.copy(
+                            isBuffering = false,
+                            isPlaying = false,
+                            playbackError = firstLine.ifBlank { app.getString(R.string.music_error_playback) },
+                            isBotCheckError = isBot,
+                            lastDiagnostics = diagBlock.ifBlank { null },
+                            streamStats = StreamStats(
+                                sourceClient = "FAILED",
+                                diagnostics = diagBlock.ifBlank { null },
+                            ),
+                        )
                     }
+                    pushMediaServiceSnapshot(force = true)
                 }
         }
     }
 
     fun retryCurrentTrack() {
-        _state.value.currentTrack?.let { playTrackInternal(it, fetchRadioIfNeeded = false) }
+        val cur = _state.value.currentTrack ?: return
+        failedClientsByTrack.remove(cur.videoId)
+        activeStreamSource = null
+        playTrackInternal(cur, fetchRadioIfNeeded = false)
     }
 
-    private fun loadLyricsFor(track: MusicTrack) {
+    fun refreshLyrics() {
+        val cur = _state.value.currentTrack ?: return
+        loadLyricsFor(cur, forceRefresh = true)
+    }
+
+    private fun loadLyricsFor(track: MusicTrack, forceRefresh: Boolean = false) {
         lyricsJob?.cancel()
         lyricsJob = viewModelScope.launch {
-            _state.update { it.copy(isLoadingLyrics = true, lyrics = emptyList(), plainLyrics = null) }
-            val res = runCatching { lyricsClient.fetchLyrics(track, innerTube) }.getOrDefault(LyricsResult())
+            _state.update {
+                it.copy(
+                    isLoadingLyrics = true,
+                    lyrics = emptyList(),
+                    plainLyrics = null,
+                    lyricsSource = null,
+                )
+            }
+            val res = runCatching {
+                lyricsClient.fetchLyrics(
+                    track = track,
+                    innerTubeClient = innerTube,
+                    cacheDir = app.cacheDir,
+                    forceRefresh = forceRefresh,
+                )
+            }.getOrDefault(LyricsResult())
             if (_state.value.currentTrack?.videoId == track.videoId) {
                 _state.update {
                     it.copy(
                         isLoadingLyrics = false,
                         lyrics = res.synced,
                         plainLyrics = res.plain,
+                        lyricsSource = res.source,
                     )
                 }
             }
         }
+    }
+
+    fun adjustLyricOffset(deltaMs: Long) {
+        val vid = _state.value.currentTrack?.videoId ?: return
+        updateLibrary { lib ->
+            val next = ((lib.lyricOffsets[vid] ?: 0L) + deltaMs).coerceIn(-15_000L, 15_000L)
+            lib.copy(lyricOffsets = lib.lyricOffsets + (vid to next))
+        }
+    }
+
+    fun resetLyricOffset() {
+        val vid = _state.value.currentTrack?.videoId ?: return
+        updateLibrary { lib -> lib.copy(lyricOffsets = lib.lyricOffsets - vid) }
+    }
+
+    fun toggleRomanizeLyrics() {
+        updateLibrary { lib -> lib.copy(romanizeLyrics = !lib.romanizeLyrics) }
+    }
+
+    fun toggleBlurInactiveLyrics() {
+        updateLibrary { lib -> lib.copy(blurInactiveLyrics = !lib.blurInactiveLyrics) }
     }
 
     fun setRadioMode(mode: RadioMode) {
@@ -535,15 +1127,6 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
 
     fun togglePlayPause() {
         if (_state.value.currentTrack == null) return
-        if (_state.value.useWebViewFallback) {
-            _state.update {
-                it.copy(
-                    isPlaying = !it.isPlaying,
-                    webViewCommandSeq = it.webViewCommandSeq + 1,
-                )
-            }
-            return
-        }
         if (_state.value.playbackError != null) {
             retryCurrentTrack()
             return
@@ -552,18 +1135,9 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun seekTo(positionMs: Long) {
-        if (_state.value.useWebViewFallback) {
-            _state.update {
-                it.copy(
-                    positionMs = positionMs,
-                    webViewSeekTargetMs = positionMs,
-                    webViewCommandSeq = it.webViewCommandSeq + 1,
-                )
-            }
-            return
-        }
         engine.seekTo(positionMs)
         _state.update { it.copy(positionMs = positionMs) }
+        pushMediaServiceSnapshot(force = true)
     }
 
     fun skipNext() {
@@ -577,19 +1151,18 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
             else if (_state.value.repeatMode == RepeatMode.ALL) 0
             else return
         }
-        playQueueAt(nextIdx)
+        playQueueAt(nextIdx, allowCrossfadeOnSkip = true)
     }
 
     fun skipPrevious() {
-        val curPos = if (_state.value.useWebViewFallback) _state.value.positionMs else engine.currentPositionMs()
-        if (curPos > 4000L) {
+        if (engine.currentPositionMs() > 4000L) {
             seekTo(0L)
             return
         }
         val q = _state.value.queue
         if (q.isEmpty()) return
         val prevIdx = (_state.value.queueIndex - 1).coerceAtLeast(0)
-        playQueueAt(prevIdx)
+        playQueueAt(prevIdx, allowCrossfadeOnSkip = true)
     }
 
     fun toggleShuffle() {
@@ -613,10 +1186,47 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(nowPlayingTab = tab) }
     }
 
+    fun setStreamingQuality(quality: StreamingQuality) {
+        updateLibrary { lib -> lib.copy(streamingQuality = quality) }
+    }
+
+    fun setPlayerLayout(style: PlayerLayoutStyle) {
+        updateLibrary { lib -> lib.copy(playerLayout = style) }
+    }
+
+    fun togglePlayerLayout() {
+        val next = if (_state.value.library.playerLayout == PlayerLayoutStyle.CLASSIC) {
+            PlayerLayoutStyle.CENTERED
+        } else {
+            PlayerLayoutStyle.CLASSIC
+        }
+        setPlayerLayout(next)
+    }
+
+    fun setCrossfadeSeconds(seconds: Int) {
+        val clamped = seconds.coerceIn(0, 12)
+        engine.setCrossfadeSeconds(clamped)
+        updateLibrary { lib -> lib.copy(crossfadeSec = clamped) }
+    }
+
+    fun setGaplessEnabled(enabled: Boolean) {
+        updateLibrary { lib -> lib.copy(gaplessEnabled = enabled) }
+    }
+
+    fun setNormalizeVolume(enabled: Boolean) {
+        engine.setNormalizeVolume(enabled)
+        updateLibrary { lib -> lib.copy(normalizeVolumeEnabled = enabled) }
+    }
+
+    fun setSkipSilence(enabled: Boolean) {
+        engine.setSkipSilence(enabled)
+        updateLibrary { lib -> lib.copy(skipSilenceEnabled = enabled) }
+    }
+
     fun setFxPreset(preset: AudioFxPreset) {
         engine.applyFxPreset(preset)
         _state.update { it.copy(fxPreset = preset) }
-        saveCurrentTrackFx()
+        saveCurrentTrackFxDebounced(immediate = true)
     }
 
     fun setEqEnabled(enabled: Boolean) {
@@ -635,7 +1245,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
                 bassBoostStrength = preset.bassStrength,
             )
         }
-        saveCurrentTrackFx()
+        saveCurrentTrackFxDebounced(immediate = true)
     }
 
     fun setEqBandLevel(bandIndex: Int, gainDb: Int) {
@@ -644,24 +1254,35 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         levels[bandIndex] = gainDb.coerceIn(-12, 12)
         engine.applyEqualizer(_state.value.eqEnabled, levels, _state.value.bassBoostStrength)
         _state.update { it.copy(eqBandLevels = levels) }
+        saveCurrentTrackFxDebounced(immediate = false)
     }
 
     fun setBassBoost(strength: Int) {
         val clamped = strength.coerceIn(0, 1000)
         engine.applyEqualizer(_state.value.eqEnabled, _state.value.eqBandLevels, clamped)
         _state.update { it.copy(bassBoostStrength = clamped) }
+        saveCurrentTrackFxDebounced(immediate = false)
     }
 
-    private fun saveCurrentTrackFx() {
-        val vid = _state.value.currentTrack?.videoId ?: return
-        val mem = TrackFxMemory(fxPreset = _state.value.fxPreset, eqPreset = _state.value.eqPreset)
-        updateLibrary { lib ->
-            lib.copy(trackFx = lib.trackFx + (vid to mem))
+    private fun saveCurrentTrackFxDebounced(immediate: Boolean) {
+        fxSaveJob?.cancel()
+        fxSaveJob = viewModelScope.launch {
+            if (!immediate) delay(350L)
+            val s = _state.value
+            val vid = s.currentTrack?.videoId ?: return@launch
+            val mem = TrackFxMemory(
+                fxPreset = s.fxPreset,
+                eqPreset = s.eqPreset,
+                customBandLevels = s.eqBandLevels,
+                bassBoostStrength = s.bassBoostStrength,
+            )
+            updateLibrary { lib -> lib.copy(trackFx = lib.trackFx + (vid to mem)) }
         }
     }
 
     fun setSleepTimerMinutes(minutes: Int) {
         sleepJob?.cancel()
+        engine.setVolumeScale(1.0f)
         if (minutes <= 0) {
             _state.update { it.copy(sleepTimerRemainingMs = 0L, sleepAtEndOfTrack = false) }
             return
@@ -669,22 +1290,32 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         var remaining = minutes * 60_000L
         _state.update { it.copy(sleepTimerRemainingMs = remaining, sleepAtEndOfTrack = false) }
         sleepJob = viewModelScope.launch {
-            while (remaining > 0L) {
+            while (remaining > 5_000L) {
                 delay(1000L)
                 remaining -= 1000L
                 _state.update { it.copy(sleepTimerRemainingMs = remaining.coerceAtLeast(0L)) }
             }
-            if (_state.value.useWebViewFallback) {
-                _state.update { it.copy(isPlaying = false, webViewCommandSeq = it.webViewCommandSeq + 1, sleepTimerRemainingMs = 0L) }
-            } else {
-                engine.pause()
-                _state.update { it.copy(isPlaying = false, sleepTimerRemainingMs = 0L) }
+            // Smooth 5-second fade-out before pausing (BitChord-inspired)
+            val fadeSteps = 20
+            val stepMs = 250L
+            for (step in fadeSteps downTo 1) {
+                if (remaining <= 0L) break
+                val scale = step.toFloat() / fadeSteps.toFloat()
+                engine.setVolumeScale(scale)
+                delay(stepMs)
+                remaining = (remaining - stepMs).coerceAtLeast(0L)
+                _state.update { it.copy(sleepTimerRemainingMs = remaining) }
             }
+            engine.pause()
+            engine.setVolumeScale(1.0f)
+            _state.update { it.copy(isPlaying = false, sleepTimerRemainingMs = 0L) }
+            pushMediaServiceSnapshot(force = true)
         }
     }
 
     fun setSleepAtEndOfTrack() {
         sleepJob?.cancel()
+        engine.setVolumeScale(1.0f)
         _state.update { it.copy(sleepTimerRemainingMs = 0L, sleepAtEndOfTrack = true) }
     }
 
@@ -692,10 +1323,26 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         val willLike = _state.value.library.likedTracks.none { it.videoId == track.videoId }
         updateLibrary { lib ->
             val next = if (!willLike) lib.likedTracks.filterNot { it.videoId == track.videoId } else listOf(track) + lib.likedTracks
-            lib.copy(likedTracks = next)
+            lib.copy(
+                likedTracks = next,
+                dislikedIds = if (willLike) lib.dislikedIds - track.videoId else lib.dislikedIds,
+            )
         }
-        if (_state.value.account.isSignedIn) {
+        if (_state.value.account.isSignedIn && track.localUri == null) {
             viewModelScope.launch { innerTube.setLikeStatus(track.videoId, willLike) }
+        }
+    }
+
+    fun toggleDislike(track: MusicTrack) {
+        val willDislike = track.videoId !in _state.value.library.dislikedIds
+        updateLibrary { lib ->
+            lib.copy(
+                dislikedIds = if (willDislike) lib.dislikedIds + track.videoId else lib.dislikedIds - track.videoId,
+                likedTracks = if (willDislike) lib.likedTracks.filterNot { it.videoId == track.videoId } else lib.likedTracks,
+            )
+        }
+        if (_state.value.account.isSignedIn && track.localUri == null) {
+            viewModelScope.launch { innerTube.setDislikeStatus(track.videoId, willDislike) }
         }
     }
 
@@ -706,16 +1353,38 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         updateLibrary { lib -> lib.copy(playlists = listOf(playlist) + lib.playlists) }
     }
 
-    fun createPlaylistAndAddTrack(name: String, track: MusicTrack) {
+    fun createPlaylistAndAddTracks(name: String, tracks: List<MusicTrack>) {
         val clean = name.trim()
-        if (clean.isEmpty()) return
+        if (clean.isEmpty() || tracks.isEmpty()) return
+        val deduped = tracks.distinctBy { it.videoId }
         val playlist = MusicPlaylist(
             id = UUID.randomUUID().toString(),
             name = clean,
-            tracks = listOf(track),
+            tracks = deduped,
         )
         updateLibrary { lib -> lib.copy(playlists = listOf(playlist) + lib.playlists) }
-        _state.update { it.copy(snackMessage = "Added to $clean") }
+        _state.update {
+            it.copy(
+                snackMessage = if (deduped.size == 1) {
+                    app.getString(R.string.music_added_playlist_named, clean)
+                } else {
+                    app.getString(R.string.music_all_added_playlist, deduped.size)
+                },
+            )
+        }
+    }
+
+    fun createPlaylistAndAddTrack(name: String, track: MusicTrack) {
+        createPlaylistAndAddTracks(name, listOf(track))
+    }
+
+    fun renamePlaylist(playlistId: String, newName: String) {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return
+        updateLibrary { lib ->
+            lib.copy(playlists = lib.playlists.map { if (it.id == playlistId) it.copy(name = clean) else it })
+        }
+        _state.update { it.copy(snackMessage = app.getString(R.string.music_playlist_renamed)) }
     }
 
     fun deletePlaylist(playlistId: String) {
@@ -723,17 +1392,32 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addTrackToPlaylist(playlistId: String, track: MusicTrack) {
+        addTracksToPlaylist(playlistId, listOf(track))
+    }
+
+    fun addTracksToPlaylist(playlistId: String, tracks: List<MusicTrack>) {
+        if (tracks.isEmpty()) return
         updateLibrary { lib ->
             val updated = lib.playlists.map { p ->
-                if (p.id == playlistId && p.tracks.none { it.videoId == track.videoId }) {
-                    p.copy(tracks = p.tracks + track)
+                if (p.id == playlistId) {
+                    val existingIds = p.tracks.map { it.videoId }.toSet()
+                    val toAdd = tracks.filter { it.videoId !in existingIds }.distinctBy { it.videoId }
+                    p.copy(tracks = p.tracks + toAdd)
                 } else {
                     p
                 }
             }
             lib.copy(playlists = updated)
         }
-        _state.update { it.copy(snackMessage = "Added to playlist") }
+        _state.update {
+            it.copy(
+                snackMessage = if (tracks.size == 1) {
+                    app.getString(R.string.music_added_playlist)
+                } else {
+                    app.getString(R.string.music_all_added_playlist, tracks.size)
+                },
+            )
+        }
     }
 
     fun removeTrackFromPlaylist(playlistId: String, videoId: String) {
@@ -743,35 +1427,175 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
             }
             lib.copy(playlists = updated)
         }
+        _state.update { it.copy(snackMessage = app.getString(R.string.music_removed_from_playlist)) }
+    }
+
+    fun moveTrackInPlaylist(playlistId: String, fromIndex: Int, toIndex: Int) {
+        updateLibrary { lib ->
+            val updated = lib.playlists.map { p ->
+                if (p.id == playlistId && fromIndex in p.tracks.indices && toIndex in p.tracks.indices && fromIndex != toIndex) {
+                    val list = p.tracks.toMutableList()
+                    val item = list.removeAt(fromIndex)
+                    list.add(toIndex, item)
+                    p.copy(tracks = list)
+                } else {
+                    p
+                }
+            }
+            lib.copy(playlists = updated)
+        }
+    }
+
+    fun buildExportJson(playlist: MusicPlaylist): String = store.exportPlaylistJson(playlist)
+    fun buildExportM3u(playlist: MusicPlaylist): String = store.exportPlaylistM3u(playlist)
+
+    fun importPlaylistRaw(rawContent: String, fallbackName: String = "Imported Playlist") {
+        val parsed = store.importPlaylistContent(rawContent, fallbackName)
+        if (parsed == null || parsed.tracks.isEmpty()) {
+            _state.update { it.copy(snackMessage = app.getString(R.string.music_playlist_import_failed)) }
+            return
+        }
+        updateLibrary { lib -> lib.copy(playlists = listOf(parsed) + lib.playlists) }
+        _state.update { it.copy(snackMessage = app.getString(R.string.music_playlist_imported, parsed.tracks.size)) }
+    }
+
+    fun notifySnack(resId: Int) {
+        _state.update { it.copy(snackMessage = app.getString(resId)) }
     }
 
     fun downloadTrackOffline(track: MusicTrack) {
+        if (track.localUri != null) return
         if (track.videoId in _state.value.downloadingIds) return
         if (_state.value.library.offlinePaths.containsKey(track.videoId)) {
             val path = _state.value.library.offlinePaths[track.videoId]
             if (path != null) runCatching { File(path).delete() }
             updateLibrary { lib -> lib.copy(offlinePaths = lib.offlinePaths - track.videoId) }
+            viewModelScope.launch {
+                val bytes = withContext(Dispatchers.IO) { store.offlineTotalBytes() }
+                _state.update {
+                    it.copy(
+                        offlineStorageBytes = bytes,
+                        snackMessage = app.getString(R.string.music_offline_removed),
+                    )
+                }
+            }
             return
         }
         _state.update { it.copy(downloadingIds = it.downloadingIds + track.videoId) }
         viewModelScope.launch {
             runCatching {
-                val stream = innerTube.resolveAudioStream(track.videoId)
-                val target = store.offlineFileFor(track.videoId)
-                engine.downloadToFile(stream.url, stream.userAgent, target, stream.headers).getOrThrow()
+                val excluded = mutableSetOf<String>()
+                var lastErr: Throwable? = null
+                var downloaded: File? = null
+                for (attempt in 0 until 3) {
+                    val resolved = runCatching {
+                        innerTube.resolveAudioStream(
+                            videoId = track.videoId,
+                            quality = _state.value.library.streamingQuality,
+                            excludeClients = excluded,
+                        )
+                    }.getOrElse { err ->
+                        lastErr = err
+                        break
+                    }
+                    val target = store.offlineFileFor(track.videoId, resolved.mimeType)
+                    val res = engine.downloadToFile(
+                        url = resolved.url,
+                        userAgent = resolved.userAgent,
+                        target = target,
+                        headers = resolved.headers,
+                        contentLengthHint = resolved.contentLengthBytes,
+                        useQueryRange = resolved.useQueryRange,
+                    )
+                    if (res.isSuccess) {
+                        downloaded = res.getOrNull()
+                        break
+                    }
+                    lastErr = res.exceptionOrNull()
+                    excluded.add(resolved.source)
+                }
+                downloaded ?: throw (lastErr ?: IllegalStateException(app.getString(R.string.music_offline_failed)))
             }.onSuccess { file ->
                 updateLibrary { lib ->
                     val history = if (lib.history.none { it.videoId == track.videoId }) listOf(track) + lib.history else lib.history
                     lib.copy(offlinePaths = lib.offlinePaths + (track.videoId to file.absolutePath), history = history)
                 }
-                _state.update { it.copy(downloadingIds = it.downloadingIds - track.videoId, snackMessage = "Saved offline") }
+                val bytes = withContext(Dispatchers.IO) { store.offlineTotalBytes() }
+                _state.update {
+                    it.copy(
+                        downloadingIds = it.downloadingIds - track.videoId,
+                        offlineStorageBytes = bytes,
+                        snackMessage = app.getString(R.string.music_download_saved),
+                    )
+                }
             }.onFailure { err ->
                 _state.update {
                     it.copy(
                         downloadingIds = it.downloadingIds - track.videoId,
-                        snackMessage = err.message ?: "Offline download failed",
+                        snackMessage = err.message?.takeIf { m -> m.isNotBlank() }
+                            ?: app.getString(R.string.music_offline_failed),
                     )
                 }
+            }
+        }
+    }
+
+    fun setLocalAudioPermissionDenied(denied: Boolean) {
+        _state.update { it.copy(localAudioPermissionDenied = denied) }
+    }
+
+    fun scanLocalDeviceAudio() {
+        if (_state.value.isScanningLocalAudio) return
+        viewModelScope.launch {
+            _state.update { it.copy(isScanningLocalAudio = true, localAudioPermissionDenied = false) }
+            val scanned = withContext(Dispatchers.IO) {
+                runCatching {
+                    val out = mutableListOf<MusicTrack>()
+                    val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                    val projection = arrayOf(
+                        MediaStore.Audio.Media._ID,
+                        MediaStore.Audio.Media.TITLE,
+                        MediaStore.Audio.Media.ARTIST,
+                        MediaStore.Audio.Media.ALBUM,
+                        MediaStore.Audio.Media.DURATION,
+                    )
+                    val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+                    val sortOrder = "${MediaStore.Audio.Media.DATE_ADDED} DESC"
+                    app.contentResolver.query(collection, projection, selection, null, sortOrder)?.use { cursor ->
+                        val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                        val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                        val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                        val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+                        val durCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                        while (cursor.moveToNext() && out.size < 250) {
+                            val id = cursor.getLong(idCol)
+                            val uri = ContentUris.withAppendedId(collection, id)
+                            val title = cursor.getString(titleCol).orEmpty().ifBlank { "Audio $id" }
+                            val rawArtist = cursor.getString(artistCol).orEmpty()
+                            val artist = if (rawArtist == "<unknown>") "" else rawArtist
+                            val album = cursor.getString(albumCol)?.takeIf { it != "<unknown>" && it.isNotBlank() }
+                            val durMs = cursor.getLong(durCol).coerceAtLeast(0L)
+                            out.add(
+                                MusicTrack(
+                                    videoId = "local_$id",
+                                    title = title,
+                                    artist = artist,
+                                    album = album,
+                                    durationMs = durMs,
+                                    localUri = uri.toString(),
+                                ),
+                            )
+                        }
+                    }
+                    out
+                }.getOrDefault(emptyList())
+            }
+            _state.update {
+                it.copy(
+                    isScanningLocalAudio = false,
+                    localAudioScannedOnce = true,
+                    localAudioTracks = scanned,
+                )
             }
         }
     }
@@ -782,7 +1606,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun recordHistoryAndPlayCount(track: MusicTrack) {
         updateLibrary { lib ->
-            val nextHistory = (listOf(track) + lib.history.filterNot { it.videoId == track.videoId }).take(80)
+            val nextHistory = (listOf(track) + lib.history.filterNot { it.videoId == track.videoId }).take(100)
             val nextCounts = lib.playCounts.toMutableMap()
             nextCounts[track.videoId] = (nextCounts[track.videoId] ?: 0) + 1
             lib.copy(history = nextHistory, playCounts = nextCounts)
@@ -796,12 +1620,18 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        if (MusicPlaybackBridge.delegate === transportDelegate) {
+            MusicPlaybackBridge.delegate = null
+        }
+        MusicPlaybackBridge.syncState(app.applicationContext, null)
         positionJob?.cancel()
         sleepJob?.cancel()
         suggestionsJob?.cancel()
         playJob?.cancel()
         lyricsJob?.cancel()
         radioJob?.cancel()
+        fxSaveJob?.cancel()
+        preloadJob?.cancel()
         engine.release()
         super.onCleared()
     }

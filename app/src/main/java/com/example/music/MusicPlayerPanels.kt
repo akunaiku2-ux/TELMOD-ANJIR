@@ -1,0 +1,1604 @@
+/**
+ * @license
+ * Copyright 2027 Sikik AAAA x CPPxCBBxADB
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package com.example.music
+
+/**
+ * Kumpulan panel pendukung pemutar musik gaya Apple Music dari tangkapan layar BitChord: lirik sinkron per kata lengkap dengan tombol romanisasi & sinkronisasi melayang plus fade tepi, antrean radio drag-to-reorder, sheet Opsi Lainnya (`•••`), Stats for Nerds berisi log diagnostik per klien, efek audio/EQ 5-band, dan sleep timer fade-out.
+ */
+
+import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
+import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.BlurOn
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DownloadForOffline
+import androidx.compose.material.icons.outlined.DragHandle
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
+import com.example.R
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+@Composable
+internal fun TonalPillChip(
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    testTag: String? = null,
+) {
+    val bg by animateColorAsState(
+        targetValue = if (active) Color.White else Color.White.copy(alpha = 0.12f),
+        animationSpec = tween(180),
+        label = "pill_bg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (active) Color(0xFF121215) else Color.White.copy(alpha = 0.88f),
+        animationSpec = tween(180),
+        label = "pill_fg",
+    )
+    Surface(
+        shape = CircleShape,
+        color = bg,
+        modifier = modifier
+            .heightIn(min = 38.dp)
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (leadingIcon != null) leadingIcon()
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                color = fg,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun LyricsPane(
+    state: MusicUiState,
+    vm: MusicViewModel,
+    isFullscreen: Boolean,
+    onToggleFullscreen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val track = state.currentTrack
+    val offsetMs = track?.let { state.library.lyricOffsets[it.videoId] } ?: 0L
+    val effectivePosMs = (state.positionMs + offsetMs).coerceAtLeast(0L)
+    val listState = rememberLazyListState()
+    var showSyncBar by remember { mutableStateOf(false) }
+
+    val activeIdx = remember(state.lyrics, effectivePosMs) {
+        val idx = state.lyrics.indexOfLast { it.timeMs <= effectivePosMs }
+        if (idx >= 0) idx else 0
+    }
+
+    LaunchedEffect(activeIdx, state.lyrics.size) {
+        if (state.lyrics.isNotEmpty() && activeIdx in state.lyrics.indices) {
+            val targetOffset = if (isFullscreen) 200 else 130
+            runCatching { listState.animateScrollToItem(activeIdx, scrollOffset = -targetOffset) }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(isFullscreen) {
+                detectTapGestures { onToggleFullscreen() }
+            }
+            .testTag("music_lyrics_pane"),
+    ) {
+        when {
+            state.isLoadingLyrics -> {
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.music_lyrics_loading),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.72f),
+                    )
+                }
+            }
+
+            state.lyrics.isNotEmpty() -> {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0f to Color.Transparent,
+                                    0.07f to Color.Black,
+                                    0.86f to Color.Black,
+                                    1f to Color.Transparent,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        },
+                    contentPadding = PaddingValues(
+                        start = 24.dp,
+                        end = 24.dp,
+                        top = if (isFullscreen) 24.dp else 18.dp,
+                        bottom = if (isFullscreen) 96.dp else 88.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(if (isFullscreen) 18.dp else 16.dp),
+                ) {
+                    itemsIndexed(state.lyrics, key = { i, l -> "${i}_${l.timeMs}" }) { index, line ->
+                        val isActive = index == activeIdx
+                        val distance = abs(index - activeIdx)
+                        val targetAlpha = when {
+                            isActive -> 1f
+                            distance == 1 -> 0.48f
+                            distance == 2 -> 0.34f
+                            distance == 3 -> 0.24f
+                            else -> 0.16f
+                        }
+                        val lineAlpha by animateFloatAsState(targetAlpha, tween(280), label = "lyr_alpha")
+                        val lineScale by animateFloatAsState(
+                            targetValue = if (isActive) 1.0f else 0.96f,
+                            animationSpec = tween(260),
+                            label = "lyr_scale",
+                        )
+                        val blurDp = if (
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                            state.library.blurInactiveLyrics &&
+                            !isActive
+                        ) {
+                            when (distance) {
+                                1 -> 1.1.dp
+                                2 -> 1.8.dp
+                                else -> 2.4.dp
+                            }
+                        } else {
+                            0.dp
+                        }
+                        val romanized = remember(line.text, state.library.romanizeLyrics) {
+                            if (state.library.romanizeLyrics) LyricsClient.romanizeIfNonLatin(line.text) else null
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    alpha = lineAlpha
+                                    scaleX = lineScale
+                                    scaleY = lineScale
+                                }
+                                .then(if (blurDp > 0.dp) Modifier.blur(blurDp) else Modifier)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    if (isActive) {
+                                        onToggleFullscreen()
+                                    } else {
+                                        vm.seekTo((line.timeMs - offsetMs).coerceAtLeast(0L))
+                                    }
+                                }
+                                .padding(vertical = 4.dp)
+                                .testTag("music_lyric_line_$index"),
+                        ) {
+                            if (isActive && line.words.isNotEmpty()) {
+                                val wordAnnotated = buildAnnotatedString {
+                                    line.words.forEachIndexed { wi, w ->
+                                        val isSung = effectivePosMs >= w.startMs
+                                        withStyle(
+                                            SpanStyle(
+                                                color = if (isSung) Color.White else Color.White.copy(alpha = 0.42f),
+                                                fontWeight = FontWeight.ExtraBold,
+                                            ),
+                                        ) {
+                                            append(w.text)
+                                        }
+                                        if (wi < line.words.lastIndex) append(" ")
+                                    }
+                                }
+                                Text(
+                                    text = wordAnnotated,
+                                    fontSize = 27.sp,
+                                    lineHeight = 34.sp,
+                                    letterSpacing = (-0.4).sp,
+                                    textAlign = TextAlign.Start,
+                                )
+                            } else {
+                                Text(
+                                    text = line.text,
+                                    fontSize = 27.sp,
+                                    lineHeight = 34.sp,
+                                    letterSpacing = (-0.4).sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (isActive) Color.White else Color.White.copy(alpha = 0.90f),
+                                    textAlign = TextAlign.Start,
+                                )
+                            }
+                            if (!romanized.isNullOrBlank()) {
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    text = romanized,
+                                    fontSize = 14.sp,
+                                    lineHeight = 18.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White.copy(alpha = if (isActive) 0.72f else 0.48f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            !state.plainLyrics.isNullOrBlank() -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                ) {
+                    Text(
+                        text = state.plainLyrics,
+                        fontSize = 24.sp,
+                        lineHeight = 34.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = 0.90f),
+                    )
+                    Spacer(Modifier.height(72.dp))
+                }
+            }
+
+            else -> {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.MusicNote,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.45f),
+                        modifier = Modifier.size(36.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.music_lyrics_empty),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Color.White.copy(alpha = 0.70f),
+                        textAlign = TextAlign.Center,
+                    )
+                    TonalPillChip(
+                        label = stringResource(R.string.music_lyrics_refresh),
+                        active = false,
+                        onClick = vm::refreshLyrics,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Refresh,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.88f),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        testTag = "music_lyrics_refresh_btn",
+                    )
+                }
+            }
+        }
+
+        // Inline sync/display strip when right floating button is toggled
+        AnimatedVisibility(
+            visible = !isFullscreen && showSyncBar,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 20.dp, vertical = 68.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xFF1A1A20).copy(alpha = 0.92f),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val offsetLabel = String.format(Locale.US, "%+.1fs", offsetMs / 1000f)
+                    TonalPillChip(
+                        label = stringResource(R.string.music_lyrics_offset_minus),
+                        active = false,
+                        onClick = { vm.adjustLyricOffset(-500L) },
+                        testTag = "music_lyrics_offset_minus",
+                    )
+                    Text(
+                        text = stringResource(R.string.music_lyrics_offset, offsetLabel),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                    TonalPillChip(
+                        label = stringResource(R.string.music_lyrics_offset_plus),
+                        active = false,
+                        onClick = { vm.adjustLyricOffset(500L) },
+                        testTag = "music_lyrics_offset_plus",
+                    )
+                    if (offsetMs != 0L) {
+                        TonalPillChip(
+                            label = stringResource(R.string.music_lyrics_offset_reset),
+                            active = false,
+                            onClick = vm::resetLyricOffset,
+                            testTag = "music_lyrics_offset_reset",
+                        )
+                    }
+                    TonalPillChip(
+                        label = stringResource(R.string.music_lyrics_blur),
+                        active = state.library.blurInactiveLyrics,
+                        onClick = vm::toggleBlurInactiveLyrics,
+                        testTag = "music_lyrics_blur_toggle",
+                    )
+                    TonalPillChip(
+                        label = stringResource(R.string.music_lyrics_refresh),
+                        active = false,
+                        onClick = vm::refreshLyrics,
+                        testTag = "music_lyrics_sync_refresh",
+                    )
+                }
+            }
+        }
+
+        // Screenshot 1 bottom floating circles: Globe (left) + Translate/Sync (right)
+        AnimatedVisibility(
+            visible = !isFullscreen,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(160)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = vm::toggleRomanizeLyrics,
+                    modifier = Modifier.testTag("music_lyrics_romanize_toggle"),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (state.library.romanizeLyrics) {
+                                    Color.White
+                                } else {
+                                    Color.White.copy(alpha = 0.16f)
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Language,
+                            contentDescription = stringResource(R.string.music_lyrics_romanize),
+                            tint = if (state.library.romanizeLyrics) Color(0xFF141418) else Color.White,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = { showSyncBar = !showSyncBar },
+                    modifier = Modifier.testTag("music_lyrics_sync_toggle"),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (showSyncBar) {
+                                    Color.White
+                                } else {
+                                    Color.White.copy(alpha = 0.16f)
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Translate,
+                            contentDescription = stringResource(R.string.music_lyrics_sync_panel),
+                            tint = if (showSyncBar) Color(0xFF141418) else Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun QueuePane(
+    state: MusicUiState,
+    vm: MusicViewModel,
+    modifier: Modifier = Modifier,
+) {
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var saveName by remember { mutableStateOf("") }
+    var draggingIndex by remember { mutableIntStateOf(-1) }
+    var dragAccumPx by remember { mutableFloatStateOf(0f) }
+    val rowHeightPx = with(LocalDensity.current) { 64.dp.toPx() }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("music_queue_pane"),
+    ) {
+        // Shuffle / Repeat / Radio mode row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TonalPillChip(
+                label = stringResource(R.string.music_shuffle),
+                active = state.shuffleEnabled,
+                onClick = vm::toggleShuffle,
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Shuffle,
+                        contentDescription = null,
+                        tint = if (state.shuffleEnabled) Color(0xFF121215) else Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+                testTag = "music_queue_shuffle",
+            )
+            TonalPillChip(
+                label = stringResource(R.string.music_action_repeat),
+                active = state.repeatMode != RepeatMode.OFF,
+                onClick = vm::cycleRepeatMode,
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (state.repeatMode == RepeatMode.ONE) {
+                            Icons.Rounded.RepeatOne
+                        } else {
+                            Icons.Rounded.Repeat
+                        },
+                        contentDescription = null,
+                        tint = if (state.repeatMode != RepeatMode.OFF) Color(0xFF121215) else Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+                testTag = "music_queue_repeat",
+            )
+            RadioMode.entries.forEach { mode ->
+                val labelRes = when (mode) {
+                    RadioMode.NORMAL -> R.string.music_radio_normal
+                    RadioMode.FAMILIAR -> R.string.music_radio_familiar
+                    RadioMode.DISCOVER -> R.string.music_radio_discover
+                    RadioMode.DEEP_CUTS -> R.string.music_radio_deep
+                }
+                TonalPillChip(
+                    label = stringResource(labelRes),
+                    active = state.radioMode == mode,
+                    onClick = { vm.setRadioMode(mode) },
+                    testTag = "music_radio_${mode.name.lowercase()}",
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.music_tracks_count, state.queue.size),
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.60f),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(
+                    onClick = {
+                        saveName = ""
+                        showSaveDialog = true
+                    },
+                    enabled = state.queue.isNotEmpty(),
+                    modifier = Modifier.testTag("music_queue_save_playlist_btn"),
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Outlined.PlaylistAdd,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        stringResource(R.string.music_queue_save_playlist),
+                        color = Color.White.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                TextButton(
+                    onClick = vm::clearQueue,
+                    enabled = state.queue.size > 1,
+                    modifier = Modifier.testTag("music_queue_clear_btn"),
+                ) {
+                    Text(
+                        stringResource(R.string.music_action_clear),
+                        color = Color.White.copy(alpha = 0.68f),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
+
+        if (state.queue.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = stringResource(R.string.music_queue_empty),
+                    color = Color.White.copy(alpha = 0.65f),
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                itemsIndexed(state.queue, key = { idx, item -> "${idx}_${item.videoId}" }) { index, item ->
+                    val isCurrent = index == state.queueIndex
+                    val isDragging = index == draggingIndex
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 60.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                when {
+                                    isDragging -> Color.White.copy(alpha = 0.18f)
+                                    isCurrent -> Color.White.copy(alpha = 0.12f)
+                                    else -> Color.Transparent
+                                },
+                            )
+                            .clickable { vm.playQueueAt(index) }
+                            .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
+                            .testTag("music_queue_row_$index"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MusicArtwork(
+                            url = item.thumbnailUrl,
+                            contentDescription = item.title,
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(8.dp)),
+                            iconSize = 20.dp,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = item.artist,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.65f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (!isCurrent) {
+                            IconButton(
+                                onClick = { vm.removeFromQueue(index) },
+                                modifier = Modifier.testTag("music_queue_remove_$index"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = stringResource(R.string.music_action_remove),
+                                    tint = Color.White.copy(alpha = 0.55f),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(44.dp)
+                                .pointerInput(index, state.queue.size) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = {
+                                            draggingIndex = index
+                                            dragAccumPx = 0f
+                                        },
+                                        onDragCancel = {
+                                            draggingIndex = -1
+                                            dragAccumPx = 0f
+                                        },
+                                        onDragEnd = {
+                                            draggingIndex = -1
+                                            dragAccumPx = 0f
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            dragAccumPx += dragAmount.y
+                                            if (abs(dragAccumPx) >= rowHeightPx * 0.72f) {
+                                                val delta = if (dragAccumPx > 0f) 1 else -1
+                                                val target = (draggingIndex + delta).coerceIn(0, state.queue.lastIndex)
+                                                if (target != draggingIndex && draggingIndex in state.queue.indices) {
+                                                    vm.moveQueueItem(draggingIndex, target)
+                                                    draggingIndex = target
+                                                }
+                                                dragAccumPx = 0f
+                                            }
+                                        },
+                                    )
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DragHandle,
+                                contentDescription = stringResource(R.string.music_queue_drag_hint),
+                                tint = Color.White.copy(alpha = 0.48f),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showSaveDialog) {
+        AlertDialog(
+            onDismissRequest = { showSaveDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            containerColor = Color(0xFF18181D),
+            title = {
+                Text(
+                    stringResource(R.string.music_queue_save_playlist),
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                OutlinedTextField(
+                    value = saveName,
+                    onValueChange = { saveName = it },
+                    placeholder = {
+                        Text(stringResource(R.string.music_playlist_name_hint), color = Color.White.copy(alpha = 0.5f))
+                    },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedBorderColor = Color.White,
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.35f),
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (saveName.isNotBlank()) {
+                            vm.saveQueueAsPlaylist(saveName)
+                            showSaveDialog = false
+                        }
+                    },
+                    enabled = saveName.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF121215)),
+                ) {
+                    Text(stringResource(R.string.music_new_playlist))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSaveDialog = false }) {
+                    Text(stringResource(android.R.string.cancel), color = Color.White.copy(alpha = 0.8f))
+                }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MoreOptionsSheet(
+    track: MusicTrack,
+    state: MusicUiState,
+    palette: ArtworkPalette,
+    onDismiss: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onDownloadOffline: () -> Unit,
+    onShare: () -> Unit,
+    onOpenFx: () -> Unit,
+    onOpenSleep: () -> Unit,
+    onOpenStats: () -> Unit,
+    onToggleDislike: () -> Unit,
+    onOpenArtist: (() -> Unit)?,
+    onOpenAlbum: (() -> Unit)?,
+    onToggleBlur: () -> Unit,
+    onRefreshLyrics: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val bg = lerp(palette.deep, Color(0xFF111115), 0.72f)
+    val isOffline = state.library.offlinePaths.containsKey(track.videoId)
+    val isDownloading = track.videoId in state.downloadingIds
+    val isDisliked = track.videoId in state.library.dislikedIds
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = bg,
+        contentColor = Color.White,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(vertical = 12.dp)
+                    .size(width = 38.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.35f)),
+            )
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MusicArtwork(
+                    url = track.thumbnailUrl,
+                    contentDescription = track.title,
+                    modifier = Modifier
+                        .size(50.dp)
+                        .clip(RoundedCornerShape(10.dp)),
+                    iconSize = 22.dp,
+                )
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = track.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = track.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.65f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            HorizontalDivider(
+                color = Color.White.copy(alpha = 0.10f),
+                modifier = Modifier.padding(vertical = 6.dp),
+            )
+            MoreSheetRow(
+                icon = Icons.AutoMirrored.Outlined.PlaylistAdd,
+                label = stringResource(R.string.music_add_to_playlist),
+                onClick = { onDismiss(); onAddToPlaylist() },
+                testTag = "music_more_add_playlist",
+            )
+            if (track.localUri == null) {
+                MoreSheetRow(
+                    icon = when {
+                        isOffline -> Icons.Rounded.DownloadDone
+                        else -> Icons.Outlined.DownloadForOffline
+                    },
+                    label = when {
+                        isDownloading -> stringResource(R.string.music_downloading_offline)
+                        isOffline -> stringResource(R.string.music_remove_offline)
+                        else -> stringResource(R.string.music_download_offline)
+                    },
+                    onClick = { onDismiss(); onDownloadOffline() },
+                    testTag = "music_more_download",
+                )
+            }
+            MoreSheetRow(
+                icon = Icons.Outlined.Share,
+                label = stringResource(R.string.music_action_share),
+                onClick = { onDismiss(); onShare() },
+                testTag = "music_more_share",
+            )
+            MoreSheetRow(
+                icon = Icons.Outlined.GraphicEq,
+                label = stringResource(R.string.music_audio_output_fx),
+                onClick = { onDismiss(); onOpenFx() },
+                testTag = "music_more_fx",
+            )
+            MoreSheetRow(
+                icon = Icons.Outlined.Bedtime,
+                label = stringResource(R.string.music_sleep_timer),
+                onClick = { onDismiss(); onOpenSleep() },
+                testTag = "music_more_sleep",
+            )
+            MoreSheetRow(
+                icon = Icons.Outlined.Info,
+                label = stringResource(R.string.music_action_open_stats),
+                onClick = { onDismiss(); onOpenStats() },
+                testTag = "music_more_stats",
+            )
+            MoreSheetRow(
+                icon = if (isDisliked) Icons.Rounded.ThumbDown else Icons.Outlined.ThumbDown,
+                label = stringResource(if (isDisliked) R.string.music_action_disliked else R.string.music_action_dislike),
+                onClick = { onDismiss(); onToggleDislike() },
+                testTag = "music_more_dislike",
+            )
+            if (onOpenArtist != null) {
+                MoreSheetRow(
+                    icon = Icons.Outlined.Person,
+                    label = stringResource(R.string.music_artist_open),
+                    onClick = { onDismiss(); onOpenArtist() },
+                    testTag = "music_more_artist",
+                )
+            }
+            if (onOpenAlbum != null) {
+                MoreSheetRow(
+                    icon = Icons.Outlined.Album,
+                    label = stringResource(R.string.music_album_open),
+                    onClick = { onDismiss(); onOpenAlbum() },
+                    testTag = "music_more_album",
+                )
+            }
+            MoreSheetRow(
+                icon = Icons.Outlined.BlurOn,
+                label = "${stringResource(R.string.music_lyrics_blur)}: ${if (state.library.blurInactiveLyrics) "ON" else "OFF"}",
+                onClick = onToggleBlur,
+                testTag = "music_more_blur",
+            )
+            MoreSheetRow(
+                icon = Icons.Outlined.Refresh,
+                label = stringResource(R.string.music_lyrics_refresh),
+                onClick = { onDismiss(); onRefreshLyrics() },
+                testTag = "music_more_refresh_lyrics",
+            )
+        }
+    }
+}
+
+@Composable
+private fun MoreSheetRow(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.88f),
+            modifier = Modifier.size(22.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun StatsForNerdsSheet(
+    state: MusicUiState,
+    palette: ArtworkPalette,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val clipboard = LocalClipboardManager.current
+    val stats = state.streamStats
+    val diag = stats?.diagnostics ?: state.lastDiagnostics
+    var copied by remember { mutableStateOf(false) }
+    val bg = lerp(palette.deep, Color(0xFF101014), 0.78f)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = bg,
+        contentColor = Color.White,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(vertical = 12.dp)
+                    .size(width = 38.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.35f)),
+            )
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Outlined.Info, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Text(
+                        text = stringResource(R.string.music_stats_for_nerds),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                }
+                if (!diag.isNullOrBlank()) {
+                    TonalPillChip(
+                        label = stringResource(if (copied) R.string.music_stats_copied else R.string.music_stats_copy),
+                        active = copied,
+                        onClick = {
+                            clipboard.setText(AnnotatedString(diag))
+                            copied = true
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (copied) Icons.Outlined.CheckCircle else Icons.Outlined.ContentCopy,
+                                contentDescription = null,
+                                tint = if (copied) Color(0xFF121215) else Color.White,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        },
+                        testTag = "music_stats_copy_btn",
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.07f))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                StatSpecRow(stringResource(R.string.music_stats_source), stats?.sourceClient?.ifBlank { "—" } ?: "—")
+                StatSpecRow(stringResource(R.string.music_stats_codec), stats?.audioCodec ?: "—")
+                StatSpecRow(stringResource(R.string.music_stats_container), stats?.container ?: "—")
+                StatSpecRow(stringResource(R.string.music_stats_bitrate), if ((stats?.bitrateKbps ?: 0) > 0) "${stats?.bitrateKbps} kbps" else "—")
+                StatSpecRow(
+                    stringResource(R.string.music_stats_sample_rate),
+                    if ((stats?.sampleRateHz ?: 0) > 0) String.format(Locale.US, "%.1f kHz", (stats?.sampleRateHz ?: 0) / 1000f) else "—",
+                )
+                StatSpecRow(
+                    stringResource(R.string.music_stats_channels),
+                    when (stats?.channels) {
+                        1 -> stringResource(R.string.music_channel_mono)
+                        2 -> stringResource(R.string.music_channel_stereo)
+                        else -> if ((stats?.channels ?: 0) > 0) "${stats?.channels} ch" else "—"
+                    },
+                )
+                StatSpecRow(stringResource(R.string.music_stats_itag), stats?.itag?.toString() ?: "—")
+                StatSpecRow(
+                    stringResource(R.string.music_stats_loudness),
+                    stats?.loudnessDb?.let { String.format(Locale.US, "%+.1f dB", it) } ?: "—",
+                )
+                StatSpecRow(
+                    stringResource(R.string.music_stats_size),
+                    stats?.contentLengthBytes?.takeIf { it > 0L }?.let(::formatMusicBytes) ?: "—",
+                )
+                StatSpecRow(stringResource(R.string.music_stats_mode), stats?.streamMode?.ifBlank { "—" } ?: "—")
+            }
+
+            if (!diag.isNullOrBlank()) {
+                Text(
+                    text = stringResource(R.string.music_stats_diagnostics),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White.copy(alpha = 0.78f),
+                )
+                SelectionContainer {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.Black.copy(alpha = 0.42f))
+                            .padding(12.dp),
+                    ) {
+                        Text(
+                            text = diag,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            color = Color.White.copy(alpha = 0.85f),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+@Composable
+private fun StatSpecRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.60f),
+        )
+        Text(
+            text = value,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AudioFxBottomSheet(
+    state: MusicUiState,
+    vm: MusicViewModel,
+    palette: ArtworkPalette,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val bg = lerp(palette.deep, Color(0xFF101014), 0.76f)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = bg,
+        contentColor = Color.White,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(vertical = 12.dp)
+                    .size(width = 38.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.35f)),
+            )
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Outlined.Tune, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Text(
+                    text = stringResource(R.string.music_fx_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+            }
+
+            // Streaming quality
+            Text(stringResource(R.string.music_quality_title), style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.75f))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StreamingQuality.entries.forEach { q ->
+                    val labelRes = when (q) {
+                        StreamingQuality.AUTO -> R.string.music_quality_auto
+                        StreamingQuality.SAVER -> R.string.music_quality_saver
+                        StreamingQuality.HIGH -> R.string.music_quality_high
+                        StreamingQuality.WIFI_ONLY -> R.string.music_quality_wifi
+                    }
+                    TonalPillChip(
+                        label = stringResource(labelRes),
+                        active = state.library.streamingQuality == q,
+                        onClick = { vm.setStreamingQuality(q) },
+                        testTag = "music_quality_${q.name.lowercase()}",
+                    )
+                }
+            }
+
+            // Crossfade
+            Text(
+                text = "${stringResource(R.string.music_crossfade_title)}: " + if (state.library.crossfadeSec == 0) {
+                    stringResource(R.string.music_crossfade_off)
+                } else {
+                    stringResource(R.string.music_crossfade_sec, state.library.crossfadeSec)
+                },
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.White.copy(alpha = 0.75f),
+            )
+            Slider(
+                value = state.library.crossfadeSec.toFloat(),
+                onValueChange = { vm.setCrossfadeSeconds(it.roundToInt()) },
+                valueRange = 0f..12f,
+                steps = 11,
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = Color.White,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.22f),
+                ),
+            )
+
+            FxSwitchRow(
+                label = stringResource(R.string.music_gapless_label),
+                checked = state.library.gaplessEnabled,
+                onCheckedChange = vm::setGaplessEnabled,
+                testTag = "music_fx_gapless_switch",
+            )
+            FxSwitchRow(
+                label = stringResource(R.string.music_normalize_volume),
+                checked = state.library.normalizeVolumeEnabled,
+                onCheckedChange = vm::setNormalizeVolume,
+                testTag = "music_fx_normalize_switch",
+            )
+            FxSwitchRow(
+                label = stringResource(R.string.music_skip_silence),
+                checked = state.library.skipSilenceEnabled,
+                onCheckedChange = vm::setSkipSilence,
+                testTag = "music_fx_skip_silence_switch",
+            )
+
+            // Speed / pitch presets
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AudioFxPreset.entries.forEach { preset ->
+                    val labelRes = when (preset) {
+                        AudioFxPreset.NORMAL -> R.string.music_speed_normal
+                        AudioFxPreset.SLOWED -> R.string.music_speed_slowed
+                        AudioFxPreset.SPED_UP -> R.string.music_speed_spedup
+                        AudioFxPreset.NIGHTCORE -> R.string.music_speed_nightcore
+                        AudioFxPreset.DAYCORE -> R.string.music_speed_daycore
+                    }
+                    TonalPillChip(
+                        label = stringResource(labelRes),
+                        active = state.fxPreset == preset,
+                        onClick = { vm.setFxPreset(preset) },
+                        testTag = "music_fx_preset_${preset.name.lowercase()}",
+                    )
+                }
+            }
+
+            // Equalizer
+            FxSwitchRow(
+                label = stringResource(R.string.music_eq_enable),
+                checked = state.eqEnabled,
+                onCheckedChange = vm::setEqEnabled,
+                testTag = "music_eq_enable_switch",
+            )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                EqPreset.entries.forEach { preset ->
+                    val labelRes = when (preset) {
+                        EqPreset.FLAT -> R.string.music_eq_flat
+                        EqPreset.BASS_BOOST -> R.string.music_eq_bass
+                        EqPreset.VOCAL -> R.string.music_eq_vocal
+                        EqPreset.POP -> R.string.music_eq_pop
+                        EqPreset.ROCK -> R.string.music_eq_rock
+                        EqPreset.ELECTRONIC -> R.string.music_eq_electronic
+                    }
+                    TonalPillChip(
+                        label = stringResource(labelRes),
+                        active = state.eqEnabled && state.eqPreset == preset,
+                        onClick = { vm.setEqPreset(preset) },
+                        testTag = "music_eq_preset_${preset.name.lowercase()}",
+                    )
+                }
+            }
+
+            state.eqBandLevels.forEachIndexed { idx, gain ->
+                val freq = state.eqBandFreqsHz.getOrElse(idx) { 0 }
+                val freqLabel = if (freq >= 1000) "${freq / 1000} kHz" else "$freq Hz"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = freqLabel,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        color = Color.White.copy(alpha = 0.72f),
+                        modifier = Modifier.width(52.dp),
+                    )
+                    Slider(
+                        value = gain.toFloat(),
+                        onValueChange = { vm.setEqBandLevel(idx, it.roundToInt()) },
+                        valueRange = -12f..12f,
+                        enabled = state.eqEnabled,
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = Color.White,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.20f),
+                        ),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = String.format(Locale.US, "%+d", gain),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        color = Color.White,
+                        modifier = Modifier.width(28.dp),
+                        textAlign = TextAlign.End,
+                    )
+                }
+            }
+
+            Text(
+                text = "${stringResource(R.string.music_bass_boost)}: ${state.bassBoostStrength / 10}%",
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.White.copy(alpha = 0.75f),
+            )
+            Slider(
+                value = state.bassBoostStrength.toFloat(),
+                onValueChange = { vm.setBassBoost(it.roundToInt()) },
+                valueRange = 0f..1000f,
+                enabled = state.eqEnabled,
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = Color.White,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.20f),
+                ),
+            )
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+@Composable
+private fun FxSwitchRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable { onCheckedChange(!checked) },
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = label, style = MaterialTheme.typography.bodyMedium, color = Color.White)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color(0xFF121215),
+                checkedTrackColor = Color.White,
+                uncheckedThumbColor = Color.White.copy(alpha = 0.8f),
+                uncheckedTrackColor = Color.White.copy(alpha = 0.16f),
+            ),
+            modifier = Modifier.testTag(testTag),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SleepTimerBottomSheet(
+    state: MusicUiState,
+    vm: MusicViewModel,
+    palette: ArtworkPalette,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val bg = lerp(palette.deep, Color(0xFF101014), 0.76f)
+    val presets = listOf(10, 15, 30, 45, 60, 90)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = bg,
+        contentColor = Color.White,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(vertical = 12.dp)
+                    .size(width = 38.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.35f)),
+            )
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(bottom = 4.dp),
+            ) {
+                Icon(Icons.Outlined.Bedtime, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Text(
+                    text = stringResource(R.string.music_sleep_timer),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+            }
+            Text(
+                text = stringResource(R.string.music_sleep_fade_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.60f),
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+            SleepOptionRow(
+                label = stringResource(R.string.music_sleep_off),
+                selected = state.sleepTimerRemainingMs <= 0L && !state.sleepAtEndOfTrack,
+                onClick = { vm.setSleepTimerMinutes(0); onDismiss() },
+            )
+            SleepOptionRow(
+                label = stringResource(R.string.music_sleep_end_track),
+                selected = state.sleepAtEndOfTrack,
+                onClick = { vm.setSleepAtEndOfTrack(); onDismiss() },
+            )
+            presets.forEach { mins ->
+                SleepOptionRow(
+                    label = stringResource(R.string.music_sleep_minutes, mins),
+                    selected = false,
+                    onClick = { vm.setSleepTimerMinutes(mins); onDismiss() },
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+@Composable
+private fun SleepOptionRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = label, style = MaterialTheme.typography.bodyLarge, color = Color.White)
+        if (selected) {
+            Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+internal fun formatAudioSpecLine(stats: StreamStats?, stereoLabel: String, monoLabel: String): String {
+    if (stats == null) return ""
+    val parts = mutableListOf<String>()
+    val codecPretty = when {
+        !stats.audioCodec.isNullOrBlank() -> stats.audioCodec.replaceFirstChar {
+            if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString()
+        }
+        !stats.container.isNullOrBlank() -> stats.container
+        else -> null
+    }
+    if (codecPretty != null && stats.sourceClient != "FAILED") parts.add(codecPretty)
+    if (stats.sampleRateHz > 0) {
+        parts.add(String.format(Locale.US, "%.1f kHz", stats.sampleRateHz / 1000f))
+    }
+    if (stats.bitrateKbps > 0) {
+        parts.add("${stats.bitrateKbps} kbps")
+    }
+    when (stats.channels) {
+        1 -> parts.add(monoLabel)
+        2 -> parts.add(stereoLabel)
+        else -> if (stats.channels > 2) parts.add("${stats.channels}ch")
+    }
+    return parts.joinToString(" · ")
+}
+
+internal fun formatMusicTime(ms: Long): String {
+    val totalSec = (ms.coerceAtLeast(0L) / 1000L)
+    val mins = totalSec / 60L
+    val secs = totalSec % 60L
+    return String.format(Locale.US, "%d:%02d", mins, secs)
+}
+
+internal fun formatMusicBytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 B"
+    val kb = bytes / 1024.0
+    val mb = kb / 1024.0
+    return when {
+        mb >= 1.0 -> String.format(Locale.US, "%.2f MB", mb)
+        kb >= 1.0 -> String.format(Locale.US, "%.0f KB", kb)
+        else -> "$bytes B"
+    }
+}

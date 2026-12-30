@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Pengelola sesi login YouTube Music lokal berbasis AndroidKeystoreSealer: nyimpen cookie terenkripsi di filesDir/music_auth.enc (tanpa teks polos), bikin header Authorization SAPISIDHASH pakai SHA-1, plus bersihin cookie WebView waktu keluar akun.
+ * Pengelola sesi login YouTube Music lokal berbasis AndroidKeystoreSealer: nyimpen cookie, dataSyncId (Brand Account), dan visitorData secara terenkripsi di filesDir/music_auth.enc, bikin header Authorization SAPISIDHASH, plus bersihin cookie WebView pas keluar akun.
  */
 
 import android.content.Context
@@ -26,13 +26,42 @@ data class MusicAuthSession(
     val accountHandle: String? = null,
     val avatarUrl: String? = null,
     val dataSyncId: String? = null,
+    val visitorData: String? = null,
 ) {
+    private fun sha1Hex(input: String): String {
+        val digest = MessageDigest.getInstance("SHA-1").digest(input.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun findCookieVal(name: String): String? {
+        for (part in cookie.split(";")) {
+            val idx = part.indexOf('=')
+            if (idx > 0 && part.substring(0, idx).trim() == name) {
+                return part.substring(idx + 1).trim().takeIf { it.isNotEmpty() }
+            }
+        }
+        return null
+    }
+
     fun buildSapisidHash(origin: String = "https://music.youtube.com"): String {
         val ts = System.currentTimeMillis() / 1000L
-        val raw = "$ts $sapisid $origin"
-        val digest = MessageDigest.getInstance("SHA-1").digest(raw.toByteArray(Charsets.UTF_8))
-        val hex = digest.joinToString("") { "%02x".format(it) }
-        return "SAPISIDHASH ${ts}_$hex"
+        val parts = mutableListOf<String>()
+        val mainSap = findCookieVal("SAPISID")
+        val oneP = findCookieVal("__Secure-1PAPISID")
+        val threeP = findCookieVal("__Secure-3PAPISID")
+        if (mainSap != null) {
+            parts.add("SAPISIDHASH ${ts}_${sha1Hex("$ts $mainSap $origin")}")
+        }
+        if (oneP != null) {
+            parts.add("SAPISID1PHASH ${ts}_${sha1Hex("$ts $oneP $origin")}")
+        }
+        if (threeP != null) {
+            parts.add("SAPISID3PHASH ${ts}_${sha1Hex("$ts $threeP $origin")}")
+        }
+        if (parts.isEmpty() && sapisid.isNotBlank()) {
+            parts.add("SAPISIDHASH ${ts}_${sha1Hex("$ts $sapisid $origin")}")
+        }
+        return parts.joinToString(" ")
     }
 
     fun toAuthHeaders(origin: String = "https://music.youtube.com"): Map<String, String> = buildMap {
@@ -40,8 +69,16 @@ data class MusicAuthSession(
         put("Authorization", buildSapisidHash(origin))
         put("X-Origin", origin)
         put("X-Goog-AuthUser", authUser)
+        put("X-Goog-Api-Format-Version", "2")
         if (!dataSyncId.isNullOrBlank()) {
-            put("X-Goog-PageId", dataSyncId)
+            val parts = dataSyncId.split("||")
+            // Only send X-Goog-PageId for a real delegated Brand Account ("DELEGATED_ID||PRIMARY_ID")
+            if (parts.size >= 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                put("X-Goog-PageId", parts[0].trim())
+            }
+        }
+        if (!visitorData.isNullOrBlank()) {
+            put("X-Goog-Visitor-Id", visitorData)
         }
     }
 }
@@ -68,6 +105,7 @@ class MusicAuthManager(private val context: Context) {
                 accountHandle = json.optString("accountHandle").takeIf { it.isNotBlank() && it != "null" },
                 avatarUrl = json.optString("avatarUrl").takeIf { it.isNotBlank() && it != "null" },
                 dataSyncId = json.optString("dataSyncId").takeIf { it.isNotBlank() && it != "null" },
+                visitorData = json.optString("visitorData").takeIf { it.isNotBlank() && it != "null" },
             )
         }.getOrNull()
     }
@@ -82,6 +120,7 @@ class MusicAuthManager(private val context: Context) {
                 put("accountHandle", session.accountHandle ?: JSONObject.NULL)
                 put("avatarUrl", session.avatarUrl ?: JSONObject.NULL)
                 put("dataSyncId", session.dataSyncId ?: JSONObject.NULL)
+                put("visitorData", session.visitorData ?: JSONObject.NULL)
             }
             val sealed = sealer.seal(json.toString().toByteArray(Charsets.UTF_8), aad)
             val tmp = File(context.filesDir, "music_auth.enc.tmp")
@@ -105,14 +144,18 @@ class MusicAuthManager(private val context: Context) {
         }
     }
 
-    fun extractSessionFromWebView(url: String? = "https://music.youtube.com"): MusicAuthSession? {
+    fun extractSessionFromWebView(
+        url: String? = "https://music.youtube.com",
+        dataSyncId: String? = null,
+        visitorData: String? = null,
+    ): MusicAuthSession? {
         val cm = CookieManager.getInstance()
         val rawMusic = cm.getCookie("https://music.youtube.com").orEmpty()
         val rawYt = cm.getCookie("https://www.youtube.com").orEmpty()
         val rawMobileYt = cm.getCookie("https://m.youtube.com").orEmpty()
-        val rawAccounts = cm.getCookie("https://accounts.google.com").orEmpty()
-        val rawUrl = url?.let { cm.getCookie(it) }.orEmpty()
-        val merged = mergeCookies(rawAccounts, rawYt, rawMobileYt, rawMusic, rawUrl)
+        val rawUrl = url?.takeIf { it.contains("youtube.com", ignoreCase = true) }?.let { cm.getCookie(it) }.orEmpty()
+        // Never leak accounts.google.com cookies (LSID/GAPS/SMSV) into YouTube InnerTube headers
+        val merged = mergeCookies(rawYt, rawMobileYt, rawMusic, rawUrl)
         if (merged.isBlank()) return null
         val sapisid = findCookieValue(merged, "SAPISID")
             ?: findCookieValue(merged, "__Secure-3PAPISID")
@@ -125,6 +168,8 @@ class MusicAuthManager(private val context: Context) {
             cookie = merged,
             sapisid = sapisid,
             authUser = authUser,
+            dataSyncId = dataSyncId?.takeIf { it.isNotBlank() && it != "null" },
+            visitorData = visitorData?.takeIf { it.isNotBlank() && it != "null" },
         )
     }
 

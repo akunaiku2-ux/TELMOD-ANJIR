@@ -6,14 +6,12 @@
 package com.example.music
 
 /**
- * Sheet login WebView YouTube Music bawaan Android, sheet profil akun terenkripsi Android Keystore, serta WebViewAudioBridge tersembunyi pakai layer software yang muat music.youtube.com langsung biar aman dari cek bot tanpa boros GPU/rendernode.
+ * Sheet login WebView bawaan Android KHUSUS untuk sesi akun Google YouTube Music (dilengkapi tombol manual "Selesai / Gunakan Sesi" plus ekstraksi dataSyncId & visitorData dari ytcfg) dan sheet profil akun terenkripsi Android Keystore; nol WebView buat pemutaran audio.
  */
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
-import android.view.View
 import android.webkit.CookieManager
-import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -55,7 +53,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +60,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -73,9 +69,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
+import org.json.JSONObject
+import org.json.JSONTokener
 
 private const val YTM_LOGIN_URL =
     "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F"
+
+private const val EXTRACT_YTCFG_JS =
+    """(function(){try{var c=(window.ytcfg&&window.ytcfg.data_)||{};return JSON.stringify({ds:c.DATASYNC_ID||c.DELEGATED_SESSION_ID||'',vd:c.VISITOR_DATA||''});}catch(e){return '{}';}})();"""
 
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -88,6 +89,57 @@ fun MusicLoginWebViewSheet(
     var progress by remember { mutableIntStateOf(0) }
     var captured by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var manualError by remember { mutableStateOf<String?>(null) }
+    val missingMsg = stringResource(R.string.music_auth_manual_missing)
+
+    fun tryCaptureFromWebView(
+        wv: WebView?,
+        url: String?,
+        showMissingIfAbsent: Boolean,
+        allowRetry: Boolean = false,
+    ) {
+        if (captured) return
+        val targetUrl = url ?: wv?.url ?: "https://music.youtube.com"
+        CookieManager.getInstance().flush()
+        if (wv != null) {
+            wv.evaluateJavascript(EXTRACT_YTCFG_JS) { raw ->
+                val unwrapped = raw?.let {
+                    runCatching { JSONTokener(it).nextValue() }.getOrNull()
+                }
+                val json = when (unwrapped) {
+                    is JSONObject -> unwrapped
+                    is String -> runCatching { JSONObject(unwrapped) }.getOrNull()
+                    else -> null
+                }
+                val ds = json?.optString("ds")?.takeIf { it.isNotBlank() && it != "null" }
+                val vd = json?.optString("vd")?.takeIf { it.isNotBlank() && it != "null" }
+                val sess = authManager.extractSessionFromWebView(targetUrl, dataSyncId = ds, visitorData = vd)
+                if (sess != null && allowRetry && ds.isNullOrBlank() && vd.isNullOrBlank() && targetUrl.contains("music.youtube.com")) {
+                    // Wait briefly once so window.ytcfg.data_ finishes hydrating on initial redirect.
+                    wv.postDelayed({
+                        tryCaptureFromWebView(wv, wv.url ?: targetUrl, showMissingIfAbsent = false, allowRetry = false)
+                    }, 700L)
+                    return@evaluateJavascript
+                }
+                if (sess != null && !captured) {
+                    captured = true
+                    manualError = null
+                    onCapturedSession(sess)
+                } else if (showMissingIfAbsent) {
+                    manualError = missingMsg
+                }
+            }
+        } else {
+            val sess = authManager.extractSessionFromWebView(targetUrl)
+            if (sess != null && !captured) {
+                captured = true
+                manualError = null
+                onCapturedSession(sess)
+            } else if (showMissingIfAbsent) {
+                manualError = missingMsg
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -142,6 +194,21 @@ fun MusicLoginWebViewSheet(
                 )
             }
 
+            manualError?.let { msg ->
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
             AndroidView(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 factory = { ctx ->
@@ -153,7 +220,7 @@ fun MusicLoginWebViewSheet(
                         settings.domStorageEnabled = true
                         settings.databaseEnabled = true
                         settings.userAgentString =
-                            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36"
                         webChromeClient = object : WebChromeClient() {
                             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                 progress = newProgress
@@ -166,25 +233,19 @@ fun MusicLoginWebViewSheet(
                                 super.onPageStarted(view, url, favicon)
                                 if (!captured && url != null && url.contains("music.youtube.com")) {
                                     CookieManager.getInstance().flush()
-                                    val sess = authManager.extractSessionFromWebView(url)
-                                    if (sess != null) {
-                                        captured = true
-                                        onCapturedSession(sess)
+                                    if (authManager.extractSessionFromWebView(url) != null) {
+                                        manualError = null
                                     }
                                 }
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 super.onPageFinished(view, url)
-                                if (!captured && url != null && (url.contains("music.youtube.com") || url.contains("myaccount.google.com"))) {
-                                    CookieManager.getInstance().flush()
-                                    val sess = authManager.extractSessionFromWebView(url)
-                                    if (sess != null) {
-                                        captured = true
-                                        onCapturedSession(sess)
-                                    }
+                                if (!captured && url != null && url.contains("music.youtube.com")) {
+                                    tryCaptureFromWebView(view, url, showMissingIfAbsent = false, allowRetry = true)
                                 }
                             }
+
                             override fun onRenderProcessGone(
                                 view: WebView?,
                                 detail: RenderProcessGoneDetail?,
@@ -199,6 +260,32 @@ fun MusicLoginWebViewSheet(
                     wv.destroy()
                 },
             )
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("music_login_cancel_button"),
+                    ) {
+                        Text(stringResource(R.string.action_cancel))
+                    }
+                    Button(
+                        onClick = { tryCaptureFromWebView(webViewRef, webViewRef?.url, showMissingIfAbsent = true) },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("music_login_done_manual_button"),
+                    ) {
+                        Icon(Icons.Outlined.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.music_auth_done_manual), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
         }
     }
 }
@@ -268,7 +355,7 @@ fun MusicAccountSheet(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 text = if (account.isSignedIn) {
-                                    account.displayName ?: "YouTube Music"
+                                    account.displayName ?: stringResource(R.string.nav_music)
                                 } else {
                                     stringResource(R.string.music_account_guest)
                                 },
@@ -335,228 +422,4 @@ fun MusicAccountSheet(
             }
         }
     }
-}
-
-/**
- * Authenticated hidden YouTube Music WebView audio engine.
- * Loads https://music.youtube.com/watch?v=<id> directly inside Chromium so Google's
- * own JS solves BotGuard/poToken/signatureCipher/n-challenge natively using the user's
- * signed-in cookies, avoiding Error 150 embed blocks on VEVO/label tracks like Sunflower.
- */
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-fun WebViewAudioBridge(
-    videoId: String?,
-    isPlaying: Boolean,
-    playbackRate: Float = 1.0f,
-    commandSeq: Int,
-    seekTargetMs: Long,
-    onProgress: (positionMs: Long, durationMs: Long, playing: Boolean, buffering: Boolean) -> Unit,
-    onEnded: () -> Unit,
-    onError: (String) -> Unit,
-    onStreamIntercepted: (url: String, userAgent: String, headers: Map<String, String>) -> Unit = { _, _, _ -> },
-) {
-    val activeVideo = videoId?.replace(Regex("[^A-Za-z0-9_-]"), "")?.takeIf { it.isNotBlank() } ?: return
-    val watchUrl = remember(activeVideo) { "https://music.youtube.com/watch?v=$activeVideo" }
-    var webView by remember { mutableStateOf<WebView?>(null) }
-    var lastInterceptedFor by remember { mutableStateOf<String?>(null) }
-
-    val injectorJs = remember(activeVideo, playbackRate) {
-        """
-        (function() {
-          if (window.__vmTimer) clearInterval(window.__vmTimer);
-          window.__vmDesiredPlay = ${if (isPlaying) "true" else "false"};
-          window.__vmRate = $playbackRate;
-          window.__vmEndedSent = false;
-          function attach() {
-            var v = document.querySelector('video');
-            if (!v) return false;
-            try {
-              if (!window.__vmHooked || window.__vmVideoEl !== v) {
-                window.__vmHooked = true;
-                window.__vmVideoEl = v;
-                v.addEventListener('ended', function() {
-                  if (!window.__vmEndedSent) {
-                    window.__vmEndedSent = true;
-                    if (window.VaultMusic) window.VaultMusic.onEnded();
-                  }
-                });
-                v.addEventListener('error', function() {
-                  if (window.VaultMusic && v.error) {
-                    window.VaultMusic.onError('WebView media error ' + v.error.code);
-                  }
-                });
-              }
-              v.muted = false;
-              v.volume = 1.0;
-              if (Math.abs((v.playbackRate || 1) - window.__vmRate) > 0.01) {
-                v.playbackRate = window.__vmRate;
-              }
-              if (window.__vmDesiredPlay && v.paused && !v.ended) {
-                var p = v.play();
-                if (p && p.catch) p.catch(function(){});
-              }
-              var dur = isFinite(v.duration) && v.duration > 0 ? Math.floor(v.duration * 1000) : 0;
-              var pos = isFinite(v.currentTime) && v.currentTime >= 0 ? Math.floor(v.currentTime * 1000) : 0;
-              var buffering = v.readyState < 3 && !v.paused;
-              var playing = !v.paused && !v.ended && v.readyState >= 2;
-              if (window.VaultMusic) window.VaultMusic.onTick(pos, dur, playing, buffering);
-              return true;
-            } catch (e) {
-              return false;
-            }
-          }
-          // Try clicking play button fallback if SPA blocks initial autoplay
-          function nudgePlayButton() {
-            var btn = document.querySelector('ytmusic-player-bar #play-pause-button, .play-pause-button');
-            if (btn && window.__vmDesiredPlay) {
-              var v = document.querySelector('video');
-              if (v && v.paused && v.readyState >= 1) {
-                try { btn.click(); } catch (e) {}
-              }
-            }
-          }
-          attach();
-          var ticks = 0;
-          window.__vmTimer = setInterval(function() {
-            ticks++;
-            attach();
-            if (ticks === 4 || ticks === 10) nudgePlayButton();
-          }, 400);
-        })();
-        """.trimIndent()
-    }
-
-    LaunchedEffect(isPlaying, commandSeq) {
-        val wv = webView ?: return@LaunchedEffect
-        val js = if (isPlaying) {
-            "window.__vmDesiredPlay=true;(function(){var v=document.querySelector('video');if(v){v.muted=false;var p=v.play();if(p&&p.catch)p.catch(function(){});}})();"
-        } else {
-            "window.__vmDesiredPlay=false;(function(){var v=document.querySelector('video');if(v)v.pause();})();"
-        }
-        wv.evaluateJavascript(js, null)
-    }
-
-    LaunchedEffect(playbackRate) {
-        val wv = webView ?: return@LaunchedEffect
-        wv.evaluateJavascript(
-            "window.__vmRate=$playbackRate;(function(){var v=document.querySelector('video');if(v)v.playbackRate=$playbackRate;})();",
-            null,
-        )
-    }
-
-    LaunchedEffect(seekTargetMs, commandSeq) {
-        if (seekTargetMs >= 0L) {
-            webView?.evaluateJavascript(
-                "(function(){var v=document.querySelector('video');if(v)v.currentTime=${seekTargetMs / 1000.0};})();",
-                null,
-            )
-        }
-    }
-
-    AndroidView(
-        modifier = Modifier.size(16.dp).alpha(0.01f),
-        factory = { ctx ->
-            val mobileUa =
-                "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-            WebView(ctx).apply {
-                setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-                val cm = CookieManager.getInstance()
-                cm.setAcceptCookie(true)
-                cm.setAcceptThirdPartyCookies(this, true)
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.mediaPlaybackRequiresUserGesture = false
-                settings.userAgentString = mobileUa
-                addJavascriptInterface(
-                    object {
-                        @JavascriptInterface
-                        fun onTick(posMs: Long, durMs: Long, playing: Boolean, buffering: Boolean) {
-                            post { onProgress(posMs, durMs, playing, buffering) }
-                        }
-
-                        @JavascriptInterface
-                        fun onEnded() {
-                            post { onEnded() }
-                        }
-
-                        @JavascriptInterface
-                        fun onError(msg: String) {
-                            post { onError(msg) }
-                        }
-                    },
-                    "VaultMusic",
-                )
-                webViewClient = object : WebViewClient() {
-                    override fun shouldInterceptRequest(
-                        view: WebView?,
-                        request: WebResourceRequest?,
-                    ): android.webkit.WebResourceResponse? {
-                        val reqUrl = request?.url?.toString().orEmpty()
-                        val curVid = view?.tag as? String
-                        if (
-                            curVid != null &&
-                            lastInterceptedFor != curVid &&
-                            reqUrl.contains("googlevideo.com/videoplayback") &&
-                            reqUrl.contains("mime=audio")
-                        ) {
-                            lastInterceptedFor = curVid
-                            val hdrs = buildMap {
-                                request?.requestHeaders?.forEach { (k, v) ->
-                                    if (k.equals("Referer", true) || k.equals("Origin", true) || k.equals("Cookie", true)) {
-                                        put(k, v)
-                                    }
-                                }
-                                if (!containsKey("Origin")) put("Origin", "https://music.youtube.com")
-                                if (!containsKey("Referer")) put("Referer", "https://music.youtube.com/")
-                                CookieManager.getInstance().getCookie("https://music.youtube.com")
-                                    ?.takeIf { it.isNotBlank() }
-                                    ?.let { put("Cookie", it) }
-                            }
-                            post { onStreamIntercepted(reqUrl, mobileUa, hdrs) }
-                        }
-                        return super.shouldInterceptRequest(view, request)
-                    }
-
-                    override fun onPageFinished(view: WebView?, url: String?) {
-                        super.onPageFinished(view, url)
-                        if (url?.contains("music.youtube.com") == true) {
-                            view?.evaluateJavascript(injectorJs, null)
-                        }
-                    }
-
-                    override fun onRenderProcessGone(
-                        view: WebView?,
-                        detail: RenderProcessGoneDetail?,
-                    ): Boolean {
-                        post { onError("WebView renderer restarted") }
-                        return true
-                    }
-                }
-                tag = activeVideo
-                loadUrl(watchUrl)
-                webView = this
-            }
-        },
-        update = { wv ->
-            if (wv.tag != activeVideo) {
-                wv.tag = activeVideo
-                lastInterceptedFor = null
-                wv.evaluateJavascript("if (window.__vmTimer) clearInterval(window.__vmTimer);", null)
-                wv.loadUrl(watchUrl)
-            }
-        },
-        onRelease = { wv ->
-            runCatching {
-                wv.evaluateJavascript(
-                    "if (window.__vmTimer) clearInterval(window.__vmTimer); var v=document.querySelector('video'); if(v) v.pause();",
-                    null,
-                )
-                wv.stopLoading()
-                wv.removeJavascriptInterface("VaultMusic")
-                wv.destroy()
-            }
-            if (webView === wv) webView = null
-        },
-    )
 }

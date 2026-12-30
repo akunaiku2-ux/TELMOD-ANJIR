@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Penyimpanan atomik JSON lokal (filesDir/music_library.json) buat lagu disukai, playlist kustom, riwayat putar, statistik play count, peta file offline, dan memori FX/EQ per lagu biar settingan speed/bass tiap lagu nggak hilang.
+ * Penyimpanan atomik JSON lokal (filesDir/music_library.json) buat lagu disukai/dislike, playlist kustom, ekspor/impor JSON & M3U, riwayat pencarian, offset lirik, kualitas streaming, crossfade, preferensi layout pemutar Classic/Centered, koleksi akun tersinkron, serta memori FX/EQ 5-band kustom per lagu dengan ekstensi file offline sesuai MIME.
  */
 
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +25,14 @@ class MusicLibraryStore(private val filesDir: File) {
         runCatching {
             val root = JSONObject(libraryFile.readText())
             val liked = root.optJSONArray("liked")?.toTrackList().orEmpty()
+            val dislikedIds = buildSet {
+                val arr = root.optJSONArray("dislikedIds")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        arr.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+                    }
+                }
+            }
             val history = root.optJSONArray("history")?.toTrackList().orEmpty()
             val playlists = root.optJSONArray("playlists")?.let { arr ->
                 buildList {
@@ -58,16 +66,74 @@ class MusicLibraryStore(private val filesDir: File) {
                     val fxObj = obj.optJSONObject(k) ?: return@forEach
                     val fx = runCatching { AudioFxPreset.valueOf(fxObj.optString("fx")) }.getOrDefault(AudioFxPreset.NORMAL)
                     val eq = runCatching { EqPreset.valueOf(fxObj.optString("eq")) }.getOrDefault(EqPreset.FLAT)
-                    trackFx[k] = TrackFxMemory(fxPreset = fx, eqPreset = eq)
+                    val customBands = fxObj.optJSONArray("bands")?.let { arr ->
+                        List(arr.length()) { idx -> arr.optInt(idx, 0).coerceIn(-12, 12) }
+                    }?.takeIf { it.isNotEmpty() }
+                    val bass = if (fxObj.has("bass") && !fxObj.isNull("bass")) {
+                        fxObj.optInt("bass", 0).coerceIn(0, 1000)
+                    } else {
+                        null
+                    }
+                    trackFx[k] = TrackFxMemory(
+                        fxPreset = fx,
+                        eqPreset = eq,
+                        customBandLevels = customBands,
+                        bassBoostStrength = bass,
+                    )
                 }
             }
+            val searchHistory = buildList {
+                val arr = root.optJSONArray("searchHistory")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        arr.optString(i).trim().takeIf { it.isNotEmpty() }?.let(::add)
+                    }
+                }
+            }
+            val lyricOffsets = mutableMapOf<String, Long>()
+            root.optJSONObject("lyricOffsets")?.let { obj ->
+                obj.keys().forEach { k -> lyricOffsets[k] = obj.optLong(k, 0L) }
+            }
+            val quality = runCatching {
+                StreamingQuality.valueOf(root.optString("streamingQuality", StreamingQuality.AUTO.name))
+            }.getOrDefault(StreamingQuality.AUTO)
+            val crossfade = root.optInt("crossfadeSec", 0).coerceIn(0, 12)
+            val gapless = root.optBoolean("gaplessEnabled", true)
+            val romanize = root.optBoolean("romanizeLyrics", false)
+            val blur = root.optBoolean("blurInactiveLyrics", true)
+            val normalizeVol = root.optBoolean("normalizeVolumeEnabled", true)
+            val skipSilence = root.optBoolean("skipSilenceEnabled", false)
+            val playerLayout = runCatching {
+                PlayerLayoutStyle.valueOf(root.optString("playerLayout", PlayerLayoutStyle.CLASSIC.name))
+            }.getOrDefault(PlayerLayoutStyle.CLASSIC)
+
+            val syncedPlaylists = root.optJSONArray("syncedAccountPlaylists")?.toBrowseItemList().orEmpty()
+            val syncedAlbums = root.optJSONArray("syncedAlbums")?.toBrowseItemList().orEmpty()
+            val syncedArtists = root.optJSONArray("syncedArtists")?.toBrowseItemList().orEmpty()
+            val syncedHistory = root.optJSONArray("syncedHistory")?.toTrackList().orEmpty()
+
             MusicLibrarySnapshot(
                 likedTracks = liked,
+                dislikedIds = dislikedIds,
                 playlists = playlists,
                 history = history,
                 playCounts = playCounts,
                 offlinePaths = offlinePaths,
                 trackFx = trackFx,
+                searchHistory = searchHistory,
+                lyricOffsets = lyricOffsets,
+                streamingQuality = quality,
+                crossfadeSec = crossfade,
+                gaplessEnabled = gapless,
+                romanizeLyrics = romanize,
+                blurInactiveLyrics = blur,
+                normalizeVolumeEnabled = normalizeVol,
+                skipSilenceEnabled = skipSilence,
+                playerLayout = playerLayout,
+                syncedAccountPlaylists = syncedPlaylists,
+                syncedAlbums = syncedAlbums,
+                syncedArtists = syncedArtists,
+                syncedHistory = syncedHistory,
             )
         }.getOrDefault(MusicLibrarySnapshot())
     }
@@ -76,7 +142,8 @@ class MusicLibraryStore(private val filesDir: File) {
         runCatching {
             val root = JSONObject().apply {
                 put("liked", snapshot.likedTracks.toJsonArray())
-                put("history", snapshot.history.take(80).toJsonArray())
+                put("dislikedIds", JSONArray().apply { snapshot.dislikedIds.forEach(::put) })
+                put("history", snapshot.history.take(100).toJsonArray())
                 put(
                     "playlists",
                     JSONArray().apply {
@@ -113,22 +180,165 @@ class MusicLibraryStore(private val filesDir: File) {
                                 JSONObject().apply {
                                     put("fx", mem.fxPreset.name)
                                     put("eq", mem.eqPreset.name)
+                                    if (mem.customBandLevels != null) {
+                                        put("bands", JSONArray().apply { mem.customBandLevels.forEach(::put) })
+                                    }
+                                    if (mem.bassBoostStrength != null) {
+                                        put("bass", mem.bassBoostStrength)
+                                    }
                                 },
                             )
                         }
                     },
                 )
+                put("searchHistory", JSONArray().apply { snapshot.searchHistory.take(20).forEach(::put) })
+                put(
+                    "lyricOffsets",
+                    JSONObject().apply {
+                        snapshot.lyricOffsets.forEach { (k, v) -> put(k, v) }
+                    },
+                )
+                put("streamingQuality", snapshot.streamingQuality.name)
+                put("crossfadeSec", snapshot.crossfadeSec.coerceIn(0, 12))
+                put("gaplessEnabled", snapshot.gaplessEnabled)
+                put("romanizeLyrics", snapshot.romanizeLyrics)
+                put("blurInactiveLyrics", snapshot.blurInactiveLyrics)
+                put("normalizeVolumeEnabled", snapshot.normalizeVolumeEnabled)
+                put("skipSilenceEnabled", snapshot.skipSilenceEnabled)
+                put("playerLayout", snapshot.playerLayout.name)
+                put("syncedAccountPlaylists", snapshot.syncedAccountPlaylists.toBrowseJsonArray())
+                put("syncedAlbums", snapshot.syncedAlbums.toBrowseJsonArray())
+                put("syncedArtists", snapshot.syncedArtists.toBrowseJsonArray())
+                put("syncedHistory", snapshot.syncedHistory.take(100).toJsonArray())
             }
             val tmp = File(filesDir, "music_library.json.tmp")
             tmp.writeText(root.toString())
             if (libraryFile.exists()) libraryFile.delete()
-            tmp.renameTo(libraryFile)
+            if (!tmp.renameTo(libraryFile)) {
+                tmp.copyTo(libraryFile, overwrite = true)
+                tmp.delete()
+            }
         }
     }
 
-    fun offlineFileFor(videoId: String): File {
+    suspend fun cleanupOrphanedParts(): Long = withContext(Dispatchers.IO) {
+        offlineDir.listFiles()?.forEach { f ->
+            if (f.name.endsWith(".part") || f.length() < 1024L) {
+                runCatching { f.delete() }
+            }
+        }
+        offlineTotalBytes()
+    }
+
+    fun offlineTotalBytes(): Long =
+        offlineDir.listFiles()?.filter { !it.name.endsWith(".part") }?.sumOf { it.length() } ?: 0L
+
+    fun offlineFileFor(videoId: String, mimeType: String = "audio/mp4"): File {
         val safe = videoId.replace(Regex("[^A-Za-z0-9_-]"), "_")
-        return File(offlineDir, "$safe.m4a")
+        val ext = extensionForMime(mimeType)
+        return File(offlineDir, "$safe.$ext")
+    }
+
+    fun extensionForMime(mimeType: String): String {
+        val m = mimeType.lowercase()
+        return when {
+            m.contains("webm") || m.contains("opus") -> "webm"
+            m.contains("ogg") || m.contains("vorbis") -> "ogg"
+            m.contains("mpeg") || m.contains("mp3") -> "mp3"
+            m.contains("flac") -> "flac"
+            m.contains("mp4") || m.contains("m4a") || m.contains("aac") -> "m4a"
+            else -> "m4a"
+        }
+    }
+
+    fun exportPlaylistJson(playlist: MusicPlaylist): String =
+        JSONObject().apply {
+            put("format", "vaultline_playlist_v1")
+            put("id", playlist.id)
+            put("name", playlist.name)
+            put("createdAtMs", playlist.createdAtMs)
+            put("tracks", playlist.tracks.toJsonArray())
+        }.toString(2)
+
+    fun exportPlaylistM3u(playlist: MusicPlaylist): String = buildString {
+        appendLine("#EXTM3U")
+        appendLine("#PLAYLIST:${playlist.name}")
+        for (t in playlist.tracks) {
+            val sec = (t.durationMs / 1000L).coerceAtLeast(-1L)
+            val label = if (t.artist.isNotBlank()) "${t.artist} - ${t.title}" else t.title
+            appendLine("#EXTINF:$sec,$label")
+            appendLine(t.localUri ?: "https://music.youtube.com/watch?v=${t.videoId}")
+        }
+    }
+
+    fun importPlaylistContent(raw: String, fallbackName: String = "Imported Playlist"): MusicPlaylist? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        if (trimmed.startsWith("{")) {
+            return runCatching {
+                val obj = JSONObject(trimmed)
+                val name = obj.optString("name", fallbackName).ifBlank { fallbackName }
+                val tracks = obj.optJSONArray("tracks")?.toTrackList().orEmpty()
+                if (tracks.isEmpty()) null
+                else MusicPlaylist(
+                    id = UUID.randomUUID().toString(),
+                    name = name,
+                    tracks = tracks,
+                )
+            }.getOrNull()
+        }
+        // Parse M3U / M3U8
+        var playlistName = fallbackName
+        var pendingTitle: String? = null
+        var pendingArtist = ""
+        var pendingDurationMs = 0L
+        val tracks = mutableListOf<MusicTrack>()
+        for (line in trimmed.lineSequence()) {
+            val l = line.trim()
+            if (l.isEmpty()) continue
+            when {
+                l.startsWith("#PLAYLIST:", ignoreCase = true) -> {
+                    playlistName = l.substringAfter(":").trim().ifBlank { fallbackName }
+                }
+                l.startsWith("#EXTINF:", ignoreCase = true) -> {
+                    val afterColon = l.substringAfter(":")
+                    val durSec = afterColon.substringBefore(",").trim().toLongOrNull() ?: 0L
+                    pendingDurationMs = durSec.coerceAtLeast(0L) * 1000L
+                    val meta = afterColon.substringAfter(",", "").trim()
+                    if (meta.contains(" - ")) {
+                        pendingArtist = meta.substringBefore(" - ").trim()
+                        pendingTitle = meta.substringAfter(" - ").trim()
+                    } else {
+                        pendingTitle = meta.ifBlank { null }
+                        pendingArtist = ""
+                    }
+                }
+                !l.startsWith("#") -> {
+                    val vid = Regex("[?&]v=([A-Za-z0-9_-]{6,})").find(l)?.groupValues?.getOrNull(1)
+                        ?: Regex("youtu\\.be/([A-Za-z0-9_-]{6,})").find(l)?.groupValues?.getOrNull(1)
+                        ?: if (l.startsWith("content://") || l.startsWith("file://")) "local_${l.hashCode()}" else null
+                    if (vid != null) {
+                        tracks.add(
+                            MusicTrack(
+                                videoId = vid,
+                                title = pendingTitle ?: vid,
+                                artist = pendingArtist,
+                                durationMs = pendingDurationMs,
+                                localUri = if (l.startsWith("content://") || l.startsWith("file://")) l else null,
+                            ),
+                        )
+                    }
+                    pendingTitle = null
+                    pendingArtist = ""
+                    pendingDurationMs = 0L
+                }
+            }
+        }
+        return if (tracks.isEmpty()) null else MusicPlaylist(
+            id = UUID.randomUUID().toString(),
+            name = playlistName,
+            tracks = tracks,
+        )
     }
 
     private fun List<MusicTrack>.toJsonArray(): JSONArray = JSONArray().apply {
@@ -145,6 +355,7 @@ class MusicLibraryStore(private val filesDir: File) {
                     put("durationMs", t.durationMs)
                     put("thumbnailUrl", t.thumbnailUrl ?: JSONObject.NULL)
                     put("isVideo", t.isVideo)
+                    put("localUri", t.localUri ?: JSONObject.NULL)
                 },
             )
         }
@@ -167,6 +378,39 @@ class MusicLibraryStore(private val filesDir: File) {
                     durationMs = o.optLong("durationMs", 0L),
                     thumbnailUrl = o.optString("thumbnailUrl").takeIf { it.isNotBlank() && it != "null" },
                     isVideo = o.optBoolean("isVideo", false),
+                    localUri = o.optString("localUri").takeIf { it.isNotBlank() && it != "null" },
+                ),
+            )
+        }
+    }
+
+    private fun List<MusicBrowseItem>.toBrowseJsonArray(): JSONArray = JSONArray().apply {
+        forEach { b ->
+            put(
+                JSONObject().apply {
+                    put("id", b.id)
+                    put("title", b.title)
+                    put("subtitle", b.subtitle)
+                    put("thumbnailUrl", b.thumbnailUrl ?: JSONObject.NULL)
+                    put("kind", b.kind.name)
+                },
+            )
+        }
+    }
+
+    private fun JSONArray.toBrowseItemList(): List<MusicBrowseItem> = buildList {
+        for (i in 0 until length()) {
+            val o = optJSONObject(i) ?: continue
+            val id = o.optString("id")
+            if (id.isBlank()) continue
+            val kind = runCatching { MusicItemKind.valueOf(o.optString("kind")) }.getOrDefault(MusicItemKind.PLAYLIST)
+            add(
+                MusicBrowseItem(
+                    id = id,
+                    title = o.optString("title", ""),
+                    subtitle = o.optString("subtitle", ""),
+                    thumbnailUrl = o.optString("thumbnailUrl").takeIf { it.isNotBlank() && it != "null" },
+                    kind = kind,
                 ),
             )
         }
