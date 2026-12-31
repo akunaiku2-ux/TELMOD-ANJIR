@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Mesin pemutar audio Media3 ExoPlayer 100% native adaptasi Aeri × BitChord: pembaca chunked HTTP Range 1 MiB khusus googlevideo.com yang nggak nge-retry error fatal/interupsi, deteksi kode HTTP aman dari obfuscation R8, validasi HTTPS & MIME pas download offline biar file nggak ketimpa halaman HTML portal, auto-pause headset, EQ 5-band, crossfade equal-power, dan gapless preload.
+ * Mesin pemutar audio Media3 ExoPlayer 100% native adaptasi Aeri × BitChord: pembaca chunked HTTP Range 1 MiB khusus googlevideo.com tanpa downgrade HTTP lintas protokol & nggak nge-retry error fatal/interupsi, deteksi kode HTTP aman dari R8, validasi HTTPS & MIME pas download offline, auto-pause headset, EQ 5-band, crossfade equal-power, dan gapless preload.
  */
 
 import android.content.Context
@@ -548,7 +548,7 @@ class MusicPlaybackEngine(
         }
         val httpFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(userAgent)
-            .setAllowCrossProtocolRedirects(true)
+            .setAllowCrossProtocolRedirects(false)
             .setConnectTimeoutMs(12_000)
             .setReadTimeoutMs(20_000)
             .setDefaultRequestProperties(mergedHeaders)
@@ -1044,7 +1044,13 @@ private class ChunkedGoogleVideoDataSource(
                     useQueryRangeMode = true
                     try {
                         openNextChunk(retryOnce = false)
-                    } catch (_: Throwable) {
+                    } catch (err: Throwable) {
+                        if (err is java.io.InterruptedIOException ||
+                            Thread.currentThread().isInterrupted ||
+                            (err is HttpDataSource.InvalidResponseCodeException && err.responseCode in listOf(401, 404, 410))
+                        ) {
+                            throw err
+                        }
                         // Tier 3: plain direct GET without any range restriction
                         chunkedMode = false
                         closeDelegateOnly()

@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Loader artwork musik natif tanpa library gambar tambahan: LruCache RAM + disk cache berbatas 40 MiB (cacheDir/music_art), otomatis upgrade thumbnail lh3.googleusercontent ke 544×544 biar tajam, plus ekstraktor palet warna dominan/kedua/aksen buat backdrop ambient ala Aeri Kawarp & BitChord.
+ * Loader artwork musik natif tanpa library gambar tambahan: LruCache RAM + disk cache berbatas 40 MiB (cacheDir/music_art), wajib HTTPS dengan batas unduhan 8 MiB, otomatis upgrade thumbnail lh3.googleusercontent ke 544×544 biar tajam, plus ekstraktor palet warna dominan/kedua/aksen buat backdrop ambient ala Aeri Kawarp & BitChord.
  */
 
 import android.graphics.Bitmap
@@ -82,7 +82,12 @@ object MusicArtworkLoader {
     }
 
     fun upgradeArtworkUrl(rawUrl: String?): String? {
-        val u = rawUrl?.trim()?.takeIf { it.startsWith("http") } ?: return null
+        val raw = rawUrl?.trim() ?: return null
+        val u = when {
+            raw.startsWith("https://", ignoreCase = true) -> raw
+            raw.startsWith("http://", ignoreCase = true) -> "https://" + raw.substring(7)
+            else -> return null
+        }
         return when {
             u.contains("googleusercontent.com") || u.contains("ggpht.com") -> {
                 u.replace(Regex("=w\\d+-h\\d+[^/?&]*"), "=w544-h544-l90-rj")
@@ -130,7 +135,22 @@ object MusicArtworkLoader {
                 }
                 try {
                     if (conn.responseCode !in 200..299) null
-                    else conn.inputStream.use { it.readBytes() }
+                    else {
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(8192)
+                        var total = 0
+                        val maxBytes = 8 * 1024 * 1024
+                        conn.inputStream.use { input ->
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n <= 0) break
+                                total += n
+                                if (total > maxBytes) return@use null
+                                out.write(buf, 0, n)
+                            }
+                            out.toByteArray()
+                        }
+                    }
                 } finally {
                     conn.disconnect()
                 }
@@ -160,7 +180,7 @@ object MusicArtworkLoader {
     }
 
     suspend fun loadPalette(cacheDir: File, rawUrl: String?): ArtworkPalette {
-        val url = rawUrl?.takeIf { it.startsWith("http") } ?: return ArtworkPalette()
+        val url = upgradeArtworkUrl(rawUrl) ?: return ArtworkPalette()
         val key = hashKey(url)
         paletteCache.get(key)?.let { return it }
         val bmp = load(cacheDir, url) ?: return ArtworkPalette()

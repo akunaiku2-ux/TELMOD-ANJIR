@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Klien pemutaran & katalog YouTube Music Kotlin murni adaptasi Aeri × BitChord: rotasi klien native & web (WEB_REMIX/MWEB/WEB/TVHTML5/IOS/ANDROID/VISIONOS/ANDROID_VR), validasi skema HTTPS ketat, deteksi sesi kedaluwarsa (HTTP 401/403) yang jujur lewat AccountMenuResult, pembeda error timeout vs offline/SSL saat probe stream, perlindungan penuh parameter bertanda tangan googlevideo.com, plus injeksi `poToken` & fallback YtWebViewBridge.
+ * Klien pemutaran & katalog YouTube Music Kotlin murni adaptasi Aeri × BitChord: rotasi klien native & web, validasi skema HTTPS ketat termasuk di probe/thumbnail/stream, encoding videoId aman, deteksi sesi kedaluwarsa lewat AccountMenuResult, pembeda timeout vs offline/SSL, proteksi parameter bertanda tangan googlevideo.com, plus fallback YtWebViewBridge.
  */
 
 import kotlinx.coroutines.Dispatchers
@@ -1127,7 +1127,7 @@ class InnerTubeClient {
         val combined = streamingData.optJSONArray("formats")
         val audioOnly = mutableListOf<ResolvedStream>()
         val muxedFallback = mutableListOf<ResolvedStream>()
-        val hasHlsOnly = streamingData.optString("hlsManifestUrl").startsWith("http") &&
+        val hasHlsOnly = streamingData.optString("hlsManifestUrl").startsWith("https://", ignoreCase = true) &&
             (adaptive == null || adaptive.length() == 0)
         var cipherCount = 0
         var sabrCount = 0
@@ -1151,7 +1151,7 @@ class InnerTubeClient {
                 val mime = f.optString("mimeType")
                 val isAudio = mime.startsWith("audio/", ignoreCase = true)
                 if (audioOnlyOnly && !isAudio) continue
-                val directUrl = f.optString("url").takeIf { it.startsWith("http") }
+                val directUrl = f.optString("url").takeIf { it.startsWith("https://", ignoreCase = true) }
                 val cipher = f.optString("signatureCipher").takeIf { it.isNotBlank() }
                     ?: f.optString("cipher").takeIf { it.isNotBlank() }
                 if (directUrl == null && cipher != null) cipherCount++
@@ -1255,9 +1255,10 @@ class InnerTubeClient {
         quality: StreamingQuality,
     ): PickResult {
         val sess = authSession
+        val encodedId = URLEncoder.encode(videoId, "UTF-8")
         val pages = listOf(
-            "https://www.youtube.com/watch?v=$videoId" to "https://www.youtube.com",
-            "https://music.youtube.com/watch?v=$videoId" to "https://music.youtube.com",
+            "https://www.youtube.com/watch?v=$encodedId" to "https://www.youtube.com",
+            "https://music.youtube.com/watch?v=$encodedId" to "https://music.youtube.com",
         )
         var lastNote = "page unreachable"
         var fallback: ResolvedStream? = null
@@ -1375,6 +1376,9 @@ class InnerTubeClient {
                 "$url${sep}range=0-1023"
             } else {
                 url
+            }
+            if (!finalUrl.startsWith("https://", ignoreCase = true)) {
+                return ProbeResult(ProbeStatus.NETWORK_ERROR, detail = "non-HTTPS blocked")
             }
             conn = (URL(finalUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -1621,9 +1625,9 @@ class InnerTubeClient {
         if (!url.startsWith("https://", ignoreCase = true)) {
             return HttpJsonResult(code = 0, json = null, errorMessage = "Non-HTTPS URL blocked")
         }
-        val derivedOrigin = originOverride ?: when {
-            url.contains("music.youtube.com") -> "https://music.youtube.com"
-            url.contains("m.youtube.com") -> "https://m.youtube.com"
+        val derivedOrigin = originOverride ?: when (runCatching { URL(url).host.lowercase(Locale.US) }.getOrNull()) {
+            "music.youtube.com" -> "https://music.youtube.com"
+            "m.youtube.com" -> "https://m.youtube.com"
             else -> "https://www.youtube.com"
         }
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -2133,7 +2137,7 @@ class InnerTubeClient {
             val t = arr.optJSONObject(i) ?: continue
             val u = t.optString("url")
             val w = t.optInt("width", 0)
-            if (u.startsWith("http") && w >= bestW) {
+            if (u.startsWith("https://", ignoreCase = true) && w >= bestW) {
                 bestW = w
                 best = u
             }

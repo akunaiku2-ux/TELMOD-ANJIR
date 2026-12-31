@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * ViewModel pusat klien Musik Vaultline 100% native Kotlin adaptasi Aeri × BitChord: nyambungin InnerTubeClient (jembatan YtWebViewBridge buat eval cipher/n-param & PoToken plus rotasi klien), deteksi sesi kedaluwarsa dengan masa tenggang setelah login baru biar nggak langsung ke-logout, cek hasil simpan sesi terenkripsi & urutkan hidrasi profil sebelum sync library, LyricsClient (ELRC/TTML), MusicLibraryStore, ExoPlayer chunked Range/crossfade/gapless failover hingga 16 klien, dan pemindai audio lokal MediaStore.
+ * ViewModel pusat klien Musik Vaultline 100% native Kotlin adaptasi Aeri × BitChord: nyambungin InnerTubeClient, deteksi sesi kedaluwarsa dengan masa tenggang setelah login baru, cek hasil simpan sesi terenkripsi & urutkan hidrasi profil sebelum sync library, verifikasi batas direktori file offline saat hapus, LyricsClient (ELRC/TTML), ExoPlayer chunked Range/crossfade/gapless, dan pemindai audio lokal MediaStore.
  */
 
 import android.Manifest
@@ -2203,7 +2203,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         if (track.videoId in _state.value.downloadingIds) return
         if (_state.value.library.offlinePaths.containsKey(track.videoId)) {
             val path = _state.value.library.offlinePaths[track.videoId]
-            if (path != null) runCatching { File(path).delete() }
+            if (path != null && store.isInsideOfflineDir(path)) runCatching { File(path).delete() }
             updateLibrary { lib -> lib.copy(offlinePaths = lib.offlinePaths - track.videoId) }
             viewModelScope.launch {
                 val bytes = withContext(Dispatchers.IO) { store.offlineTotalBytes() }

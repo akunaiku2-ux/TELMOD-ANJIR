@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Klien lirik karaoke multi-sumber ala Aeri × BitChord: cache 2-level (LRU memori + GZIP disk maksimal 2 MiB), waterfall Better Lyrics TTML -> SimpMusic -> LRCLIB (ranking selisih durasi) -> YouTube Music polos, plus romanisasi Jepang ber-digraph & gemination っ/ッ yang aman buat teks Latin/EN/ID.
+ * Klien lirik karaoke multi-sumber ala Aeri × BitChord: cache 2-level (LRU memori + GZIP disk maksimal 2 MiB), wajib HTTPS dengan batas ukuran respons, waterfall Better Lyrics TTML -> SimpMusic -> LRCLIB -> YouTube Music polos, plus romanisasi Jepang ber-digraph & gemination っ/ッ yang aman buat teks Latin/EN/ID.
  */
 
 import android.util.Base64
@@ -759,6 +759,7 @@ class LyricsClient {
             .replace("&apos;", "'")
 
     private fun httpGet(url: String, extraHeaders: Map<String, String> = emptyMap()): String? {
+        if (!url.startsWith("https://", ignoreCase = true)) return null
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 6_500
             readTimeout = 8_500

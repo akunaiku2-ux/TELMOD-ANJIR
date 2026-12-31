@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Penyimpanan atomik JSON lokal (filesDir/music_library.json) buat lagu disukai/dislike, playlist kustom, ekspor/impor JSON & M3U, riwayat pencarian, offset lirik, kualitas streaming, crossfade, preferensi layout pemutar Classic/Centered, koleksi akun tersinkron, serta memori FX/EQ 5-band kustom per lagu dengan ekstensi file offline sesuai MIME.
+ * Penyimpanan atomik JSON lokal (filesDir/music_library.json) buat lagu disukai/dislike, playlist kustom, ekspor/impor JSON & M3U, riwayat pencarian, offset lirik, kualitas streaming, crossfade, preferensi layout pemutar, koleksi akun tersinkron, memori FX/EQ per lagu, serta verifikasi batas folder kanonik buat file audio offline.
  */
 
 import kotlinx.coroutines.Dispatchers
@@ -63,7 +63,9 @@ class MusicLibraryStore(private val filesDir: File) {
             root.optJSONObject("offlinePaths")?.let { obj ->
                 obj.keys().forEach { k ->
                     val path = obj.optString(k)
-                    if (path.isNotBlank() && File(path).exists()) offlinePaths[k] = path
+                    if (path.isNotBlank() && isInsideOfflineDir(path) && File(path).exists()) {
+                        offlinePaths[k] = path
+                    }
                 }
             }
         }
@@ -435,6 +437,11 @@ class MusicLibraryStore(private val filesDir: File) {
     suspend fun deleteAllOfflineFiles() = withContext(Dispatchers.IO) {
         offlineDir.listFiles()?.forEach { runCatching { it.delete() } }
     }
+
+    fun isInsideOfflineDir(path: String): Boolean = runCatching {
+        val base = offlineDir.canonicalPath + File.separator
+        File(path).canonicalPath.startsWith(base)
+    }.getOrDefault(false)
 
     fun offlineFileFor(videoId: String, mimeType: String = "audio/mp4"): File {
         val safe = videoId.replace(Regex("[^A-Za-z0-9_-]"), "_")

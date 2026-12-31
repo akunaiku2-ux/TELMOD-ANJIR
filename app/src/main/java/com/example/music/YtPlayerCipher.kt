@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Pengambil konfigurasi player live YouTube Music & dekripsi signatureCipher/parameter `n` adaptasi Aeri × BitChord: parsing Kotlin murni dulu biar nol overhead, lalu fallback eksekusi snippet JS asli dari `base.js` di sandbox WebView Android bawaan (tanpa lib pihak ketiga) kalau pola obfuscation terbaru bikin regex meleset.
+ * Pengambil konfigurasi player live YouTube Music & dekripsi signatureCipher/parameter `n` adaptasi Aeri × BitChord: parsing Kotlin murni dulu, validasi ketat HTTPS + allowlist host youtube.com/ytimg sebelum unduh `base.js`, lalu fallback eval snippet JS di sandbox WebView bawaan tanpa akses jaringan/file.
  */
 
 import kotlinx.coroutines.Dispatchers
@@ -154,7 +154,7 @@ class YtPlayerCipher(
 
     suspend fun decipherSignatureCipher(signatureCipher: String): String? = withContext(Dispatchers.IO) {
         val params = parseQueryParams(signatureCipher)
-        val rawUrl = params["url"]?.takeIf { it.startsWith("http") } ?: return@withContext null
+        val rawUrl = params["url"]?.takeIf { it.startsWith("https://", ignoreCase = true) } ?: return@withContext null
         val encryptedSig = params["s"]?.takeIf { it.isNotBlank() } ?: return@withContext transformNParamIfNeeded(rawUrl)
         val sigParamName = params["sp"]?.takeIf { it.isNotBlank() } ?: "signature"
 
@@ -168,7 +168,7 @@ class YtPlayerCipher(
         directUrl: String?,
         signatureCipher: String?,
     ): String? {
-        if (!directUrl.isNullOrBlank() && directUrl.startsWith("http")) {
+        if (!directUrl.isNullOrBlank() && directUrl.startsWith("https://", ignoreCase = true)) {
             return transformNParamIfNeeded(directUrl)
         }
         if (!signatureCipher.isNullOrBlank()) {
@@ -267,6 +267,16 @@ class YtPlayerCipher(
         return body
     }
 
+    private fun isAllowedPlayerAssetUrl(rawUrl: String): Boolean {
+        val uri = runCatching { URL(rawUrl) }.getOrNull() ?: return false
+        if (!uri.protocol.equals("https", ignoreCase = true)) return false
+        val host = uri.host.lowercase()
+        val hostAllowed = host == "youtube.com" ||
+            host.endsWith(".youtube.com") ||
+            host == "s.ytimg.com"
+        return hostAllowed
+    }
+
     private fun extractPlayerJsUrl(html: String): String? {
         val patterns = listOf(
             Regex("""(?:jsUrl|PLAYER_JS_URL)"\s*:\s*"((?:\\/|/)s(?:\\/|/)player[^"]+?\.js)""""),
@@ -276,7 +286,16 @@ class YtPlayerCipher(
         for (p in patterns) {
             val raw = p.find(html)?.groupValues?.getOrNull(1) ?: continue
             val normalized = raw.replace("\\/", "/")
-            return if (normalized.startsWith("http")) normalized else "https://www.youtube.com$normalized"
+            val candidate = if (normalized.startsWith("https://", ignoreCase = true)) {
+                normalized
+            } else if (normalized.startsWith("/s/player/")) {
+                "https://www.youtube.com$normalized"
+            } else {
+                continue
+            }
+            if (isAllowedPlayerAssetUrl(candidate) && candidate.contains("/s/player/")) {
+                return candidate
+            }
         }
         return null
     }
@@ -493,6 +512,7 @@ class YtPlayerCipher(
     }
 
     private fun httpGetText(url: String, readTimeoutMs: Int = 10_000): String? {
+        if (!isAllowedPlayerAssetUrl(url)) return null
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 8_000

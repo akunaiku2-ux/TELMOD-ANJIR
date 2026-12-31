@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Sheet login WebView bawaan Android khusus akun Google YouTube Music: bersihin token "; wv" & "Version/x.x" biar Google login/2FA lancar di HP fisik, dukung URL AccountChooser buat ganti akun tanpa ke-capture ulang otomatis, kunci HTTPS-only & batal SSL error, plus flush CookieManager rapi waktu sheet ditutup.
+ * Sheet login WebView bawaan Android khusus akun Google YouTube Music: bersihin token "; wv" & "Version/x.x" buat 2FA lancar, batasi navigasi cuma ke host resmi Google/YouTube HTTPS, dukung AccountChooser buat ganti akun, evaluasi ytcfg JS cuma di music.youtube.com, batal SSL error, plus flush CookieManager pas ditutup.
  */
 
 import android.annotation.SuppressLint
@@ -100,6 +100,24 @@ private fun isGoogleAccountHost(url: String?): Boolean {
     return host == "accounts.google.com"
 }
 
+private val GOOGLE_CCTLD_REGEX =
+    Regex("""^(?:[a-z0-9-]+\.)*google\.(?:[a-z]{2,3}|co\.[a-z]{2}|com\.[a-z]{2})$""")
+
+private fun isAllowedAuthHost(rawHost: String?): Boolean {
+    val host = rawHost?.lowercase()?.trimEnd('.') ?: return false
+    return host == "youtube.com" ||
+        host.endsWith(".youtube.com") ||
+        host == "google.com" ||
+        host.endsWith(".google.com") ||
+        host == "gstatic.com" ||
+        host.endsWith(".gstatic.com") ||
+        host == "googleapis.com" ||
+        host.endsWith(".googleapis.com") ||
+        host == "googleusercontent.com" ||
+        host.endsWith(".googleusercontent.com") ||
+        GOOGLE_CCTLD_REGEX.matches(host)
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -128,7 +146,7 @@ fun MusicLoginWebViewSheet(
         if (captured || disposed) return
         val targetUrl = url ?: wv?.url ?: "https://music.youtube.com"
         CookieManager.getInstance().flush()
-        if (wv != null && !disposed) {
+        if (wv != null && !disposed && isYtmHost(targetUrl)) {
             runCatching {
                 wv.evaluateJavascript(EXTRACT_YTCFG_JS) { raw ->
                     if (captured || disposed) return@evaluateJavascript
@@ -213,7 +231,18 @@ fun MusicLoginWebViewSheet(
                         )
                     }
                 }
-                IconButton(onClick = { webViewRef?.reload() }) {
+                IconButton(
+                    onClick = {
+                        val wv = webViewRef ?: return@IconButton
+                        manualError = null
+                        val currentUrl = wv.url
+                        if (currentUrl.isNullOrBlank() || currentUrl == "about:blank") {
+                            wv.loadUrl(if (isAccountSwitch) YTM_SWITCH_ACCOUNT_URL else YTM_LOGIN_URL)
+                        } else {
+                            wv.reload()
+                        }
+                    },
+                ) {
                     Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.action_refresh))
                 }
                 IconButton(onClick = onDismiss) {
@@ -255,6 +284,14 @@ fun MusicLoginWebViewSheet(
                         settings.databaseEnabled = true
                         settings.allowFileAccess = false
                         settings.allowContentAccess = false
+                        @Suppress("DEPRECATION")
+                        settings.allowFileAccessFromFileURLs = false
+                        @Suppress("DEPRECATION")
+                        settings.allowUniversalAccessFromFileURLs = false
+                        @Suppress("DEPRECATION")
+                        settings.saveFormData = false
+                        settings.javaScriptCanOpenWindowsAutomatically = false
+                        settings.setSupportMultipleWindows(false)
                         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                         // Keep the device's real Chromium version while stripping WebView tokens so Google login/2FA behaves like mobile Chrome
                         settings.userAgentString = settings.userAgentString
@@ -268,7 +305,8 @@ fun MusicLoginWebViewSheet(
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                                 val u = request?.url ?: return true
-                                return !u.scheme.equals("https", ignoreCase = true)
+                                if (!u.scheme.equals("https", ignoreCase = true)) return true
+                                return !isAllowedAuthHost(u.host)
                             }
 
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {

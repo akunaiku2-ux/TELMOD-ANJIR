@@ -6,10 +6,11 @@
 package com.example.music
 
 /**
- * Pengelola sesi login YouTube Music lokal berbasis AndroidKeystoreSealer: validasi pasangan cookie (SAPISID + SID/PSID), simpan atomik ke filesDir/music_auth.enc dengan status Boolean biar gagal simpan nggak diam-diam, hapus file korup biar nggak nyangkut, bersihin CookieManager & WebStorage pas logout, dan sinkron balik cookie terenkripsi ke WebView kalau cache sistem hilang.
+ * Pengelola sesi login YouTube Music lokal berbasis AndroidKeystoreSealer: validasi pasangan cookie (SAPISID + SID/PSID), cek host ketat biar cookie accounts.google.com nggak pernah bocor pas redirect, tulis atomik ke filesDir/music_auth.enc, hapus file korup, bersihin CookieManager & WebStorage pas logout, plus restore cookie pakai Secure+SameSite=None biar nggak ditolak Chromium.
  */
 
 import android.content.Context
+import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import com.example.platform.AndroidKeystoreSealer
@@ -203,21 +204,33 @@ class MusicAuthManager(private val context: Context) {
      * Re-hydrates encrypted session cookies into Android WebView CookieManager only if WebView
      * lost its YouTube cookies (e.g. after system cache clearing). Never writes non-YouTube domains.
      */
+    private fun isYoutubeHttpsUrl(rawUrl: String?): Boolean {
+        if (rawUrl.isNullOrBlank()) return false
+        val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return false
+        if (!uri.scheme.equals("https", ignoreCase = true)) return false
+        val host = uri.host?.lowercase() ?: return false
+        return host == "youtube.com" || host.endsWith(".youtube.com")
+    }
+
     suspend fun restoreCookiesToWebViewIfMissing(session: MusicAuthSession) = withContext(Dispatchers.Main) {
         runCatching {
             val cm = CookieManager.getInstance()
             val existing = cm.getCookie("https://music.youtube.com").orEmpty()
-            if (existing.contains("SAPISID=") || existing.contains("__Secure-3PAPISID=")) return@runCatching
+            val hasExistingSap = existing.contains("SAPISID=") || existing.contains("__Secure-3PAPISID=") || existing.contains("__Secure-1PAPISID=")
+            val hasExistingSid = existing.contains("SID=") || existing.contains("__Secure-3PSID=") || existing.contains("__Secure-1PSID=")
+            if (hasExistingSap && hasExistingSid) return@runCatching
             cm.setAcceptCookie(true)
             val domains = listOf("https://music.youtube.com", "https://www.youtube.com", "https://m.youtube.com")
             for (part in session.cookie.split(";")) {
                 val trimmed = part.trim()
+                if (trimmed.contains('\r') || trimmed.contains('\n')) continue
                 val idx = trimmed.indexOf('=')
                 if (idx <= 0) continue
                 val key = trimmed.substring(0, idx).trim()
-                val secureAttr = if (key.startsWith("__Secure-") || key.startsWith("__Host-")) "; Secure" else ""
+                if (key.isEmpty()) continue
                 val domainAttr = if (key.startsWith("__Host-")) "" else "; Domain=.youtube.com"
-                val cookieLine = "$trimmed; Path=/$domainAttr$secureAttr; SameSite=None"
+                // Chromium requires Secure whenever SameSite=None is specified
+                val cookieLine = "$trimmed; Path=/$domainAttr; Secure; SameSite=None"
                 domains.forEach { domain -> cm.setCookie(domain, cookieLine) }
             }
             cm.flush()
@@ -233,7 +246,8 @@ class MusicAuthManager(private val context: Context) {
         val rawMusic = cm.getCookie("https://music.youtube.com").orEmpty()
         val rawYt = cm.getCookie("https://www.youtube.com").orEmpty()
         val rawMobileYt = cm.getCookie("https://m.youtube.com").orEmpty()
-        val rawUrl = url?.takeIf { it.contains("youtube.com", ignoreCase = true) }?.let { cm.getCookie(it) }.orEmpty()
+        // Strict host check: never pull accounts.google.com cookies via ?continue=https://music.youtube.com/
+        val rawUrl = url?.takeIf(::isYoutubeHttpsUrl)?.let { cm.getCookie(it) }.orEmpty()
         // Never leak accounts.google.com cookies (LSID/GAPS/SMSV) into YouTube InnerTube headers
         val merged = mergeCookies(rawYt, rawMobileYt, rawMusic, rawUrl)
         if (merged.isBlank()) return null

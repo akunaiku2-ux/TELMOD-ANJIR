@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Bridge WebView bawaan Android (tanpa library pihak ketiga dan nol pemutaran audio di WebView) dengan proteksi navigasi HTTPS & pembatalan SSL ketat: dipakai untuk (1) evaluasi JS terisolasi tanpa akses jaringan/file buat cipher & parameter `n`, plus (2) panen `poToken` & URL audio non-SABR saat semua klien HTTP langsung ditolak.
+ * Bridge WebView bawaan Android (tanpa lib pihak ketiga dan nol audio di WebView): validasi ketat videoId serta host HTTPS `*.googlevideo.com/videoplayback`, sandbox JS tanpa akses jaringan/file buat cipher & `n`-param, plus panen `poToken` dengan WebSettings ketat dan pembatalan SSL error.
  */
 
 import android.annotation.SuppressLint
@@ -191,6 +191,9 @@ class YtWebViewBridge(
         videoId: String,
         timeoutMs: Long = 14_000L,
     ): WebViewHarvestResult = harvestMutex.withLock {
+        if (!VALID_VIDEO_ID_REGEX.matches(videoId)) {
+            return@withLock WebViewHarvestResult(note = "invalid videoId")
+        }
         val deferred = CompletableDeferred<WebViewHarvestResult>()
         val capturedStreams = mutableListOf<CapturedAudioStream>()
         val capturedUrls = linkedSetOf<String>()
@@ -284,8 +287,8 @@ class YtWebViewBridge(
 
             @JavascriptInterface
             fun onAudioUrl(rawUrl: String?) {
-                if (rawUrl.isNullOrBlank() || !rawUrl.contains("googlevideo.com/videoplayback")) return
-                handleInterceptedUrl(rawUrl)
+                if (!isGoogleVideoPlaybackUrl(rawUrl)) return
+                handleInterceptedUrl(rawUrl!!)
             }
 
             private fun handleInterceptedUrl(rawUrl: String) {
@@ -341,6 +344,14 @@ class YtWebViewBridge(
                     s.databaseEnabled = true
                     s.allowFileAccess = false
                     s.allowContentAccess = false
+                    @Suppress("DEPRECATION")
+                    s.allowFileAccessFromFileURLs = false
+                    @Suppress("DEPRECATION")
+                    s.allowUniversalAccessFromFileURLs = false
+                    @Suppress("DEPRECATION")
+                    s.saveFormData = false
+                    s.javaScriptCanOpenWindowsAutomatically = false
+                    s.setSupportMultipleWindows(false)
                     s.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     s.mediaPlaybackRequiresUserGesture = false
                     s.loadsImagesAutomatically = false
@@ -379,7 +390,7 @@ class YtWebViewBridge(
                             request: WebResourceRequest?,
                         ): WebResourceResponse? {
                             val reqUrl = request?.url?.toString().orEmpty()
-                            if (reqUrl.contains("googlevideo.com/videoplayback")) {
+                            if (isGoogleVideoPlaybackUrl(reqUrl)) {
                                 val pot = extractParam(reqUrl, "pot")
                                 if (!pot.isNullOrBlank() && pot.length >= 20) {
                                     poTokenRef.set(pot)
@@ -524,6 +535,16 @@ class YtWebViewBridge(
     }
 
     companion object {
+        private val VALID_VIDEO_ID_REGEX = Regex("^[A-Za-z0-9_-]{6,20}$")
+
+        private fun isGoogleVideoPlaybackUrl(rawUrl: String?): Boolean {
+            if (rawUrl.isNullOrBlank()) return false
+            val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return false
+            if (!uri.scheme.equals("https", ignoreCase = true)) return false
+            val host = uri.host?.lowercase(Locale.US) ?: return false
+            return host.endsWith(".googlevideo.com") && uri.path == "/videoplayback"
+        }
+
         private val INTERCEPTOR_JS = """
             (function() {
               if (window.__vlHooked) return;
