@@ -1801,13 +1801,15 @@ class InnerTubeClient {
                 }.thenByDescending { it.mimeType.contains("mp4", true) },
             )
             // High: highest bitrate available, favoring Premium 256 kbps Opus (774) / AAC (141)
-            StreamingQuality.HIGH -> candidates.sortedByDescending {
-                it.bitrate + when {
-                    it.itag == 774 || it.itag == 141 -> 24_000
-                    it.mimeType.contains("webm", true) || it.mimeType.contains("opus", true) -> 16_000
-                    else -> 8_000
-                }
-            }.thenByDescending { it.mimeType.contains("mp4", true) }
+            StreamingQuality.HIGH -> candidates.sortedWith(
+                compareByDescending<ResolvedStream> {
+                    it.bitrate + when {
+                        it.itag == 774 || it.itag == 141 -> 24_000
+                        it.mimeType.contains("webm", true) || it.mimeType.contains("opus", true) -> 16_000
+                        else -> 8_000
+                    }
+                }.thenByDescending { it.mimeType.contains("mp4", true) },
+            )
         }
     }
 

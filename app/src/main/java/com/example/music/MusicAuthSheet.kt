@@ -389,7 +389,7 @@ fun MusicLoginWebViewSheet(
                                     // Batalkan HANYA host auth resmi Google/YouTube; host asing
                                     // ditolak diam-diam tanpa pesan error menyesatkan.
                                     handler?.cancel()
-                                    if (!disposed && isAllowedAuthHost(error?.url?.host)) {
+                                    if (!disposed && isAllowedAuthHost(error?.url?.let { runCatching { Uri.parse(it).host }.getOrNull() })) {
                                         manualError = sslErrorMsg
                                     }
                                 }

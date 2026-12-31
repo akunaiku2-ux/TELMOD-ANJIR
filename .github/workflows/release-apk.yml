@@ -216,6 +216,7 @@ jobs:
       - name: Run unit tests (optional)
         if: steps.meta.outputs.run_tests == 'true'
         run: |
+          set -o pipefail
           ./gradlew :core:model:test :core:db:test :core:importer:test :core:engine:test :core:client:test :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-test.log
 
       - name: Build APK
@@ -224,6 +225,7 @@ jobs:
           BUILD_TYPE: ${{ steps.meta.outputs.build_type }}
           TAG_NAME: ${{ steps.meta.outputs.tag_name }}
         run: |
+          set -o pipefail
           if [ "$BUILD_TYPE" = "debug" ]; then
             ./gradlew :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-build.log
             APK_DIR="app/build/outputs/apk/debug"
