@@ -242,7 +242,7 @@ internal fun LyricsPane(
     // lagu langsung pada posisi lagu); dibuat ulang saat set lirik berganti.
     val initialIdx = activeLyricIndex(state.lyrics, effectivePosMs)
     val listState = remember(track?.videoId, state.lyrics) {
-        LazyListState(initialFirstVisibleItemIndex = initialIdx)
+        LazyListState(firstVisibleItemIndex = initialIdx)
     }
     // Aeri-style follow: HANYA drag manual user yang mematikan auto-scroll.
     // Cara lama (isScrollInProgress) juga menangkap scroll terprogram, sehingga
