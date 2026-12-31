@@ -25,7 +25,6 @@ const val TL_UPDATE_EDIT_CHANNEL_MESSAGE: Int = 0x1b3f4df7
 const val TL_UPDATE_SHORT_MESSAGE: Int = 0x313bc7f8
 const val TL_UPDATE_SHORT_CHAT_MESSAGE: Int = 0x4d6deea5L.toInt()
 const val TL_UPDATE_SHORT_SENT_MESSAGE: Int = 0x9015e101L.toInt()
-const val TL_MESSAGES_DIALOGS: Int = 0x2dfdd993
 
 const val TL_MESSAGE_MEDIA_DOCUMENT: Int = 0x52d8ccd9
 const val TL_MESSAGE_MEDIA_PHOTO: Int = 0xe216eb63L.toInt()
