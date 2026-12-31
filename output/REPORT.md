@@ -370,3 +370,43 @@ Audit khusus permukaan UI YTM Client — `MusicPlayerSheet.kt` (NowPlayingSheet,
 - Run `53016574023` (debug + semua unit test): **PASS** — 34 test musik hijau, modul `core:*:test` hijau, `:app:assembleDebug` + verifikasi tanda tangan hijau.
 - Run `53017099016` (release + semua unit test + `create_release=true`): **PASS** — `:app:assembleRelease` (R8) ditandatangani keystore GitHub Secrets (`signing_mode=secret`; catatan rilis tanpa peringatan kunci sementara), `apksigner` hijau, GitHub Release **v1.0.9** terbit publik menarget `48ac9ec`: `Vaultline-v1.0.9-release.apk` (10.993.783 byte) + file `.sha256` (checksum sidecar tetap tak dapat diunduh dari sandbox — host aset di luar allowlist; ukuran & daftar aset terverifikasi via GitHub API).
 - Rasa gesture drag antrean dan perilaku TalkBack tetap butuh perangkat fisik untuk verifikasi akhir; CI memverifikasi compile, seluruh unit test, build debug+release R8, dan tanda tangan.
+
+
+---
+
+## Bagian I — Audit keenam: playback macet di SABR-only (laporan perangkat pengguna, v1.0.10)
+
+Pengguna menginstal v1.0.9, login, lalu memutar lagu normal ("Tak Mampu Pergi" — Sammy Simorangkir): player berputar lama lalu error "YouTube hanya mengirim stream SABR yang belum didukung pemutar progresif Media3", dengan diagnostik lengkap: IOS/IOS_LEGACY/ANDROID/MWEB/WEB = SABR-only, VISIONOS/VISIONOS_LEGACY/ANDROID_VR/ANDROID_VR_143/ANDROID_MUSIC = LOGIN_REQUIRED, WEB_REMIX = cipher unresolved (4), TVHTML5 = UNPLAYABLE, TVHTML5_SIMPLY_EMBEDDED_PLAYER = HTTP 403, WEB_EMBEDDED_PLAYER = ERROR, WEBVIEW_POT = timeout (sabr-only), pot=no. Artinya bukan lagu/sesi khusus — **seluruh rantai resolusi stream gagal di jaringan perangkat itu**.
+
+### Diagnosis akar masalah (vs katalog benchmark InnerTubeX/BitChord, Des 2026)
+
+- IOS, ANDROID, Android VR, TVHTML5, web-embedded kini memang SABR-only/broken di server YouTube (katalog InnerTubeX menandai semuanya BROKEN dengan bukti benchmark yang sama persis dengan diagnostik pengguna). Urutan client lama membuang waktu pada mereka.
+- Profil VISIONOS 0.1 kita salah total: UA Mac OS X 10_15_7, `osName="visionOS"`, `osVersion="2.0.22N320"`, tanpa `platform`, endpoint www, dan **tanpa visitorData** — padahal profil aslinya (UA 14_6/17.5, `VISION_OS` 1.3, platform MOBILE, endpoint Music) adalah client direct tercepat & terandal untuk lagu normal+explicit signed-in/guest, *dengan syarat visitorData watch-config dikirim*. Tanpa itu server menjawab LOGIN_REQUIRED — persis gejala di perangkat.
+- WEB_REMIX gagal di dua lapis sekaligus: cipher DIY berbasis regex tak lagi ter-parse pada player terkini (cipher unresolved), dan PoToken hasil tangkapan WebView tidak page-bound sehingga media server menolaknya. Jalur web tetap dipertahankan sebagai best-effort, bukan jalur utama.
+- Promosi client lama berbahaya: client VR lolos probe 1 KiB tapi ditolak CDN di range berikutnya; client fallback kualitas rendah yang sekali berhasil akan dikunci jadi pilihan pertama selamanya.
+
+### Perbaikan (`112d113`, v1.0.10, kode kita sendiri)
+
+| Perbaikan | Isi |
+|---|---|
+| VISIONOS 0.1 yang benar | Profil persis inventory publik (konstanta `VISIONOS_01_*`): UA 14_6/17.5, osName `VISION_OS` 1.3, platform `MOBILE`, endpoint Music `music.youtube.com/youtubei/v1/player`, Origin request-player Music terpisah dari header media, visitorData dikirim (body + header dari sesi/bridge), validasi playability dilewati khusus profil ini (format tetap wajib ada) — meniru perilaku extractor terbukti tanpa menyalin kodenya |
+| IOS_PRODUCER baru | ClientID 92, tokenless & unciphered, hanya itag 18 muxed; ditaruh sebagai fallback progresif terakhir — lagu selalu bisa diputar walau kualitas rendah, tidak pernah dipromosikan |
+| WEB_CREATOR baru | ClientID 62 login-required untuk akun signed-in (endpoint/origin Studio), jalur cipher+PoToken yang sama dengan WEB_REMIX |
+| Urutan ulang client | VISIONOS 0.1 visitor-backed pertama (guest & signed-in), lalu web signed-in (REMIX/CREATOR/MWEB/WEB), IOS/Android SABR-only sesudahnya, IOS_PRODUCER sebelum VR, VR/Android Music paling akhir |
+| Penjaga promosi | `isPromotableStreamSource`: IOS_PRODUCER & ANDROID_VR tidak pernah jadi client pilihan berikutnya |
+| Cipher lebih tangguh | Ekstraksi fungsi seimbang kurung (`findBalancedFunctionBody` + prioritas di Tier-2 WebView) menggantikan regex `[^}]+` yang terpotong di kurung tutup pertama |
+
+### Keputusan lisensi
+
+BitChord kini memakai library InnerTubeX; library itu dan kode pemintanya berlisensi **GPL-3.0**, sedangkan Vaultline adalah **Apache-2.0**. Library GPL tidak ditanam ke basis Apache-2.0; sebagai gantinya, bukti katalog & perilaku extractor-nya diterapkan di resolver kita sendiri (spesifikasi client adalah fakta API publik). Konsekuensinya jalur cipher web (konten age-restricted/kids signed-in) tetap best-effort — lagu normal & explicit kini punya jalur langsung unciphered.
+
+### Unit test baru
+
+- `AuditSixthPassTest` (3 test) — profil VISIONOS 0.1 & IOS_PRODUCER persis nilai terbukti; sumber fallback tidak promotable, client direct tetap promotable.
+- Total test musik: **37** (34 audit sebelumnya + 3 audit keenam).
+
+### Verifikasi CI audit keenam
+
+- Run `53024180248` (debug + semua unit test): **PASS** — 37 test musik hijau, `:app:assembleDebug` + verifikasi tanda tangan hijau.
+- Run `53024746544` (release + semua unit test + `create_release=true`): **PASS** — `:app:assembleRelease` (R8) ditandatangani keystore GitHub Secrets (tanpa peringatan kunci sementara), GitHub Release **v1.0.10** terbit publik menarget `112d113`: `Vaultline-v1.0.10-release.apk` (10.993.787 byte) + file `.sha256`.
+- Verifikasi akhir tetap di perangkat pengguna: setelah instal v1.0.10 dan memutar lagu yang sama, baris diagnostik yang sehat adalah `VISIONOS_LEGACY[guest]: OK (...)` (audio langsung penuh) atau, sebagai jaring terakhir, `IOS_PRODUCER[guest]: OK (... kbps qrange/hrange)` dengan itag 18. Sandbox tidak bisa menjangkau youtubei/googlevideo (allowlist jaringan), jadi klaim playback perangkat tidak dibuat dari sini.
