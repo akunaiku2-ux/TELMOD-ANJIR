@@ -1,8 +1,7 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  */
 package com.example
 
@@ -83,6 +82,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -315,6 +315,7 @@ class MainActivity : FragmentActivity() {
                 CompositionLocalProvider(
                     LocalConfiguration provides localizedConfig,
                     LocalContext provides localizedContext,
+                    LocalResources provides localizedContext.resources,
                     LocalActivityResultRegistryOwner provides this@MainActivity,
                     LocalOnBackPressedDispatcherOwner provides this@MainActivity,
                 ) {
@@ -1177,6 +1178,9 @@ private fun VaultlineRoot(
 
     val activeViewer = state.activeViewer
     LaunchedEffect(activeViewer) {
+        if (activeViewer is ActiveViewer.Media) {
+            musicVm.stopAndClearPlayback()
+        }
         onVideoActiveChanged(activeViewer is ActiveViewer.Media && !activeViewer.isAudioOnly)
     }
     if (activeViewer != null) {

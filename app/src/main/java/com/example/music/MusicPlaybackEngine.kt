@@ -292,21 +292,24 @@ class MusicPlaybackEngine(
         incoming.volume = 0f
         incoming.play()
         crossfadeJob = engineScope.launch {
-            val steps = (durationMs / 60L).toInt().coerceAtLeast(10)
-            val stepDelay = durationMs / steps
-            for (i in 1..steps) {
-                val t = (i.toFloat() / steps.toFloat()).coerceIn(0f, 1f)
-                val angle = t * (Math.PI / 2.0)
-                outgoing.volume = (cos(angle).toFloat() * masterVolumeScale).coerceIn(0f, 1f)
-                incoming.volume = (sin(angle).toFloat() * masterVolumeScale).coerceIn(0f, 1f)
-                delay(stepDelay)
+            try {
+                val steps = (durationMs / 60L).toInt().coerceAtLeast(10)
+                val stepDelay = durationMs / steps
+                for (i in 1..steps) {
+                    val t = (i.toFloat() / steps.toFloat()).coerceIn(0f, 1f)
+                    val angle = t * (Math.PI / 2.0)
+                    outgoing.volume = (cos(angle).toFloat() * masterVolumeScale).coerceIn(0f, 1f)
+                    incoming.volume = (sin(angle).toFloat() * masterVolumeScale).coerceIn(0f, 1f)
+                    delay(stepDelay)
+                }
+                incoming.volume = masterVolumeScale
+            } finally {
+                runCatching {
+                    outgoing.stop()
+                    outgoing.release()
+                }
+                isCrossfading = false
             }
-            incoming.volume = masterVolumeScale
-            runCatching {
-                outgoing.stop()
-                outgoing.release()
-            }
-            isCrossfading = false
         }
     }
 
@@ -418,6 +421,20 @@ class MusicPlaybackEngine(
 
     fun pause() {
         player?.pause()
+    }
+
+    fun stopAndClear() {
+        crossfadeJob?.cancel()
+        isCrossfading = false
+        releasePreload()
+        player?.let { p ->
+            runCatching {
+                p.playWhenReady = false
+                p.stop()
+                p.clearMediaItems()
+                p.volume = masterVolumeScale
+            }
+        }
     }
 
     fun seekTo(positionMs: Long) {

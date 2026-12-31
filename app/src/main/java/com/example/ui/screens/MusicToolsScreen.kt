@@ -48,8 +48,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +71,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.music.MusicArtwork
 import com.example.music.MusicTrack
@@ -80,10 +79,12 @@ import com.example.music.MusicUiState
 import com.example.music.MusicViewModel
 import com.example.music.StreamingQuality
 import com.example.ui.Formatters
+import com.example.ui.components.ConnectedOption
 import com.example.ui.components.ExpressiveGroupCard
 import com.example.ui.components.ExpressiveIconBadge
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.VaultIcons
+import com.example.ui.components.VaultlineConnectedButtonGroup
 import com.example.ui.components.expressiveGroupShape
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusFailColor
@@ -356,38 +357,27 @@ fun MusicToolsScreen(
                                     )
                                 }
                             }
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                val tiers = listOf(
-                                    Triple(
-                                        StreamingQuality.LOW,
-                                        R.string.music_quality_low,
-                                        R.string.music_quality_low_desc,
+                            VaultlineConnectedButtonGroup(
+                                options = listOf(
+                                    ConnectedOption(
+                                        value = StreamingQuality.LOW,
+                                        label = stringResource(R.string.music_quality_low),
+                                        testTag = "music_tools_quality_low",
                                     ),
-                                    Triple(
-                                        StreamingQuality.MEDIUM,
-                                        R.string.music_quality_medium,
-                                        R.string.music_quality_medium_desc,
+                                    ConnectedOption(
+                                        value = StreamingQuality.MEDIUM,
+                                        label = stringResource(R.string.music_quality_medium),
+                                        testTag = "music_tools_quality_medium",
                                     ),
-                                    Triple(
-                                        StreamingQuality.HIGH,
-                                        R.string.music_quality_high,
-                                        R.string.music_quality_high_desc,
+                                    ConnectedOption(
+                                        value = StreamingQuality.HIGH,
+                                        label = stringResource(R.string.music_quality_high),
+                                        testTag = "music_tools_quality_high",
                                     ),
-                                )
-                                tiers.forEach { (q, labelRes, _) ->
-                                    FilterChip(
-                                        selected = lib.streamingQuality == q,
-                                        onClick = { musicVm.setStreamingQuality(q) },
-                                        label = { Text(stringResource(labelRes)) },
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("music_tools_quality_${q.name.lowercase()}"),
-                                    )
-                                }
-                            }
+                                ),
+                                selected = lib.streamingQuality,
+                                onSelect = musicVm::setStreamingQuality,
+                            )
                             val activeDescRes = when (lib.streamingQuality) {
                                 StreamingQuality.LOW -> R.string.music_quality_low_desc
                                 StreamingQuality.MEDIUM -> R.string.music_quality_medium_desc
@@ -396,7 +386,7 @@ fun MusicToolsScreen(
                             Text(
                                 text = stringResource(activeDescRes),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -473,21 +463,17 @@ fun MusicToolsScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                listOf(20, 40, 80, 160).forEach { mb ->
-                                    FilterChip(
-                                        selected = lib.artworkCacheMaxMb == mb,
-                                        onClick = { musicVm.setArtworkCacheMaxMb(mb) },
-                                        label = { Text("$mb MB") },
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("music_tools_art_limit_$mb"),
+                            VaultlineConnectedButtonGroup(
+                                options = listOf(20, 40, 80, 160).map { mb ->
+                                    ConnectedOption(
+                                        value = mb,
+                                        label = "$mb MB",
+                                        testTag = "music_tools_art_limit_$mb",
                                     )
-                                }
-                            }
+                                },
+                                selected = lib.artworkCacheMaxMb,
+                                onSelect = musicVm::setArtworkCacheMaxMb,
+                            )
                         }
                     }
 
@@ -512,21 +498,17 @@ fun MusicToolsScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                listOf(2, 4, 8, 16).forEach { mb ->
-                                    FilterChip(
-                                        selected = lib.lyricsCacheMaxMb == mb,
-                                        onClick = { musicVm.setLyricsCacheMaxMb(mb) },
-                                        label = { Text("$mb MB") },
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("music_tools_lyrics_limit_$mb"),
+                            VaultlineConnectedButtonGroup(
+                                options = listOf(2, 4, 8, 16).map { mb ->
+                                    ConnectedOption(
+                                        value = mb,
+                                        label = "$mb MB",
+                                        testTag = "music_tools_lyrics_limit_$mb",
                                     )
-                                }
-                            }
+                                },
+                                selected = lib.lyricsCacheMaxMb,
+                                onSelect = musicVm::setLyricsCacheMaxMb,
+                            )
                         }
                     }
 
@@ -765,6 +747,8 @@ fun MusicToolsScreen(
     if (confirmClearAllCache) {
         AlertDialog(
             onDismissRequest = { confirmClearAllCache = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.music_tools_clear_all_cache)) },
@@ -795,6 +779,8 @@ fun MusicToolsScreen(
     if (confirmDeleteAllOffline) {
         AlertDialog(
             onDismissRequest = { confirmDeleteAllOffline = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.music_tools_delete_all_offline)) },

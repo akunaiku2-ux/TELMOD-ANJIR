@@ -912,7 +912,7 @@
     <string name="music_crossfade_title">Crossfade</string>
     <string name="music_crossfade_off">Off</string>
     <string name="music_crossfade_sec">%1$ds</string>
-    <string name="music_gapless_label">Gapless preload</string>
+    <string name="music_gapless_label">Gapless Preload</string>
     <string name="music_eq_flat">Flat</string>
     <string name="music_eq_bass">Bass Boost</string>
     <string name="music_eq_vocal">Vocal</string>
@@ -1036,7 +1036,6 @@
     <string name="music_settings_title">Music Settings</string>
     <string name="music_settings_subtitle">Playback, lyrics, privacy &amp; catalog preferences</string>
     <string name="music_settings_sec_privacy">Ad-Block &amp; Privacy</string>
-    <string name="music_settings_shield_active">Shield Active</string>
     <string name="music_settings_adblock_title">Block Ads &amp; Promos</string>
     <string name="music_settings_adblock_desc">Remove ad slots, banners, and promoted cards by default</string>
     <string name="music_settings_tracking_title">Strip Trackers</string>
@@ -1048,7 +1047,7 @@
     <string name="music_settings_normalize_desc">Keep loudness consistent across tracks</string>
     <string name="music_settings_skip_silence_desc">Fast-forward through dead air automatically</string>
     <string name="music_settings_autoplay_title">Radio Autoplay</string>
-    <string name="music_settings_autoplay_desc">Keep playing similar tracks when queue ends</string>
+    <string name="music_settings_autoplay_desc">Auto-add similar songs to your queue</string>
     <string name="music_settings_radio_mode">Default Radio Mood</string>
     <string name="music_settings_sec_lyrics">Lyrics</string>
     <string name="music_settings_lyrics_provider">Lyrics Provider</string>
@@ -1102,4 +1101,23 @@
     <string name="music_tools_play_track">Play track</string>
     <string name="music_tools_open_player">Open YouTube Music</string>
     <string name="music_tools_player_settings_note">Playback, lyrics providers, SponsorBlock, and ad-block settings live in the Music tab header menu.</string>
+    <string name="music_lyrics_desc_auto">Automatic waterfall across all sources</string>
+    <string name="music_lyrics_desc_unison">Community TTML word-synced lyrics</string>
+    <string name="music_lyrics_desc_better">Apple-style TTML syllable sync</string>
+    <string name="music_lyrics_desc_simp">YouTube Music rich-synced database</string>
+    <string name="music_lyrics_desc_lrclib">Fast open-source LRC library</string>
+    <string name="music_lyrics_desc_netease">Synced LRC with translations</string>
+    <string name="music_lyrics_desc_kugou">Word-level KRC karaoke timing</string>
+    <string name="music_lyrics_desc_ytm">Official YouTube Music plain lyrics</string>
+    <string name="music_region_id">Indonesia (ID)</string>
+    <string name="music_region_us">United States (US)</string>
+    <string name="music_region_jp">Japan (JP)</string>
+    <string name="music_region_kr">South Korea (KR)</string>
+    <string name="music_region_gb">United Kingdom (GB)</string>
+    <string name="music_lang_id">Bahasa Indonesia</string>
+    <string name="music_lang_en">English</string>
+    <string name="music_lang_ja">日本語 (Japanese)</string>
+    <string name="music_lang_ko">한국어 (Korean)</string>
+    <string name="music_settings_history_count">%1$d saved</string>
+    <string name="music_settings_stats_count">%1$d tracks</string>
 </resources>

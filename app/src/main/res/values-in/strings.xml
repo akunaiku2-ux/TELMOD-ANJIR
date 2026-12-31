@@ -912,7 +912,7 @@
     <string name="music_crossfade_title">Crossfade</string>
     <string name="music_crossfade_off">Mati</string>
     <string name="music_crossfade_sec">%1$dd</string>
-    <string name="music_gapless_label">Prapemuatan gapless</string>
+    <string name="music_gapless_label">Prapemuatan Gapless</string>
     <string name="music_eq_flat">Flat</string>
     <string name="music_eq_bass">Bass Boost</string>
     <string name="music_eq_vocal">Vokal</string>
@@ -1036,7 +1036,6 @@
     <string name="music_settings_title">Pengaturan Musik</string>
     <string name="music_settings_subtitle">Pemutaran, lirik, privasi &amp; preferensi katalog</string>
     <string name="music_settings_sec_privacy">Bebas Iklan &amp; Privasi</string>
-    <string name="music_settings_shield_active">Perisai Aktif</string>
     <string name="music_settings_adblock_title">Blokir Iklan &amp; Promo</string>
     <string name="music_settings_adblock_desc">Hapus slot iklan, banner, dan kartu promosi secara bawaan</string>
     <string name="music_settings_tracking_title">Hapus Pelacak</string>
@@ -1048,7 +1047,7 @@
     <string name="music_settings_normalize_desc">Jaga volume tetap merata antar lagu</string>
     <string name="music_settings_skip_silence_desc">Percepat bagian sunyi secara otomatis</string>
     <string name="music_settings_autoplay_title">Putar Otomatis Radio</string>
-    <string name="music_settings_autoplay_desc">Lanjut putar lagu serupa saat antrean habis</string>
+    <string name="music_settings_autoplay_desc">Tambah otomatis lagu serupa ke antrean</string>
     <string name="music_settings_radio_mode">Mode Radio Bawaan</string>
     <string name="music_settings_sec_lyrics">Lirik</string>
     <string name="music_settings_lyrics_provider">Penyedia Lirik</string>
@@ -1102,4 +1101,23 @@
     <string name="music_tools_play_track">Putar lagu</string>
     <string name="music_tools_open_player">Buka YouTube Music</string>
     <string name="music_tools_player_settings_note">Pengaturan pemutaran, sumber lirik, SponsorBlock, dan blokir iklan ada di menu header tab Musik.</string>
+    <string name="music_lyrics_desc_auto">Urutan otomatis dari semua sumber terbaik</string>
+    <string name="music_lyrics_desc_unison">Lirik komunitas TTML sinkron per kata</string>
+    <string name="music_lyrics_desc_better">Sinkron suku kata TTML ala Apple Music</string>
+    <string name="music_lyrics_desc_simp">Basis data rich-sync YouTube Music</string>
+    <string name="music_lyrics_desc_lrclib">Pustaka LRC sumber terbuka cepat</string>
+    <string name="music_lyrics_desc_netease">LRC sinkron lengkap dengan terjemahan</string>
+    <string name="music_lyrics_desc_kugou">Waktu karaoke KRC per kata</string>
+    <string name="music_lyrics_desc_ytm">Lirik polos resmi YouTube Music</string>
+    <string name="music_region_id">Indonesia (ID)</string>
+    <string name="music_region_us">Amerika Serikat (US)</string>
+    <string name="music_region_jp">Jepang (JP)</string>
+    <string name="music_region_kr">Korea Selatan (KR)</string>
+    <string name="music_region_gb">Inggris Raya (GB)</string>
+    <string name="music_lang_id">Bahasa Indonesia</string>
+    <string name="music_lang_en">English</string>
+    <string name="music_lang_ja">日本語 (Jepang)</string>
+    <string name="music_lang_ko">한국어 (Korea)</string>
+    <string name="music_settings_history_count">%1$d riwayat</string>
+    <string name="music_settings_stats_count">%1$d lagu</string>
 </resources>

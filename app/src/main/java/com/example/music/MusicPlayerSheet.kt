@@ -748,75 +748,173 @@ private fun SongFullBleedPane(
         track.album?.takeIf { it.isNotBlank() } ?: track.artist.ifBlank { "YouTube Music" }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val artHeight = (maxHeight * 0.64f).coerceIn(240.dp, 460.dp)
+    val isCentered = state.library.playerLayout == PlayerLayoutStyle.CENTERED
 
-        // Full-bleed edge-to-edge top artwork fading smoothly downward into dark album gradient
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(artHeight)
-                .align(Alignment.TopCenter)
-                .pointerInput(track.videoId) {
-                    detectVerticalDragGestures(
-                        onDragEnd = onResetDismissDrag,
-                        onDragCancel = onResetDismissDrag,
-                        onVerticalDrag = { _, dragAmount ->
-                            if (dragAmount > 0f) onDismissDrag(dragAmount)
-                        },
-                    )
-                },
-        ) {
-            MusicArtwork(
-                url = track.thumbnailUrl,
-                contentDescription = track.title,
-                modifier = Modifier.fillMaxSize(),
-                iconSize = 72.dp,
-                contentScale = ContentScale.Crop,
-            )
-            // Subtle top scrim for "Playing from ..." caption legibility
-            Box(
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        if (isCentered) {
+            val coverSize = (maxWidth - 64.dp).coerceIn(190.dp, minOf(maxHeight * 0.44f, 340.dp))
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(104.dp)
-                    .align(Alignment.TopCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Black.copy(alpha = 0.48f), Color.Transparent),
-                        ),
-                    ),
-            )
-            // Smooth bottom fade into dark album gradient (Screenshot 3!)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.50f)
-                    .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to Color.Transparent,
-                            0.42f to gradMid.copy(alpha = 0.42f),
-                            0.78f to gradMid.copy(alpha = 0.88f),
-                            1.0f to gradMid,
-                        ),
-                    ),
-            )
-            Text(
-                text = stringResource(R.string.music_playing_from, playingFromSource),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = Color.White.copy(alpha = 0.85f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
+                    .fillMaxSize()
                     .statusBarsPadding()
-                    .padding(top = 12.dp, start = 24.dp, end = 24.dp)
-                    .align(Alignment.TopCenter),
-            )
+                    .pointerInput(track.videoId) {
+                        detectVerticalDragGestures(
+                            onDragEnd = onResetDismissDrag,
+                            onDragCancel = onResetDismissDrag,
+                            onVerticalDrag = { _, dragAmount ->
+                                if (dragAmount > 0f) onDismissDrag(dragAmount)
+                            },
+                        )
+                    }
+                    .padding(start = 24.dp, end = 24.dp, bottom = 148.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                DragPillHeader(
+                    onDragDown = onDismissDrag,
+                    onDragReset = onResetDismissDrag,
+                    onTap = {},
+                )
+                Text(
+                    text = stringResource(R.string.music_playing_from, playingFromSource),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.weight(1f))
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    shadowElevation = 18.dp,
+                    color = Color.Black.copy(alpha = 0.25f),
+                    modifier = Modifier.size(coverSize),
+                ) {
+                    MusicArtwork(
+                        url = track.thumbnailUrl,
+                        contentDescription = track.title,
+                        modifier = Modifier.fillMaxSize(),
+                        iconSize = 72.dp,
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                if (specLine.isNotBlank()) {
+                    Text(
+                        text = specLine,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = Color.White.copy(alpha = 0.68f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onOpenStats)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("music_audio_spec_line"),
+                    )
+                }
+                if (!contextBadge.isNullOrBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 32.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                            .clickable(onClick = onOpenStats)
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                            .testTag("music_source_badge"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.90f),
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = contextBadge,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.92f),
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+        } else {
+            val artHeight = (maxHeight * 0.64f).coerceIn(240.dp, 460.dp)
+
+            // Full-bleed edge-to-edge top artwork fading smoothly downward into dark album gradient
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(artHeight)
+                    .align(Alignment.TopCenter)
+                    .pointerInput(track.videoId) {
+                        detectVerticalDragGestures(
+                            onDragEnd = onResetDismissDrag,
+                            onDragCancel = onResetDismissDrag,
+                            onVerticalDrag = { _, dragAmount ->
+                                if (dragAmount > 0f) onDismissDrag(dragAmount)
+                            },
+                        )
+                    },
+            ) {
+                MusicArtwork(
+                    url = track.thumbnailUrl,
+                    contentDescription = track.title,
+                    modifier = Modifier.fillMaxSize(),
+                    iconSize = 72.dp,
+                    contentScale = ContentScale.Crop,
+                )
+                // Subtle top scrim for "Playing from ..." caption legibility
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(104.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Black.copy(alpha = 0.48f), Color.Transparent),
+                            ),
+                        ),
+                )
+                // Smooth bottom fade into dark album gradient
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.50f)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to Color.Transparent,
+                                0.42f to gradMid.copy(alpha = 0.42f),
+                                0.78f to gradMid.copy(alpha = 0.88f),
+                                1.0f to gradMid,
+                            ),
+                        ),
+                )
+                Text(
+                    text = stringResource(R.string.music_playing_from, playingFromSource),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .padding(top = 12.dp, start = 24.dp, end = 24.dp)
+                        .align(Alignment.TopCenter),
+                )
+            }
         }
 
-        // Foreground lower info pinned cleanly right above scrubber (matching Screenshot 3)
+        // Foreground lower info pinned cleanly right above scrubber
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -824,53 +922,55 @@ private fun SongFullBleedPane(
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (specLine.isNotBlank()) {
-                Text(
-                    text = specLine,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = Color.White.copy(alpha = 0.68f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onOpenStats)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .testTag("music_audio_spec_line"),
-                )
-            }
-
-            if (!contextBadge.isNullOrBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier
-                        .heightIn(min = 32.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                        .clickable(onClick = onOpenStats)
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                        .testTag("music_source_badge"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.MusicNote,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.90f),
-                        modifier = Modifier.size(14.dp),
-                    )
+            if (!isCentered) {
+                if (specLine.isNotBlank()) {
                     Text(
-                        text = contextBadge,
+                        text = specLine,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.92f),
+                        fontWeight = FontWeight.Normal,
+                        color = Color.White.copy(alpha = 0.68f),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onOpenStats)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("music_audio_spec_line"),
                     )
                 }
-            }
 
-            Spacer(Modifier.height(14.dp))
+                if (!contextBadge.isNullOrBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 32.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                            .clickable(onClick = onOpenStats)
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                            .testTag("music_source_badge"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.90f),
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = contextBadge,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.92f),
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+            }
 
             // Honest error banner ONLY when playback genuinely failed
             if (state.playbackError != null) {

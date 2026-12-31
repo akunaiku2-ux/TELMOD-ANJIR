@@ -982,7 +982,7 @@ class InnerTubeClient {
                 if (streamUrl.contains("sabr=1", ignoreCase = true) || streamUrl.contains("ump=1", ignoreCase = true)) {
                     continue
                 }
-                val bitrate = f.optInt("bitrate", 0)
+                val bitrate = f.optInt("averageBitrate", 0).takeIf { it > 0 } ?: f.optInt("bitrate", 0)
                 val durationMs = f.optString("approxDurationMs").toLongOrNull() ?: 0L
                 val contentLen = f.optString("contentLength").toLongOrNull()
                     ?: extractQueryParam(streamUrl, "clen")?.toLongOrNull()
@@ -1249,10 +1249,10 @@ class InnerTubeClient {
                     kotlin.math.abs(b - 132_000)
                 }.thenByDescending { it.mimeType.contains("mp4", true) },
             )
-            // High: highest bitrate available, favoring modern Opus/WebM or high-bitrate AAC
+            // High: highest bitrate available, favoring Premium 256 kbps Opus (774) / AAC (141)
             StreamingQuality.HIGH -> candidates.sortedByDescending {
                 it.bitrate + when {
-                    it.itag == 774 -> 24_000
+                    it.itag == 774 || it.itag == 141 -> 24_000
                     it.mimeType.contains("webm", true) || it.mimeType.contains("opus", true) -> 16_000
                     else -> 8_000
                 }

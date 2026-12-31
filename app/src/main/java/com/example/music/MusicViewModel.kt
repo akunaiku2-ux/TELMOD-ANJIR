@@ -1173,7 +1173,9 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun setRadioMode(mode: RadioMode) {
         _state.update { it.copy(radioMode = mode) }
-        _state.value.currentTrack?.let { loadRadioFor(it.videoId, mode) }
+        if (_state.value.library.autoplayEnabled) {
+            _state.value.currentTrack?.let { loadRadioFor(it.videoId, mode) }
+        }
     }
 
     private fun loadRadioFor(videoId: String, mode: RadioMode) {
@@ -1285,6 +1287,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun setAdBlockEnabled(enabled: Boolean) {
         innerTube.adBlockEnabled = enabled
         updateLibrary { lib -> lib.copy(adBlockEnabled = enabled) }
+        loadHome(_state.value.selectedMoodParams)
+        if (_state.value.exploreShelves.isNotEmpty()) loadExplore()
     }
 
     fun setStripTrackingEnabled(enabled: Boolean) {
@@ -1325,6 +1329,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         innerTube.regionOverride = normalized
         updateLibrary { lib -> lib.copy(regionOverride = normalized) }
         loadHome(_state.value.selectedMoodParams)
+        if (_state.value.exploreShelves.isNotEmpty()) loadExplore()
     }
 
     fun setLanguageOverride(code: String?) {
@@ -1332,6 +1337,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         innerTube.languageOverride = normalized
         updateLibrary { lib -> lib.copy(languageOverride = normalized) }
         loadHome(_state.value.selectedMoodParams)
+        if (_state.value.exploreShelves.isNotEmpty()) loadExplore()
     }
 
     fun setArtworkCacheMaxMb(mb: Int) {
@@ -1881,6 +1887,47 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { store.save(next) }
     }
 
+    fun stopAndClearPlayback() {
+        playJob?.cancel()
+        lyricsJob?.cancel()
+        sponsorJob?.cancel()
+        radioJob?.cancel()
+        preloadJob?.cancel()
+        sleepJob?.cancel()
+        failedClientsByTrack.clear()
+        activeStreamSource = null
+        preloadedStreamStats = null
+        lastSkippedSegmentKey = null
+        engine.stopAndClear()
+        _state.update {
+            it.copy(
+                currentTrack = null,
+                queue = emptyList(),
+                queueIndex = -1,
+                isPlaying = false,
+                isBuffering = false,
+                isNowPlayingOpen = false,
+                isLoadingLyrics = false,
+                isLoadingRadio = false,
+                positionMs = 0L,
+                durationMs = 0L,
+                playbackError = null,
+                isBotCheckError = false,
+                lyrics = emptyList(),
+                plainLyrics = null,
+                lyricsSource = null,
+                sponsorSegments = emptyList(),
+                audioStreamInfo = null,
+                streamStats = null,
+                lastDiagnostics = null,
+                trackLoudnessDb = null,
+                sleepTimerRemainingMs = 0L,
+                sleepAtEndOfTrack = false,
+            )
+        }
+        pushMediaServiceSnapshot(force = true)
+    }
+
     override fun onCleared() {
         if (MusicPlaybackBridge.delegate === transportDelegate) {
             MusicPlaybackBridge.delegate = null
@@ -1891,6 +1938,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         suggestionsJob?.cancel()
         playJob?.cancel()
         lyricsJob?.cancel()
+        sponsorJob?.cancel()
         radioJob?.cancel()
         fxSaveJob?.cancel()
         preloadJob?.cancel()

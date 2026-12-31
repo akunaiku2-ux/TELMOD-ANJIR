@@ -121,9 +121,9 @@ class LyricsClient {
                     LyricsProviderPref.BETTER_LYRICS -> queryBetterLyrics(cleanTitle, cleanArtist)
                     LyricsProviderPref.SIMP_MUSIC -> if (hasVideoId) querySimpMusic(track.videoId) else null
                     LyricsProviderPref.LRCLIB -> {
-                        val exact = queryLrcLibGet(cleanTitle, cleanArtist, durationSec)
+                        val exact = runCatching { queryLrcLibGet(cleanTitle, cleanArtist, durationSec) }.getOrNull()
                         if (exact != null && exact.synced.isNotEmpty()) exact
-                        else queryLrcLibSearch("$cleanTitle $cleanArtist", durationSec) ?: exact
+                        else runCatching { queryLrcLibSearch("$cleanTitle $cleanArtist", durationSec) }.getOrNull() ?: exact
                     }
                     LyricsProviderPref.NETEASE -> queryNetEase(cleanTitle, cleanArtist, durationSec)
                     LyricsProviderPref.KUGOU -> queryKuGou(cleanTitle, cleanArtist, durationSec)
@@ -143,8 +143,8 @@ class LyricsClient {
 
             if (result == null || !result.hasContent) continue
 
-            // If user explicitly chose this provider and it returned synced or plain, honor immediately if synced
-            if (provider == preferredProvider && result.synced.isNotEmpty()) {
+            // Honor explicit user provider selection immediately (including plain-only YouTube Music)
+            if (provider == preferredProvider && (result.synced.isNotEmpty() || preferredProvider == LyricsProviderPref.YTM)) {
                 cacheResult(cacheDir, cacheKey, result)
                 return@withContext result
             }
