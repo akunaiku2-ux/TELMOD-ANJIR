@@ -481,9 +481,21 @@ class LyricsClient {
         val candBody = httpGet(candUrl) ?: return null
         val candidates = JSONObject(candBody).optJSONArray("candidates") ?: return null
         if (candidates.length() == 0) return null
-        val top = candidates.optJSONObject(0) ?: return null
-        val topDurSec = (top.optLong("duration", 0L) / 1000L).toInt().takeIf { it > 0 }
-        if (!isDurationAcceptable(durationSec, topDurSec)) return null
+        // Pilih kandidat berduraasi cocok terbaik, bukan selalu [0]: [0] bisa versi lagu lain.
+        var top: JSONObject? = null
+        var topDurPenalty = Int.MAX_VALUE
+        for (i in 0 until candidates.length()) {
+            val cand = candidates.optJSONObject(i) ?: continue
+            val durSec = (cand.optLong("duration", 0L) / 1000L).toInt().takeIf { it > 0 }
+            if (!isDurationAcceptable(durationSec, durSec)) continue
+            val penalty = if (durationSec != null && durSec != null) kotlin.math.abs(durSec - durationSec) else i
+            if (penalty < topDurPenalty) {
+                topDurPenalty = penalty
+                top = cand
+                if (penalty == 0) break
+            }
+        }
+        top ?: return null
         val id = top.optString("id").takeIf { it.isNotBlank() } ?: return null
         val accesskey = top.optString("accesskey").takeIf { it.isNotBlank() } ?: return null
 
@@ -756,7 +768,21 @@ class LyricsClient {
                 }
             }
             val text = if (words.isNotEmpty()) {
-                words.joinToString("") { it.text }.replace(Regex("\\s+"), " ").trim()
+                // Gabung teks antar-span juga (spasi di luar <span>): kata utuh tanpa spasi
+                // antar-span bikin baris TTML terbaca "Helloworld".
+                val builder = StringBuilder()
+                var cursor = 0
+                for (sm in spans) {
+                    if (sm.range.first > cursor) {
+                        builder.append(unescapeXml(inner.substring(cursor, sm.range.first).replace(Regex("<[^>]+>"), " ")))
+                    }
+                    builder.append(unescapeXml(sm.groupValues[2].replace(Regex("<[^>]+>"), "")))
+                    cursor = sm.range.last + 1
+                }
+                if (cursor < inner.length) {
+                    builder.append(unescapeXml(inner.substring(cursor).replace(Regex("<[^>]+>"), " ")))
+                }
+                builder.toString().replace(Regex("\\s+"), " ").trim()
             } else {
                 unescapeXml(inner.replace(Regex("<[^>]+>"), " ")).replace(Regex("\\s+"), " ").trim()
             }
@@ -775,7 +801,7 @@ class LyricsClient {
         val t = raw.trim()
         if (t.endsWith("ms", true)) return t.dropLast(2).toDoubleOrNull()?.toLong()
         if (t.endsWith("s", true)) return t.dropLast(1).toDoubleOrNull()?.times(1000.0)?.toLong()
-        val parts = t.split(":")
+        val parts = t.replace(',', '.').split(":")
         return when (parts.size) {
             2 -> {
                 val min = parts[0].toLongOrNull() ?: return null
@@ -903,7 +929,7 @@ class LyricsClient {
             'わ' to "wa", 'を' to "wo", 'ん' to "n",
             'ぁ' to "a", 'ぃ' to "i", 'ぅ' to "u", 'ぇ' to "e", 'ぉ' to "o",
             'ゃ' to "ya", 'ゅ' to "yu", 'ょ' to "yo", 'っ' to "",
-            'ー' to "-",
+            'ー' to "",
         )
         private val cyrillicMap = mapOf(
             'а' to "a", 'б' to "b", 'в' to "v", 'г' to "g", 'д' to "d", 'е' to "e", 'ё' to "yo",

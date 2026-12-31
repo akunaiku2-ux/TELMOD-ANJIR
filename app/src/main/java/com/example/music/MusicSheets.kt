@@ -486,13 +486,16 @@ internal fun MusicDetailBottomSheet(
     onItemClick: ((MusicBrowseItem) -> Unit)? = null,
     onRemoveFromLocalPlaylist: ((playlistId: String, videoId: String) -> Unit)? = null,
     onMoveLocalTrack: ((playlistId: String, from: Int, to: Int) -> Unit)? = null,
+    onMoveAccountTrack: ((playlistId: String, from: Int, to: Int) -> Unit)? = null,
     onRenameAccountPlaylist: ((playlistId: String, currentTitle: String) -> Unit)? = null,
     onDeleteAccountPlaylist: ((playlistId: String) -> Unit)? = null,
     onRemoveFromAccountPlaylist: ((playlistId: String, videoId: String, setVideoId: String?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val thumbUrl = detail.thumbnailUrl ?: detail.tracks.firstOrNull()?.thumbnailUrl
-    var palette by remember(thumbUrl) { mutableStateOf(ArtworkPalette()) }
+    // Palet lama dipertahankan selama palet baru dimuat: reset ke default tiap ganti
+    // thumb_url bikin background sheet berkedip warna bawaan di setiap detail baru.
+    var palette by remember { mutableStateOf(ArtworkPalette()) }
     LaunchedEffect(thumbUrl) {
         palette = MusicArtworkLoader.loadPalette(context.cacheDir, thumbUrl)
     }
@@ -830,19 +833,43 @@ internal fun MusicDetailBottomSheet(
                                         }
                                     }
                                 }
-                            } else if (detail.isOwnedAccountPlaylist && onRemoveFromAccountPlaylist != null) {
+                            } else if (detail.isOwnedAccountPlaylist && (onMoveAccountTrack != null || onRemoveFromAccountPlaylist != null)) {
                                 {
-                                    IconButton(
-                                        onClick = {
-                                            onRemoveFromAccountPlaylist(detail.browseId, track.videoId, track.setVideoId)
-                                        },
-                                    ) {
-                                        Icon(
-                                            Icons.Outlined.DeleteOutline,
-                                            contentDescription = stringResource(R.string.music_action_remove),
-                                            tint = Color.White.copy(alpha = 0.72f),
-                                            modifier = Modifier.size(18.dp),
-                                        )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (onMoveAccountTrack != null && idx > 0) {
+                                            IconButton(onClick = { onMoveAccountTrack(detail.browseId, idx, idx - 1) }) {
+                                                Icon(
+                                                    Icons.Rounded.KeyboardArrowUp,
+                                                    contentDescription = stringResource(R.string.music_playlist_move_up),
+                                                    tint = Color.White.copy(alpha = 0.72f),
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                        }
+                                        if (onMoveAccountTrack != null && idx < detail.tracks.lastIndex) {
+                                            IconButton(onClick = { onMoveAccountTrack(detail.browseId, idx, idx + 1) }) {
+                                                Icon(
+                                                    Icons.Rounded.KeyboardArrowDown,
+                                                    contentDescription = stringResource(R.string.music_playlist_move_down),
+                                                    tint = Color.White.copy(alpha = 0.72f),
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                        }
+                                        if (onRemoveFromAccountPlaylist != null) {
+                                            IconButton(
+                                                onClick = {
+                                                    onRemoveFromAccountPlaylist(detail.browseId, track.videoId, track.setVideoId)
+                                                },
+                                            ) {
+                                                Icon(
+                                                    Icons.Outlined.DeleteOutline,
+                                                    contentDescription = stringResource(R.string.music_action_remove),
+                                                    tint = Color.White.copy(alpha = 0.72f),
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             } else {
@@ -910,8 +937,8 @@ internal fun MusicStatsSheet(
     onDismiss: () -> Unit,
     onPlayTrack: (MusicTrack, List<MusicTrack>) -> Unit,
 ) {
-    val allKnownTracks = remember(library.history, library.likedTracks, library.playlists, library.syncedHistory) {
-        (library.history + library.likedTracks + library.syncedHistory + library.playlists.flatMap { it.tracks })
+    val allKnownTracks = remember(library.history, library.likedTracks, library.playlists, library.syncedHistory, library.offlineTrackMetas) {
+        (library.history + library.likedTracks + library.syncedHistory + library.offlineTrackMetas.values + library.playlists.flatMap { it.tracks })
             .distinctBy { it.videoId }
     }
     val trackMap = remember(allKnownTracks) { allKnownTracks.associateBy { it.videoId } }

@@ -145,7 +145,7 @@ fun MusicLoginWebViewSheet(
     var progress by remember(isAccountSwitch, isAddAccount) { mutableIntStateOf(0) }
     var captured by remember(isAccountSwitch, isAddAccount) { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
-    var disposed by remember { mutableStateOf(false) }
+    var disposed by remember(isAccountSwitch, isAddAccount) { mutableStateOf(false) }
     var chooserDisplayed by remember(isAccountSwitch, isAddAccount) { mutableStateOf(!isAccountSwitch && !isAddAccount) }
     var cookiesReady by remember(isAddAccount) { mutableStateOf(!isAddAccount) }
     var manualError by remember(isAccountSwitch, isAddAccount) { mutableStateOf<String?>(null) }
@@ -374,7 +374,9 @@ fun MusicLoginWebViewSheet(
                                     error: WebResourceError?,
                                 ) {
                                     super.onReceivedError(view, request, error)
-                                    if (request?.isForMainFrame == true && !disposed) {
+                                    // Error main-frame di halaman auth (accounts.google.com) wajar
+                                    // muncul sekilas saat redirect; jangan tutupi dengan error permanen.
+                                    if (request?.isForMainFrame == true && !disposed && !isGoogleAccountHost(request.url?.toString())) {
                                         manualError = loadErrorMsg
                                     }
                                 }
@@ -384,8 +386,10 @@ fun MusicLoginWebViewSheet(
                                     handler: SslErrorHandler?,
                                     error: SslError?,
                                 ) {
+                                    // Batalkan HANYA host auth resmi Google/YouTube; host asing
+                                    // ditolak diam-diam tanpa pesan error menyesatkan.
                                     handler?.cancel()
-                                    if (!disposed) {
+                                    if (!disposed && isAllowedAuthHost(error?.url?.host)) {
                                         manualError = sslErrorMsg
                                     }
                                 }

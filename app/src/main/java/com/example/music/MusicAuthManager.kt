@@ -180,8 +180,13 @@ class MusicAuthManager(private val context: Context) {
                 MusicAccountStoreState(accounts = deduped, activeAccountId = resolvedActive)
             }.getOrNull()
             if (loaded != null) return loaded
-            // Keystore invalidated or blob corrupted: wipe dead blob cleanly
-            runCatching { accountsFile.delete() }
+            // Blob korup/keystore mati: arsipkan sebagai .corrupt buat diagnosis alih-alih
+            // menghapus senyap — akun user tidak hilang tanpa jejak.
+            runCatching {
+                val corrupt = File(context.filesDir, "music_accounts.enc.corrupt")
+                if (accountsFile.exists() && !corrupt.exists()) accountsFile.renameTo(corrupt)
+                else if (accountsFile.exists()) accountsFile.delete()
+            }
         }
 
         // Auto-migrate legacy single-account encrypted session if present
@@ -414,7 +419,8 @@ class MusicAuthManager(private val context: Context) {
             val cm = CookieManager.getInstance()
             val existing = cm.getCookie("https://music.youtube.com").orEmpty()
             val hasExistingSap = existing.contains("SAPISID=") || existing.contains("__Secure-3PAPISID=") || existing.contains("__Secure-1PAPISID=")
-            val hasExistingSid = existing.contains("SID=") || existing.contains("__Secure-3PSID=") || existing.contains("__Secure-1PSID=")
+            val hasExistingSid = existing.contains("SID=") || existing.contains("__Secure-3PSID=") || existing.contains("__Secure-1PSID=") ||
+                existing.contains("HSID=") || existing.contains("SSID=")
             if (hasExistingSap && hasExistingSid) return@runCatching
             writeSessionCookiesToWebView(cm, session)
         }
@@ -440,9 +446,13 @@ class MusicAuthManager(private val context: Context) {
             if (idx <= 0) continue
             val key = trimmed.substring(0, idx).trim()
             if (key.isEmpty()) continue
+            // Buang atribut lama (Expires/Max-Age/Domain/Path/SameSite) supaya cookie
+            // kadaluarsa tidak ikut terbawa dan atribut ganda tidak bikin Chromium bingung.
+            val basePair = trimmed.split(";").firstOrNull()?.trim().orEmpty()
+            if (basePair.indexOf('=') <= 0) continue
             val domainAttr = if (key.startsWith("__Host-")) "" else "; Domain=.youtube.com"
             // Chromium requires Secure whenever SameSite=None is specified
-            val cookieLine = "$trimmed; Path=/$domainAttr; Secure; SameSite=None"
+            val cookieLine = "$basePair; Path=/$domainAttr; Secure; SameSite=None"
             domains.forEach { domain -> cm.setCookie(domain, cookieLine) }
         }
         cm.flush()

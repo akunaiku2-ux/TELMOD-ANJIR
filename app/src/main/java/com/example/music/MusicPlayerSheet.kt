@@ -142,7 +142,7 @@ fun DockedMusicMiniPlayer(
 ) {
     val track = state.currentTrack ?: return
     val context = LocalContext.current
-    var palette by remember(track.thumbnailUrl) { mutableStateOf(ArtworkPalette()) }
+    var palette by remember { mutableStateOf(ArtworkPalette()) }
     LaunchedEffect(track.thumbnailUrl) {
         palette = MusicArtworkLoader.loadPalette(context.cacheDir, track.thumbnailUrl)
     }
@@ -307,7 +307,7 @@ fun NowPlayingSheet(
 
     val track = state.currentTrack ?: return
     val context = LocalContext.current
-    var palette by remember(track.thumbnailUrl) { mutableStateOf(ArtworkPalette()) }
+    var palette by remember { mutableStateOf(ArtworkPalette()) }
     LaunchedEffect(track.thumbnailUrl) {
         palette = MusicArtworkLoader.loadPalette(context.cacheDir, track.thumbnailUrl)
     }
@@ -554,6 +554,7 @@ fun NowPlayingSheet(
 
                         // Flat Apple-Music progress bar scrubber with subtle SponsorBlock markers
                         AppleMusicScrubber(
+                            trackId = track.videoId,
                             positionMs = state.positionMs,
                             durationMs = state.durationMs,
                             sponsorSegments = if (state.library.sponsorBlockEnabled) state.sponsorSegments else emptyList(),
@@ -1325,14 +1326,15 @@ private fun CompactTrackHeader(
 
 @Composable
 private fun AppleMusicScrubber(
+    trackId: String = "",
     positionMs: Long,
     durationMs: Long,
     sponsorSegments: List<SponsorBlockSegment> = emptyList(),
     showTotalDuration: Boolean = false,
     onSeekTo: (Long) -> Unit,
 ) {
-    var isDragging by remember { mutableStateOf(false) }
-    var dragFraction by remember { mutableFloatStateOf(0f) }
+    var isDragging by remember(trackId) { mutableStateOf(false) }
+    var dragFraction by remember(trackId) { mutableFloatStateOf(0f) }
 
     val fraction = if (isDragging) {
         dragFraction
@@ -1407,6 +1409,14 @@ private fun AppleMusicScrubber(
                     size = Size(size.width, h),
                     cornerRadius = r,
                 )
+                val filledW = (size.width * fraction).coerceIn(0f, size.width)
+                if (filledW > 0f) {
+                    drawRoundRect(
+                        color = if (isDragging) Color.White else Color.White.copy(alpha = 0.78f),
+                        size = Size(filledW, h),
+                        cornerRadius = r,
+                    )
+                }
                 if (durationMs > 0L && sponsorSegments.isNotEmpty()) {
                     sponsorSegments.forEach { seg ->
                         val startF = (seg.startMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
@@ -1428,14 +1438,6 @@ private fun AppleMusicScrubber(
                             )
                         }
                     }
-                }
-                val filledW = (size.width * fraction).coerceIn(0f, size.width)
-                if (filledW > 0f) {
-                    drawRoundRect(
-                        color = if (isDragging) Color.White else Color.White.copy(alpha = 0.78f),
-                        size = Size(filledW, h),
-                        cornerRadius = r,
-                    )
                 }
             }
         }

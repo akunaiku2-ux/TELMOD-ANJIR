@@ -102,6 +102,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -215,8 +216,7 @@ internal fun LyricsPane(
     val lyricLineHeightSp = (33f * fontScale).sp
 
     val activeIdx = remember(state.lyrics, effectivePosMs) {
-        val idx = state.lyrics.indexOfLast { it.timeMs <= effectivePosMs }
-        if (idx >= 0) idx else 0
+        activeLyricIndex(state.lyrics, effectivePosMs)
     }
 
     LaunchedEffect(activeIdx, state.lyrics.size, followActive) {
@@ -924,11 +924,15 @@ internal fun QueuePane(
                                 )
                             }
                         }
+                        val currentQueue by rememberUpdatedState(state.queue)
                         Box(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .size(44.dp)
-                                .pointerInput(index, state.queue.size) {
+                                // Key videoId (bukan index!): key index me-restart detector
+                                // di tengah drag tiap item pindah satu langkah, bikin
+                                // reorder putus dan harus long-press ulang tiap langkah.
+                                .pointerInput(item.videoId) {
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = {
                                             draggingIndex = index
@@ -947,8 +951,9 @@ internal fun QueuePane(
                                             dragAccumPx += dragAmount.y
                                             if (abs(dragAccumPx) >= rowHeightPx * 0.72f) {
                                                 val delta = if (dragAccumPx > 0f) 1 else -1
-                                                val target = (draggingIndex + delta).coerceIn(0, state.queue.lastIndex)
-                                                if (target != draggingIndex && draggingIndex in state.queue.indices) {
+                                                val q = currentQueue
+                                                val target = (draggingIndex + delta).coerceIn(0, q.lastIndex)
+                                                if (target != draggingIndex && draggingIndex in q.indices) {
                                                     vm.moveQueueItem(draggingIndex, target)
                                                     draggingIndex = target
                                                 }
@@ -1768,7 +1773,7 @@ internal fun SleepTimerBottomSheet(
             presets.forEach { mins ->
                 SleepOptionRow(
                     label = stringResource(R.string.music_sleep_minutes, mins),
-                    selected = false,
+                    selected = state.sleepTimerRemainingMs > 0L && state.sleepTimerPresetMinutes == mins,
                     onClick = { vm.setSleepTimerMinutes(mins); onDismiss() },
                 )
             }
@@ -1826,11 +1831,38 @@ internal fun formatAudioSpecLine(stats: StreamStats?, stereoLabel: String, monoL
     return parts.joinToString(" · ")
 }
 
+/**
+ * Indeks baris lirik aktif buat [posMs] via binary search (lirik hasil parser selalu
+ * terurut naik). indexOfLast linear per tick 250ms itu O(n) tiap frame dan terasa di
+ * lirik ribuan baris; binary search cukup O(log n).
+ */
+internal fun activeLyricIndex(lines: List<LyricLine>, posMs: Long): Int {
+    if (lines.isEmpty()) return 0
+    var lo = 0
+    var hi = lines.lastIndex
+    var result = 0
+    while (lo <= hi) {
+        val mid = (lo + hi) ushr 1
+        if (lines[mid].timeMs <= posMs) {
+            result = mid
+            lo = mid + 1
+        } else {
+            hi = mid - 1
+        }
+    }
+    return result
+}
+
 internal fun formatMusicTime(ms: Long): String {
     val totalSec = (ms.coerceAtLeast(0L) / 1000L)
-    val mins = totalSec / 60L
+    val hours = totalSec / 3600L
+    val mins = (totalSec % 3600L) / 60L
     val secs = totalSec % 60L
-    return String.format(Locale.US, "%d:%02d", mins, secs)
+    return if (hours > 0L) {
+        String.format(Locale.US, "%d:%02d:%02d", hours, mins, secs)
+    } else {
+        String.format(Locale.US, "%d:%02d", mins, secs)
+    }
 }
 
 internal fun formatMusicBytes(bytes: Long): String {

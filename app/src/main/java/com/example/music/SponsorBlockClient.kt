@@ -26,6 +26,8 @@ object SponsorBlockClient {
     private const val API_BASE = "https://sponsor.ajay.app/api/skipSegments"
 
     val DEFAULT_CATEGORIES = listOf("sponsor", "intro", "outro", "music_offtopic")
+    // Allowlist kategori skip yang dikenali pemutar (segmen lain dari server dibuang).
+    private val KNOWN_SKIP_CATEGORIES = setOf("sponsor", "intro", "outro", "music_offtopic", "interaction", "selfpromo", "exclusive_access")
 
     suspend fun fetchSegments(
         videoId: String,
@@ -97,6 +99,7 @@ object SponsorBlockClient {
                 // tapi mute/full/poi_highlight HARUS dibuang: itu bukan buat di-seek.
                 if (actionType != null && !actionType.equals("skip", ignoreCase = true)) continue
                 val category = obj.optString("category").takeIf { it.isNotBlank() } ?: continue
+                if (category !in KNOWN_SKIP_CATEGORIES) continue
                 val seg = obj.optJSONArray("segment") ?: continue
                 if (seg.length() < 2) continue
                 val startSec = seg.optDouble(0, -1.0)

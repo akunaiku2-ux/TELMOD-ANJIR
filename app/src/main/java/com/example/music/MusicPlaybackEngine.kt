@@ -190,7 +190,9 @@ class MusicPlaybackEngine(
                     if (!isCrossfading) callback.onTrackEnded()
                 }
                 Player.STATE_IDLE -> {
-                    if (target.mediaItemCount == 0 && lastLoadedSource == null) return
+                    // Media kosong = bukan "paused karena user": jangan paksa UI berhenti.
+                    // Dulu idle sesaat setelah rebuild/seek menimpa isPlaying jadi false.
+                    if (target.mediaItemCount == 0) return
                     callback.onStateChanged(false, false)
                 }
             }
@@ -697,13 +699,15 @@ class MusicPlaybackEngine(
                     val steps = 12
                     val stepDelay = 50L // ~600 ms smooth fade out
                     for (i in 1..steps) {
+                        if (player !== p) break
                         val factor = 1f - (i.toFloat() / steps.toFloat())
                         p.volume = (startVol * factor).coerceIn(0f, 1f)
                         delay(stepDelay)
                     }
-                    p.pause()
+                    // Track bisa saja diganti di tengah fade: pause hanya player yang masih aktif.
+                    if (player === p) p.pause()
                 } finally {
-                    p.volume = masterVolumeScale
+                    if (player === p) p.volume = masterVolumeScale
                     fadePauseJob = null
                 }
             }
@@ -791,6 +795,7 @@ class MusicPlaybackEngine(
         headers: Map<String, String> = emptyMap(),
         contentLengthHint: Long = -1L,
         useQueryRange: Boolean = false,
+        sourceClient: String = "",
     ): Result<File> =
         withContext(Dispatchers.IO) {
             target.parentFile?.mkdirs()
@@ -798,13 +803,13 @@ class MusicPlaybackEngine(
             runCatching {
                 val isGoogleVideo = url.contains("googlevideo.com", ignoreCase = true)
                 if (isGoogleVideo && (useQueryRange || contentLengthHint > 0L)) {
-                    downloadChunked(url, userAgent, tmp, headers, contentLengthHint, useQueryRange)
+                    downloadChunked(url, userAgent, tmp, headers, contentLengthHint, useQueryRange, sourceClient)
                 } else {
                     try {
                         downloadSingleGet(url, userAgent, tmp, headers)
                     } catch (e: IllegalStateException) {
                         if (isGoogleVideo && (e.message?.contains("403") == true || e.message?.contains("416") == true)) {
-                            downloadChunked(url, userAgent, tmp, headers, contentLengthHint, useQueryRange = true)
+                            downloadChunked(url, userAgent, tmp, headers, contentLengthHint, useQueryRange = true, sourceClient = sourceClient)
                         } else {
                             throw e
                         }
@@ -865,9 +870,16 @@ class MusicPlaybackEngine(
         headers: Map<String, String>,
         contentLengthHint: Long,
         useQueryRange: Boolean,
+        sourceClient: String = "",
     ) {
         require(url.startsWith("https://", ignoreCase = true)) { "Only HTTPS downloads are allowed" }
-        val chunkSize = 1024L * 1024L
+        // Sama kayak playback (ChunkedGoogleVideoDataSource): jendela 512 KiB buat
+        // klien VR/TV, 1 MiB buat lainnya — jangan hardcode 1 MiB buat semua unduhan.
+        val chunkSize = if (sourceClient in setOf("ANDROID_VR", "ANDROID_VR_LEGACY", "TVHTML5_SIMPLY")) {
+            512L * 1024L
+        } else {
+            1024L * 1024L
+        }
         var offset = 0L
         var total = contentLengthHint
         var queryMode = useQueryRange
@@ -1016,46 +1028,81 @@ private class StereoBalanceAudioProcessor : BaseAudioProcessor() {
     @Volatile
     var balance: Float = 0f
 
+    // Sisa byte parsial (< 1 frame stereo) ditahan antar queueInput biar frame tidak
+    // bergeser: dulu byte ekor dibuang diam-diam dan frame berikutnya mulai miring.
+    private var pendingCarry: ByteArray = ByteArray(0)
+
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-        val supported = inputAudioFormat.channelCount == 2 &&
+        // Mono wajib diterima sebagai pass-through: menolaknya bikin audio sink gagal
+        // total buat track mono (balance memang tak relevan buat 1 channel).
+        val supported = (inputAudioFormat.channelCount == 1 || inputAudioFormat.channelCount == 2) &&
             (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT || inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT)
         return if (supported) inputAudioFormat else AudioProcessor.AudioFormat.NOT_SET
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
-        val remaining = inputBuffer.remaining()
+        // Gabung sisa frame sebelumnya dengan input kali ini dulu.
+        var working: ByteBuffer = inputBuffer
+        if (pendingCarry.isNotEmpty()) {
+            val merged = ByteArray(pendingCarry.size + inputBuffer.remaining())
+            System.arraycopy(pendingCarry, 0, merged, 0, pendingCarry.size)
+            val copy = inputBuffer.duplicate()
+            copy.get(merged, pendingCarry.size, copy.remaining())
+            pendingCarry = ByteArray(0)
+            working = ByteBuffer.wrap(merged)
+        }
+        val remaining = working.remaining()
         if (remaining == 0) return
         val bal = balance.coerceIn(-1f, 1f)
         val out = replaceOutputBuffer(remaining)
         if (abs(bal) < 0.005f) {
-            out.put(inputBuffer)
+            out.put(working)
             out.flip()
             return
         }
+        val isFloat = inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
+        val channels = inputAudioFormat.channelCount.coerceAtLeast(1)
+        val bytesPerSample = if (isFloat) 4 else 2
+        val frameBytes = bytesPerSample * channels
+        val usable = remaining - (remaining % frameBytes)
+        if (usable < remaining) {
+            // Tahan byte ekor parsial buat queueInput berikutnya (bukan dibuang).
+            pendingCarry = ByteArray(remaining - usable)
+            val pos = working.position()
+            working.position(pos + usable)
+            working.get(pendingCarry)
+            working.position(pos)
+        }
         val leftGain = if (bal > 0f) (1f - bal) else 1f
         val rightGain = if (bal < 0f) (1f + bal) else 1f
-        inputBuffer.order(ByteOrder.nativeOrder())
+        working.order(ByteOrder.nativeOrder())
         out.order(ByteOrder.nativeOrder())
-        when (inputAudioFormat.encoding) {
-            C.ENCODING_PCM_16BIT -> {
-                while (inputBuffer.remaining() >= 4) {
-                    val l = (inputBuffer.short * leftGain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
-                    val r = (inputBuffer.short * rightGain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+        var processed = 0
+        if (isFloat) {
+            while (processed + frameBytes <= usable) {
+                val l = if (channels >= 1) working.float * leftGain else 0f
+                if (channels == 1) {
+                    out.putFloat(l.coerceIn(-1f, 1f))
+                } else {
+                    val r = working.float * rightGain
+                    out.putFloat(l.coerceIn(-1f, 1f))
+                    out.putFloat(r.coerceIn(-1f, 1f))
+                }
+                processed += frameBytes
+            }
+        } else {
+            while (processed + frameBytes <= usable) {
+                if (channels == 1) {
+                    val l = (working.short * leftGain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                    out.putShort(l)
+                } else {
+                    val l = (working.short * leftGain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                    val r = (working.short * rightGain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
                     out.putShort(l)
                     out.putShort(r)
                 }
+                processed += frameBytes
             }
-            C.ENCODING_PCM_FLOAT -> {
-                while (inputBuffer.remaining() >= 8) {
-                    val l = (inputBuffer.float * leftGain).coerceIn(-1f, 1f)
-                    val r = (inputBuffer.float * rightGain).coerceIn(-1f, 1f)
-                    out.putFloat(l)
-                    out.putFloat(r)
-                }
-            }
-        }
-        while (inputBuffer.hasRemaining()) {
-            out.put(inputBuffer.get())
         }
         out.flip()
     }

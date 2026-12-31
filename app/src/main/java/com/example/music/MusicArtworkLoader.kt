@@ -25,11 +25,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -52,7 +55,14 @@ data class ArtworkPalette(
 )
 
 object MusicArtworkLoader {
-    private val memoryCache = LruCache<String, Bitmap>(64)
+    // Ukuran cache dalam KB beneran (sizeOf = byteCount bitmap): 64 entri hitungan lama
+    // bisa numpuk ~64 MB bitmap 512px di RAM dan OOM di HP kelas bawah.
+    private val memoryCache = object : LruCache<String, Bitmap>(
+        (Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt().coerceIn(2_048, 16_384),
+    ) {
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            (value.byteCount / 1024).coerceAtLeast(1)
+    }
     private val paletteCache = LruCache<String, ArtworkPalette>(64)
 
     @Volatile private var maxDiskCacheBytes: Long = 40L * 1024L * 1024L
@@ -285,10 +295,17 @@ fun MusicArtwork(
 ) {
     val context = LocalContext.current
     var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
+    var shownForUrl by remember(url) { mutableStateOf(false) }
 
     LaunchedEffect(url) {
         bitmap = MusicArtworkLoader.load(context.cacheDir, url)
+        shownForUrl = true
     }
+    val fadeAlpha by animateFloatAsState(
+        targetValue = if (shownForUrl && bitmap != null) 1f else 0f,
+        animationSpec = tween(220),
+        label = "artwork_fade",
+    )
 
     Box(
         modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest),
@@ -300,7 +317,7 @@ fun MusicArtwork(
                 bitmap = current.asImageBitmap(),
                 contentDescription = contentDescription,
                 contentScale = contentScale,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().alpha(fadeAlpha),
             )
         } else {
             Icon(

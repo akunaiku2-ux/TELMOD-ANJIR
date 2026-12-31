@@ -261,6 +261,11 @@ class MusicPlaybackService : Service() {
             cachedArtUrl = artUrl
             serviceScope.launch {
                 val bmp = MusicArtworkLoader.load(cacheDir, artUrl)
+                if (bmp == null && cachedArtUrl == artUrl) {
+                    // Load gagal (jaringan): reset penanda supaya sync berikutnya mencoba lagi,
+                    // bukan selamanya terjebak tanpa artwork.
+                    cachedArtUrl = null
+                }
                 if (bmp != null && cachedArtUrl == artUrl) {
                     cachedArtBitmap = bmp
                     MusicPlaybackBridge.latestSnapshot?.let { latest ->
@@ -378,7 +383,6 @@ class MusicPlaybackService : Service() {
         val playPausePi = serviceActionPi(ACTION_PLAY_PAUSE, 2)
         val nextPi = serviceActionPi(ACTION_NEXT, 3)
         val shufflePi = serviceActionPi(ACTION_TOGGLE_SHUFFLE, 11)
-        val stopPi = serviceActionPi(ACTION_STOP, 4)
 
         val playPauseIcon = if (snap.isPlaying) R.drawable.ic_notif_pause else R.drawable.ic_notif_play
         val playPauseLabel = getString(if (snap.isPlaying) R.string.action_pause else R.string.action_resume)
@@ -389,6 +393,7 @@ class MusicPlaybackService : Service() {
             Notification.VISIBILITY_PRIVATE
         }
 
+        val pausePi = serviceActionPi(ACTION_PLAY_PAUSE, 12)
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notif_music_note)
             .setContentTitle(snap.title)
@@ -396,7 +401,9 @@ class MusicPlaybackService : Service() {
             .setSubText(snap.album?.takeIf { it.isNotBlank() })
             .setLargeIcon(artwork)
             .setContentIntent(openIntent)
-            .setDeleteIntent(stopPi)
+            // Swipe-dismiss = pause saja (BitChord tidak memasang deleteIntent): user yang
+            // tidak sengaja menggeser notifikasi tidak kehilangan sesi playback-nya.
+            .setDeleteIntent(pausePi)
             .setVisibility(visibility)
             .setOnlyAlertOnce(true)
             .setOngoing(snap.isPlaying)

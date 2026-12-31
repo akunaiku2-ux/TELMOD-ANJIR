@@ -10,6 +10,21 @@ package com.example.music
  */
 object MusicQueueMath {
 
+    /** Satu langkah reorder playlist akun: entri [setVideoId] dipindah tepat sebelum [beforeSetVideoId] (null = ke paling akhir). */
+    data class PlaylistMove(val setVideoId: String, val beforeSetVideoId: String?)
+
+    /**
+     * Hitung satu aksi ACTION_MOVE_VIDEO_BEFORE buat geser entri dari [fromIndex] ke [toIndex]
+     * dari daftar set-video-id [current]. Null kalau indeks tak valid, no-op, ada id kosong,
+     * atau id ganda (server menuntut setVideoId unik per entri buat move yang aman).
+     */
+    fun adjacentPlaylistMove(current: List<String>, fromIndex: Int, toIndex: Int): PlaylistMove? {
+        if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) return null
+        if (current.any { it.isBlank() } || current.toSet().size != current.size) return null
+        val before = if (toIndex < fromIndex) current[toIndex] else current.getOrNull(toIndex + 1)
+        return PlaylistMove(setVideoId = current[fromIndex], beforeSetVideoId = before)
+    }
+
     /**
      * Bikin urutan putar shuffle: [anchorIndex] (lagu yang sedang jalan) selalu di depan,
      * sisanya diacak. Hasilnya permutasi lengkap 0 until size.

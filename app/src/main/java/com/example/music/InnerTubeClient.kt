@@ -334,7 +334,9 @@ class InnerTubeClient {
             put("privacyStatus", privacyStatus)
             if (videoIds.isNotEmpty()) {
                 val arr = JSONArray()
-                videoIds.distinct().forEach { vid -> arr.put(vid) }
+                // Urutan & duplikat dipertahankan: impor playlist sah berisi video yang sama
+                // lebih dari sekali; distinct di sini bakal membuang entri itu diam-diam.
+                videoIds.forEach { vid -> arr.put(vid) }
                 put("videoIds", arr)
             }
         }
@@ -439,6 +441,33 @@ class InnerTubeClient {
         }
     }
 
+    /**
+     * Geser satu entri playlist akun tepat sebelum [beforeSetVideoId] (null = paling akhir),
+     * persis aksi ACTION_MOVE_VIDEO_BEFORE BitChord. Tanpa ini reorder di UI cuma mengubah
+     * tampilan lokal dan urutan di server tidak pernah ikut berubah.
+     */
+    suspend fun moveTrackInAccountPlaylist(
+        playlistId: String,
+        setVideoId: String,
+        beforeSetVideoId: String?,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val sess = authSession ?: return@withContext Result.failure(IllegalStateException("Not signed in"))
+        if (setVideoId.isBlank()) return@withContext Result.failure(IllegalArgumentException("Missing setVideoId"))
+        val actionObj = JSONObject().apply {
+            put("action", "ACTION_MOVE_VIDEO_BEFORE")
+            put("setVideoId", setVideoId)
+            if (!beforeSetVideoId.isNullOrBlank()) put("movedSetVideoIdSuccessor", beforeSetVideoId)
+        }
+        val body = webRemixContextBody().apply {
+            put("playlistId", normalizePlaylistId(playlistId))
+            put("actions", JSONArray().put(actionObj))
+        }
+        runCatching {
+            val res = postJsonWithStatus("$baseUrl/browse/edit_playlist", body, webUserAgent, sess.toAuthHeaders())
+            if (!isOkApiResponse(res)) error("Failed to move track in playlist (HTTP ${res.code})")
+        }
+    }
+
     suspend fun fetchAccountLibrary(): AccountLibrarySyncResult = withContext(Dispatchers.IO) {
         authSession ?: return@withContext AccountLibrarySyncResult()
         val likedPrimary = runCatching { fetchBrowseTracks("FEmusic_liked_videos", maxPages = 8) }.getOrDefault(emptyList())
@@ -494,7 +523,9 @@ class InnerTubeClient {
             continuation = next
             page++
         }
-        return out.distinctBy { it.videoId }
+        // Liked songs bisa berisi video yang sama berkali-kali (sah di server);
+        // collapse di sini bikin lagu kembar hilang dari liked setelah sync.
+        return out
     }
 
     private fun fetchBrowseCollectionItems(browseId: String, maxPages: Int = 5): List<MusicBrowseItem> {
@@ -700,13 +731,14 @@ class InnerTubeClient {
 
     suspend fun fetchRadioQueue(videoId: String, radioMode: RadioMode = RadioMode.NORMAL): List<MusicTrack> =
         withContext(Dispatchers.IO) {
+            // Body radio persis BitChord Innertube.next(): videoId + playlistId RDAMVM +
+            // isAudioOnly + tunerSettingValue per mode. enablePersistentPlaylistPanel/params
+            // tambahan versi lama diabaikan server dan cuma nambah ukuran request.
             val body = webRemixContextBody().apply {
                 put("videoId", videoId)
                 put("playlistId", "RDAMVM$videoId")
                 put("isAudioOnly", true)
-                put("enablePersistentPlaylistPanel", true)
-                put("tunerSettingValue", "AUTOMIX_SETTING_NORMAL")
-                put("params", radioMode.suffixParams)
+                put("tunerSettingValue", radioMode.tunerSettingValue)
             }
             val json = postJson("$baseUrl/next", body, webUserAgent, authSession?.toAuthHeaders().orEmpty())
                 ?: return@withContext emptyList()
@@ -1775,7 +1807,7 @@ class InnerTubeClient {
                     it.mimeType.contains("webm", true) || it.mimeType.contains("opus", true) -> 16_000
                     else -> 8_000
                 }
-            }
+            }.thenByDescending { it.mimeType.contains("mp4", true) }
         }
     }
 
@@ -1833,7 +1865,8 @@ class InnerTubeClient {
         if (!vd.isNullOrBlank()) visitorData = vd
     }
 
-    private fun findDataSyncId(node: Any?): String? {
+    private fun findDataSyncId(node: Any?, depth: Int = 0): String? {
+        if (depth > 64) return null
         when (node) {
             is JSONObject -> {
                 val direct = node.optString("delegatedSessionId")
@@ -1842,19 +1875,20 @@ class InnerTubeClient {
                 if (direct != null) return direct
                 val keys = node.keys()
                 while (keys.hasNext()) {
-                    findDataSyncId(node.opt(keys.next()))?.let { return it }
+                    findDataSyncId(node.opt(keys.next()), depth + 1)?.let { return it }
                 }
             }
             is JSONArray -> {
                 for (i in 0 until node.length()) {
-                    findDataSyncId(node.opt(i))?.let { return it }
+                    findDataSyncId(node.opt(i), depth + 1)?.let { return it }
                 }
             }
         }
         return null
     }
 
-    private fun findContinuationToken(node: Any?): String? {
+    private fun findContinuationToken(node: Any?, depth: Int = 0): String? {
+        if (depth > 64) return null
         when (node) {
             is JSONObject -> {
                 node.optJSONObject("nextContinuationData")?.optString("continuation")
@@ -1876,12 +1910,12 @@ class InnerTubeClient {
                 }
                 val keys = node.keys()
                 while (keys.hasNext()) {
-                    findContinuationToken(node.opt(keys.next()))?.let { return it }
+                    findContinuationToken(node.opt(keys.next()), depth + 1)?.let { return it }
                 }
             }
             is JSONArray -> {
                 for (i in 0 until node.length()) {
-                    findContinuationToken(node.opt(i))?.let { return it }
+                    findContinuationToken(node.opt(i), depth + 1)?.let { return it }
                 }
             }
         }
@@ -2003,18 +2037,19 @@ class InnerTubeClient {
         }
     }
 
-    private fun findFirstObjectByKey(node: Any?, key: String): JSONObject? {
+    private fun findFirstObjectByKey(node: Any?, key: String, depth: Int = 0): JSONObject? {
+        if (depth > 64) return null
         when (node) {
             is JSONObject -> {
                 node.optJSONObject(key)?.let { return it }
                 val keys = node.keys()
                 while (keys.hasNext()) {
-                    findFirstObjectByKey(node.opt(keys.next()), key)?.let { return it }
+                    findFirstObjectByKey(node.opt(keys.next()), key, depth + 1)?.let { return it }
                 }
             }
             is JSONArray -> {
                 for (i in 0 until node.length()) {
-                    findFirstObjectByKey(node.opt(i), key)?.let { return it }
+                    findFirstObjectByKey(node.opt(i), key, depth + 1)?.let { return it }
                 }
             }
         }
@@ -2054,7 +2089,8 @@ class InnerTubeClient {
         return shelves.filter { it.items.isNotEmpty() }
     }
 
-    private fun collectShelves(node: Any?, out: MutableList<MusicShelf>) {
+    private fun collectShelves(node: Any?, out: MutableList<MusicShelf>, depth: Int = 0) {
+        if (depth > 64) return
         when (node) {
             is JSONObject -> {
                 if (adBlockEnabled && hasAdMarker(node)) return
@@ -2100,11 +2136,11 @@ class InnerTubeClient {
                 while (keys.hasNext()) {
                     val k = keys.next()
                     if (adBlockEnabled && isAdOrPromoKey(k)) continue
-                    collectShelves(node.opt(k), out)
+                    collectShelves(node.opt(k), out, depth + 1)
                 }
             }
             is JSONArray -> {
-                for (i in 0 until node.length()) collectShelves(node.opt(i), out)
+                for (i in 0 until node.length()) collectShelves(node.opt(i), out, depth + 1)
             }
         }
     }
@@ -2114,7 +2150,8 @@ class InnerTubeClient {
         return t == "promoted" || t == "sponsored" || t == "disponsori" || t == "iklan"
     }
 
-    private fun collectCollectionItems(node: Any?, out: MutableList<MusicBrowseItem>) {
+    private fun collectCollectionItems(node: Any?, out: MutableList<MusicBrowseItem>, depth: Int = 0) {
+        if (depth > 64) return
         when (node) {
             is JSONObject -> {
                 if (adBlockEnabled && hasAdMarker(node)) return
@@ -2130,16 +2167,17 @@ class InnerTubeClient {
                 while (keys.hasNext()) {
                     val k = keys.next()
                     if (adBlockEnabled && isAdOrPromoKey(k)) continue
-                    collectCollectionItems(node.opt(k), out)
+                    collectCollectionItems(node.opt(k), out, depth + 1)
                 }
             }
             is JSONArray -> {
-                for (i in 0 until node.length()) collectCollectionItems(node.opt(i), out)
+                for (i in 0 until node.length()) collectCollectionItems(node.opt(i), out, depth + 1)
             }
         }
     }
 
-    private fun collectSearchItems(node: Any?, out: MutableList<MusicBrowseItem>) {
+    private fun collectSearchItems(node: Any?, out: MutableList<MusicBrowseItem>, depth: Int = 0) {
+        if (depth > 64) return
         when (node) {
             is JSONObject -> {
                 if (adBlockEnabled && hasAdMarker(node)) return
@@ -2151,16 +2189,17 @@ class InnerTubeClient {
                 while (keys.hasNext()) {
                     val k = keys.next()
                     if (adBlockEnabled && isAdOrPromoKey(k)) continue
-                    collectSearchItems(node.opt(k), out)
+                    collectSearchItems(node.opt(k), out, depth + 1)
                 }
             }
             is JSONArray -> {
-                for (i in 0 until node.length()) collectSearchItems(node.opt(i), out)
+                for (i in 0 until node.length()) collectSearchItems(node.opt(i), out, depth + 1)
             }
         }
     }
 
-    private fun collectTracksFromResponsiveItems(node: Any?, out: MutableList<MusicTrack>) {
+    private fun collectTracksFromResponsiveItems(node: Any?, out: MutableList<MusicTrack>, depth: Int = 0) {
+        if (depth > 64) return
         when (node) {
             is JSONObject -> {
                 node.optJSONObject("musicResponsiveListItemRenderer")?.let { r ->
@@ -2168,15 +2207,16 @@ class InnerTubeClient {
                     return
                 }
                 val keys = node.keys()
-                while (keys.hasNext()) collectTracksFromResponsiveItems(node.opt(keys.next()), out)
+                while (keys.hasNext()) collectTracksFromResponsiveItems(node.opt(keys.next()), out, depth + 1)
             }
             is JSONArray -> {
-                for (i in 0 until node.length()) collectTracksFromResponsiveItems(node.opt(i), out)
+                for (i in 0 until node.length()) collectTracksFromResponsiveItems(node.opt(i), out, depth + 1)
             }
         }
     }
 
-    private fun collectPlaylistPanelTracks(node: Any?, out: MutableList<MusicTrack>) {
+    private fun collectPlaylistPanelTracks(node: Any?, out: MutableList<MusicTrack>, depth: Int = 0) {
+        if (depth > 64) return
         when (node) {
             is JSONObject -> {
                 node.optJSONObject("playlistPanelVideoRenderer")?.let { r ->
@@ -2201,10 +2241,10 @@ class InnerTubeClient {
                     return
                 }
                 val keys = node.keys()
-                while (keys.hasNext()) collectPlaylistPanelTracks(node.opt(keys.next()), out)
+                while (keys.hasNext()) collectPlaylistPanelTracks(node.opt(keys.next()), out, depth + 1)
             }
             is JSONArray -> {
-                for (i in 0 until node.length()) collectPlaylistPanelTracks(node.opt(i), out)
+                for (i in 0 until node.length()) collectPlaylistPanelTracks(node.opt(i), out, depth + 1)
             }
         }
     }
@@ -2415,7 +2455,8 @@ class InnerTubeClient {
         return null
     }
 
-    private fun findLyricsBrowseId(node: Any?): String? {
+    private fun findLyricsBrowseId(node: Any?, depth: Int = 0): String? {
+        if (depth > 64) return null
         when (node) {
             is JSONObject -> {
                 val tab = node.optJSONObject("tabRenderer")
@@ -2438,19 +2479,20 @@ class InnerTubeClient {
                 }
                 val keys = node.keys()
                 while (keys.hasNext()) {
-                    findLyricsBrowseId(node.opt(keys.next()))?.let { return it }
+                    findLyricsBrowseId(node.opt(keys.next()), depth + 1)?.let { return it }
                 }
             }
             is JSONArray -> {
                 for (i in 0 until node.length()) {
-                    findLyricsBrowseId(node.opt(i))?.let { return it }
+                    findLyricsBrowseId(node.opt(i), depth + 1)?.let { return it }
                 }
             }
         }
         return null
     }
 
-    private fun findDescriptionShelfText(node: Any?): String? {
+    private fun findDescriptionShelfText(node: Any?, depth: Int = 0): String? {
+        if (depth > 64) return null
         when (node) {
             is JSONObject -> {
                 node.optJSONObject("musicDescriptionShelfRenderer")?.let { s ->
@@ -2458,12 +2500,12 @@ class InnerTubeClient {
                 }
                 val keys = node.keys()
                 while (keys.hasNext()) {
-                    findDescriptionShelfText(node.opt(keys.next()))?.let { return it }
+                    findDescriptionShelfText(node.opt(keys.next()), depth + 1)?.let { return it }
                 }
             }
             is JSONArray -> {
                 for (i in 0 until node.length()) {
-                    findDescriptionShelfText(node.opt(i))?.let { return it }
+                    findDescriptionShelfText(node.opt(i), depth + 1)?.let { return it }
                 }
             }
         }

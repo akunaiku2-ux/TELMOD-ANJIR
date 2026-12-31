@@ -157,11 +157,13 @@ enum class MusicSearchFilter(val params: String?) {
     PLAYLISTS("EgWKAQIoAWoKEAkQChAFEAMQBA%3D%3D"),
 }
 
-enum class RadioMode(val suffixParams: String) {
-    NORMAL("wAEB"),
-    FAMILIAR("wAEB8gECKAE%3D"),
-    DISCOVER("wAEB8gECGAE%3D"),
-    DEEP_CUTS("wAEB8gECRAE%3D"),
+enum class RadioMode(val tunerSettingValue: String) {
+    // Nilai tunerSettingValue standar endpoint next YouTube Music (bukan params acak):
+    // body radio BitChord murni videoId+playlistId+isAudioOnly+tunerSettingValue ini.
+    NORMAL("AUTOMIX_SETTING_NORMAL"),
+    FAMILIAR("AUTOMIX_SETTING_FAMILIAR"),
+    DISCOVER("AUTOMIX_SETTING_DISCOVER"),
+    DEEP_CUTS("AUTOMIX_SETTING_DEEP_CUTS"),
 }
 
 enum class StreamingQuality {
@@ -247,6 +249,9 @@ data class MusicLibrarySnapshot(
     val history: List<MusicTrack> = emptyList(),
     val playCounts: Map<String, Int> = emptyMap(),
     val offlinePaths: Map<String, String> = emptyMap(),
+    // Metadata tampilan buat lagu offline: tanpa ini lagu yang terlempar dari history
+    // (cap 100) hilang dari kartu Offline padahal file + path-nya masih ada.
+    val offlineTrackMetas: Map<String, MusicTrack> = emptyMap(),
     val trackFx: Map<String, TrackFxMemory> = emptyMap(),
     val searchHistory: List<String> = emptyList(),
     val lyricOffsets: Map<String, Long> = emptyMap(),
@@ -404,6 +409,7 @@ data class MusicUiState(
     val isOnWifi: Boolean = true,
     // Sleep timer
     val sleepTimerRemainingMs: Long = 0L,
+    val sleepTimerPresetMinutes: Int = 0,
     val sleepAtEndOfTrack: Boolean = false,
     // Offline downloads
     val downloadingIds: Set<String> = emptySet(),

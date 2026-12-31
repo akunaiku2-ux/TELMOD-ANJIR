@@ -449,7 +449,7 @@ class YtPlayerCipher(
                 }
             } else {
                 when (c) {
-                    '"', '\'' -> inStr = c
+                    '"', '\'', '`' -> inStr = c
                     '{' -> depth++
                     '}' -> {
                         depth--
@@ -523,7 +523,20 @@ class YtPlayerCipher(
         }
         return try {
             if (conn.responseCode in 200..299) {
-                conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val bytes = conn.inputStream.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(16 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (total > 32L * 1024L * 1024L) return null
+                        out.write(buf, 0, n)
+                    }
+                    out.toByteArray()
+                }
+                bytes?.let { String(it, Charsets.UTF_8) }
             } else {
                 null
             }

@@ -328,8 +328,10 @@ class YtWebViewBridge(
                         )
                     }
                 }
-                if (!poTokenRef.get().isNullOrBlank() || synchronized(capturedStreams) { capturedStreams.size >= 1 }) {
-                    mainHandler.postDelayed({ finish("captured direct audio URL", mobileUa) }, 500L)
+                // Tunggu cukup kandidat terkumpul (audio-only + muxed) sebelum selesai:
+                // finish di URL pertama bikin probe hanya punya satu pilihan kualitas.
+                if (!poTokenRef.get().isNullOrBlank() || synchronized(capturedStreams) { capturedStreams.size >= 2 }) {
+                    mainHandler.postDelayed({ finish("captured direct audio URL", mobileUa) }, 900L)
                 }
             }
         }
@@ -421,7 +423,7 @@ class YtWebViewBridge(
                                                 )
                                             }
                                         }
-                                        mainHandler.postDelayed({ finish("intercepted direct audio URL", mobileUa) }, 350L)
+                                        mainHandler.postDelayed({ finish("intercepted direct audio URL", mobileUa) }, 900L)
                                         // Abort WebView audio download immediately so ExoPlayer owns the stream
                                         return WebResourceResponse("application/octet-stream", "UTF-8", 204, "No Content", emptyMap(), ByteArrayInputStream(ByteArray(0)))
                                     }

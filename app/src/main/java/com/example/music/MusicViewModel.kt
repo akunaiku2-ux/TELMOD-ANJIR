@@ -65,6 +65,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     private var radioJob: Job? = null
     private var fxSaveJob: Job? = null
     private var preloadJob: Job? = null
+    private var playlistReorderJob: Job? = null
     private var preloadedStreamStats: Pair<String, StreamStats>? = null
     private var lastResolvedStream: Pair<String, ResolvedStream>? = null
     private var lastSkippedSegmentKey: String? = null
@@ -78,6 +79,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     private var exploreReqToken = 0
     private var searchReqToken = 0
     private var detailReqToken = 0
+    private var lastSubmittedSearchQuery: String = ""
     private var lastServiceSyncMs = 0L
     private var lastSessionCapturedAtMs = 0L
 
@@ -621,6 +623,12 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 failedClientsByTrack.clear()
                 activeStreamSource = null
                 lastResolvedStream = null
+                if (nextActive == null) {
+                    // Akun terakhir dibuang: cookies WebView sesi lama juga wajib dibersihkan,
+                    // kalau tidak login berikutnya mewarisi cookie akun yang sudah dihapus.
+                    webViewBridge.clearSessionState()
+                    authManager.clearWebViewCookiesOnly()
+                }
                 updateLibrary { lib ->
                     lib.copy(
                         likedTracks = lib.likedTracks.filter { it.localUri != null },
@@ -1060,7 +1068,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     _state.update {
                         it.copy(
                             isLoadingMoreHome = false,
-                            homeShelves = (it.homeShelves + res.shelves).distinctBy { s -> "${s.title}_${s.items.firstOrNull()?.id}" },
+                            homeShelves = (it.homeShelves + res.shelves).distinctBy { s -> "${s.title}_${s.items.firstOrNull()?.id}_${s.items.lastOrNull()?.id}_${s.items.size}" },
                             homeContinuation = res.continuation,
                         )
                     }
@@ -1109,7 +1117,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     _state.update {
                         it.copy(
                             isLoadingMoreExplore = false,
-                            exploreShelves = (it.exploreShelves + res.shelves).distinctBy { s -> "${s.title}_${s.items.firstOrNull()?.id}" },
+                            exploreShelves = (it.exploreShelves + res.shelves).distinctBy { s -> "${s.title}_${s.items.firstOrNull()?.id}_${s.items.lastOrNull()?.id}_${s.items.size}" },
                             exploreContinuation = res.continuation,
                         )
                     }
@@ -1121,7 +1129,16 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun onSearchQueryChanged(query: String) {
-        _state.update { it.copy(searchQuery = query) }
+        // Query yang berubah dari yang terakhir di-submit membuat hasil lama basi:
+        // kosongkan supaya suggestion langsung terlihat (dulu hasil lama menutupinya).
+        val staleResults = query != lastSubmittedSearchQuery
+        _state.update {
+            if (staleResults && query.isNotBlank()) {
+                it.copy(searchQuery = query, searchResults = emptyList(), searchContinuation = null, searchError = null)
+            } else {
+                it.copy(searchQuery = query)
+            }
+        }
         suggestionsJob?.cancel()
         if (query.isBlank()) {
             _state.update {
@@ -1150,6 +1167,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         // Suggestions yang masih jalan wajib dibatalkan: sebelumnya respons telatnya
         // mengisi ulang daftar suggestion yang sudah dibersihkan submitSearch.
         suggestionsJob?.cancel()
+        lastSubmittedSearchQuery = q
         val req = ++searchReqToken
         updateLibrary { lib ->
             lib.copy(searchHistory = (listOf(q) + lib.searchHistory.filterNot { it.equals(q, ignoreCase = true) }).take(20))
@@ -1410,6 +1428,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun clearQueue() {
         val cur = _state.value.currentTrack
         val kept = if (cur != null) listOf(cur) else emptyList()
+        invalidateShuffleOrder()
+        preloadJob?.cancel()
         _state.update { it.copy(queue = kept, queueIndex = if (cur != null) 0 else -1) }
     }
 
@@ -1777,9 +1797,23 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(isLoadingRadio = true) }
             val items = runCatching { innerTube.fetchRadioQueue(videoId, mode) }.getOrDefault(emptyList())
             val current = _state.value.currentTrack
+            val st = _state.value
             if (current?.videoId == videoId && items.isNotEmpty()) {
-                val merged = listOf(current) + items.filter { it.videoId != videoId }
-                _state.update { it.copy(queue = merged, queueIndex = 0, isLoadingRadio = false) }
+                // Radio = hasil generate buat lagu berjalan: sisipkan item radio (yang belum
+                // ada) tepat setelah antrean manual saat ini, BUKAN ganti seluruh queue —
+                // manual play-next/add-queue user jangan hilang gara-gara radio selesai telat.
+                val curQ = st.queue
+                if (curQ.getOrNull(st.queueIndex)?.videoId == videoId) {
+                    val known = curQ.map { it.videoId }.toSet()
+                    val radioTracks = items.filter { it.videoId !in known }
+                    val merged = curQ.toMutableList().apply {
+                        addAll((st.queueIndex + 1).coerceIn(0, size), radioTracks)
+                    }
+                    invalidateShuffleOrder()
+                    _state.update { it.copy(queue = merged, isLoadingRadio = false) }
+                } else {
+                    _state.update { it.copy(isLoadingRadio = false) }
+                }
             } else {
                 _state.update { it.copy(isLoadingRadio = false) }
             }
@@ -2089,7 +2123,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun deleteAllOfflineDownloads() {
         viewModelScope.launch {
             store.deleteAllOfflineFiles()
-            updateLibrary { lib -> lib.copy(offlinePaths = emptyMap()) }
+            updateLibrary { lib -> lib.copy(offlinePaths = emptyMap(), offlineTrackMetas = emptyMap()) }
             _state.update {
                 it.copy(
                     offlineStorageBytes = 0L,
@@ -2375,11 +2409,11 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         sleepJob?.cancel()
         engine.setVolumeScale(1.0f)
         if (minutes <= 0) {
-            _state.update { it.copy(sleepTimerRemainingMs = 0L, sleepAtEndOfTrack = false) }
+            _state.update { it.copy(sleepTimerRemainingMs = 0L, sleepTimerPresetMinutes = 0, sleepAtEndOfTrack = false) }
             return
         }
         var remaining = minutes * 60_000L
-        _state.update { it.copy(sleepTimerRemainingMs = remaining, sleepAtEndOfTrack = false) }
+        _state.update { it.copy(sleepTimerRemainingMs = remaining, sleepTimerPresetMinutes = minutes, sleepAtEndOfTrack = false) }
         sleepJob = viewModelScope.launch {
             // Hitung dari elapsedRealtime (bukan kurang 1 dtk per tick): tick delay() meleset
             // saat HP sibuk/sleep, dan timer lama tetap jalan waktu pause bikin lagu mati
@@ -2414,7 +2448,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             if (isActive) {
                 engine.pause()
                 engine.setVolumeScale(1.0f)
-                _state.update { it.copy(isPlaying = false, sleepTimerRemainingMs = 0L) }
+                _state.update { it.copy(isPlaying = false, sleepTimerRemainingMs = 0L, sleepTimerPresetMinutes = 0) }
                 pushMediaServiceSnapshot(force = true)
             }
         }
@@ -2423,7 +2457,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun setSleepAtEndOfTrack() {
         sleepJob?.cancel()
         engine.setVolumeScale(1.0f)
-        _state.update { it.copy(sleepTimerRemainingMs = 0L, sleepAtEndOfTrack = true) }
+        _state.update { it.copy(sleepTimerRemainingMs = 0L, sleepTimerPresetMinutes = 0, sleepAtEndOfTrack = true) }
     }
 
     fun isAccountPlaylistId(playlistId: String): Boolean {
@@ -2781,6 +2815,57 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun moveTrackInPlaylist(playlistId: String, fromIndex: Int, toIndex: Int) {
+        // Playlist akun: geser juga di server (ACTION_MOVE_VIDEO_BEFORE) secara optimistis
+        // dengan rollback bila gagal. Dulu fungsi ini cuma menyentuh playlist lokal, jadi
+        // reorder playlist akun hilang begitu detail di-fetch ulang.
+        if (isAccountPlaylistId(playlistId) && _state.value.account.isSignedIn) {
+            val norm = innerTube.normalizePlaylistId(playlistId)
+            val detail = _state.value.activeDetail?.takeIf { innerTube.normalizePlaylistId(it.browseId) == norm } ?: return
+            val original = detail.tracks
+            if (fromIndex !in original.indices || toIndex !in original.indices || fromIndex == toIndex) return
+            // Geser ke bawah sampai item terakhir yang sudah termuat: entri penerusnya belum
+            // diketahui selama masih ada halaman lanjut, jadi kirim "ke paling akhir" keliru.
+            if (toIndex > fromIndex && toIndex == original.lastIndex && detail.continuation != null) {
+                _state.update { it.copy(snackMessage = app.getString(R.string.music_playlist_sync_failed)) }
+                return
+            }
+            val move = MusicQueueMath.adjacentPlaylistMove(original.map { it.setVideoId.orEmpty() }, fromIndex, toIndex)
+            if (move == null) {
+                _state.update { it.copy(snackMessage = app.getString(R.string.music_playlist_sync_failed)) }
+                return
+            }
+            val reordered = original.toMutableList().apply {
+                val item = removeAt(fromIndex)
+                add(toIndex, item)
+            }
+            _state.update { st ->
+                st.copy(
+                    activeDetail = st.activeDetail?.let { d ->
+                        if (innerTube.normalizePlaylistId(d.browseId) == norm) d.copy(tracks = reordered) else d
+                    },
+                )
+            }
+            // Serialkan request reorder: klik naik/turun beruntun tidak boleh saling salip.
+            val previousJob = playlistReorderJob
+            playlistReorderJob = viewModelScope.launch {
+                previousJob?.join()
+                innerTube.moveTrackInAccountPlaylist(playlistId, move.setVideoId, move.beforeSetVideoId)
+                    .onFailure {
+                        _state.update { st ->
+                            val cur = st.activeDetail
+                            if (cur != null && innerTube.normalizePlaylistId(cur.browseId) == norm && cur.tracks == reordered) {
+                                st.copy(
+                                    activeDetail = cur.copy(tracks = original),
+                                    snackMessage = app.getString(R.string.music_playlist_sync_failed),
+                                )
+                            } else {
+                                st.copy(snackMessage = app.getString(R.string.music_playlist_sync_failed))
+                            }
+                        }
+                    }
+            }
+            return
+        }
         updateLibrary { lib ->
             val updated = lib.playlists.map { p ->
                 if (p.id == playlistId && fromIndex in p.tracks.indices && toIndex in p.tracks.indices && fromIndex != toIndex) {
@@ -2805,6 +2890,40 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(snackMessage = app.getString(R.string.music_playlist_import_failed)) }
             return
         }
+        // Semua trek remote + sedang login: buat playlist akun sungguhan (sama kayak alur
+        // buat playlist baru), bukan selalu jatuh ke playlist lokal yang tak pernah sync.
+        // Ada trek lokal di dalamnya: tetap impor lokal utuh supaya tidak ada trek hilang.
+        val hasLocalTracks = parsed.tracks.any { it.localUri != null }
+        if (_state.value.account.isSignedIn && !hasLocalTracks) {
+            val remoteIds = parsed.tracks.map { it.videoId }
+            viewModelScope.launch {
+                innerTube.createAccountPlaylist(title = parsed.name, videoIds = remoteIds)
+                    .onSuccess { rawPid ->
+                        val browseId = innerTube.ensureBrowsePlaylistId(rawPid)
+                        val newItem = MusicBrowseItem(
+                            id = browseId,
+                            title = parsed.name,
+                            subtitle = app.getString(R.string.music_tracks_count, remoteIds.size),
+                            thumbnailUrl = parsed.tracks.firstOrNull()?.thumbnailUrl,
+                            kind = MusicItemKind.PLAYLIST,
+                        )
+                        updateLibrary { lib ->
+                            val filtered = lib.syncedAccountPlaylists.filterNot {
+                                innerTube.normalizePlaylistId(it.id) == innerTube.normalizePlaylistId(browseId)
+                            }
+                            lib.copy(syncedAccountPlaylists = listOf(newItem) + filtered)
+                        }
+                        _state.update { it.copy(snackMessage = app.getString(R.string.music_playlist_imported, parsed.tracks.size)) }
+                        syncAccountLibrary(silent = true, force = true)
+                    }
+                    .onFailure {
+                        // Gagal di server bukan berarti impor gagal: simpan lokal utuh.
+                        updateLibrary { lib -> lib.copy(playlists = listOf(parsed) + lib.playlists) }
+                        _state.update { it.copy(snackMessage = app.getString(R.string.music_playlist_create_account_failed)) }
+                    }
+            }
+            return
+        }
         updateLibrary { lib -> lib.copy(playlists = listOf(parsed) + lib.playlists) }
         _state.update { it.copy(snackMessage = app.getString(R.string.music_playlist_imported, parsed.tracks.size)) }
     }
@@ -2819,7 +2938,9 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         if (_state.value.library.offlinePaths.containsKey(track.videoId)) {
             val path = _state.value.library.offlinePaths[track.videoId]
             if (path != null && store.isInsideOfflineDir(path)) runCatching { File(path).delete() }
-            updateLibrary { lib -> lib.copy(offlinePaths = lib.offlinePaths - track.videoId) }
+            updateLibrary { lib ->
+                lib.copy(offlinePaths = lib.offlinePaths - track.videoId, offlineTrackMetas = lib.offlineTrackMetas - track.videoId)
+            }
             viewModelScope.launch {
                 val bytes = withContext(Dispatchers.IO) { store.offlineTotalBytes() }
                 _state.update {
@@ -2871,6 +2992,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                         headers = resolved.headers,
                         contentLengthHint = resolved.contentLengthBytes,
                         useQueryRange = resolved.useQueryRange,
+                        sourceClient = resolved.source,
                     )
                     if (res.isSuccess) {
                         downloaded = res.getOrNull()
@@ -2883,7 +3005,11 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             }.onSuccess { file ->
                 updateLibrary { lib ->
                     val history = if (lib.history.none { it.videoId == track.videoId }) listOf(track) + lib.history else lib.history
-                    lib.copy(offlinePaths = lib.offlinePaths + (track.videoId to file.absolutePath), history = history)
+                    lib.copy(
+                        offlinePaths = lib.offlinePaths + (track.videoId to file.absolutePath),
+                        offlineTrackMetas = lib.offlineTrackMetas + (track.videoId to track),
+                        history = history,
+                    )
                 }
                 val bytes = withContext(Dispatchers.IO) { store.offlineTotalBytes() }
                 _state.update {
@@ -3030,6 +3156,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 lastDiagnostics = null,
                 trackLoudnessDb = null,
                 sleepTimerRemainingMs = 0L,
+                sleepTimerPresetMinutes = 0,
                 sleepAtEndOfTrack = false,
             )
         }
