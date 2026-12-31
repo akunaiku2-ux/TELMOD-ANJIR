@@ -186,3 +186,60 @@ Audit mendalam seluruh client pemutaran YouTube Music (`app/src/main/java/com/ex
 - `:app:assembleDebug` — **PASS**.
 - `:app:assembleRelease` (R8 + signing kunci sementara CI) — **PASS**.
 - Workflow ditambah langkah diagnostik: ekor log gradle + hasil test XML dipublikasikan ke branch `ci-diagnostics` saat gagal (sudah dihapus setelah tidak diperlukan) karena log mentah tidak terjangkau dari sandbox.
+
+## 4. Bagian D — Audit Kedua 100% YouTube Music Client (dari awal, BitChord × Aeri)
+
+Audit kedua membaca ulang seluruh `app/src/main/java/com/example/music/*` dari nol terhadap clone segar `--depth 1` BitChord (`TeamBitChord/BitChord`) dan Aeri (`grapedjuice/aeri`) di `/tmp`, tanpa mengasumsikan perbaikan audit pertama cukup. Versi naik ke **1.0.6** (`versionCode 7`). MTProto (`core/`) tidak disentuh.
+
+### Temuan audit kedua & perbaikan
+
+| Area | Bug lama | Perbaikan |
+| :--- | :--- | :--- |
+| Metadata offline | Lagu offline yang terlempar dari history (cap 100) hilang dari kartu Offline + Stats padahal file/path masih ada | `offlineTrackMetas` persisten (model + store serialize/parse + write/remove/clear di VM), dipakai kartu Offline & StatsSheet |
+| `setVideoId` | Tidak ikut tersimpan di JSON track — entri playlist akun kehilangan identitasnya setelah restart | `setVideoId` ditulis/dibaca di `toJsonArray`/`toTrackList` |
+| File offline kecil | Heuristik "< 1024B = sampah" di cleanup orphan menghapus klip pendek yang sah; `offlineTotalBytes` juga membuang file kecil valid | Orphan cleanup + hitungan byte hanya `.part` |
+| Pencarian basi | Hasil search lama menutupi suggestions saat query berubah sebelum submit | Hasil dibersihkan saat query divergen dari `lastSubmittedSearchQuery` |
+| Kunci LazyColumn | Key shelf hanya `title_firstId` — dua shelf mirip bertabrakan; tulis state saat komposisi untuk playlist lokal hilang | Key diskriminatif (title+first+last+size+idx); penutup playlist hilang via `LaunchedEffect` |
+| Artwork | `LruCache(64)` hitungan entri: 64 bitmap 512px ≈ 64 MB RAM; gambar pop-in kasar | Cache byte-sized (maxMemory/8, clamp 2–16 MiB) + fade-in 220ms |
+| Palet warna | Reset ke default tiap ganti thumbnail → background berkedip | Palet lama dipertahankan selama palet baru dimuat (mini player, NowPlaying, detail sheet) |
+| Scrubber | Marker SponsorBlock tertutup fill; state drag nyangkut antar lagu | Marker digambar di atas fill; drag state di-reset per `trackId` |
+| Queue drag | `pointerInput(index, size)` restart detector tiap item pindah satu langkah | Key `videoId` + `rememberUpdatedState` antrean |
+| Sleep timer | Preset tidak terlacak (baris terpilih tak pernah menyala); format waktu > 1 jam salah | `sleepTimerPresetMinutes` + `formatMusicTime` h:mm:ss |
+| Settings switch/slider | Switch toggle dua kali (row + switch sendiri); slider memakai callback basi | `onCheckedChange=null` pada Switch; slider `rememberUpdatedState` + `mutableFloatStateOf` |
+| Login WebView | SSL error ditampilkan untuk host asing; error main-frame akun Google menutupi alur; state `disposed` basi antar mode | Pesan SSL hanya host auth resmi, suppress error di accounts.google.com, `disposed` di-key per mode |
+| Hapus akun terakhir | Cookie WebView + PO-token sesi lama tertinggal ke login berikutnya | `clearSessionState()` + `clearWebViewCookiesOnly()` saat akun terakhir dibuang |
+| Radio | Body `next` membawa `params`/`enablePersistentPlaylistPanel` ekstra & mode tak berpengaruh | Body persis BitChord `Innertube.next()`: `videoId + RDAMVM + isAudioOnly + tunerSettingValue` per `RadioMode` |
+| Radio selesai telat | Mengganti seluruh queue, membuang antrean manual user | Item radio disisipkan setelah antrean manual saat ini; shuffle diinvalidasi |
+| `clearQueue()` | Permutasi shuffle & preload job tidak dibersihkan | `invalidateShuffleOrder()` + `preloadJob.cancel()` |
+| Download offline | Chunk size tidak sadar `sourceClient` (selalu 1 MiB) | `sourceClient` diteruskan VM→Engine, 512 KiB untuk VR/TVHTML5_SIMPLY |
+| Engine `STATE_IDLE` | Media kosong sesaat dilaporkan "paused" ke UI | Idle dengan media kosong tidak dilaporkan paused |
+| Fade-pause | Pemain lama yang sudah diganti tetap di-pause & volumenya diubah | Guard `player === p` di loop fade & finally |
+| StereoBalance | Menolak mono (audio sink gagal total); byte ekor parsial dibuang → frame geser | Mono pass-through; sisa frame parsial ditahan (`pendingCarry`) antar `queueInput` |
+| InnerTube liked | `distinctBy videoId` membuang liked duplikat yang sah di server | Duplikat dipertahankan end-to-end |
+| Kualitas HIGH | Tiebreak mp4 menempel di `List` (`thenByDescending`) — tidak compile | Comparator `compareByDescending{score}.thenByDescending{mp4}` |
+| Parser rekursif | JSONOptions dalam tak terbatas → stack overflow di payload jahat/besar | Guard `depth > 64` di 10 fungsi rekursif (20 situs rekursi) |
+| Reorder playlist akun | `moveTrackInPlaylist` hanya lokal; urutan akun tak pernah sync | Aksi `ACTION_MOVE_VIDEO_BEFORE` (BitChord) optimistis + rollback + serialisasi request; tombol naik/turun di detail akun; guard halaman-belum-termut |
+| Impor playlist | Selalu lokal walau sedang login | Semua trek remote + login → buat playlist akun sungguhan; gagal server → fallback lokal utuh; campuran lokal → lokal utuh |
+| Impor duplikat | `distinct()` di create membuang entri duplikat | VideoIds create dipertahankan urutan & duplikatnya |
+| Cookie auth restore | Atribut basi (Expired/Domain/Path) ikut terbawa bikin Chromium bingung; blob akun korup terhapus senyap; cek sesi hanya SID | Atribut dibuang ke name=value polos; blob korup diarsipkan `.enc.corrupt`; cek HSID/SSID juga |
+| Lyrics KuGou | Selalu kandidat [0] (bisa versi lagu lain) | Pilih kandidat dengan penalti durasi terkecil yang lolos gerbang ±10 dtk |
+| Lyrics TTML | Waktu desimal koma gagal parse; teks antar-span hilang ("Helloworld"); romanize `ー` jadi strip "-"" | Normalisasi koma→titik; teks gap antar-span dipertahankan; `ー` → "" |
+| Lirik aktif | `indexOfLast` linear per tick 250ms | `activeLyricIndex` binary search O(log n) |
+| Koleksi lokal (Liked/Offline/History/Audio Lokal) | Snapshot `Pair` membeku saat sheet dibuka | Sheet live dari state terbaru via `LocalCollectionKind` |
+| Notifikasi swipe | Delete intent = STOP: geser tak sengaja membunuh sesi | Swipe = pause; stop tetap via aksi eksplisit |
+| Artwork notifikasi | Gagal load → penanda URL tak pernah di-reset, retry tak pernah terjadi | Reset `cachedArtUrl` saat gagal |
+| Cipher pemain | `findMatchingBrace` tak kenal template literal; unduh base.js tanpa batas ukuran | Backtick diabaikan; unduhan dibatasi 32 MiB |
+| SponsorBlock | Kategori asing dari server diterima; **`videoDuration` dibaca dari objek segmen padahal API menaruhnya di level video** → `fitsDuration` selalu 0 dan gerbang durasi tak pernah aktif | Allowlist kategori skip; durasi dibaca dari objek video (fallback segmen) |
+| WebView harvest | Finish di stream pertama → probe hanya 1 kandidat | Tunggu ≥2 stream (tanpa PO-token) + jeda finish 900ms |
+| CI workflow | Step test/build memakai `\| tee` tanpa `pipefail`: kegagalan Gradle tertutup hijau palsu; test Robolectric tak pernah benar-benar jalan sejak targetSdk 37 (Robolectric 4.16.1 maks SDK 36) | `set -o pipefail`; test di-pin `@Config(sdk=[36])` |
+
+### Unit test baru
+
+- `AuditSecondPassTest` (13 test) — parser LRC multi-timestamp & word-tag, TTML word-span + desimal koma + suffix detik, romanisasi kana, binary search lirik aktif, langkah reorder playlist akun, format waktu/byte, nilai tuner radio, round-trip `setVideoId` + metadata offline `MusicLibraryStore`.
+
+### Verifikasi CI audit kedua
+
+- Run `52979391868` (debug+test): **gagal compile** — `thenByDescending` pada `List` + `SslError.url` String. Diperbaiki di `c42f4b9`.
+- Run `52979914937`: gagal inisialisasi Robolectric (`targetSdkVersion=37 > maxSdkVersion=36`) — ketahuan karena `pipefail` baru. Di-pin SDK 36 di `898a7a6`.
+- Run `52980265080`: 23/24 test musik jalan; 1 gagal — `videoDuration` SponsorBlock selalu 0 (bug parser di atas). Diperbaiki di `23b187d`.
+- Run `52980691477` (debug + semua unit test): **PASS** — `:app:testDebugUnitTest` 24 test musik (13 baru + 5 queue math + 6 SponsorBlock/loudness) hijau, modul `core:*:test` hijau, `:app:assembleDebug` + verifikasi tanda tangan hijau.
