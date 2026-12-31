@@ -250,7 +250,7 @@ internal fun LyricsPane(
     // mati permanen sampai user tap baris. DragInteraction hanya lahir dari jari user.
     var followActive by remember(track?.videoId) { mutableStateOf(true) }
     LaunchedEffect(listState) {
-        listState.interactionSource.collect { interaction ->
+        listState.interactionSource.interactions.collect { interaction ->
             if (interaction is DragInteraction.Start) followActive = false
         }
     }
