@@ -41,9 +41,9 @@ val handWrittenTlDirs = listOf(
 
 val generateTlSchemaIndex by tasks.registering(JavaExec::class) {
     val codegenProject = project(":core:tl-codegen")
-    val codegenJar = codegenProject.tasks.named<org.gradle.api.tasks.bundled.Jar>("jar")
+    val codegenJar = codegenProject.tasks.named("jar")
     dependsOn(codegenJar)
-    classpath = files(codegenJar.flatMap { it.archiveFile }) +
+    classpath = files(codegenJar.map { it.outputs.files.singleFile }) +
         codegenProject.configurations.named("runtimeClasspath").get()
     mainClass.set("vaultline.tl.codegen.MainKt")
     val outFile = generatedTlDir.get().file("vaultline/tl/generated/TlSchemaIndex.kt").asFile
