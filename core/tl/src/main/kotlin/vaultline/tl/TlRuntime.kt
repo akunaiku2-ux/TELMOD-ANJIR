@@ -58,6 +58,9 @@ class TlReader(private val data: ByteArray, offset: Int = 0, length: Int = data.
         }
     }
 
+    /** Underlying buffer (read-only sharing; do not mutate). */
+    val bytes: ByteArray get() = data
+
     val position: Int get() = pos
     val remaining: Int get() = end - pos
 
