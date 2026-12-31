@@ -736,7 +736,8 @@ internal fun QueuePane(
     modifier: Modifier = Modifier,
 ) {
     var showSaveDialog by remember { mutableStateOf(false) }
-    var saveName by remember { mutableStateOf("") }
+    // Reset tiap dialog dibuka: nama playlist sesi sebelumnya jangan kebawa ke sesi baru.
+    var saveName by remember(showSaveDialog) { mutableStateOf("") }
     var draggingIndex by remember { mutableIntStateOf(-1) }
     var dragAccumPx by remember { mutableFloatStateOf(0f) }
     val rowHeightPx = with(LocalDensity.current) { 64.dp.toPx() }

@@ -1668,7 +1668,9 @@ fun AddToPlaylistDialog(
     onCreateAndAdd: (String) -> Unit,
     palette: ArtworkPalette? = null,
 ) {
-    var newName by remember { mutableStateOf("") }
+    // Key per kumpulan track: dialog yang sama dipakai ulang buat track berbeda tidak boleh
+    // mewarisi nama playlist yang diketik dari sesi sebelumnya.
+    var newName by remember(tracks) { mutableStateOf("") }
     val bgColor = palette?.let { lerp(it.deep, Color(0xFF141418), 0.72f) } ?: MaterialTheme.colorScheme.surfaceContainerHigh
     val fgColor = if (palette != null) Color.White else MaterialTheme.colorScheme.onSurface
     val subColor = if (palette != null) Color.White.copy(alpha = 0.68f) else MaterialTheme.colorScheme.onSurfaceVariant

@@ -140,13 +140,15 @@ fun MusicLoginWebViewSheet(
     isAccountSwitch: Boolean = false,
     isAddAccount: Boolean = false,
 ) {
-    var progress by remember { mutableIntStateOf(0) }
-    var captured by remember { mutableStateOf(false) }
+    // State sesi login di-key per mode: sheet yang sama bisa dibuka ulang buat switch/add
+    // tanpa keluar komposisi, dan captured=true basi bakal ngeblokir capture berikutnya.
+    var progress by remember(isAccountSwitch, isAddAccount) { mutableIntStateOf(0) }
+    var captured by remember(isAccountSwitch, isAddAccount) { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var disposed by remember { mutableStateOf(false) }
     var chooserDisplayed by remember(isAccountSwitch, isAddAccount) { mutableStateOf(!isAccountSwitch && !isAddAccount) }
     var cookiesReady by remember(isAddAccount) { mutableStateOf(!isAddAccount) }
-    var manualError by remember { mutableStateOf<String?>(null) }
+    var manualError by remember(isAccountSwitch, isAddAccount) { mutableStateOf<String?>(null) }
     val missingMsg = stringResource(R.string.music_auth_manual_missing)
     val sslErrorMsg = stringResource(R.string.music_auth_ssl_error)
     val loadErrorMsg = stringResource(R.string.music_auth_load_error)

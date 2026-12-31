@@ -15,6 +15,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -1250,7 +1252,7 @@ class InnerTubeClient {
                 }
             } catch (ce: kotlinx.coroutines.CancellationException) {
                 // Parent yang benar-benar membatalkan: teruskan cancellation-nya, jangan pura-pura sukses.
-                if (!kotlinx.coroutines.currentCoroutineContext().isActive) throw ce
+                if (!currentCoroutineContext().isActive) throw ce
                 attemptLog.add("WEBVIEW_POT: timeout (${ce.message ?: "timeout"})")
                 null
             }
