@@ -302,7 +302,7 @@ class YtPlayerCipher(
 
     private fun parseCipherPlanFromJs(js: String): List<CipherOp>? {
         val fnName = findDecipherFunctionName(js) ?: return null
-        val fnBody = findFunctionBody(js, fnName) ?: return null
+        val fnBody = findFunctionBody(js, fnName) ?: findBalancedFunctionBody(js, fnName) ?: return null
 
         val callRegex = Regex("""([a-zA-Z0-9_$]+)\.(["']?)([a-zA-Z0-9_$]+)\2\([^,]+,\s*(\d+)\)""")
         val bracketCallRegex = Regex("""([a-zA-Z0-9_$]+)\[["']([a-zA-Z0-9_$]+)["']\]\([^,]+,\s*(\d+)\)""")
@@ -387,8 +387,19 @@ class YtPlayerCipher(
     }
 
     private fun findFunctionDeclaration(js: String, name: String): String? {
+        // Utamakan ekstraksi seimbang kurung: regex [^}]+ terpotong di kurung tutup
+        // pertama pada player yang fungsinya berisi closure/helper di dalam.
+        findBalancedFunctionDeclaration(js, name)?.let { return it }
         val body = findFunctionBody(js, name) ?: return null
         return "var $name = function(a){$body};"
+    }
+
+    private fun findBalancedFunctionBody(js: String, name: String): String? {
+        val decl = findBalancedFunctionDeclaration(js, name) ?: return null
+        val start = decl.indexOf('{')
+        val end = decl.lastIndexOf('}')
+        if (start < 0 || end <= start) return null
+        return decl.substring(start + 1, end)
     }
 
     private fun findBalancedFunctionDeclaration(js: String, name: String): String? {
