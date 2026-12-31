@@ -38,7 +38,8 @@ object TlStructuralSkipper {
     fun readRawValue(reader: TlReader): ByteArray {
         val start = reader.position
         skipValue(reader, 0)
-        return reader.readRaw(reader.position - start)
+        val length = reader.position - start
+        return TlReader(reader.bytes, start, length).readRaw(length)
     }
 
     private fun skipValue(reader: TlReader, depth: Int) {
