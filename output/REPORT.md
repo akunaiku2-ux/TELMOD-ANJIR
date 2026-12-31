@@ -331,3 +331,42 @@ Audit ulang dari nol terhadap clone segar BitChord HEAD `7709344` (2026-12-24) d
 - Run `53013187012` (debug + semua unit test): **PASS** — 31 test musik hijau, modul `core:*:test` hijau, `:app:assembleDebug` + verifikasi tanda tangan hijau.
 - Run `53013834580` (release + semua unit test + `create_release=true`): **PASS** — `:app:assembleRelease` (R8) ditandatangani keystore GitHub Secrets (`signing_mode=secret`; catatan rilis tanpa peringatan kunci sementara), `apksigner` hijau, GitHub Release **v1.0.8** terbit publik menarget `4126c3a`: `Vaultline-v1.0.8-release.apk` (10.991.235 byte) + file `.sha256` (checksum sidecar tetap tidak dapat diunduh dari sandbox — host aset di luar allowlist; ukuran & daftar aset terverifikasi via GitHub API).
 - Perilaku live di perangkat/live YouTube tetap belum terverifikasi (tidak ada emulator/perangkat di sandbox); CI memverifikasi compile, unit test, build debug+release R8, dan tanda tangan.
+
+
+---
+
+## Bagian G — Audit kelima: UI pemutaran & lirik (YTM Client dalam Vaultline)
+
+Audit khusus permukaan UI YTM Client — `MusicPlayerSheet.kt` (NowPlayingSheet, SongFullBleedPane, DockedMusicMiniPlayer, AppleMusicScrubber, SystemVolumeSlider, AddToPlaylistDialog) dan `MusicPlayerPanels.kt` (LyricsPane, QueuePane, More/Stats/Fx/Sleep sheets) — termasuk titik integrasinya ke shell Vaultline di `MainActivity` (miniplayer di Scaffold bottomBar untuk layout ponsel dan overlay rail untuk tablet/landscape, NowPlayingSheet di host root, padding SnackbarHost). UI Vaultline lain dan MTProto tidak disentuh. Tujuh perbaikan diterapkan di `48ac9ec` (v1.0.9):
+
+| Temuan | Dampak | Perbaikan |
+|---|---|---|
+| Kunci item antrean berbasis index (`"${idx}_$videoId"`) | Drag reorder putus di setiap langkah: item yang berpindah dapat kunci baru → komposisinya dibuang dan detector drag-nya ke-cancel di tengah gesture (gejala yang sempat dicatat di komentar kode; fix sebelumnya hanya mengunci pointerInput) | Helper `queueItemKeys`: kunci stabil per kemunculan videoId (`videoId#rank`) melewati reorder; baris yang di-drag kini juga mengikuti jari (`translationY = dragAccumPx` + `zIndex`) |
+| Antrean tak pernah scroll ke lagu berjalan | Membuka tab Queue pada playlist panjang selalu mulai dari atas; lagu berikutnya tak terlihat tanpa scroll manual | `LazyListState` dengan index awal = lagu berjalan + `LaunchedEffect(queueIndex)` yang scroll tiap lagu berganti (dijeda selama user drag reorder) |
+| State scroll lirik tak ter-key per lagu | `rememberLazyListState()`/`rememberScrollState()` polos membawa posisi scroll lagu sebelumnya ke lagu berikutnya (termasuk index di luar daftar lirik baru) | Di-key per `videoId` untuk daftar synced, lirik plain, dan visibilitas sync-bar; key `isFullscreen` ditambahkan ke effect auto-scroll supaya offset target ikut berubah |
+| `w.text.last()` di karaoke kata | Crash `NoSuchElementException` bila teks kata kosong dari parser mana pun | Guard `lastOrNull()/firstOrNull()` pada logika spasi antar-kata |
+| String Inggris hardcoded di UI pemutaran | `contentDescription` "Pause"/"Play" (miniplayer + player utama), badge "Local"/"Offline", label "ON"/"OFF" tak ikut locale EN/ID Vaultline | Semua dirutekan ke string resource (6 string baru EN+ID: `music_badge_local/offline`, `music_state_on/off`, `music_seek_back_10s/forward_10s`), play/pause memakai `action_pause/action_resume` yang sama dengan notifikasi |
+| Scrubber tanpa semantics | TalkBack tidak bisa membaca progres atau seek; kontrol sentuh murni tak terjangkau aksesibilitas | `progressBarRangeInfo` + custom actions "Back/Forward 10 seconds" (terlokalisasi) dengan clamp 0..durasi |
+| Preview lirik scan linear | Pemindaian `lastOrNull` per recomposition posisi, padahal binary search sudah ada | Memakai `activeLyricIndex` yang sama dengan LyricsPane (semantik fallback baris pertama identik) |
+
+### Terintegrasi & terverifikasi bersih (tanpa perubahan)
+
+- **Rantai Back**: fullscreen lirik → kembali ke tab Song → tutup sheet, semua lewat satu `BackHandler` di root sheet; dismiss drag 96dp dengan reset pada drag-end/cancel.
+- **Insets**: `statusBarsPadding`/`navigationBarsPadding` pada semua tab dan sheet; panel lirik fullscreen tetap menghormati inset sistem (tidak ada pengambilan alih-ke-immersive yang bocor ke layar Vaultline lain).
+- **Miniplayer**: tersembunyi saat sheet terbuka di kedua layout (bottomBar ponsel & rail), tersembunyi saat tak ada lagu; padding bawah SnackbarHost Vaultline (152dp saat miniplayer tampil) tetap selaras.
+- **Settings tampilan benar-benar dipakai**: sweep field — blur lirik nonaktif (gate SDK S+ + setting + `reduceDynamicBlur`), karaoke, skala font, rata tengah, romanisasi, sembunyikan preview, tema player, 4:3/fullscreen cover, `reduceAnimation` (animasi gradient/sheet/alpha lirik dimatikan total), durasi total vs sisa, offset lirik per lagu — semuanya terbaca di UI pemutaran/lirik; `lyricsProviderPref` terhubung lewat ViewModel ke sheet Settings sesuai desain (aksesnya dari caption "Lyrics by …").
+- **Tanpa literal UI**: grep `Text("` bersih di seluruh berkas UI musik; semua label dari resource EN/ID.
+- **SystemVolumeSlider**: receiver perubahan volume terdaftar `NOT_EXPORTED` dan di-unregister di `onDispose`; slider tidak melawan perubahan eksternal saat tidak di-drag.
+- **Palette**: dimuat ulang per `thumbnailUrl` di miniplayer dan sheet; mode tema DEFAULT/LEGACY/SIMPLE + `disableBlendEffects` dihormati tint kontrol.
+- **Seek lirik**: tap baris tak-aktif seek + follow nyala lagi; tap baris aktif toggle fullscreen; geseran manual mematikan follow (pola Aeri) tanpa melawan jari.
+
+### Unit test baru
+
+- `AuditFifthPassTest` (3 test) — `queueItemKeys` stabil melewati moveQueueItem(0→2) (kunci lagu yang dipindah identik, himpunan kunci sama), duplikat videoId terbedakan per kemunculan dan append tak mengubah kunci lama, antrean kosong & rank ulang setelah hapus.
+- Total test musik: **34** (31 audit sebelumnya + 3 audit UI ini).
+
+### Verifikasi CI audit kelima
+
+- Run `53016574023` (debug + semua unit test): **PASS** — 34 test musik hijau, modul `core:*:test` hijau, `:app:assembleDebug` + verifikasi tanda tangan hijau.
+- Run `53017099016` (release + semua unit test + `create_release=true`): **PASS** — `:app:assembleRelease` (R8) ditandatangani keystore GitHub Secrets (`signing_mode=secret`; catatan rilis tanpa peringatan kunci sementara), `apksigner` hijau, GitHub Release **v1.0.9** terbit publik menarget `48ac9ec`: `Vaultline-v1.0.9-release.apk` (10.993.783 byte) + file `.sha256` (checksum sidecar tetap tak dapat diunduh dari sandbox — host aset di luar allowlist; ukuran & daftar aset terverifikasi via GitHub API).
+- Rasa gesture drag antrean dan perilaku TalkBack tetap butuh perangkat fisik untuk verifikasi akhir; CI memverifikasi compile, seluruh unit test, build debug+release R8, dan tanda tangan.
