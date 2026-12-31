@@ -14,6 +14,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
 import org.junit.Test
+import vaultline.model.ConnectionState
 import vaultline.model.EngineError
 import vaultline.mtproto.AuthKeyRecord
 import vaultline.tl.TlDecoder
