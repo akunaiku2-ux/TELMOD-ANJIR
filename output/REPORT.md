@@ -283,3 +283,51 @@ Audit ulang total terhadap referensi segar BitChord HEAD `7709344` (2026-12-24) 
 - Run `53011158211` (debug + semua unit test): **PASS** — 29 test musik hijau, modul `core:*:test` hijau, `:app:assembleDebug` + verifikasi tanda tangan hijau.
 - Run `53011841808` (release + semua unit test + `create_release=true`): **PASS** — `:app:assembleRelease` (R8) ditandatangani keystore dari GitHub Secrets (`signing_mode=secret`; catatan rilis tanpa peringatan kunci sementara), `apksigner` hijau, GitHub Release **v1.0.7** terbit publik menarget `a15b366`: `Vaultline-v1.0.7-release.apk` (10.991.231 byte) + file `.sha256` (checksum sidecar tidak dapat diunduh dari sandbox karena host aset di luar allowlist jaringan; ukuran & daftar aset terverifikasi via GitHub API).
 - Perilaku live di perangkat/live YouTube tetap belum terverifikasi (tidak ada emulator/perangkat di sandbox); CI memverifikasi compile, unit test, build APK debug+release R8, dan tanda tangan.
+
+
+---
+
+## Bagian F — Audit keempat (dari awal, total)
+
+Audit ulang dari nol terhadap clone segar BitChord HEAD `7709344` (2026-12-24) dan Aeri HEAD `b723294` (2026-12-31), menyapu per subsistem: UI/state Compose, jaringan & auth, persistence, lyrics, playback & download. Enam perbaikan diterapkan di `4126c3a` (v1.0.8):
+
+| Temuan | Dampak | Perbaikan |
+|---|---|---|
+| Params filter search beda generasi | SONGS memakai generasi lama `AWoKEAkQBRAK…`; empat filter lain padding ter-URL-encode — keduanya menyimpang dari BitChord segar | Kelima params disamakan persis dengan `SearchFilter` BitChord (`…AWoKEAkQChAFEAMQBA==`) |
+| `ANDROID_VR_LEGACY` versi 1.60.19 | Menyimpang dari fallback legacy BitChord yang teruji (1.43.32) | Versi + UA disamakan BitChord; excludeKey `ANDROID_VR_160` → `ANDROID_VR_143` |
+| Fallback IOS legacy tidak ada | Rotasi hanya punya IOS 21.29.1; BitChord juga membawa IOS 21.26.4 | Spec `IOS_LEGACY` 21.26.4 ditambahkan setelah IOS di rotasi signed-in maupun guest |
+| Range sempit tak pernah kena varian | `ResolvedStream.source` berisi **excludeKey** (`ANDROID_VR_160`, `TVHTML5_SIMPLY_EMBEDDED_PLAYER`), sedangkan Engine mencocokkan nama exact ke set `{ANDROID_VR, ANDROID_VR_LEGACY, TVHTML5_SIMPLY}` → dua klien itu selalu dapat window 1 MiB, padahal googlevideo hanya melayani 512 KiB untuk mereka (BitChord `rangeBytesFor` ber-prefix) | Helper `isNarrowRangeSourceClient` ber-prefix dipakai di ChunkedDS dan download chunked |
+| Download tak bisa dibatalkan | Loop blocking tanpa cek cancellation: job yang dibatalkan tetap selesai dan `.part` ter-rename jadi file final utuh | `downloadChunked`/`downloadSingleGet` kini suspend dan memanggil `ensureActive()` per chunk/buffer; `.part` terhapus bersih saat batal |
+| Sesi kedaluwarsa tak terdeteksi pada HTTP 200 | `account_menu` 200 tanpa `activeAccountHeaderRenderer` dilaporkan "signed-in" generik, menutupi expiry sampai mutasi gagal | Header absen / nama akun kosong → `SessionExpired`, paritas `parseAccount` BitChord yang null pada kondisi sama |
+
+### Sapuan bersih (diperiksa ulang, tanpa perubahan)
+
+- **Persistence (mekanis):** seluruh 68 field `MusicLibrarySnapshot` dan 12 field `MusicTrack` terverifikasi tertulis **dan** terbaca di `MusicLibraryStore` (kunci `liked` untuk likedTracks konsisten di kedua sisi; tak ada field hilang).
+- **Hygiene kode:** nol `!!` tersisa di kode musik; nol `Log.`/`println` (diagnostik hanya di memori sebagai teks stream-stats); nol URL `http://` (semua HTTPS ter-gate).
+- **Manifest:** `allowBackup=false` + data-extraction/backup rules terpasang; semua service `exported=false`; FGS type benar per service.
+- **Auth WebView:** `shouldOverrideUrlLoading` menolak non-HTTPS dan host di luar allowlist auth; SSL error di-cancel dan hanya dilaporkan untuk host resmi.
+- **Queue/shuffle:** semua mutator antrean (play-next, play-all-next, add, remove, move, clear) menginvalidasi shuffle order; reorder manual mempertahankan indeks lagu berjalan dengan benar.
+- **Lyrics UI:** follow-scroll di-key per `videoId` (ganti lagu me-reset), geseran manual mematikan follow sampai tap/ganti lagu.
+- **Sleep timer:** jalur akhir-lagu (`sleepAtEndOfTrack`) terhubung di `onTrackEnded`; preset terlacak dari audit kedua.
+- **Download integritas:** deteksi body-penuh-saat-range, verifikasi `Content-Range` start, caps per chunk, dan cek kelengkapan ≥95% sudah ada dan benar.
+- **Cipher/player config:** `isFresh()` mensyaratkan `signatureTimestamp` + URL base.js, jadi harvest gagal total tidak ter-cache sebagai "fresh".
+- **Account menu:** 401/403 → `SessionExpired`, kesalahan jaringan → `NetworkUnavailable` (status login tidak dihapus karena jaringan buruk).
+
+### Deviasi sadar yang dipertahankan (bukan bug)
+
+- `RadioMode.tunerSettingValue`: BitChord segar melepas seleksi mode radio dari body `next`, tetapi field ini field API asli (`AUTOMIX_SETTING_*`) dan satu-satunya jalur memilih mode; dipertahankan.
+- Klien fallback ekstra (MWEB, TVHTML5_SIMPLY_EMBEDDED_PLAYER, WEB_EMBEDDED_PLAYER, VISIONOS_LEGACY): hanya dicoba setelah klien utama gagal; dipertahankan sebagai jaring pengaman.
+- Params search Aeri generasi `AWoQ…` tidak diadopsi: referensi utama Android (BitChord) memakai generasi `AWoK…ChAFEAMQ` yang kini sudah sama persis.
+- Trik khusus Aeri (album queue ANDROID_VR `OLAK…`, get_queue, HLS audio) tidak diadopsi: paritas dengan BitChord terpenuhi lewat browse web + parser yang mengenal `OLAK`/`MPRE`; pemutaran per-lagu tidak terpengaruh.
+- Filter search `LIBRARY` (BitChord) dan `Community/Podcasts/Episodes` (Aeri) belum ada di UI: ini fitur yang belum ada, bukan kerusakan.
+
+### Unit test baru
+
+- `AuditFourthPassTest` (2 test) — kelima params `MusicSearchFilter` persis string BitChord; aturan prefix `isNarrowRangeSourceClient` (ANDROID_VR_143/160 dan TVHTML5_SIMPLY_EMBEDDED_PLAYER = sempit; TVHTML5 polos, IOS_LEGACY, ANDROID_MUSIC, WEB, kosong = lebar).
+- Total test musik: **31** (24 audit pertama–kedua + 5 audit ketiga + 2 audit keempat).
+
+### Verifikasi CI audit keempat
+
+- Run `53013187012` (debug + semua unit test): **PASS** — 31 test musik hijau, modul `core:*:test` hijau, `:app:assembleDebug` + verifikasi tanda tangan hijau.
+- Run `53013834580` (release + semua unit test + `create_release=true`): **PASS** — `:app:assembleRelease` (R8) ditandatangani keystore GitHub Secrets (`signing_mode=secret`; catatan rilis tanpa peringatan kunci sementara), `apksigner` hijau, GitHub Release **v1.0.8** terbit publik menarget `4126c3a`: `Vaultline-v1.0.8-release.apk` (10.991.235 byte) + file `.sha256` (checksum sidecar tetap tidak dapat diunduh dari sandbox — host aset di luar allowlist; ukuran & daftar aset terverifikasi via GitHub API).
+- Perilaku live di perangkat/live YouTube tetap belum terverifikasi (tidak ada emulator/perangkat di sandbox); CI memverifikasi compile, unit test, build debug+release R8, dan tanda tangan.
