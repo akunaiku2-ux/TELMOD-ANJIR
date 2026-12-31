@@ -10,6 +10,13 @@ set -euo pipefail
 VERSION_ARG="${1:-}"
 REMOTE_NAME="${2:-origin}"
 
+if [ "$VERSION_ARG" = "-h" ] || [ "$VERSION_ARG" = "--help" ]; then
+  echo "Penggunaan: ./scripts/trigger-release.sh [versi-tag] [remote]"
+  echo "Contoh:     ./scripts/trigger-release.sh v1.0.5 origin"
+  echo "Versi tanpa awalan v akan ditambahkan otomatis."
+  exit 0
+fi
+
 if [ -z "$VERSION_ARG" ]; then
   if [ -f "app/build.gradle.kts" ]; then
     DETECTED="$(grep -m1 -E '^\s*versionName\s*=' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/' || true)"

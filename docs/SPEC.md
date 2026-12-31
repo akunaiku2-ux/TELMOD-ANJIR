@@ -212,7 +212,7 @@ Hanya komentar yang menjelaskan **mengapa**: aturan protokol beserta rujukan dok
 ## BAB 5. PERSIAPAN LINGKUNGAN, REFERENSI, DAN INPUT
 
 ### 5.1 Toolchain Sandbox
-- Pasang JDK (17 atau versi yang diwajibkan AGP), Android command-line tools, `platforms;android-<compileSdk>`, `build-tools`, `platform-tools`, dan Gradle Wrapper. NDK tidak diperlukan karena tidak ada kode native buatan sendiri.
+- Pasang JDK 21 (yang dipakai workflow CI), Android command-line tools, `platforms;android-37`, `build-tools;37.0.0`, `platform-tools`, dan Gradle Wrapper 9.3.1. NDK tidak diperlukan karena tidak ada kode native buatan sendiri.
 - `minSdk = 26`. `compileSdk`/`targetSdk` = API stabil terbaru yang tersedia.
 - Uji lingkungan lebih dulu dengan membangun APK Compose kosong sebelum menulis kode besar. Bila SDK tidak dapat dipasang atau repositori Maven tidak terjangkau, laporkan persis apa yang diblokir, tetap tulis seluruh kode, dan **jangan** mengklaim APK sudah dibuat.
 

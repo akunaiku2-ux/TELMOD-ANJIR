@@ -117,7 +117,10 @@ jobs:
             RUN_TESTS="false"
           else
             if [ -n "$INPUT_TAG" ]; then
-              TAG_NAME="$INPUT_TAG"
+              case "$INPUT_TAG" in
+                v*) TAG_NAME="$INPUT_TAG" ;;
+                *)  TAG_NAME="v${INPUT_TAG}" ;;
+              esac
             else
               TAG_NAME="v${VERSION_NAME}"
             fi
