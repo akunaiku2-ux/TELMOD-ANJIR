@@ -92,6 +92,9 @@ object SponsorBlockClient {
             val video = root.optJSONObject(i) ?: continue
             if (video.optString("videoID") != videoId) continue
             val segments = video.optJSONArray("segments") ?: continue
+            // videoDuration ada di level objek video pada respons API (bukan di tiap segmen);
+            // dibaca dari segmen bikin fitsDuration selalu 0 = gerbang durasi tak pernah aktif.
+            val videoDurationSec = video.optDouble("videoDuration", -1.0)
             for (j in 0 until segments.length()) {
                 val obj = segments.optJSONObject(j) ?: continue
                 val actionType = obj.optString("actionType").takeIf { it.isNotBlank() }
@@ -105,7 +108,7 @@ object SponsorBlockClient {
                 val startSec = seg.optDouble(0, -1.0)
                 val endSec = seg.optDouble(1, -1.0)
                 if (startSec < 0.0 || endSec <= startSec + 0.5) continue
-                val durationSec = obj.optDouble("videoDuration", -1.0)
+                val durationSec = if (videoDurationSec > 0.0) videoDurationSec else obj.optDouble("videoDuration", -1.0)
                 parsed.add(
                     SponsorBlockSegment(
                         startMs = (startSec * 1000.0).toLong(),
