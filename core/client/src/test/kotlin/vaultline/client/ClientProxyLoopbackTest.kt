@@ -46,10 +46,12 @@ class ClientProxyLoopbackTest {
     }
 
     private fun assertEcho(socket: Socket) {
+        // Server palsu meng-echo byte apa adanya: "ping" kembali utuh
+        // membuktikan data mengalir dua arah lewat tunnel proxy.
         socket.getOutputStream().write("ping".toByteArray(Charsets.UTF_8))
         socket.getOutputStream().flush()
         val resp = readN(socket.getInputStream(), 4)
-        assertEquals("pong", String(resp, Charsets.UTF_8))
+        assertEquals("ping", String(resp, Charsets.UTF_8))
     }
 
     private class FakeProxyServer(private val handler: (Socket) -> Unit) {
