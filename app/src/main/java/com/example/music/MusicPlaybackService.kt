@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Layanan foreground media ringan berbasis Android MediaSession + Notification.MediaStyle buat kontrol notifikasi & layar kunci (judul, artis, cover album, play/pause, next/prev, seek), lengkap sama handler audio focus dan headset/Bluetooth cabut-pasang biar lagu nggak nyamber speaker sendiri.
+ * Layanan foreground media native berbasis Android MediaSession + Notification.MediaStyle gaya BitChord (5 slot: Bintang Favorit, Prev, Play/Pause, Next, Shuffle) lengkap dengan custom action PlaybackState buat Android 13–16, opsi artwork/seekbar layar kunci, handler audio focus, becoming noisy, dan auto-play Bluetooth via AudioDeviceCallback tanpa butuh izin ekstra.
  */
 
 import android.app.Notification
@@ -21,12 +21,15 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
+import android.os.Bundle
 import android.os.IBinder
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
@@ -50,6 +53,13 @@ data class MusicMediaSnapshot(
     val playbackSpeed: Float = 1.0f,
     val queueIndex: Int = 0,
     val queueSize: Int = 0,
+    val isLiked: Boolean = false,
+    val shuffleEnabled: Boolean = false,
+    val showNotifFavorite: Boolean = true,
+    val showNotifShuffle: Boolean = true,
+    val showLockScreenArt: Boolean = true,
+    val notifSeekEnabled: Boolean = true,
+    val autoPlayOnBluetooth: Boolean = false,
 )
 
 interface MusicTransportDelegate {
@@ -61,6 +71,11 @@ interface MusicTransportDelegate {
     fun onRemoteSeekTo(posMs: Long)
     fun onRemoteStop()
     fun onRemoteDuckVolume(volume: Float) {}
+    fun onRemoteToggleLike() {}
+    fun onRemoteToggleShuffle() {}
+    fun onRemoteBluetoothConnected() {}
+    fun onRemoteSystemPause() { onRemotePause() }
+    fun onRemoteAudioDevicesChanged() {}
 }
 
 object MusicPlaybackBridge {
@@ -102,6 +117,11 @@ class MusicPlaybackService : Service() {
         const val ACTION_NEXT = "com.example.music.ACTION_NEXT"
         const val ACTION_PREV = "com.example.music.ACTION_PREV"
         const val ACTION_STOP = "com.example.music.ACTION_STOP"
+        const val ACTION_TOGGLE_LIKE = "com.example.music.ACTION_TOGGLE_LIKE"
+        const val ACTION_TOGGLE_SHUFFLE = "com.example.music.ACTION_TOGGLE_SHUFFLE"
+
+        const val CUSTOM_ACTION_FAVORITE = "vaultline.music.CUSTOM_FAVORITE"
+        const val CUSTOM_ACTION_SHUFFLE = "vaultline.music.CUSTOM_SHUFFLE"
     }
 
     private var mediaSession: MediaSession? = null
@@ -110,13 +130,39 @@ class MusicPlaybackService : Service() {
     private var cachedArtUrl: String? = null
     private var cachedArtBitmap: Bitmap? = null
     private var noisyReceiverRegistered = false
+    private var audioDeviceCallbackRegistered = false
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val becomingNoisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
-                MusicPlaybackBridge.delegate?.onRemotePause()
+                MusicPlaybackBridge.delegate?.onRemoteSystemPause()
             }
+        }
+    }
+
+    private val audioDeviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+            MusicPlaybackBridge.delegate?.onRemoteAudioDevicesChanged()
+            val snap = MusicPlaybackBridge.latestSnapshot ?: return
+            if (!snap.autoPlayOnBluetooth || snap.isPlaying) return
+            val hasBt = addedDevices.any { dev ->
+                dev.isSink && (
+                    dev.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                        dev.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                            (dev.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                                dev.type == AudioDeviceInfo.TYPE_BLE_SPEAKER))
+                    )
+            }
+            if (hasBt) {
+                requestAudioFocus()
+                MusicPlaybackBridge.delegate?.onRemoteBluetoothConnected()
+            }
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+            MusicPlaybackBridge.delegate?.onRemoteAudioDevicesChanged()
         }
     }
 
@@ -126,7 +172,7 @@ class MusicPlaybackService : Service() {
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
             -> {
                 MusicPlaybackBridge.delegate?.onRemoteDuckVolume(1.0f)
-                MusicPlaybackBridge.delegate?.onRemotePause()
+                MusicPlaybackBridge.delegate?.onRemoteSystemPause()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 MusicPlaybackBridge.delegate?.onRemoteDuckVolume(0.25f)
@@ -162,7 +208,16 @@ class MusicPlaybackService : Service() {
                 }
 
                 override fun onSeekTo(pos: Long) {
-                    MusicPlaybackBridge.delegate?.onRemoteSeekTo(pos.coerceAtLeast(0L))
+                    if (MusicPlaybackBridge.latestSnapshot?.notifSeekEnabled != false) {
+                        MusicPlaybackBridge.delegate?.onRemoteSeekTo(pos.coerceAtLeast(0L))
+                    }
+                }
+
+                override fun onCustomAction(action: String, extras: Bundle?) {
+                    when (action) {
+                        CUSTOM_ACTION_FAVORITE -> MusicPlaybackBridge.delegate?.onRemoteToggleLike()
+                        CUSTOM_ACTION_SHUFFLE -> MusicPlaybackBridge.delegate?.onRemoteToggleShuffle()
+                    }
                 }
 
                 override fun onStop() {
@@ -183,6 +238,10 @@ class MusicPlaybackService : Service() {
             }
             noisyReceiverRegistered = true
         }
+        runCatching {
+            audioManager?.registerAudioDeviceCallback(audioDeviceCallback, null)
+            audioDeviceCallbackRegistered = true
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -190,6 +249,8 @@ class MusicPlaybackService : Service() {
             ACTION_PLAY_PAUSE -> MusicPlaybackBridge.delegate?.onRemotePlayPause()
             ACTION_NEXT -> MusicPlaybackBridge.delegate?.onRemoteNext()
             ACTION_PREV -> MusicPlaybackBridge.delegate?.onRemotePrevious()
+            ACTION_TOGGLE_LIKE -> MusicPlaybackBridge.delegate?.onRemoteToggleLike()
+            ACTION_TOGGLE_SHUFFLE -> MusicPlaybackBridge.delegate?.onRemoteToggleShuffle()
             ACTION_STOP -> {
                 abandonAudioFocus()
                 MusicPlaybackBridge.delegate?.onRemoteStop()
@@ -238,6 +299,8 @@ class MusicPlaybackService : Service() {
 
     private fun pushToSessionAndNotification(snap: MusicMediaSnapshot, artwork: Bitmap?) {
         val session = mediaSession ?: return
+        val visibleArtwork = artwork.takeIf { snap.showLockScreenArt }
+
         val metadata = MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, snap.videoId)
             .putString(MediaMetadata.METADATA_KEY_TITLE, snap.title)
@@ -249,7 +312,10 @@ class MusicPlaybackService : Service() {
                     putLong(MediaMetadata.METADATA_KEY_TRACK_NUMBER, (snap.queueIndex + 1).coerceAtLeast(1).toLong())
                     putLong(MediaMetadata.METADATA_KEY_NUM_TRACKS, snap.queueSize.toLong())
                 }
-                if (artwork != null) putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, artwork)
+                if (visibleArtwork != null) {
+                    putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, visibleArtwork)
+                    putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, visibleArtwork)
+                }
             }
             .build()
         session.setMetadata(metadata)
@@ -259,21 +325,43 @@ class MusicPlaybackService : Service() {
             snap.isPlaying -> PlaybackState.STATE_PLAYING
             else -> PlaybackState.STATE_PAUSED
         }
-        val actions = PlaybackState.ACTION_PLAY or
+        var actions = PlaybackState.ACTION_PLAY or
             PlaybackState.ACTION_PAUSE or
             PlaybackState.ACTION_PLAY_PAUSE or
             PlaybackState.ACTION_SKIP_TO_NEXT or
             PlaybackState.ACTION_SKIP_TO_PREVIOUS or
-            PlaybackState.ACTION_SEEK_TO or
             PlaybackState.ACTION_STOP
-        session.setPlaybackState(
-            PlaybackState.Builder()
-                .setActions(actions)
-                .setState(pbState, snap.positionMs.coerceAtLeast(0L), if (snap.isPlaying) snap.playbackSpeed else 0f)
-                .build(),
-        )
+        if (snap.notifSeekEnabled && snap.durationMs > 0L) {
+            actions = actions or PlaybackState.ACTION_SEEK_TO
+        }
 
-        val notif = buildNotification(snap, session, artwork)
+        val stateBuilder = PlaybackState.Builder()
+            .setActions(actions)
+            .setState(pbState, snap.positionMs.coerceAtLeast(0L), if (snap.isPlaying) snap.playbackSpeed else 0f)
+
+        // Android 13–16 SystemUI places custom actions in slots 3 (left) & 4 (right) flanking Prev / Play / Next.
+        if (snap.showNotifFavorite) {
+            stateBuilder.addCustomAction(
+                PlaybackState.CustomAction.Builder(
+                    CUSTOM_ACTION_FAVORITE,
+                    getString(if (snap.isLiked) R.string.music_action_liked else R.string.music_action_like),
+                    if (snap.isLiked) R.drawable.ic_notif_star_filled else R.drawable.ic_notif_star_outline,
+                ).build(),
+            )
+        }
+        if (snap.showNotifShuffle) {
+            stateBuilder.addCustomAction(
+                PlaybackState.CustomAction.Builder(
+                    CUSTOM_ACTION_SHUFFLE,
+                    getString(R.string.music_shuffle),
+                    if (snap.shuffleEnabled) R.drawable.ic_notif_shuffle_on else R.drawable.ic_notif_shuffle_off,
+                ).build(),
+            )
+        }
+
+        session.setPlaybackState(stateBuilder.build())
+
+        val notif = buildNotification(snap, session, visibleArtwork)
         val nm = getSystemService(NotificationManager::class.java)
         if (snap.isPlaying || snap.isBuffering) {
             runCatching {
@@ -306,51 +394,90 @@ class MusicPlaybackService : Service() {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val likePi = serviceActionPi(ACTION_TOGGLE_LIKE, 10)
         val prevPi = serviceActionPi(ACTION_PREV, 1)
         val playPausePi = serviceActionPi(ACTION_PLAY_PAUSE, 2)
         val nextPi = serviceActionPi(ACTION_NEXT, 3)
+        val shufflePi = serviceActionPi(ACTION_TOGGLE_SHUFFLE, 11)
         val stopPi = serviceActionPi(ACTION_STOP, 4)
 
-        val playPauseIcon = if (snap.isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
+        val playPauseIcon = if (snap.isPlaying) R.drawable.ic_notif_pause else R.drawable.ic_notif_play
         val playPauseLabel = getString(if (snap.isPlaying) R.string.action_pause else R.string.action_resume)
 
+        val visibility = if (snap.showLockScreenArt) {
+            Notification.VISIBILITY_PUBLIC
+        } else {
+            Notification.VISIBILITY_PRIVATE
+        }
+
         val builder = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setSmallIcon(R.drawable.ic_notif_music_note)
             .setContentTitle(snap.title)
             .setContentText(snap.artist)
             .setSubText(snap.album?.takeIf { it.isNotBlank() })
             .setLargeIcon(artwork)
             .setContentIntent(openIntent)
             .setDeleteIntent(stopPi)
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setVisibility(visibility)
             .setOnlyAlertOnce(true)
             .setOngoing(snap.isPlaying)
-            .addAction(
+
+        val compactIndices = mutableListOf<Int>()
+        var idx = 0
+
+        if (snap.showNotifFavorite) {
+            builder.addAction(
                 Notification.Action.Builder(
-                    android.R.drawable.ic_media_previous,
-                    getString(R.string.music_action_previous),
-                    prevPi,
+                    if (snap.isLiked) R.drawable.ic_notif_star_filled else R.drawable.ic_notif_star_outline,
+                    getString(if (snap.isLiked) R.string.music_action_liked else R.string.music_action_like),
+                    likePi,
                 ).build(),
             )
-            .addAction(
+            idx++
+        }
+
+        builder.addAction(
+            Notification.Action.Builder(
+                R.drawable.ic_notif_prev,
+                getString(R.string.music_action_previous),
+                prevPi,
+            ).build(),
+        )
+        compactIndices.add(idx++)
+
+        builder.addAction(
+            Notification.Action.Builder(
+                playPauseIcon,
+                playPauseLabel,
+                playPausePi,
+            ).build(),
+        )
+        compactIndices.add(idx++)
+
+        builder.addAction(
+            Notification.Action.Builder(
+                R.drawable.ic_notif_next,
+                getString(R.string.music_action_next),
+                nextPi,
+            ).build(),
+        )
+        compactIndices.add(idx++)
+
+        if (snap.showNotifShuffle) {
+            builder.addAction(
                 Notification.Action.Builder(
-                    playPauseIcon,
-                    playPauseLabel,
-                    playPausePi,
+                    if (snap.shuffleEnabled) R.drawable.ic_notif_shuffle_on else R.drawable.ic_notif_shuffle_off,
+                    getString(R.string.music_shuffle),
+                    shufflePi,
                 ).build(),
             )
-            .addAction(
-                Notification.Action.Builder(
-                    android.R.drawable.ic_media_next,
-                    getString(R.string.music_action_next),
-                    nextPi,
-                ).build(),
-            )
-            .setStyle(
-                Notification.MediaStyle()
-                    .setMediaSession(session.sessionToken)
-                    .setShowActionsInCompactView(0, 1, 2),
-            )
+        }
+
+        builder.setStyle(
+            Notification.MediaStyle()
+                .setMediaSession(session.sessionToken)
+                .setShowActionsInCompactView(compactIndices[0], compactIndices[1], compactIndices[2]),
+        )
         return builder.build()
     }
 
@@ -424,6 +551,10 @@ class MusicPlaybackService : Service() {
         if (noisyReceiverRegistered) {
             runCatching { unregisterReceiver(becomingNoisyReceiver) }
             noisyReceiverRegistered = false
+        }
+        if (audioDeviceCallbackRegistered) {
+            runCatching { audioManager?.unregisterAudioDeviceCallback(audioDeviceCallback) }
+            audioDeviceCallbackRegistered = false
         }
         runCatching {
             mediaSession?.isActive = false

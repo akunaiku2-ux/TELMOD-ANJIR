@@ -6,7 +6,7 @@
 package com.example.ui.screens
 
 /**
- * Hub manajemen sistem YouTube Music khusus di tab Alat Vaultline — sengaja terpisah total dari pengaturan pemutar di header tab Musik biar nol tumpang tindih: ngurus akses akun Google, resolusi streaming (Low/Medium/High + Wi-Fi Only), batas & pembersihan cache (artwork/lirik/temp), serta daftar file unduhan musik offline.
+ * Hub manajemen sistem YouTube Music khusus di tab Alat Vaultline — sengaja terpisah total dari pengaturan pemutar di header tab Musik biar nol tumpang tindih: ngurus akses akun Google, batas & pembersihan cache (artwork/lirik/temp), serta daftar file unduhan musik offline.
  */
 
 import androidx.compose.foundation.BorderStroke
@@ -36,14 +36,12 @@ import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DownloadDone
-import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,7 +51,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -77,7 +74,6 @@ import com.example.music.MusicArtwork
 import com.example.music.MusicTrack
 import com.example.music.MusicUiState
 import com.example.music.MusicViewModel
-import com.example.music.StreamingQuality
 import com.example.ui.Formatters
 import com.example.ui.components.ConnectedOption
 import com.example.ui.components.ExpressiveGroupCard
@@ -315,124 +311,7 @@ fun MusicToolsScreen(
                 }
             }
 
-            // 2. Audio Resolution & Data
-            item(key = "sec_quality") {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier.staggeredEntrance(1),
-                ) {
-                    SectionHeader(
-                        title = stringResource(R.string.music_tools_sec_quality),
-                        modifier = Modifier.padding(bottom = 4.dp),
-                    )
-                    ExpressiveGroupCard(
-                        shape = expressiveGroupShape(0, 2),
-                        modifier = Modifier.testTag("music_tools_quality_card"),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                ExpressiveIconBadge(
-                                    icon = Icons.Outlined.GraphicEq,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(R.string.music_tools_quality_title),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.music_tools_quality_desc),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                            VaultlineConnectedButtonGroup(
-                                options = listOf(
-                                    ConnectedOption(
-                                        value = StreamingQuality.LOW,
-                                        label = stringResource(R.string.music_quality_low),
-                                        testTag = "music_tools_quality_low",
-                                    ),
-                                    ConnectedOption(
-                                        value = StreamingQuality.MEDIUM,
-                                        label = stringResource(R.string.music_quality_medium),
-                                        testTag = "music_tools_quality_medium",
-                                    ),
-                                    ConnectedOption(
-                                        value = StreamingQuality.HIGH,
-                                        label = stringResource(R.string.music_quality_high),
-                                        testTag = "music_tools_quality_high",
-                                    ),
-                                ),
-                                selected = lib.streamingQuality,
-                                onSelect = musicVm::setStreamingQuality,
-                            )
-                            val activeDescRes = when (lib.streamingQuality) {
-                                StreamingQuality.LOW -> R.string.music_quality_low_desc
-                                StreamingQuality.MEDIUM -> R.string.music_quality_medium_desc
-                                StreamingQuality.HIGH -> R.string.music_quality_high_desc
-                            }
-                            Text(
-                                text = stringResource(activeDescRes),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-
-                    ExpressiveGroupCard(
-                        shape = expressiveGroupShape(1, 2),
-                        onClick = { musicVm.setStreamWifiOnly(!lib.streamWifiOnly) },
-                        modifier = Modifier.testTag("music_tools_wifi_only_row"),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 60.dp)
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ExpressiveIconBadge(
-                                icon = Icons.Outlined.Wifi,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            )
-                            Spacer(Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.music_tools_wifi_only),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    text = stringResource(R.string.music_tools_wifi_only_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Switch(
-                                checked = lib.streamWifiOnly,
-                                onCheckedChange = musicVm::setStreamWifiOnly,
-                                modifier = Modifier.testTag("music_tools_wifi_only_switch"),
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 3. Cache Management
+            // 2. Cache Management
             item(key = "sec_cache") {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(2.dp),

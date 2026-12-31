@@ -470,6 +470,7 @@ internal fun MusicDetailBottomSheet(
     isLoading: Boolean,
     isLoadingMore: Boolean = false,
     error: String?,
+    fullscreenAlbumCover: Boolean = false,
     onDismiss: () -> Unit,
     onPlayAll: () -> Unit,
     onShuffle: () -> Unit,
@@ -509,47 +510,112 @@ internal fun MusicDetailBottomSheet(
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MusicArtwork(
-                    url = thumbUrl,
-                    contentDescription = detail.title,
+            if (fullscreenAlbumCover && !thumbUrl.isNullOrBlank()) {
+                Box(
                     modifier = Modifier
-                        .size(76.dp)
-                        .shadow(10.dp, RoundedCornerShape(14.dp))
-                        .clip(RoundedCornerShape(14.dp)),
-                    iconSize = 28.dp,
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = musicKindLabel(detail.kind),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.accent,
-                        fontWeight = FontWeight.Bold,
+                        .fillMaxWidth()
+                        .height(210.dp)
+                        .clip(RoundedCornerShape(18.dp)),
+                ) {
+                    MusicArtwork(
+                        url = thumbUrl,
+                        contentDescription = detail.title,
+                        modifier = Modifier.fillMaxSize(),
+                        iconSize = 48.dp,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     )
-                    Text(
-                        detail.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (detail.subtitle.isNotBlank()) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                            .background(Color.Black.copy(alpha = 0.45f), CircleShape),
+                    ) {
+                        Icon(
+                            Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.action_close),
+                            tint = Color.White,
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .background(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f)),
+                                ),
+                            )
+                            .padding(14.dp),
+                    ) {
                         Text(
-                            detail.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.72f),
+                            text = musicKindLabel(detail.kind),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.accent,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            detail.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (detail.subtitle.isNotBlank()) {
+                            Text(
+                                detail.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.78f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        Icons.Outlined.Close,
-                        contentDescription = stringResource(R.string.action_close),
-                        tint = Color.White,
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MusicArtwork(
+                        url = thumbUrl,
+                        contentDescription = detail.title,
+                        modifier = Modifier
+                            .size(76.dp)
+                            .shadow(10.dp, RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(14.dp)),
+                        iconSize = 28.dp,
                     )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = musicKindLabel(detail.kind),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.accent,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            detail.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (detail.subtitle.isNotBlank()) {
+                            Text(
+                                detail.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.72f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.action_close),
+                            tint = Color.White,
+                        )
+                    }
                 }
             }
 

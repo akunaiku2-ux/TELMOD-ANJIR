@@ -405,6 +405,7 @@ fun MusicScreen(
             isLoading = state.isLoadingDetail,
             isLoadingMore = state.isLoadingMoreDetail,
             error = state.detailError,
+            fullscreenAlbumCover = state.library.fullscreenAlbumCover,
             onDismiss = vm::dismissDetail,
             onPlayAll = {
                 if (detail.tracks.isNotEmpty()) {
@@ -454,6 +455,7 @@ fun MusicScreen(
                 ),
                 isLoading = false,
                 error = null,
+                fullscreenAlbumCover = state.library.fullscreenAlbumCover,
                 onDismiss = { openLocalPlaylistId = null },
                 onPlayAll = {
                     if (pl.tracks.isNotEmpty()) {
@@ -496,6 +498,7 @@ fun MusicScreen(
             ),
             isLoading = false,
             error = null,
+            fullscreenAlbumCover = state.library.fullscreenAlbumCover,
             onDismiss = { localCollectionView = null },
             onPlayAll = {
                 if (tracks.isNotEmpty()) {

@@ -61,6 +61,11 @@ object MusicArtworkLoader {
         maxDiskCacheBytes = mb.coerceIn(10, 250).toLong() * 1024L * 1024L
     }
 
+    fun enforceDiskCacheLimit(cacheDir: File) {
+        val dir = File(cacheDir, "music_art")
+        if (dir.exists()) trimDiskCacheIfNeeded(dir)
+    }
+
     fun getDiskCacheBytes(cacheDir: File): Long {
         val dir = File(cacheDir, "music_art")
         if (!dir.exists()) return 0L

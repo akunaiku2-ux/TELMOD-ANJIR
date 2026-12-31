@@ -75,6 +75,7 @@ class InnerTubeClient {
     @Volatile var adBlockEnabled: Boolean = true
     @Volatile var stripTrackingEnabled: Boolean = true
     @Volatile var preferAudioOnly: Boolean = true
+    @Volatile var directSourceStream: Boolean = true
     @Volatile var regionOverride: String? = null
     @Volatile var languageOverride: String? = null
 
@@ -892,7 +893,7 @@ class InnerTubeClient {
             lastError = reasonMsg
         }
 
-        if ("watch_page" !in excludeClients) {
+        if (!directSourceStream && "watch_page" !in excludeClients) {
             val watchPicked = resolveViaWatchPage(videoId, quality)
             if (watchPicked.verified != null) {
                 attemptLog.add("watch_page: OK (${watchPicked.verified.audioCodec ?: "audio"} ${watchPicked.verified.bitrate / 1000}kbps)")

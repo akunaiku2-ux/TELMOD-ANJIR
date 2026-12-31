@@ -279,15 +279,17 @@ internal fun LyricsPane(
                             distance == 3 -> 0.24f
                             else -> 0.16f
                         }
-                        val lineAlpha by animateFloatAsState(targetAlpha, tween(280), label = "lyr_alpha")
+                        val lyrAnimMs = if (state.library.reduceAnimation) 0 else 260
+                        val lineAlpha by animateFloatAsState(targetAlpha, tween(lyrAnimMs), label = "lyr_alpha")
                         val lineScale by animateFloatAsState(
                             targetValue = if (isActive) 1.0f else 0.96f,
-                            animationSpec = tween(260),
+                            animationSpec = tween(lyrAnimMs),
                             label = "lyr_scale",
                         )
                         val blurDp = if (
                             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                             state.library.blurInactiveLyrics &&
+                            !state.library.reduceDynamicBlur &&
                             !isActive
                         ) {
                             when (distance) {
@@ -297,6 +299,11 @@ internal fun LyricsPane(
                             }
                         } else {
                             0.dp
+                        }
+                        val lyricFontFamily = when (state.library.lyricsFontStyle) {
+                            LyricsFontStyle.DEFAULT -> FontFamily.Default
+                            LyricsFontStyle.SERIF -> FontFamily.Serif
+                            LyricsFontStyle.MONO -> FontFamily.Monospace
                         }
                         val romanized = remember(line.text, state.library.romanizeLyrics) {
                             if (state.library.romanizeLyrics) LyricsClient.romanizeIfNonLatin(line.text) else null
@@ -340,6 +347,7 @@ internal fun LyricsPane(
                                 }
                                 Text(
                                     text = wordAnnotated,
+                                    fontFamily = lyricFontFamily,
                                     fontSize = lyricFontSp,
                                     lineHeight = lyricLineHeightSp,
                                     letterSpacing = (-0.4).sp,
@@ -349,6 +357,7 @@ internal fun LyricsPane(
                             } else {
                                 Text(
                                     text = line.text,
+                                    fontFamily = lyricFontFamily,
                                     fontSize = lyricFontSp,
                                     lineHeight = lyricLineHeightSp,
                                     letterSpacing = (-0.4).sp,
@@ -1342,16 +1351,25 @@ internal fun AudioFxBottomSheet(
                 )
             }
 
-            // Streaming quality is managed centrally in Vaultline Tools → YouTube Music (no duplication)
-            val qualityName = when (state.library.streamingQuality) {
+            // Active network streaming quality readout (configured in Music Settings)
+            val activeQuality = if (state.isOnWifi) {
+                state.library.streamingQualityWifi
+            } else {
+                state.library.streamingQualityCellular
+            }
+            val qualityName = when (activeQuality) {
                 StreamingQuality.LOW -> stringResource(R.string.music_quality_low)
                 StreamingQuality.MEDIUM -> stringResource(R.string.music_quality_medium)
                 StreamingQuality.HIGH -> stringResource(R.string.music_quality_high)
             }
-            val qualitySummary = if (state.library.streamWifiOnly) {
-                "$qualityName · ${stringResource(R.string.music_tools_wifi_only)}"
-            } else {
-                qualityName
+            val networkTag = stringResource(
+                if (state.isOnWifi) R.string.music_settings_quality_wifi else R.string.music_settings_quality_cellular,
+            )
+            val qualitySummary = buildString {
+                append("$qualityName · $networkTag")
+                if (state.library.streamWifiOnly) {
+                    append(" · ${stringResource(R.string.music_tools_wifi_only)}")
+                }
             }
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -1375,55 +1393,18 @@ internal fun AudioFxBottomSheet(
                             style = MaterialTheme.typography.labelLarge,
                             color = Color.White,
                         )
-                        Text(
-                            text = stringResource(R.string.music_settings_tools_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.62f),
-                        )
+                        if (state.audioOutputInfo.isNotBlank()) {
+                            Text(
+                                text = state.audioOutputInfo,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.62f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
-
-            // Crossfade
-            Text(
-                text = "${stringResource(R.string.music_crossfade_title)}: " + if (state.library.crossfadeSec == 0) {
-                    stringResource(R.string.music_crossfade_off)
-                } else {
-                    stringResource(R.string.music_crossfade_sec, state.library.crossfadeSec)
-                },
-                style = MaterialTheme.typography.labelLarge,
-                color = Color.White.copy(alpha = 0.75f),
-            )
-            Slider(
-                value = state.library.crossfadeSec.toFloat(),
-                onValueChange = { vm.setCrossfadeSeconds(it.roundToInt()) },
-                valueRange = 0f..12f,
-                steps = 11,
-                colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = Color.White,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.22f),
-                ),
-            )
-
-            FxSwitchRow(
-                label = stringResource(R.string.music_gapless_label),
-                checked = state.library.gaplessEnabled,
-                onCheckedChange = vm::setGaplessEnabled,
-                testTag = "music_fx_gapless_switch",
-            )
-            FxSwitchRow(
-                label = stringResource(R.string.music_normalize_volume),
-                checked = state.library.normalizeVolumeEnabled,
-                onCheckedChange = vm::setNormalizeVolume,
-                testTag = "music_fx_normalize_switch",
-            )
-            FxSwitchRow(
-                label = stringResource(R.string.music_skip_silence),
-                checked = state.library.skipSilenceEnabled,
-                onCheckedChange = vm::setSkipSilence,
-                testTag = "music_fx_skip_silence_switch",
-            )
 
             // Speed / pitch presets
             Row(
@@ -1530,6 +1511,77 @@ internal fun AudioFxBottomSheet(
                     inactiveTrackColor = Color.White.copy(alpha = 0.20f),
                 ),
             )
+
+            // Stereo L/R Balance (pure-Kotlin StereoBalanceAudioProcessor)
+            val balPct = (state.stereoBalance * 100f).roundToInt()
+            val balLabel = when {
+                balPct < 0 -> stringResource(R.string.music_playback_balance_left, -balPct)
+                balPct > 0 -> stringResource(R.string.music_playback_balance_right, balPct)
+                else -> stringResource(R.string.music_playback_balance_center)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${stringResource(R.string.music_playback_balance_title)}: $balLabel",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White.copy(alpha = 0.78f),
+                )
+                if (balPct != 0) {
+                    Text(
+                        text = stringResource(R.string.music_playback_balance_reset),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (state.library.disableBlendEffects) Color.White else palette.accent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { vm.setStereoBalance(0f) }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("music_balance_reset_btn"),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.music_eq_balance_left_short),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    color = Color.White.copy(alpha = 0.7f),
+                )
+                Slider(
+                    value = state.stereoBalance,
+                    onValueChange = { raw ->
+                        val snapped = if (kotlin.math.abs(raw) < 0.05f) 0f else raw
+                        vm.setStereoBalance(snapped)
+                    },
+                    valueRange = -1f..1f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color.White,
+                        activeTrackColor = Color.White,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.20f),
+                    ),
+                    modifier = Modifier.weight(1f).testTag("music_slider_stereo_balance"),
+                )
+                Text(
+                    text = stringResource(R.string.music_eq_balance_right_short),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    color = Color.White.copy(alpha = 0.7f),
+                )
+            }
+
+            FxSwitchRow(
+                label = stringResource(R.string.music_playback_spatial_audio),
+                checked = state.spatialAudioEnabled,
+                onCheckedChange = vm::setSpatialAudioEnabled,
+                testTag = "music_fx_spatial_audio_switch",
+            )
+
             Spacer(Modifier.height(10.dp))
         }
     }

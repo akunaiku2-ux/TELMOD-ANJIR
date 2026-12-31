@@ -10,10 +10,14 @@ package com.example.music
  */
 
 import android.content.Context
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
+import android.media.audiofx.Virtualizer
 import android.net.Uri
+import android.os.Build
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -21,6 +25,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -28,7 +34,10 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.extractor.DefaultExtractorsFactory
 import kotlinx.coroutines.CoroutineScope
@@ -42,9 +51,19 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+data class AudioOutputStatus(
+    val readout: String,
+    val deviceLabel: String,
+    val isBuiltInSpeaker: Boolean,
+    val usbDevice: AudioDeviceInfo?,
+)
 
 interface MusicPlayerCallback {
     fun onStateChanged(isPlaying: Boolean, isBuffering: Boolean)
@@ -58,17 +77,30 @@ class MusicPlaybackEngine(
     private val callback: MusicPlayerCallback,
 ) {
     private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val audioAttrs = AudioAttributes.Builder()
-        .setUsage(C.USAGE_MEDIA)
-        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-        .build()
+    private val audioManager = context.getSystemService(AudioManager::class.java)
+    private val stereoBalanceProcessor = StereoBalanceAudioProcessor()
+
+    private fun buildAudioAttributes(spatial: Boolean): AudioAttributes =
+        AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .apply {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S_V2) {
+                    setSpatializationBehavior(
+                        if (spatial) C.SPATIALIZATION_BEHAVIOR_AUTO else C.SPATIALIZATION_BEHAVIOR_NEVER,
+                    )
+                }
+            }
+            .build()
 
     private var player: ExoPlayer? = null
     private var preloadPlayer: ExoPlayer? = null
     private var preloadedVideoId: String? = null
+    private var preloadedSource: LastLoadedSource? = null
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var virtualizer: Virtualizer? = null
     private var attachedSessionId: Int = C.AUDIO_SESSION_ID_UNSET
 
     private var pendingEqEnabled = false
@@ -76,26 +108,60 @@ class MusicPlaybackEngine(
     private var pendingBassStrength = 0
     private var pendingFxPreset = AudioFxPreset.NORMAL
     private var pendingNormalizeVolume = true
+    private var pendingDisableLoudnessOnSpeaker = true
     private var pendingLoudnessDb: Float? = null
     private var pendingSkipSilence = false
+    private var pendingOutputPrecisionFloat = false
+    private var pendingSmartBuffering = false
+    private var pendingPreferUsbDac = false
+    private var pendingSpatialAudio = false
+    private var pendingFadeOutBeforePause = false
     private var masterVolumeScale = 1.0f
 
+    private var lastLoadedSource: LastLoadedSource? = null
     private var crossfadeJob: Job? = null
+    private var fadePauseJob: Job? = null
     private var crossfadeDurationSec: Int = 0
     private var isCrossfading: Boolean = false
 
+    private sealed interface LastLoadedSource {
+        data class Remote(
+            val url: String,
+            val userAgent: String,
+            val headers: Map<String, String>,
+            val contentLengthHint: Long,
+            val mimeTypeHint: String?,
+            val useQueryRange: Boolean,
+        ) : LastLoadedSource
+
+        data class Local(val uri: Uri) : LastLoadedSource
+    }
+
     @OptIn(UnstableApi::class)
     private fun buildExoPlayer(primary: Boolean): ExoPlayer {
+        val minBuf = if (pendingSmartBuffering) 30_000 else 15_000
+        val maxBuf = if (pendingSmartBuffering) 120_000 else 60_000
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                15_000, // minBufferMs
-                60_000, // maxBufferMs
-                1_500,  // bufferForPlaybackMs
-                3_000,  // bufferForPlaybackAfterRebufferMs
+                minBuf,
+                maxBuf,
+                1_500,
+                3_000,
             )
             .build()
-        return ExoPlayer.Builder(context)
-            .setAudioAttributes(audioAttrs, primary)
+        val renderersFactory = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+            ): AudioSink = DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(pendingOutputPrecisionFloat)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .setAudioProcessors(arrayOf(stereoBalanceProcessor))
+                .build()
+        }
+        return ExoPlayer.Builder(context, renderersFactory)
+            .setAudioAttributes(buildAudioAttributes(pendingSpatialAudio), primary)
             .setHandleAudioBecomingNoisy(primary)
             .setLoadControl(loadControl)
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -104,6 +170,9 @@ class MusicPlaybackEngine(
                 addListener(createPlayerListener(this))
                 playbackParameters = PlaybackParameters(pendingFxPreset.speed, pendingFxPreset.pitch)
                 skipSilenceEnabled = pendingSkipSilence
+                if (primary) {
+                    applyPreferredOutputDeviceTo(this)
+                }
             }
     }
 
@@ -177,16 +246,79 @@ class MusicPlaybackEngine(
             bassBoost = bb
         }
         runCatching {
+            val virt = Virtualizer(0, sessionId).apply {
+                enabled = pendingSpatialAudio
+                if (strengthSupported) setStrength(if (pendingSpatialAudio) 650 else 0)
+            }
+            virtualizer = virt
+        }
+        runCatching {
             loudnessEnhancer = LoudnessEnhancer(sessionId)
             applyLoudnessNormalization()
         }
     }
 
+    fun getOutputStatus(): AudioOutputStatus {
+        val devices = runCatching { audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS).orEmpty() }.getOrDefault(emptyArray())
+        val usbDevice = devices.firstOrNull {
+            it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+        }
+        val btDevice = devices.firstOrNull {
+            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    (it.type == AudioDeviceInfo.TYPE_BLE_HEADSET || it.type == AudioDeviceInfo.TYPE_BLE_SPEAKER))
+        }
+        val wiredDevice = devices.firstOrNull {
+            it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+        }
+        val activeDevice = when {
+            pendingPreferUsbDac && usbDevice != null -> usbDevice
+            btDevice != null -> btDevice
+            wiredDevice != null -> wiredDevice
+            usbDevice != null -> usbDevice
+            else -> null
+        }
+        val isBuiltInSpeaker = activeDevice == null
+        val deviceLabel = when {
+            activeDevice == null -> Build.MODEL ?: "Speaker"
+            activeDevice === usbDevice -> activeDevice.productName?.toString()?.takeIf { it.isNotBlank() } ?: "USB DAC"
+            else -> activeDevice.productName?.toString()?.takeIf { it.isNotBlank() } ?: Build.MODEL ?: "Audio"
+        }
+        val sampleRateHz = getAudioDecoderStats()?.first?.takeIf { it > 0 }
+            ?: runCatching { audioManager?.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull() }.getOrNull()
+            ?: 48_000
+        val khz = String.format(java.util.Locale.US, "%.1f kHz", sampleRateHz / 1000.0)
+        val precision = if (pendingOutputPrecisionFloat) "32-bit float" else "16-bit PCM"
+        val readout = "AudioTrack · $deviceLabel · $khz · $precision"
+        return AudioOutputStatus(
+            readout = readout,
+            deviceLabel = deviceLabel,
+            isBuiltInSpeaker = isBuiltInSpeaker,
+            usbDevice = usbDevice,
+        )
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun applyPreferredOutputDeviceTo(target: ExoPlayer?) {
+        target ?: return
+        runCatching {
+            val status = getOutputStatus()
+            target.setPreferredAudioDevice(if (pendingPreferUsbDac) status.usbDevice else null)
+        }
+    }
+
+    fun refreshAudioOutputDevice(): AudioOutputStatus {
+        applyPreferredOutputDeviceTo(player)
+        applyLoudnessNormalization()
+        return getOutputStatus()
+    }
+
     private fun applyLoudnessNormalization() {
         val le = loudnessEnhancer ?: return
         val db = pendingLoudnessDb
+        val speakerBypass = pendingDisableLoudnessOnSpeaker && getOutputStatus().isBuiltInSpeaker
         runCatching {
-            if (pendingNormalizeVolume && db != null && db.isFinite()) {
+            if (pendingNormalizeVolume && !speakerBypass && db != null && db.isFinite()) {
                 // YouTube reports negative loudnessDb for loud tracks; normalize gently around -14 dB target
                 val gainMb = ((-db - 1f).coerceIn(-6f, 6f) * 100f).roundToInt()
                 le.setTargetGain(gainMb)
@@ -203,6 +335,11 @@ class MusicPlaybackEngine(
         applyLoudnessNormalization()
     }
 
+    fun setDisableLoudnessOnSpeaker(enabled: Boolean) {
+        pendingDisableLoudnessOnSpeaker = enabled
+        applyLoudnessNormalization()
+    }
+
     fun setTrackLoudnessDb(loudnessDb: Float?) {
         pendingLoudnessDb = loudnessDb
         applyLoudnessNormalization()
@@ -212,6 +349,80 @@ class MusicPlaybackEngine(
         pendingSkipSilence = enabled
         player?.skipSilenceEnabled = enabled
         preloadPlayer?.skipSilenceEnabled = enabled
+    }
+
+    fun setOutputPrecisionFloat(enabled: Boolean) {
+        if (pendingOutputPrecisionFloat == enabled) return
+        pendingOutputPrecisionFloat = enabled
+        rebuildPlayerPreservingState()
+    }
+
+    fun setSmartTrackBuffering(enabled: Boolean) {
+        if (pendingSmartBuffering == enabled) return
+        pendingSmartBuffering = enabled
+        rebuildPlayerPreservingState()
+    }
+
+    fun setPreferUsbDac(enabled: Boolean) {
+        pendingPreferUsbDac = enabled
+        applyPreferredOutputDeviceTo(player)
+        applyLoudnessNormalization()
+    }
+
+    fun setStereoBalance(balance: Float) {
+        stereoBalanceProcessor.balance = balance.coerceIn(-1f, 1f)
+    }
+
+    fun setSpatialAudio(enabled: Boolean) {
+        pendingSpatialAudio = enabled
+        runCatching {
+            virtualizer?.let { virt ->
+                virt.enabled = enabled
+                if (virt.strengthSupported) virt.setStrength(if (enabled) 650 else 0)
+            }
+        }
+        runCatching {
+            player?.setAudioAttributes(buildAudioAttributes(enabled), true)
+        }
+    }
+
+    fun setFadeOutBeforePause(enabled: Boolean) {
+        pendingFadeOutBeforePause = enabled
+    }
+
+    private fun rebuildPlayerPreservingState() {
+        val old = player ?: return
+        val source = lastLoadedSource ?: return
+        val pos = old.currentPosition.coerceAtLeast(0L)
+        val wasPlaying = old.playWhenReady && old.playbackState != Player.STATE_IDLE
+        crossfadeJob?.cancel()
+        fadePauseJob?.cancel()
+        isCrossfading = false
+        releasePreload()
+        releaseAudioFx()
+        attachedSessionId = C.AUDIO_SESSION_ID_UNSET
+        runCatching { old.release() }
+        val next = buildExoPlayer(primary = true)
+        player = next
+        next.volume = masterVolumeScale
+        when (source) {
+            is LastLoadedSource.Remote -> {
+                next.setMediaSource(
+                    buildHttpSource(
+                        source.url,
+                        source.userAgent,
+                        source.headers,
+                        source.contentLengthHint,
+                        source.mimeTypeHint,
+                        source.useQueryRange,
+                    ),
+                )
+            }
+            is LastLoadedSource.Local -> next.setMediaItem(MediaItem.fromUri(source.uri))
+        }
+        if (pos > 0L) next.seekTo(pos)
+        next.prepare()
+        next.playWhenReady = wasPlaying
     }
 
     fun setVolumeScale(scale: Float) {
@@ -246,6 +457,7 @@ class MusicPlaybackEngine(
         p.prepare()
         preloadPlayer = p
         preloadedVideoId = videoId
+        preloadedSource = LastLoadedSource.Remote(url, userAgent, headers, contentLengthHint, mimeTypeHint, useQueryRange)
     }
 
     fun preloadLocal(videoId: String, uri: Uri) {
@@ -258,6 +470,7 @@ class MusicPlaybackEngine(
         p.prepare()
         preloadPlayer = p
         preloadedVideoId = videoId
+        preloadedSource = LastLoadedSource.Local(uri)
     }
 
     fun promotePreloadedIfMatches(videoId: String, crossfadeSec: Int = crossfadeDurationSec): Boolean {
@@ -265,10 +478,13 @@ class MusicPlaybackEngine(
         if (preloadedVideoId != videoId) return false
         val old = player
         player = next
+        lastLoadedSource = preloadedSource
         preloadPlayer = null
         preloadedVideoId = null
+        preloadedSource = null
         attachedSessionId = C.AUDIO_SESSION_ID_UNSET
-        next.setAudioAttributes(audioAttrs, true)
+        next.setAudioAttributes(buildAudioAttributes(pendingSpatialAudio), true)
+        applyPreferredOutputDeviceTo(next)
         next.playbackParameters = PlaybackParameters(pendingFxPreset.speed, pendingFxPreset.pitch)
         next.skipSilenceEnabled = pendingSkipSilence
 
@@ -361,6 +577,8 @@ class MusicPlaybackEngine(
         useQueryRange: Boolean = false,
     ) {
         val old = player
+        lastLoadedSource = LastLoadedSource.Remote(url, userAgent, headers, contentLengthHint, mimeTypeHint, useQueryRange)
+        fadePauseJob?.cancel()
         val source = buildHttpSource(url, userAgent, headers, contentLengthHint, mimeTypeHint, useQueryRange)
         if (allowCrossfadeOnSkip && old != null && old.isPlaying && crossfadeDurationSec > 0) {
             val next = buildExoPlayer(primary = true)
@@ -390,6 +608,8 @@ class MusicPlaybackEngine(
 
     fun playUri(uri: Uri, allowCrossfadeOnSkip: Boolean = false) {
         val old = player
+        lastLoadedSource = LastLoadedSource.Local(uri)
+        fadePauseJob?.cancel()
         if (allowCrossfadeOnSkip && old != null && old.isPlaying && crossfadeDurationSec > 0) {
             val next = buildExoPlayer(primary = true)
             next.setMediaItem(MediaItem.fromUri(uri))
@@ -412,20 +632,51 @@ class MusicPlaybackEngine(
 
     fun togglePlayPause() {
         val p = player ?: return
-        if (p.isPlaying) p.pause() else p.play()
+        if (p.isPlaying) pause() else play()
     }
 
     fun play() {
-        player?.play()
+        fadePauseJob?.cancel()
+        fadePauseJob = null
+        player?.let { p ->
+            if (!isCrossfading) p.volume = masterVolumeScale
+            p.play()
+        }
     }
 
     fun pause() {
-        player?.pause()
+        val p = player ?: return
+        if (pendingFadeOutBeforePause && p.isPlaying && !isCrossfading) {
+            fadePauseJob?.cancel()
+            val startVol = p.volume.coerceIn(0f, 1f)
+            fadePauseJob = engineScope.launch {
+                try {
+                    val steps = 12
+                    val stepDelay = 50L // ~600 ms smooth fade out
+                    for (i in 1..steps) {
+                        val factor = 1f - (i.toFloat() / steps.toFloat())
+                        p.volume = (startVol * factor).coerceIn(0f, 1f)
+                        delay(stepDelay)
+                    }
+                    p.pause()
+                } finally {
+                    p.volume = masterVolumeScale
+                    fadePauseJob = null
+                }
+            }
+        } else {
+            fadePauseJob?.cancel()
+            fadePauseJob = null
+            p.pause()
+        }
     }
 
     fun stopAndClear() {
         crossfadeJob?.cancel()
+        fadePauseJob?.cancel()
+        fadePauseJob = null
         isCrossfading = false
+        lastLoadedSource = null
         releasePreload()
         player?.let { p ->
             runCatching {
@@ -638,25 +889,83 @@ class MusicPlaybackEngine(
         runCatching { preloadPlayer?.release() }
         preloadPlayer = null
         preloadedVideoId = null
+        preloadedSource = null
     }
 
     private fun releaseAudioFx() {
         runCatching { equalizer?.release() }
         runCatching { bassBoost?.release() }
+        runCatching { virtualizer?.release() }
         runCatching { loudnessEnhancer?.release() }
         equalizer = null
         bassBoost = null
+        virtualizer = null
         loudnessEnhancer = null
     }
 
     fun release() {
         crossfadeJob?.cancel()
+        fadePauseJob?.cancel()
         engineScope.cancel()
         releasePreload()
         releaseAudioFx()
         runCatching { player?.release() }
         player = null
+        lastLoadedSource = null
         attachedSessionId = C.AUDIO_SESSION_ID_UNSET
+    }
+}
+
+/**
+ * AudioProcessor stereo L/R balance ringan (pure Kotlin, zero lib) untuk PCM 16-bit & 32-bit float.
+ */
+@OptIn(UnstableApi::class)
+private class StereoBalanceAudioProcessor : BaseAudioProcessor() {
+    @Volatile
+    var balance: Float = 0f
+
+    override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+        val supported = inputAudioFormat.channelCount == 2 &&
+            (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT || inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT)
+        return if (supported) inputAudioFormat else AudioProcessor.AudioFormat.NOT_SET
+    }
+
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        val remaining = inputBuffer.remaining()
+        if (remaining == 0) return
+        val bal = balance.coerceIn(-1f, 1f)
+        val out = replaceOutputBuffer(remaining)
+        if (abs(bal) < 0.005f) {
+            out.put(inputBuffer)
+            out.flip()
+            return
+        }
+        val leftGain = if (bal > 0f) (1f - bal) else 1f
+        val rightGain = if (bal < 0f) (1f + bal) else 1f
+        inputBuffer.order(ByteOrder.nativeOrder())
+        out.order(ByteOrder.nativeOrder())
+        when (inputAudioFormat.encoding) {
+            C.ENCODING_PCM_16BIT -> {
+                while (inputBuffer.remaining() >= 4) {
+                    val l = (inputBuffer.short * leftGain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                    val r = (inputBuffer.short * rightGain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                    out.putShort(l)
+                    out.putShort(r)
+                }
+            }
+            C.ENCODING_PCM_FLOAT -> {
+                while (inputBuffer.remaining() >= 8) {
+                    val l = (inputBuffer.float * leftGain).coerceIn(-1f, 1f)
+                    val r = (inputBuffer.float * rightGain).coerceIn(-1f, 1f)
+                    out.putFloat(l)
+                    out.putFloat(r)
+                }
+            }
+        }
+        while (inputBuffer.hasRemaining()) {
+            out.put(inputBuffer.get())
+        }
+        out.flip()
     }
 }
 

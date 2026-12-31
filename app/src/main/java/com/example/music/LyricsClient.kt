@@ -54,6 +54,11 @@ class LyricsClient {
         maxDiskCacheBytes = mb.coerceIn(2, 24).toLong() * 1024L * 1024L
     }
 
+    fun enforceDiskCacheLimit(rootCacheDir: File) {
+        val dir = File(rootCacheDir, LYRICS_CACHE_SUBDIR)
+        if (dir.exists()) trimDiskCacheIfNeeded(dir)
+    }
+
     fun getCacheBytes(rootCacheDir: File): Long {
         val dir = File(rootCacheDir, LYRICS_CACHE_SUBDIR)
         if (!dir.exists()) return 0L

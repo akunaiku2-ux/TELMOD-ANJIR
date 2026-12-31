@@ -180,6 +180,18 @@ enum class PlayerLayoutStyle {
     CENTERED,
 }
 
+enum class PlayerThemeMode {
+    DEFAULT,
+    LEGACY,
+    SIMPLE,
+}
+
+enum class LyricsFontStyle {
+    DEFAULT,
+    SERIF,
+    MONO,
+}
+
 enum class NowPlayingTab {
     SONG,
     LYRICS,
@@ -220,19 +232,55 @@ data class MusicLibrarySnapshot(
     val trackFx: Map<String, TrackFxMemory> = emptyMap(),
     val searchHistory: List<String> = emptyList(),
     val lyricOffsets: Map<String, Long> = emptyMap(),
+    // Quality & source
     val streamingQuality: StreamingQuality = StreamingQuality.MEDIUM,
+    val streamingQualityWifi: StreamingQuality = StreamingQuality.HIGH,
+    val streamingQualityCellular: StreamingQuality = StreamingQuality.MEDIUM,
+    val directSourceStream: Boolean = true,
     val streamWifiOnly: Boolean = false,
+    // Playback & DSP
     val crossfadeSec: Int = 0,
     val gaplessEnabled: Boolean = true,
+    val normalizeVolumeEnabled: Boolean = true,
+    val disableLoudnessOnSpeaker: Boolean = true,
+    val skipSilenceEnabled: Boolean = false,
+    val outputPrecisionFloat: Boolean = false,
+    val preferUsbDac: Boolean = false,
+    val smartTrackBuffering: Boolean = false,
+    val hapticFeedbackEnabled: Boolean = true,
+    val fadeOutBeforePause: Boolean = false,
+    val autoPlayOnBluetooth: Boolean = false,
+    val spatialAudioEnabled: Boolean = false,
+    val stereoBalance: Float = 0f,
+    val eqEnabled: Boolean = false,
+    val eqPreset: EqPreset = EqPreset.FLAT,
+    val eqBandLevels: List<Int> = listOf(0, 0, 0, 0, 0),
+    val bassBoostStrength: Int = 0,
+    val autoplayEnabled: Boolean = true,
+    // Lyrics & Appearance
     val romanizeLyrics: Boolean = false,
     val blurInactiveLyrics: Boolean = true,
     val showLyricsTranslation: Boolean = true,
     val lyricsFontScale: Float = 1.0f,
     val lyricsCenterAlign: Boolean = false,
     val lyricsProviderPref: LyricsProviderPref = LyricsProviderPref.AUTO,
-    val normalizeVolumeEnabled: Boolean = true,
-    val skipSilenceEnabled: Boolean = false,
-    val autoplayEnabled: Boolean = true,
+    val lyricsFontStyle: LyricsFontStyle = LyricsFontStyle.DEFAULT,
+    val hideLyricsPreview: Boolean = false,
+    val reduceAnimation: Boolean = false,
+    val reduceDynamicBlur: Boolean = false,
+    val disableBlendEffects: Boolean = false,
+    val fullscreenCoverArt: Boolean = true,
+    val coverArt4By3: Boolean = false,
+    val fullscreenAlbumCover: Boolean = false,
+    val showTotalDuration: Boolean = false,
+    val playerThemeMode: PlayerThemeMode = PlayerThemeMode.DEFAULT,
+    // Lock Screen & Notification
+    val showNotifFavorite: Boolean = true,
+    val showNotifShuffle: Boolean = true,
+    val showLockScreenArt: Boolean = true,
+    val notifSeekEnabled: Boolean = true,
+    // Local music & content
+    val autoLoadLocalAudio: Boolean = false,
     val preferAudioOnly: Boolean = true,
     val adBlockEnabled: Boolean = true,
     val stripTrackingEnabled: Boolean = true,
@@ -327,6 +375,11 @@ data class MusicUiState(
     val eqBandLevels: List<Int> = listOf(0, 0, 0, 0, 0),
     val eqBandFreqsHz: List<Int> = listOf(60, 230, 910, 3600, 14000),
     val bassBoostStrength: Int = 0,
+    val stereoBalance: Float = 0f,
+    val spatialAudioEnabled: Boolean = false,
+    val audioOutputInfo: String = "",
+    val isUsbDacConnected: Boolean = false,
+    val isOnWifi: Boolean = true,
     // Sleep timer
     val sleepTimerRemainingMs: Long = 0L,
     val sleepAtEndOfTrack: Boolean = false,

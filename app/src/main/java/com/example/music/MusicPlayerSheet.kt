@@ -109,10 +109,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -314,36 +317,62 @@ fun NowPlayingSheet(
         state.library.likedTracks.any { it.videoId == track.videoId }
     }
 
-    // Smooth vertical dark gradient straight from album art (zero orbs, zero blur haze overlays)
+    val lib = state.library
+    val haptic = LocalHapticFeedback.current
+    val targetTop = when (lib.playerThemeMode) {
+        PlayerThemeMode.DEFAULT -> lerp(palette.dominant, Color(0xFF1A1A1E), 0.36f)
+        PlayerThemeMode.LEGACY -> lerp(palette.dominant, Color(0xFF121216), 0.62f)
+        PlayerThemeMode.SIMPLE -> Color(0xFF101014)
+    }
+    val targetMid = when (lib.playerThemeMode) {
+        PlayerThemeMode.DEFAULT -> lerp(palette.deep, Color(0xFF141418), 0.44f)
+        PlayerThemeMode.LEGACY -> lerp(palette.deep, Color(0xFF0E0E12), 0.68f)
+        PlayerThemeMode.SIMPLE -> Color(0xFF0C0C0F)
+    }
+    val targetBottom = when (lib.playerThemeMode) {
+        PlayerThemeMode.DEFAULT -> lerp(palette.deep, Color(0xFF0A0A0D), 0.66f)
+        PlayerThemeMode.LEGACY -> Color(0xFF08080A)
+        PlayerThemeMode.SIMPLE -> Color(0xFF070709)
+    }
+    val gradAnimMs = if (lib.reduceAnimation) 0 else 600
     val gradTop by animateColorAsState(
-        targetValue = lerp(palette.dominant, Color(0xFF1A1A1E), 0.42f),
-        animationSpec = tween(600),
+        targetValue = targetTop,
+        animationSpec = tween(gradAnimMs),
         label = "bg_top",
     )
     val gradMid by animateColorAsState(
-        targetValue = lerp(palette.deep, Color(0xFF141418), 0.48f),
-        animationSpec = tween(600),
+        targetValue = targetMid,
+        animationSpec = tween(gradAnimMs),
         label = "bg_mid",
     )
     val gradBottom by animateColorAsState(
-        targetValue = lerp(palette.deep, Color(0xFF0A0A0D), 0.68f),
-        animationSpec = tween(600),
+        targetValue = targetBottom,
+        animationSpec = tween(gradAnimMs),
         label = "bg_bot",
     )
+    val controlTint = if (lib.disableBlendEffects) Color.White else lerp(Color.White, palette.accent, 0.22f)
 
     val dismissThresholdPx = with(LocalDensity.current) { 96.dp.toPx() }
     var dismissDragPx by remember { mutableFloatStateOf(0f) }
 
     AnimatedVisibility(
         visible = state.isNowPlayingOpen,
-        enter = slideInVertically(
-            initialOffsetY = { it },
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
-        ) + fadeIn(tween(200)),
-        exit = slideOutVertically(
-            targetOffsetY = { it },
-            animationSpec = tween(260),
-        ) + fadeOut(tween(180)),
+        enter = if (lib.reduceAnimation) {
+            fadeIn(tween(0))
+        } else {
+            slideInVertically(
+                initialOffsetY = { it },
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
+            ) + fadeIn(tween(200))
+        },
+        exit = if (lib.reduceAnimation) {
+            fadeOut(tween(0))
+        } else {
+            slideOutVertically(
+                targetOffsetY = { it },
+                animationSpec = tween(260),
+            ) + fadeOut(tween(180))
+        },
     ) {
         BackHandler {
             when {
@@ -367,7 +396,13 @@ fun NowPlayingSheet(
             ) {
                 AnimatedContent(
                     targetState = state.nowPlayingTab,
-                    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
+                    transitionSpec = {
+                        if (lib.reduceAnimation) {
+                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        } else {
+                            fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+                        }
+                    },
                     modifier = Modifier.weight(1f),
                     label = "now_playing_tab",
                 ) { tab ->
@@ -386,13 +421,17 @@ fun NowPlayingSheet(
                                     }
                                 },
                                 onResetDismissDrag = { dismissDragPx = 0f },
-                                onToggleLike = { vm.toggleLike(track) },
+                                onToggleLike = {
+                                    if (lib.hapticFeedbackEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    vm.toggleLike(track)
+                                },
                                 onOpenMore = { showMoreSheet = true },
                                 onOpenStats = { vm.setStreamStatsSheetOpen(true) },
                                 onOpenLyrics = { vm.setNowPlayingTab(NowPlayingTab.LYRICS) },
                                 onOpenArtist = track.artistId?.let { id -> { vm.openArtistById(id, track.artist) } },
                                 onRetry = vm::retryCurrentTrack,
                                 onSignIn = vm::openLoginSheet,
+                                controlTint = controlTint,
                             )
                         }
 
@@ -507,6 +546,7 @@ fun NowPlayingSheet(
                             positionMs = state.positionMs,
                             durationMs = state.durationMs,
                             sponsorSegments = if (state.library.sponsorBlockEnabled) state.sponsorSegments else emptyList(),
+                            showTotalDuration = lib.showTotalDuration,
                             onSeekTo = vm::seekTo,
                         )
 
@@ -521,7 +561,10 @@ fun NowPlayingSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             IconButton(
-                                onClick = vm::skipPrevious,
+                                onClick = {
+                                    if (lib.hapticFeedbackEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    vm.skipPrevious()
+                                },
                                 modifier = Modifier
                                     .size(64.dp)
                                     .testTag("music_player_prev"),
@@ -529,19 +572,22 @@ fun NowPlayingSheet(
                                 Icon(
                                     imageVector = Icons.Rounded.FastRewind,
                                     contentDescription = stringResource(R.string.music_action_previous),
-                                    tint = Color.White,
+                                    tint = controlTint,
                                     modifier = Modifier.size(48.dp),
                                 )
                             }
                             IconButton(
-                                onClick = vm::togglePlayPause,
+                                onClick = {
+                                    if (lib.hapticFeedbackEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    vm.togglePlayPause()
+                                },
                                 modifier = Modifier
                                     .size(72.dp)
                                     .testTag("music_player_play_pause"),
                             ) {
                                 if (state.isBuffering) {
                                     CircularProgressIndicator(
-                                        color = Color.White,
+                                        color = controlTint,
                                         strokeWidth = 3.dp,
                                         modifier = Modifier.size(38.dp),
                                     )
@@ -549,13 +595,16 @@ fun NowPlayingSheet(
                                     Icon(
                                         imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                         contentDescription = if (state.isPlaying) "Pause" else "Play",
-                                        tint = Color.White,
+                                        tint = controlTint,
                                         modifier = Modifier.size(58.dp),
                                     )
                                 }
                             }
                             IconButton(
-                                onClick = vm::skipNext,
+                                onClick = {
+                                    if (lib.hapticFeedbackEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    vm.skipNext()
+                                },
                                 modifier = Modifier
                                     .size(64.dp)
                                     .testTag("music_player_next"),
@@ -563,7 +612,7 @@ fun NowPlayingSheet(
                                 Icon(
                                     imageVector = Icons.Rounded.FastForward,
                                     contentDescription = stringResource(R.string.music_action_next),
-                                    tint = Color.White,
+                                    tint = controlTint,
                                     modifier = Modifier.size(48.dp),
                                 )
                             }
@@ -716,6 +765,7 @@ private fun SongFullBleedPane(
     onOpenArtist: (() -> Unit)?,
     onRetry: () -> Unit,
     onSignIn: () -> Unit,
+    controlTint: Color = Color.White,
 ) {
     val stereoLabel = stringResource(R.string.music_channel_stereo)
     val monoLabel = stringResource(R.string.music_channel_mono)
@@ -748,11 +798,16 @@ private fun SongFullBleedPane(
         track.album?.takeIf { it.isNotBlank() } ?: track.artist.ifBlank { "YouTube Music" }
     }
 
-    val isCentered = state.library.playerLayout == PlayerLayoutStyle.CENTERED
+    val isCentered = state.library.playerLayout == PlayerLayoutStyle.CENTERED || !state.library.fullscreenCoverArt
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         if (isCentered) {
-            val coverSize = (maxWidth - 64.dp).coerceIn(190.dp, minOf(maxHeight * 0.44f, 340.dp))
+            val coverWidth = (maxWidth - if (state.library.fullscreenCoverArt) 40.dp else 72.dp).coerceIn(190.dp, 360.dp)
+            val coverModifier = if (state.library.coverArt4By3) {
+                Modifier.width(coverWidth).aspectRatio(4f / 3f)
+            } else {
+                Modifier.size(coverWidth.coerceAtMost(minOf(maxHeight * 0.44f, 340.dp)))
+            }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -788,7 +843,7 @@ private fun SongFullBleedPane(
                     shape = RoundedCornerShape(18.dp),
                     shadowElevation = 18.dp,
                     color = Color.Black.copy(alpha = 0.25f),
-                    modifier = Modifier.size(coverSize),
+                    modifier = coverModifier,
                 ) {
                     MusicArtwork(
                         url = track.thumbnailUrl,
@@ -846,7 +901,11 @@ private fun SongFullBleedPane(
                 Spacer(Modifier.height(12.dp))
             }
         } else {
-            val artHeight = (maxHeight * 0.64f).coerceIn(240.dp, 460.dp)
+            val artHeight = if (state.library.coverArt4By3) {
+                (maxWidth * 0.75f).coerceIn(220.dp, 380.dp)
+            } else {
+                (maxHeight * 0.64f).coerceIn(240.dp, 460.dp)
+            }
 
             // Full-bleed edge-to-edge top artwork fading smoothly downward into dark album gradient
             Box(
@@ -945,8 +1004,8 @@ private fun SongFullBleedPane(
                         modifier = Modifier
                             .heightIn(min = 32.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                            .background(Color.White.copy(alpha = 0.09f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.16f), CircleShape)
                             .clickable(onClick = onOpenStats)
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                             .testTag("music_source_badge"),
@@ -1072,7 +1131,7 @@ private fun SongFullBleedPane(
                         contentDescription = stringResource(
                             if (isLiked) R.string.music_action_liked else R.string.music_action_like,
                         ),
-                        tint = Color.White,
+                        tint = controlTint,
                         modifier = Modifier.size(28.dp),
                     )
                 }
@@ -1083,49 +1142,53 @@ private fun SongFullBleedPane(
                     Icon(
                         imageVector = Icons.Rounded.MoreHoriz,
                         contentDescription = stringResource(R.string.music_action_more),
-                        tint = Color.White,
+                        tint = controlTint,
                         modifier = Modifier.size(28.dp),
                     )
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            if (!state.library.hideLyricsPreview) {
+                Spacer(Modifier.height(8.dp))
 
-            // Single-line live synced lyric preview row (Screenshot 3!)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onOpenLyrics)
-                    .padding(vertical = 8.dp)
-                    .testTag("music_lyric_preview_row"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = currentLyricPreview ?: if (state.isLoadingLyrics) {
-                        stringResource(R.string.music_lyrics_loading)
-                    } else {
-                        stringResource(R.string.music_lyrics_tab)
-                    },
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (currentLyricPreview != null) {
-                        Color.White.copy(alpha = 0.88f)
-                    } else {
-                        Color.White.copy(alpha = 0.50f)
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = stringResource(R.string.music_lyrics_tab),
-                    tint = Color.White.copy(alpha = 0.68f),
-                    modifier = Modifier.size(18.dp),
-                )
+                // Single-line live synced lyric preview row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onOpenLyrics)
+                        .padding(vertical = 8.dp)
+                        .testTag("music_lyric_preview_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = currentLyricPreview ?: if (state.isLoadingLyrics) {
+                            stringResource(R.string.music_lyrics_loading)
+                        } else {
+                            stringResource(R.string.music_lyrics_tab)
+                        },
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (currentLyricPreview != null) {
+                            Color.White.copy(alpha = 0.88f)
+                        } else {
+                            Color.White.copy(alpha = 0.50f)
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = stringResource(R.string.music_lyrics_tab),
+                        tint = Color.White.copy(alpha = 0.68f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            } else {
+                Spacer(Modifier.height(10.dp))
             }
         }
     }
@@ -1252,6 +1315,7 @@ private fun AppleMusicScrubber(
     positionMs: Long,
     durationMs: Long,
     sponsorSegments: List<SponsorBlockSegment> = emptyList(),
+    showTotalDuration: Boolean = false,
     onSeekTo: (Long) -> Unit,
 ) {
     var isDragging by remember { mutableStateOf(false) }
@@ -1366,7 +1430,11 @@ private fun AppleMusicScrubber(
                 color = Color.White.copy(alpha = 0.58f),
             )
             Text(
-                text = if (durationMs > 0L) "-${formatMusicTime(remainingMs)}" else "0:00",
+                text = when {
+                    durationMs <= 0L -> "0:00"
+                    showTotalDuration -> formatMusicTime(durationMs)
+                    else -> "-${formatMusicTime(remainingMs)}"
+                },
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
                 color = Color.White.copy(alpha = 0.58f),

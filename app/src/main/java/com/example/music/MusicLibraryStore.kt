@@ -24,249 +24,389 @@ class MusicLibraryStore(private val filesDir: File) {
         if (!libraryFile.exists()) return@withContext MusicLibrarySnapshot()
         runCatching {
             val root = JSONObject(libraryFile.readText())
-            val liked = root.optJSONArray("liked")?.toTrackList().orEmpty()
-            val dislikedIds = buildSet {
-                val arr = root.optJSONArray("dislikedIds")
-                if (arr != null) {
-                    for (i in 0 until arr.length()) {
-                        arr.optString(i).takeIf { it.isNotBlank() }?.let(::add)
-                    }
+            parseSnapshotJson(root, validateOfflineFiles = true)
+        }.getOrDefault(MusicLibrarySnapshot())
+    }
+
+    private fun parseSnapshotJson(root: JSONObject, validateOfflineFiles: Boolean): MusicLibrarySnapshot {
+        val liked = root.optJSONArray("liked")?.toTrackList().orEmpty()
+        val dislikedIds = buildSet {
+            val arr = root.optJSONArray("dislikedIds")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    arr.optString(i).takeIf { it.isNotBlank() }?.let(::add)
                 }
             }
-            val history = root.optJSONArray("history")?.toTrackList().orEmpty()
-            val playlists = root.optJSONArray("playlists")?.let { arr ->
-                buildList {
-                    for (i in 0 until arr.length()) {
-                        val p = arr.optJSONObject(i) ?: continue
-                        add(
-                            MusicPlaylist(
-                                id = p.optString("id", UUID.randomUUID().toString()),
-                                name = p.optString("name", "Playlist"),
-                                tracks = p.optJSONArray("tracks")?.toTrackList().orEmpty(),
-                                createdAtMs = p.optLong("createdAtMs", 0L),
-                            ),
-                        )
-                    }
+        }
+        val history = root.optJSONArray("history")?.toTrackList().orEmpty()
+        val playlists = root.optJSONArray("playlists")?.let { arr ->
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val p = arr.optJSONObject(i) ?: continue
+                    add(
+                        MusicPlaylist(
+                            id = p.optString("id", UUID.randomUUID().toString()),
+                            name = p.optString("name", "Playlist"),
+                            tracks = p.optJSONArray("tracks")?.toTrackList().orEmpty(),
+                            createdAtMs = p.optLong("createdAtMs", 0L),
+                        ),
+                    )
                 }
-            }.orEmpty()
-            val playCounts = mutableMapOf<String, Int>()
-            root.optJSONObject("playCounts")?.let { obj ->
-                obj.keys().forEach { k -> playCounts[k] = obj.optInt(k, 0) }
             }
-            val offlinePaths = mutableMapOf<String, String>()
+        }.orEmpty()
+        val playCounts = mutableMapOf<String, Int>()
+        root.optJSONObject("playCounts")?.let { obj ->
+            obj.keys().forEach { k -> playCounts[k] = obj.optInt(k, 0) }
+        }
+        val offlinePaths = mutableMapOf<String, String>()
+        if (validateOfflineFiles) {
             root.optJSONObject("offlinePaths")?.let { obj ->
                 obj.keys().forEach { k ->
                     val path = obj.optString(k)
                     if (path.isNotBlank() && File(path).exists()) offlinePaths[k] = path
                 }
             }
-            val trackFx = mutableMapOf<String, TrackFxMemory>()
-            root.optJSONObject("trackFx")?.let { obj ->
-                obj.keys().forEach { k ->
-                    val fxObj = obj.optJSONObject(k) ?: return@forEach
-                    val fx = runCatching { AudioFxPreset.valueOf(fxObj.optString("fx")) }.getOrDefault(AudioFxPreset.NORMAL)
-                    val eq = runCatching { EqPreset.valueOf(fxObj.optString("eq")) }.getOrDefault(EqPreset.FLAT)
-                    val customBands = fxObj.optJSONArray("bands")?.let { arr ->
-                        List(arr.length()) { idx -> arr.optInt(idx, 0).coerceIn(-12, 12) }
-                    }?.takeIf { it.isNotEmpty() }
-                    val bass = if (fxObj.has("bass") && !fxObj.isNull("bass")) {
-                        fxObj.optInt("bass", 0).coerceIn(0, 1000)
-                    } else {
-                        null
-                    }
-                    trackFx[k] = TrackFxMemory(
-                        fxPreset = fx,
-                        eqPreset = eq,
-                        customBandLevels = customBands,
-                        bassBoostStrength = bass,
-                    )
+        }
+        val trackFx = mutableMapOf<String, TrackFxMemory>()
+        root.optJSONObject("trackFx")?.let { obj ->
+            obj.keys().forEach { k ->
+                val fxObj = obj.optJSONObject(k) ?: return@forEach
+                val fx = runCatching { AudioFxPreset.valueOf(fxObj.optString("fx")) }.getOrDefault(AudioFxPreset.NORMAL)
+                val eq = runCatching { EqPreset.valueOf(fxObj.optString("eq")) }.getOrDefault(EqPreset.FLAT)
+                val customBands = fxObj.optJSONArray("bands")?.let { arr ->
+                    List(arr.length()) { idx -> arr.optInt(idx, 0).coerceIn(-12, 12) }
+                }?.takeIf { it.isNotEmpty() }
+                val bass = if (fxObj.has("bass") && !fxObj.isNull("bass")) {
+                    fxObj.optInt("bass", 0).coerceIn(0, 1000)
+                } else {
+                    null
+                }
+                trackFx[k] = TrackFxMemory(
+                    fxPreset = fx,
+                    eqPreset = eq,
+                    customBandLevels = customBands,
+                    bassBoostStrength = bass,
+                )
+            }
+        }
+        val searchHistory = buildList {
+            val arr = root.optJSONArray("searchHistory")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    arr.optString(i).trim().takeIf { it.isNotEmpty() }?.let(::add)
                 }
             }
-            val searchHistory = buildList {
-                val arr = root.optJSONArray("searchHistory")
-                if (arr != null) {
-                    for (i in 0 until arr.length()) {
-                        arr.optString(i).trim().takeIf { it.isNotEmpty() }?.let(::add)
-                    }
+        }
+        val lyricOffsets = mutableMapOf<String, Long>()
+        root.optJSONObject("lyricOffsets")?.let { obj ->
+            obj.keys().forEach { k -> lyricOffsets[k] = obj.optLong(k, 0L) }
+        }
+        val rawQuality = root.optString("streamingQuality", StreamingQuality.MEDIUM.name)
+        val quality = when (rawQuality) {
+            "SAVER", "LOW" -> StreamingQuality.LOW
+            "HIGH" -> StreamingQuality.HIGH
+            else -> StreamingQuality.MEDIUM
+        }
+        val qualityWifi = if (root.has("streamingQualityWifi")) {
+            runCatching { StreamingQuality.valueOf(root.optString("streamingQualityWifi")) }.getOrDefault(quality)
+        } else {
+            if (root.has("streamingQuality")) quality else StreamingQuality.HIGH
+        }
+        val qualityCellular = if (root.has("streamingQualityCellular")) {
+            runCatching { StreamingQuality.valueOf(root.optString("streamingQualityCellular")) }.getOrDefault(quality)
+        } else {
+            quality
+        }
+        val directSourceStream = root.optBoolean("directSourceStream", true)
+        val streamWifiOnly = root.optBoolean("streamWifiOnly", rawQuality == "WIFI_ONLY")
+        val crossfade = root.optInt("crossfadeSec", 0).coerceIn(0, 12)
+        val gapless = root.optBoolean("gaplessEnabled", true)
+        val romanize = root.optBoolean("romanizeLyrics", false)
+        val blur = root.optBoolean("blurInactiveLyrics", true)
+        val showTranslation = root.optBoolean("showLyricsTranslation", true)
+        val lyricsFontScale = root.optDouble("lyricsFontScale", 1.0).toFloat().coerceIn(0.85f, 1.35f)
+        val lyricsCenterAlign = root.optBoolean("lyricsCenterAlign", false)
+        val lyricsProviderPref = runCatching {
+            LyricsProviderPref.valueOf(root.optString("lyricsProviderPref", LyricsProviderPref.AUTO.name))
+        }.getOrDefault(LyricsProviderPref.AUTO)
+        val lyricsFontStyle = runCatching {
+            LyricsFontStyle.valueOf(root.optString("lyricsFontStyle", LyricsFontStyle.DEFAULT.name))
+        }.getOrDefault(LyricsFontStyle.DEFAULT)
+        val hideLyricsPreview = root.optBoolean("hideLyricsPreview", false)
+        val reduceAnimation = root.optBoolean("reduceAnimation", false)
+        val reduceDynamicBlur = root.optBoolean("reduceDynamicBlur", false)
+        val disableBlendEffects = root.optBoolean("disableBlendEffects", false)
+        val fullscreenCoverArt = root.optBoolean("fullscreenCoverArt", true)
+        val coverArt4By3 = root.optBoolean("coverArt4By3", false)
+        val fullscreenAlbumCover = root.optBoolean("fullscreenAlbumCover", false)
+        val showTotalDuration = root.optBoolean("showTotalDuration", false)
+        val playerThemeMode = runCatching {
+            PlayerThemeMode.valueOf(root.optString("playerThemeMode", PlayerThemeMode.DEFAULT.name))
+        }.getOrDefault(PlayerThemeMode.DEFAULT)
+        val showNotifFavorite = root.optBoolean("showNotifFavorite", true)
+        val showNotifShuffle = root.optBoolean("showNotifShuffle", true)
+        val showLockScreenArt = root.optBoolean("showLockScreenArt", true)
+        val notifSeekEnabled = root.optBoolean("notifSeekEnabled", true)
+        val autoLoadLocalAudio = root.optBoolean("autoLoadLocalAudio", false)
+        val normalizeVol = root.optBoolean("normalizeVolumeEnabled", true)
+        val disableLoudnessOnSpeaker = root.optBoolean("disableLoudnessOnSpeaker", true)
+        val skipSilence = root.optBoolean("skipSilenceEnabled", false)
+        val outputPrecisionFloat = root.optBoolean("outputPrecisionFloat", false)
+        val preferUsbDac = root.optBoolean("preferUsbDac", false)
+        val smartTrackBuffering = root.optBoolean("smartTrackBuffering", false)
+        val hapticFeedbackEnabled = root.optBoolean("hapticFeedbackEnabled", true)
+        val fadeOutBeforePause = root.optBoolean("fadeOutBeforePause", false)
+        val autoPlayOnBluetooth = root.optBoolean("autoPlayOnBluetooth", false)
+        val spatialAudioEnabled = root.optBoolean("spatialAudioEnabled", false)
+        val stereoBalance = root.optDouble("stereoBalance", 0.0).toFloat().coerceIn(-1f, 1f)
+        val eqEnabled = root.optBoolean("eqEnabled", false)
+        val eqPreset = runCatching {
+            EqPreset.valueOf(root.optString("eqPreset", EqPreset.FLAT.name))
+        }.getOrDefault(EqPreset.FLAT)
+        val eqBandLevels = root.optJSONArray("eqBandLevels")?.let { arr ->
+            List(arr.length()) { idx -> arr.optInt(idx, 0).coerceIn(-12, 12) }
+        }?.takeIf { it.isNotEmpty() } ?: listOf(0, 0, 0, 0, 0)
+        val bassBoostStrength = root.optInt("bassBoostStrength", 0).coerceIn(0, 1000)
+        val autoplayEnabled = root.optBoolean("autoplayEnabled", true)
+        val preferAudioOnly = root.optBoolean("preferAudioOnly", true)
+        val adBlockEnabled = root.optBoolean("adBlockEnabled", true)
+        val stripTrackingEnabled = root.optBoolean("stripTrackingEnabled", true)
+        val sponsorBlockEnabled = root.optBoolean("sponsorBlockEnabled", true)
+        val sponsorCategories = root.optJSONArray("sponsorBlockCategories")?.let { arr ->
+            buildSet {
+                for (i in 0 until arr.length()) {
+                    arr.optString(i).takeIf { it.isNotBlank() }?.let(::add)
                 }
             }
-            val lyricOffsets = mutableMapOf<String, Long>()
-            root.optJSONObject("lyricOffsets")?.let { obj ->
-                obj.keys().forEach { k -> lyricOffsets[k] = obj.optLong(k, 0L) }
-            }
-            val rawQuality = root.optString("streamingQuality", StreamingQuality.MEDIUM.name)
-            val quality = when (rawQuality) {
-                "SAVER", "LOW" -> StreamingQuality.LOW
-                "HIGH" -> StreamingQuality.HIGH
-                else -> StreamingQuality.MEDIUM
-            }
-            val streamWifiOnly = root.optBoolean("streamWifiOnly", rawQuality == "WIFI_ONLY")
-            val crossfade = root.optInt("crossfadeSec", 0).coerceIn(0, 12)
-            val gapless = root.optBoolean("gaplessEnabled", true)
-            val romanize = root.optBoolean("romanizeLyrics", false)
-            val blur = root.optBoolean("blurInactiveLyrics", true)
-            val showTranslation = root.optBoolean("showLyricsTranslation", true)
-            val lyricsFontScale = root.optDouble("lyricsFontScale", 1.0).toFloat().coerceIn(0.85f, 1.35f)
-            val lyricsCenterAlign = root.optBoolean("lyricsCenterAlign", false)
-            val lyricsProviderPref = runCatching {
-                LyricsProviderPref.valueOf(root.optString("lyricsProviderPref", LyricsProviderPref.AUTO.name))
-            }.getOrDefault(LyricsProviderPref.AUTO)
-            val normalizeVol = root.optBoolean("normalizeVolumeEnabled", true)
-            val skipSilence = root.optBoolean("skipSilenceEnabled", false)
-            val autoplayEnabled = root.optBoolean("autoplayEnabled", true)
-            val preferAudioOnly = root.optBoolean("preferAudioOnly", true)
-            val adBlockEnabled = root.optBoolean("adBlockEnabled", true)
-            val stripTrackingEnabled = root.optBoolean("stripTrackingEnabled", true)
-            val sponsorBlockEnabled = root.optBoolean("sponsorBlockEnabled", true)
-            val sponsorCategories = root.optJSONArray("sponsorBlockCategories")?.let { arr ->
-                buildSet {
-                    for (i in 0 until arr.length()) {
-                        arr.optString(i).takeIf { it.isNotBlank() }?.let(::add)
-                    }
-                }
-            } ?: setOf("sponsor", "intro", "outro", "music_offtopic")
-            val artworkCacheMaxMb = root.optInt("artworkCacheMaxMb", 40).coerceIn(10, 250)
-            val lyricsCacheMaxMb = root.optInt("lyricsCacheMaxMb", 4).coerceIn(2, 24)
-            val regionOverride = root.optString("regionOverride").takeIf { it.isNotBlank() && it != "null" }
-            val languageOverride = root.optString("languageOverride").takeIf { it.isNotBlank() && it != "null" }
-            val playerLayout = runCatching {
-                PlayerLayoutStyle.valueOf(root.optString("playerLayout", PlayerLayoutStyle.CLASSIC.name))
-            }.getOrDefault(PlayerLayoutStyle.CLASSIC)
+        } ?: setOf("sponsor", "intro", "outro", "music_offtopic")
+        val artworkCacheMaxMb = root.optInt("artworkCacheMaxMb", 40).coerceIn(10, 250)
+        val lyricsCacheMaxMb = root.optInt("lyricsCacheMaxMb", 4).coerceIn(2, 24)
+        val regionOverride = root.optString("regionOverride").takeIf { it.isNotBlank() && it != "null" }
+        val languageOverride = root.optString("languageOverride").takeIf { it.isNotBlank() && it != "null" }
+        val playerLayout = runCatching {
+            PlayerLayoutStyle.valueOf(root.optString("playerLayout", PlayerLayoutStyle.CLASSIC.name))
+        }.getOrDefault(PlayerLayoutStyle.CLASSIC)
 
-            val syncedPlaylists = root.optJSONArray("syncedAccountPlaylists")?.toBrowseItemList().orEmpty()
-            val syncedAlbums = root.optJSONArray("syncedAlbums")?.toBrowseItemList().orEmpty()
-            val syncedArtists = root.optJSONArray("syncedArtists")?.toBrowseItemList().orEmpty()
-            val syncedHistory = root.optJSONArray("syncedHistory")?.toTrackList().orEmpty()
+        val syncedPlaylists = root.optJSONArray("syncedAccountPlaylists")?.toBrowseItemList().orEmpty()
+        val syncedAlbums = root.optJSONArray("syncedAlbums")?.toBrowseItemList().orEmpty()
+        val syncedArtists = root.optJSONArray("syncedArtists")?.toBrowseItemList().orEmpty()
+        val syncedHistory = root.optJSONArray("syncedHistory")?.toTrackList().orEmpty()
 
-            MusicLibrarySnapshot(
-                likedTracks = liked,
-                dislikedIds = dislikedIds,
-                playlists = playlists,
-                history = history,
-                playCounts = playCounts,
-                offlinePaths = offlinePaths,
-                trackFx = trackFx,
-                searchHistory = searchHistory,
-                lyricOffsets = lyricOffsets,
-                streamingQuality = quality,
-                streamWifiOnly = streamWifiOnly,
-                crossfadeSec = crossfade,
-                gaplessEnabled = gapless,
-                romanizeLyrics = romanize,
-                blurInactiveLyrics = blur,
-                showLyricsTranslation = showTranslation,
-                lyricsFontScale = lyricsFontScale,
-                lyricsCenterAlign = lyricsCenterAlign,
-                lyricsProviderPref = lyricsProviderPref,
-                normalizeVolumeEnabled = normalizeVol,
-                skipSilenceEnabled = skipSilence,
-                autoplayEnabled = autoplayEnabled,
-                preferAudioOnly = preferAudioOnly,
-                adBlockEnabled = adBlockEnabled,
-                stripTrackingEnabled = stripTrackingEnabled,
-                sponsorBlockEnabled = sponsorBlockEnabled,
-                sponsorBlockCategories = sponsorCategories,
-                artworkCacheMaxMb = artworkCacheMaxMb,
-                lyricsCacheMaxMb = lyricsCacheMaxMb,
-                regionOverride = regionOverride,
-                languageOverride = languageOverride,
-                playerLayout = playerLayout,
-                syncedAccountPlaylists = syncedPlaylists,
-                syncedAlbums = syncedAlbums,
-                syncedArtists = syncedArtists,
-                syncedHistory = syncedHistory,
-            )
-        }.getOrDefault(MusicLibrarySnapshot())
+        return MusicLibrarySnapshot(
+            likedTracks = liked,
+            dislikedIds = dislikedIds,
+            playlists = playlists,
+            history = history,
+            playCounts = playCounts,
+            offlinePaths = offlinePaths,
+            trackFx = trackFx,
+            searchHistory = searchHistory,
+            lyricOffsets = lyricOffsets,
+            streamingQuality = quality,
+            streamingQualityWifi = qualityWifi,
+            streamingQualityCellular = qualityCellular,
+            directSourceStream = directSourceStream,
+            streamWifiOnly = streamWifiOnly,
+            crossfadeSec = crossfade,
+            gaplessEnabled = gapless,
+            romanizeLyrics = romanize,
+            blurInactiveLyrics = blur,
+            showLyricsTranslation = showTranslation,
+            lyricsFontScale = lyricsFontScale,
+            lyricsCenterAlign = lyricsCenterAlign,
+            lyricsProviderPref = lyricsProviderPref,
+            lyricsFontStyle = lyricsFontStyle,
+            hideLyricsPreview = hideLyricsPreview,
+            reduceAnimation = reduceAnimation,
+            reduceDynamicBlur = reduceDynamicBlur,
+            disableBlendEffects = disableBlendEffects,
+            fullscreenCoverArt = fullscreenCoverArt,
+            coverArt4By3 = coverArt4By3,
+            fullscreenAlbumCover = fullscreenAlbumCover,
+            showTotalDuration = showTotalDuration,
+            playerThemeMode = playerThemeMode,
+            showNotifFavorite = showNotifFavorite,
+            showNotifShuffle = showNotifShuffle,
+            showLockScreenArt = showLockScreenArt,
+            notifSeekEnabled = notifSeekEnabled,
+            autoLoadLocalAudio = autoLoadLocalAudio,
+            normalizeVolumeEnabled = normalizeVol,
+            disableLoudnessOnSpeaker = disableLoudnessOnSpeaker,
+            skipSilenceEnabled = skipSilence,
+            outputPrecisionFloat = outputPrecisionFloat,
+            preferUsbDac = preferUsbDac,
+            smartTrackBuffering = smartTrackBuffering,
+            hapticFeedbackEnabled = hapticFeedbackEnabled,
+            fadeOutBeforePause = fadeOutBeforePause,
+            autoPlayOnBluetooth = autoPlayOnBluetooth,
+            spatialAudioEnabled = spatialAudioEnabled,
+            stereoBalance = stereoBalance,
+            eqEnabled = eqEnabled,
+            eqPreset = eqPreset,
+            eqBandLevels = eqBandLevels,
+            bassBoostStrength = bassBoostStrength,
+            autoplayEnabled = autoplayEnabled,
+            preferAudioOnly = preferAudioOnly,
+            adBlockEnabled = adBlockEnabled,
+            stripTrackingEnabled = stripTrackingEnabled,
+            sponsorBlockEnabled = sponsorBlockEnabled,
+            sponsorBlockCategories = sponsorCategories,
+            artworkCacheMaxMb = artworkCacheMaxMb,
+            lyricsCacheMaxMb = lyricsCacheMaxMb,
+            regionOverride = regionOverride,
+            languageOverride = languageOverride,
+            playerLayout = playerLayout,
+            syncedAccountPlaylists = syncedPlaylists,
+            syncedAlbums = syncedAlbums,
+            syncedArtists = syncedArtists,
+            syncedHistory = syncedHistory,
+        )
     }
 
-    suspend fun save(snapshot: MusicLibrarySnapshot) = withContext(Dispatchers.IO) {
-        runCatching {
-            val root = JSONObject().apply {
-                put("liked", snapshot.likedTracks.toJsonArray())
-                put("dislikedIds", JSONArray().apply { snapshot.dislikedIds.forEach(::put) })
-                put("history", snapshot.history.take(100).toJsonArray())
-                put(
-                    "playlists",
-                    JSONArray().apply {
-                        snapshot.playlists.forEach { p ->
-                            put(
-                                JSONObject().apply {
-                                    put("id", p.id)
-                                    put("name", p.name)
-                                    put("createdAtMs", p.createdAtMs)
-                                    put("tracks", p.tracks.toJsonArray())
-                                },
-                            )
-                        }
-                    },
-                )
-                put(
-                    "playCounts",
-                    JSONObject().apply {
-                        snapshot.playCounts.forEach { (k, v) -> put(k, v) }
-                    },
-                )
+    private fun serializeSnapshotJson(snapshot: MusicLibrarySnapshot, includeOfflinePaths: Boolean): JSONObject =
+        JSONObject().apply {
+            put("liked", snapshot.likedTracks.toJsonArray())
+            put("dislikedIds", JSONArray().apply { snapshot.dislikedIds.forEach(::put) })
+            put("history", snapshot.history.take(100).toJsonArray())
+            put(
+                "playlists",
+                JSONArray().apply {
+                    snapshot.playlists.forEach { p ->
+                        put(
+                            JSONObject().apply {
+                                put("id", p.id)
+                                put("name", p.name)
+                                put("createdAtMs", p.createdAtMs)
+                                put("tracks", p.tracks.toJsonArray())
+                            },
+                        )
+                    }
+                },
+            )
+            put(
+                "playCounts",
+                JSONObject().apply {
+                    snapshot.playCounts.forEach { (k, v) -> put(k, v) }
+                },
+            )
+            if (includeOfflinePaths) {
                 put(
                     "offlinePaths",
                     JSONObject().apply {
                         snapshot.offlinePaths.forEach { (k, v) -> put(k, v) }
                     },
                 )
-                put(
-                    "trackFx",
-                    JSONObject().apply {
-                        snapshot.trackFx.forEach { (k, mem) ->
-                            put(
-                                k,
-                                JSONObject().apply {
-                                    put("fx", mem.fxPreset.name)
-                                    put("eq", mem.eqPreset.name)
-                                    if (mem.customBandLevels != null) {
-                                        put("bands", JSONArray().apply { mem.customBandLevels.forEach(::put) })
-                                    }
-                                    if (mem.bassBoostStrength != null) {
-                                        put("bass", mem.bassBoostStrength)
-                                    }
-                                },
-                            )
-                        }
-                    },
-                )
-                put("searchHistory", JSONArray().apply { snapshot.searchHistory.take(20).forEach(::put) })
-                put(
-                    "lyricOffsets",
-                    JSONObject().apply {
-                        snapshot.lyricOffsets.forEach { (k, v) -> put(k, v) }
-                    },
-                )
-                put("streamingQuality", snapshot.streamingQuality.name)
-                put("streamWifiOnly", snapshot.streamWifiOnly)
-                put("crossfadeSec", snapshot.crossfadeSec.coerceIn(0, 12))
-                put("gaplessEnabled", snapshot.gaplessEnabled)
-                put("romanizeLyrics", snapshot.romanizeLyrics)
-                put("blurInactiveLyrics", snapshot.blurInactiveLyrics)
-                put("showLyricsTranslation", snapshot.showLyricsTranslation)
-                put("lyricsFontScale", snapshot.lyricsFontScale.toDouble())
-                put("lyricsCenterAlign", snapshot.lyricsCenterAlign)
-                put("lyricsProviderPref", snapshot.lyricsProviderPref.name)
-                put("normalizeVolumeEnabled", snapshot.normalizeVolumeEnabled)
-                put("skipSilenceEnabled", snapshot.skipSilenceEnabled)
-                put("autoplayEnabled", snapshot.autoplayEnabled)
-                put("preferAudioOnly", snapshot.preferAudioOnly)
-                put("adBlockEnabled", snapshot.adBlockEnabled)
-                put("stripTrackingEnabled", snapshot.stripTrackingEnabled)
-                put("sponsorBlockEnabled", snapshot.sponsorBlockEnabled)
-                put("sponsorBlockCategories", JSONArray().apply { snapshot.sponsorBlockCategories.forEach(::put) })
-                put("artworkCacheMaxMb", snapshot.artworkCacheMaxMb.coerceIn(10, 250))
-                put("lyricsCacheMaxMb", snapshot.lyricsCacheMaxMb.coerceIn(2, 24))
-                put("regionOverride", snapshot.regionOverride ?: JSONObject.NULL)
-                put("languageOverride", snapshot.languageOverride ?: JSONObject.NULL)
-                put("playerLayout", snapshot.playerLayout.name)
-                put("syncedAccountPlaylists", snapshot.syncedAccountPlaylists.toBrowseJsonArray())
-                put("syncedAlbums", snapshot.syncedAlbums.toBrowseJsonArray())
-                put("syncedArtists", snapshot.syncedArtists.toBrowseJsonArray())
-                put("syncedHistory", snapshot.syncedHistory.take(100).toJsonArray())
             }
+            put(
+                "trackFx",
+                JSONObject().apply {
+                    snapshot.trackFx.forEach { (k, mem) ->
+                        put(
+                            k,
+                            JSONObject().apply {
+                                put("fx", mem.fxPreset.name)
+                                put("eq", mem.eqPreset.name)
+                                if (mem.customBandLevels != null) {
+                                    put("bands", JSONArray().apply { mem.customBandLevels.forEach(::put) })
+                                }
+                                if (mem.bassBoostStrength != null) {
+                                    put("bass", mem.bassBoostStrength)
+                                }
+                            },
+                        )
+                    }
+                },
+            )
+            put("searchHistory", JSONArray().apply { snapshot.searchHistory.take(20).forEach(::put) })
+            put(
+                "lyricOffsets",
+                JSONObject().apply {
+                    snapshot.lyricOffsets.forEach { (k, v) -> put(k, v) }
+                },
+            )
+            put("streamingQuality", snapshot.streamingQuality.name)
+            put("streamingQualityWifi", snapshot.streamingQualityWifi.name)
+            put("streamingQualityCellular", snapshot.streamingQualityCellular.name)
+            put("directSourceStream", snapshot.directSourceStream)
+            put("streamWifiOnly", snapshot.streamWifiOnly)
+            put("crossfadeSec", snapshot.crossfadeSec.coerceIn(0, 12))
+            put("gaplessEnabled", snapshot.gaplessEnabled)
+            put("romanizeLyrics", snapshot.romanizeLyrics)
+            put("blurInactiveLyrics", snapshot.blurInactiveLyrics)
+            put("showLyricsTranslation", snapshot.showLyricsTranslation)
+            put("lyricsFontScale", snapshot.lyricsFontScale.toDouble())
+            put("lyricsCenterAlign", snapshot.lyricsCenterAlign)
+            put("lyricsProviderPref", snapshot.lyricsProviderPref.name)
+            put("lyricsFontStyle", snapshot.lyricsFontStyle.name)
+            put("hideLyricsPreview", snapshot.hideLyricsPreview)
+            put("reduceAnimation", snapshot.reduceAnimation)
+            put("reduceDynamicBlur", snapshot.reduceDynamicBlur)
+            put("disableBlendEffects", snapshot.disableBlendEffects)
+            put("fullscreenCoverArt", snapshot.fullscreenCoverArt)
+            put("coverArt4By3", snapshot.coverArt4By3)
+            put("fullscreenAlbumCover", snapshot.fullscreenAlbumCover)
+            put("showTotalDuration", snapshot.showTotalDuration)
+            put("playerThemeMode", snapshot.playerThemeMode.name)
+            put("showNotifFavorite", snapshot.showNotifFavorite)
+            put("showNotifShuffle", snapshot.showNotifShuffle)
+            put("showLockScreenArt", snapshot.showLockScreenArt)
+            put("notifSeekEnabled", snapshot.notifSeekEnabled)
+            put("autoLoadLocalAudio", snapshot.autoLoadLocalAudio)
+            put("normalizeVolumeEnabled", snapshot.normalizeVolumeEnabled)
+            put("disableLoudnessOnSpeaker", snapshot.disableLoudnessOnSpeaker)
+            put("skipSilenceEnabled", snapshot.skipSilenceEnabled)
+            put("outputPrecisionFloat", snapshot.outputPrecisionFloat)
+            put("preferUsbDac", snapshot.preferUsbDac)
+            put("smartTrackBuffering", snapshot.smartTrackBuffering)
+            put("hapticFeedbackEnabled", snapshot.hapticFeedbackEnabled)
+            put("fadeOutBeforePause", snapshot.fadeOutBeforePause)
+            put("autoPlayOnBluetooth", snapshot.autoPlayOnBluetooth)
+            put("spatialAudioEnabled", snapshot.spatialAudioEnabled)
+            put("stereoBalance", snapshot.stereoBalance.coerceIn(-1f, 1f).toDouble())
+            put("eqEnabled", snapshot.eqEnabled)
+            put("eqPreset", snapshot.eqPreset.name)
+            put("eqBandLevels", JSONArray().apply { snapshot.eqBandLevels.forEach(::put) })
+            put("bassBoostStrength", snapshot.bassBoostStrength.coerceIn(0, 1000))
+            put("autoplayEnabled", snapshot.autoplayEnabled)
+            put("preferAudioOnly", snapshot.preferAudioOnly)
+            put("adBlockEnabled", snapshot.adBlockEnabled)
+            put("stripTrackingEnabled", snapshot.stripTrackingEnabled)
+            put("sponsorBlockEnabled", snapshot.sponsorBlockEnabled)
+            put("sponsorBlockCategories", JSONArray().apply { snapshot.sponsorBlockCategories.forEach(::put) })
+            put("artworkCacheMaxMb", snapshot.artworkCacheMaxMb.coerceIn(10, 250))
+            put("lyricsCacheMaxMb", snapshot.lyricsCacheMaxMb.coerceIn(2, 24))
+            put("regionOverride", snapshot.regionOverride ?: JSONObject.NULL)
+            put("languageOverride", snapshot.languageOverride ?: JSONObject.NULL)
+            put("playerLayout", snapshot.playerLayout.name)
+            put("syncedAccountPlaylists", snapshot.syncedAccountPlaylists.toBrowseJsonArray())
+            put("syncedAlbums", snapshot.syncedAlbums.toBrowseJsonArray())
+            put("syncedArtists", snapshot.syncedArtists.toBrowseJsonArray())
+            put("syncedHistory", snapshot.syncedHistory.take(100).toJsonArray())
+        }
+
+    fun exportFullBackupJson(snapshot: MusicLibrarySnapshot): String =
+        serializeSnapshotJson(snapshot, includeOfflinePaths = false).apply {
+            put("format", "vaultline_music_backup_v1")
+            put("exportedAtMs", System.currentTimeMillis())
+        }.toString(2)
+
+    fun importFullBackupJson(raw: String, current: MusicLibrarySnapshot): MusicLibrarySnapshot? =
+        runCatching {
+            val trimmed = raw.trim()
+            if (!trimmed.startsWith("{")) return@runCatching null
+            val root = JSONObject(trimmed)
+            val format = root.optString("format")
+            val looksLikeBackup = format == "vaultline_music_backup_v1" ||
+                root.has("liked") || root.has("playlists") || root.has("streamingQualityWifi")
+            if (!looksLikeBackup) return@runCatching null
+            val parsed = parseSnapshotJson(root, validateOfflineFiles = false)
+            // Keep existing verified local offline downloads intact on restore.
+            parsed.copy(offlinePaths = current.offlinePaths)
+        }.getOrNull()
+
+    suspend fun save(snapshot: MusicLibrarySnapshot) = withContext(Dispatchers.IO) {
+        runCatching {
+            val root = serializeSnapshotJson(snapshot, includeOfflinePaths = true)
             val tmp = File(filesDir, "music_library.json.tmp")
             tmp.writeText(root.toString())
             if (libraryFile.exists()) libraryFile.delete()

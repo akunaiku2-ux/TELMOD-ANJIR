@@ -9,12 +9,21 @@ package com.example.music
  * ViewModel pusat klien Musik Vaultline 100% native Kotlin adaptasi Aeri × BitChord: nyambungin InnerTubeClient (rotasi VISIONOS/ANDROID_VR/ANDROID_MUSIC/IOS/TVHTML5/MWEB/WEB_REMIX + dekripsi signatureCipher), LyricsClient (ELRC/TTML), MusicLibraryStore, MusicAuthManager Keystore, ExoPlayer ber-chunked Range/crossfade/gapless dengan auto-failover 8 klien saat 403/2004, telemetri live Stats for Nerds, toggle layout Classic/Centered, kontrol MediaSession background, sinkronisasi akun, dan pemindai audio lokal MediaStore.
  */
 
+import android.Manifest
 import android.app.Application
 import android.content.ContentUris
+import android.content.pm.PackageManager
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
@@ -74,6 +83,78 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         }
         override fun onRemoteDuckVolume(volume: Float) {
             engine.setVolumeScale(volume)
+        }
+        override fun onRemoteToggleLike() {
+            _state.value.currentTrack?.let(::toggleLike)
+        }
+        override fun onRemoteToggleShuffle() {
+            toggleShuffle()
+        }
+        override fun onRemoteBluetoothConnected() {
+            refreshAudioOutputStatus()
+            val s = _state.value
+            if (s.library.autoPlayOnBluetooth && s.currentTrack != null && !s.isPlaying && !userManuallyPaused) {
+                engine.play()
+            }
+        }
+        override fun onRemoteSystemPause() {
+            if (_state.value.isPlaying) {
+                engine.pause()
+                _state.update { it.copy(isPlaying = false) }
+                pushMediaServiceSnapshot(force = true)
+            }
+        }
+        override fun onRemoteAudioDevicesChanged() {
+            refreshAudioOutputStatus()
+        }
+    }
+
+    private var userManuallyPaused = false
+    private val connectivityManager = app.getSystemService(ConnectivityManager::class.java)
+    private val audioManager = app.getSystemService(AudioManager::class.java)
+    private var networkCallbackRegistered = false
+    private var audioDeviceCallbackRegistered = false
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = updateWifiStatusLive()
+        override fun onLost(network: Network) = updateWifiStatusLive()
+        override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+            val wifi = networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+            if (_state.value.isOnWifi != wifi) {
+                _state.update { it.copy(isOnWifi = wifi) }
+            }
+        }
+    }
+
+    private val vmAudioDeviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+            refreshAudioOutputStatus()
+            val s = _state.value
+            if (!s.library.autoPlayOnBluetooth || s.currentTrack == null || s.isPlaying || userManuallyPaused) return
+            val hasBt = addedDevices.any { dev ->
+                dev.isSink && (
+                    dev.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                        dev.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                            (dev.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                                dev.type == AudioDeviceInfo.TYPE_BLE_SPEAKER))
+                    )
+            }
+            if (hasBt && MusicPlaybackBridge.activeServiceInstance == null) {
+                engine.play()
+            }
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+            refreshAudioOutputStatus()
+        }
+    }
+
+    private fun updateWifiStatusLive() {
+        val wifiNow = isOnWifi()
+        if (_state.value.isOnWifi != wifiNow) {
+            _state.update { it.copy(isOnWifi = wifiNow) }
         }
     }
 
@@ -157,8 +238,13 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             }
 
             override fun onAudioSessionReady(bandFreqsHz: List<Int>) {
-                if (bandFreqsHz.isNotEmpty()) {
-                    _state.update { it.copy(eqBandFreqsHz = bandFreqsHz) }
+                val outStatus = engine.getOutputStatus()
+                _state.update {
+                    it.copy(
+                        eqBandFreqsHz = if (bandFreqsHz.isNotEmpty()) bandFreqsHz else it.eqBandFreqsHz,
+                        audioOutputInfo = outStatus.readout,
+                        isUsbDacConnected = outStatus.usbDevice != null,
+                    )
                 }
             }
         },
@@ -166,6 +252,17 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     init {
         MusicPlaybackBridge.delegate = transportDelegate
+        runCatching {
+            val req = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            connectivityManager?.registerNetworkCallback(req, networkCallback)
+            networkCallbackRegistered = true
+        }
+        runCatching {
+            audioManager?.registerAudioDeviceCallback(vmAudioDeviceCallback, null)
+            audioDeviceCallbackRegistered = true
+        }
         viewModelScope.launch {
             val loadedLib = store.load()
             applyLibraryConfigToClients(loadedLib)
@@ -175,7 +272,17 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             val tempBytes = withContext(Dispatchers.IO) { store.tempPartsBytes() }
             engine.setCrossfadeSeconds(loadedLib.crossfadeSec)
             engine.setNormalizeVolume(loadedLib.normalizeVolumeEnabled)
+            engine.setDisableLoudnessOnSpeaker(loadedLib.disableLoudnessOnSpeaker)
             engine.setSkipSilence(loadedLib.skipSilenceEnabled)
+            engine.setOutputPrecisionFloat(loadedLib.outputPrecisionFloat)
+            engine.setSmartTrackBuffering(loadedLib.smartTrackBuffering)
+            engine.setPreferUsbDac(loadedLib.preferUsbDac)
+            engine.setFadeOutBeforePause(loadedLib.fadeOutBeforePause)
+            engine.setSpatialAudio(loadedLib.spatialAudioEnabled)
+            engine.setStereoBalance(loadedLib.stereoBalance)
+            engine.applyEqualizer(loadedLib.eqEnabled, loadedLib.eqBandLevels, loadedLib.bassBoostStrength)
+            val outStatus = engine.getOutputStatus()
+            val wifiNow = isOnWifi()
             _state.update {
                 it.copy(
                     library = loadedLib,
@@ -183,7 +290,19 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     artworkCacheBytes = artBytes,
                     lyricsCacheBytes = lyricsBytes,
                     tempCacheBytes = tempBytes,
+                    eqEnabled = loadedLib.eqEnabled,
+                    eqPreset = loadedLib.eqPreset,
+                    eqBandLevels = loadedLib.eqBandLevels,
+                    bassBoostStrength = loadedLib.bassBoostStrength,
+                    stereoBalance = loadedLib.stereoBalance,
+                    spatialAudioEnabled = loadedLib.spatialAudioEnabled,
+                    audioOutputInfo = outStatus.readout,
+                    isUsbDacConnected = outStatus.usbDevice != null,
+                    isOnWifi = wifiNow,
                 )
+            }
+            if (loadedLib.autoLoadLocalAudio && hasLocalAudioPermission()) {
+                scanLocalDeviceAudio()
             }
             val session = authManager.loadSession()
             if (session != null) {
@@ -402,6 +521,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         if (cfMs > 0 && remaining in 250L..cfMs.toLong() && engine.isPreloadedFor(nextTrack.videoId)) {
             if (engine.promotePreloadedIfMatches(nextTrack.videoId, lib.crossfadeSec)) {
                 val restoredStats = preloadedStreamStats?.takeIf { it.first == nextTrack.videoId }?.second
+                preloadedStreamStats = null
                 val restoredLabel = restoredStats?.let { st ->
                     val kHz = if (st.sampleRateHz > 0) "%.1f kHz".format(st.sampleRateHz / 1000f) else null
                     val kbps = if (st.bitrateKbps > 0) "${st.bitrateKbps} kbps" else null
@@ -410,6 +530,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 if (restoredStats != null) {
                     activeStreamSource = restoredStats.sourceClient
                 }
+                engine.setTrackLoudnessDb(restoredStats?.loudnessDb)
                 _state.update {
                     it.copy(
                         currentTrack = nextTrack,
@@ -455,7 +576,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             }
             if (_state.value.library.streamWifiOnly && !isOnWifi()) return@launch
             val resolved = runCatching {
-                innerTube.resolveAudioStream(nextTrack.videoId, _state.value.library.streamingQuality)
+                innerTube.resolveAudioStream(nextTrack.videoId, effectiveStreamingQuality())
             }.getOrNull() ?: return@launch
             preloadedStreamStats = nextTrack.videoId to StreamStats(
                 sourceClient = resolved.source,
@@ -489,6 +610,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         val s = _state.value
         val track = s.currentTrack
         val snap = track?.let {
+            val isLiked = s.library.likedTracks.any { liked -> liked.videoId == it.videoId }
             MusicMediaSnapshot(
                 videoId = it.videoId,
                 title = it.title,
@@ -502,9 +624,46 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 playbackSpeed = s.fxPreset.speed,
                 queueIndex = s.queueIndex.coerceAtLeast(0),
                 queueSize = s.queue.size,
+                isLiked = isLiked,
+                shuffleEnabled = s.shuffleEnabled,
+                showNotifFavorite = s.library.showNotifFavorite,
+                showNotifShuffle = s.library.showNotifShuffle,
+                showLockScreenArt = s.library.showLockScreenArt,
+                notifSeekEnabled = s.library.notifSeekEnabled,
+                autoPlayOnBluetooth = s.library.autoPlayOnBluetooth,
             )
         }
         MusicPlaybackBridge.syncState(app.applicationContext, snap)
+    }
+
+    private fun effectiveStreamingQuality(): StreamingQuality {
+        val wifi = isOnWifi()
+        if (_state.value.isOnWifi != wifi) {
+            _state.update { it.copy(isOnWifi = wifi) }
+        }
+        val lib = _state.value.library
+        return if (wifi) lib.streamingQualityWifi else lib.streamingQualityCellular
+    }
+
+    private fun hasLocalAudioPermission(): Boolean {
+        val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        return ContextCompat.checkSelfPermission(app, perm) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun refreshAudioOutputStatus() {
+        val outStatus = engine.refreshAudioOutputDevice()
+        val wifiNow = isOnWifi()
+        _state.update {
+            it.copy(
+                audioOutputInfo = outStatus.readout,
+                isUsbDacConnected = outStatus.usbDevice != null,
+                isOnWifi = wifiNow,
+            )
+        }
     }
 
     private fun isOnWifi(): Boolean {
@@ -949,6 +1108,59 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             }
         }
 
+        if (!isFailover && startPositionMs == 0L && _state.value.library.gaplessEnabled && engine.isPreloadedFor(track.videoId)) {
+            if (engine.promotePreloadedIfMatches(track.videoId, crossfadeSec = if (allowCrossfadeOnSkip) _state.value.library.crossfadeSec.coerceAtMost(4) else 0)) {
+                val restoredStats = preloadedStreamStats?.takeIf { it.first == track.videoId }?.second
+                preloadedStreamStats = null
+                if (restoredStats != null) {
+                    activeStreamSource = restoredStats.sourceClient
+                    engine.setTrackLoudnessDb(restoredStats.loudnessDb)
+                    val restoredLabel = listOfNotNull(
+                        restoredStats.audioCodec,
+                        if (restoredStats.sampleRateHz > 0) "%.1f kHz".format(restoredStats.sampleRateHz / 1000f) else null,
+                        if (restoredStats.bitrateKbps > 0) "${restoredStats.bitrateKbps} kbps" else null,
+                    ).joinToString(" · ").takeIf { it.isNotBlank() }
+                    _state.update {
+                        it.copy(
+                            isBuffering = false,
+                            isPlaying = true,
+                            trackLoudnessDb = restoredStats.loudnessDb,
+                            audioStreamInfo = restoredLabel,
+                            streamStats = restoredStats,
+                        )
+                    }
+                } else if (track.localUri != null) {
+                    activeStreamSource = "local"
+                    _state.update {
+                        it.copy(
+                            isBuffering = false,
+                            isPlaying = true,
+                            audioStreamInfo = app.getString(R.string.music_audio_info_local),
+                            streamStats = StreamStats(
+                                sourceClient = "LOCAL",
+                                streamMode = app.getString(R.string.music_stream_mode_local),
+                            ),
+                        )
+                    }
+                } else {
+                    activeStreamSource = "offline"
+                    _state.update {
+                        it.copy(
+                            isBuffering = false,
+                            isPlaying = true,
+                            audioStreamInfo = app.getString(R.string.music_audio_info_offline, "AUDIO"),
+                            streamStats = StreamStats(
+                                sourceClient = "OFFLINE",
+                                streamMode = app.getString(R.string.music_stream_mode_local),
+                            ),
+                        )
+                    }
+                }
+                pushMediaServiceSnapshot(force = true)
+                return
+            }
+        }
+
         playJob = viewModelScope.launch {
             val localUri = track.localUri?.let(Uri::parse)
             if (localUri != null) {
@@ -1002,7 +1214,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             runCatching {
                 innerTube.resolveAudioStream(
                     videoId = track.videoId,
-                    quality = _state.value.library.streamingQuality,
+                    quality = effectiveStreamingQuality(),
                     excludeClients = excluded,
                 )
             }
@@ -1199,6 +1411,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             retryCurrentTrack()
             return
         }
+        userManuallyPaused = _state.value.isPlaying
         engine.togglePlayPause()
     }
 
@@ -1235,6 +1448,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun toggleShuffle() {
         _state.update { it.copy(shuffleEnabled = !it.shuffleEnabled) }
+        pushMediaServiceSnapshot(force = true)
     }
 
     fun cycleRepeatMode() {
@@ -1255,11 +1469,31 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun setMusicSettingsSheetOpen(open: Boolean) {
+        if (open) refreshAudioOutputStatus()
         _state.update { it.copy(showMusicSettingsSheet = open) }
     }
 
     fun setStreamingQuality(quality: StreamingQuality) {
-        updateLibrary { lib -> lib.copy(streamingQuality = quality) }
+        updateLibrary { lib ->
+            lib.copy(
+                streamingQuality = quality,
+                streamingQualityWifi = quality,
+                streamingQualityCellular = quality,
+            )
+        }
+    }
+
+    fun setStreamingQualityWifi(quality: StreamingQuality) {
+        updateLibrary { lib -> lib.copy(streamingQualityWifi = quality, streamingQuality = quality) }
+    }
+
+    fun setStreamingQualityCellular(quality: StreamingQuality) {
+        updateLibrary { lib -> lib.copy(streamingQualityCellular = quality) }
+    }
+
+    fun setDirectSourceStream(enabled: Boolean) {
+        innerTube.directSourceStream = enabled
+        updateLibrary { lib -> lib.copy(directSourceStream = enabled) }
     }
 
     fun setStreamWifiOnly(enabled: Boolean) {
@@ -1344,12 +1578,26 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         val clamped = mb.coerceIn(10, 250)
         MusicArtworkLoader.setMaxDiskCacheMb(clamped)
         updateLibrary { lib -> lib.copy(artworkCacheMaxMb = clamped) }
+        viewModelScope.launch {
+            val remaining = withContext(Dispatchers.IO) {
+                MusicArtworkLoader.enforceDiskCacheLimit(app.cacheDir)
+                MusicArtworkLoader.getDiskCacheBytes(app.cacheDir)
+            }
+            _state.update { it.copy(artworkCacheBytes = remaining) }
+        }
     }
 
     fun setLyricsCacheMaxMb(mb: Int) {
         val clamped = mb.coerceIn(2, 24)
         lyricsClient.setMaxDiskCacheMb(clamped)
         updateLibrary { lib -> lib.copy(lyricsCacheMaxMb = clamped) }
+        viewModelScope.launch {
+            val remaining = withContext(Dispatchers.IO) {
+                lyricsClient.enforceDiskCacheLimit(app.cacheDir)
+                lyricsClient.getCacheBytes(app.cacheDir)
+            }
+            _state.update { it.copy(lyricsCacheBytes = remaining) }
+        }
     }
 
     fun refreshCacheStats() {
@@ -1448,6 +1696,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         innerTube.adBlockEnabled = lib.adBlockEnabled
         innerTube.stripTrackingEnabled = lib.stripTrackingEnabled
         innerTube.preferAudioOnly = lib.preferAudioOnly
+        innerTube.directSourceStream = lib.directSourceStream
         innerTube.regionOverride = lib.regionOverride
         innerTube.languageOverride = lib.languageOverride
         MusicArtworkLoader.setMaxDiskCacheMb(lib.artworkCacheMaxMb)
@@ -1467,6 +1716,73 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         setPlayerLayout(next)
     }
 
+    fun setPlayerThemeMode(mode: PlayerThemeMode) {
+        updateLibrary { lib -> lib.copy(playerThemeMode = mode) }
+    }
+
+    fun setLyricsFontStyle(style: LyricsFontStyle) {
+        updateLibrary { lib -> lib.copy(lyricsFontStyle = style) }
+    }
+
+    fun setReduceAnimation(enabled: Boolean) {
+        updateLibrary { lib -> lib.copy(reduceAnimation = enabled) }
+    }
+
+    fun setReduceDynamicBlur(enabled: Boolean) {
+        updateLibrary { lib -> lib.copy(reduceDynamicBlur = enabled) }
+    }
+
+    fun setDisableBlendEffects(enabled: Boolean) {
+        updateLibrary { lib -> lib.copy(disableBlendEffects = enabled) }
+    }
+
+    fun setFullscreenCoverArt(enabled: Boolean) {
+        updateLibrary { lib -> lib.copy(fullscreenCoverArt = enabled) }
+    }
+
+    fun setCoverArt4By3(enabled: Boolean) {
+        updateLibrary { lib -> lib.copy(coverArt4By3 = enabled) }
+    }
+
+    fun setFullscreenAlbumCover(enabled: Boolean) {
+        updateLibrary { lib -> lib.copy(fullscreenAlbumCover = enabled) }
+    }
+
+    fun setShowTotalDuration(enabled: Boolean) {
+        updateLibrary { lib -> lib.copy(showTotalDuration = enabled) }
+    }
+
+    fun setHideLyricsPreview(enabled: Boolean) {
+        updateLibrary { lib -> lib.copy(hideLyricsPreview = enabled) }
+    }
+
+    fun setShowNotifFavorite(enabled: Boolean) {
+        updateLibrary { lib -> lib.copy(showNotifFavorite = enabled) }
+        pushMediaServiceSnapshot(force = true)
+    }
+
+    fun setShowNotifShuffle(enabled: Boolean) {
+        updateLibrary { lib -> lib.copy(showNotifShuffle = enabled) }
+        pushMediaServiceSnapshot(force = true)
+    }
+
+    fun setShowLockScreenArt(enabled: Boolean) {
+        updateLibrary { lib -> lib.copy(showLockScreenArt = enabled) }
+        pushMediaServiceSnapshot(force = true)
+    }
+
+    fun setNotifSeekEnabled(enabled: Boolean) {
+        updateLibrary { lib -> lib.copy(notifSeekEnabled = enabled) }
+        pushMediaServiceSnapshot(force = true)
+    }
+
+    fun setAutoLoadLocalAudio(enabled: Boolean) {
+        updateLibrary { lib -> lib.copy(autoLoadLocalAudio = enabled) }
+        if (enabled && hasLocalAudioPermission() && !_state.value.localAudioScannedOnce) {
+            scanLocalDeviceAudio()
+        }
+    }
+
     fun setCrossfadeSeconds(seconds: Int) {
         val clamped = seconds.coerceIn(0, 12)
         engine.setCrossfadeSeconds(clamped)
@@ -1482,9 +1798,58 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         updateLibrary { lib -> lib.copy(normalizeVolumeEnabled = enabled) }
     }
 
+    fun setDisableLoudnessOnSpeaker(enabled: Boolean) {
+        engine.setDisableLoudnessOnSpeaker(enabled)
+        updateLibrary { lib -> lib.copy(disableLoudnessOnSpeaker = enabled) }
+    }
+
     fun setSkipSilence(enabled: Boolean) {
         engine.setSkipSilence(enabled)
         updateLibrary { lib -> lib.copy(skipSilenceEnabled = enabled) }
+    }
+
+    fun setOutputPrecisionFloat(enabled: Boolean) {
+        engine.setOutputPrecisionFloat(enabled)
+        updateLibrary { lib -> lib.copy(outputPrecisionFloat = enabled) }
+        refreshAudioOutputStatus()
+    }
+
+    fun setPreferUsbDac(enabled: Boolean) {
+        engine.setPreferUsbDac(enabled)
+        updateLibrary { lib -> lib.copy(preferUsbDac = enabled) }
+        refreshAudioOutputStatus()
+    }
+
+    fun setSmartTrackBuffering(enabled: Boolean) {
+        engine.setSmartTrackBuffering(enabled)
+        updateLibrary { lib -> lib.copy(smartTrackBuffering = enabled) }
+    }
+
+    fun setHapticFeedbackEnabled(enabled: Boolean) {
+        updateLibrary { lib -> lib.copy(hapticFeedbackEnabled = enabled) }
+    }
+
+    fun setFadeOutBeforePause(enabled: Boolean) {
+        engine.setFadeOutBeforePause(enabled)
+        updateLibrary { lib -> lib.copy(fadeOutBeforePause = enabled) }
+    }
+
+    fun setAutoPlayOnBluetooth(enabled: Boolean) {
+        updateLibrary { lib -> lib.copy(autoPlayOnBluetooth = enabled) }
+        pushMediaServiceSnapshot(force = true)
+    }
+
+    fun setSpatialAudioEnabled(enabled: Boolean) {
+        engine.setSpatialAudio(enabled)
+        _state.update { it.copy(spatialAudioEnabled = enabled) }
+        updateLibrary { lib -> lib.copy(spatialAudioEnabled = enabled) }
+    }
+
+    fun setStereoBalance(balance: Float) {
+        val clamped = balance.coerceIn(-1f, 1f)
+        engine.setStereoBalance(clamped)
+        _state.update { it.copy(stereoBalance = clamped) }
+        updateLibrary { lib -> lib.copy(stereoBalance = clamped) }
     }
 
     fun setFxPreset(preset: AudioFxPreset) {
@@ -1497,12 +1862,21 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         val s = _state.value
         engine.applyEqualizer(enabled, s.eqBandLevels, s.bassBoostStrength)
         _state.update { it.copy(eqEnabled = enabled) }
+        updateLibrary { lib -> lib.copy(eqEnabled = enabled) }
     }
 
     fun setEqPreset(preset: EqPreset) {
         engine.applyEqualizer(true, preset.gainsDb, preset.bassStrength)
         _state.update {
             it.copy(
+                eqEnabled = true,
+                eqPreset = preset,
+                eqBandLevels = preset.gainsDb,
+                bassBoostStrength = preset.bassStrength,
+            )
+        }
+        updateLibrary { lib ->
+            lib.copy(
                 eqEnabled = true,
                 eqPreset = preset,
                 eqBandLevels = preset.gainsDb,
@@ -1518,6 +1892,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         levels[bandIndex] = gainDb.coerceIn(-12, 12)
         engine.applyEqualizer(_state.value.eqEnabled, levels, _state.value.bassBoostStrength)
         _state.update { it.copy(eqBandLevels = levels) }
+        updateLibrary { lib -> lib.copy(eqBandLevels = levels) }
         saveCurrentTrackFxDebounced(immediate = false)
     }
 
@@ -1525,7 +1900,47 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         val clamped = strength.coerceIn(0, 1000)
         engine.applyEqualizer(_state.value.eqEnabled, _state.value.eqBandLevels, clamped)
         _state.update { it.copy(bassBoostStrength = clamped) }
+        updateLibrary { lib -> lib.copy(bassBoostStrength = clamped) }
         saveCurrentTrackFxDebounced(immediate = false)
+    }
+
+    fun exportFullBackupJson(): String = store.exportFullBackupJson(_state.value.library)
+
+    fun importFullBackupRaw(raw: String) {
+        val restored = store.importFullBackupJson(raw, _state.value.library)
+        if (restored == null) {
+            _state.update { it.copy(snackMessage = app.getString(R.string.music_backup_restore_failed)) }
+            return
+        }
+        applyLibraryConfigToClients(restored)
+        engine.setCrossfadeSeconds(restored.crossfadeSec)
+        engine.setNormalizeVolume(restored.normalizeVolumeEnabled)
+        engine.setDisableLoudnessOnSpeaker(restored.disableLoudnessOnSpeaker)
+        engine.setSkipSilence(restored.skipSilenceEnabled)
+        engine.setOutputPrecisionFloat(restored.outputPrecisionFloat)
+        engine.setSmartTrackBuffering(restored.smartTrackBuffering)
+        engine.setPreferUsbDac(restored.preferUsbDac)
+        engine.setFadeOutBeforePause(restored.fadeOutBeforePause)
+        engine.setSpatialAudio(restored.spatialAudioEnabled)
+        engine.setStereoBalance(restored.stereoBalance)
+        engine.applyEqualizer(restored.eqEnabled, restored.eqBandLevels, restored.bassBoostStrength)
+        val outStatus = engine.getOutputStatus()
+        _state.update {
+            it.copy(
+                library = restored,
+                eqEnabled = restored.eqEnabled,
+                eqPreset = restored.eqPreset,
+                eqBandLevels = restored.eqBandLevels,
+                bassBoostStrength = restored.bassBoostStrength,
+                stereoBalance = restored.stereoBalance,
+                spatialAudioEnabled = restored.spatialAudioEnabled,
+                audioOutputInfo = outStatus.readout,
+                isUsbDacConnected = outStatus.usbDevice != null,
+                snackMessage = app.getString(R.string.music_backup_restore_done),
+            )
+        }
+        viewModelScope.launch { store.save(restored) }
+        pushMediaServiceSnapshot(force = true)
     }
 
     private fun saveCurrentTrackFxDebounced(immediate: Boolean) {
@@ -1595,6 +2010,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         if (_state.value.account.isSignedIn && track.localUri == null) {
             viewModelScope.launch { innerTube.setLikeStatus(track.videoId, willLike) }
         }
+        pushMediaServiceSnapshot(force = true)
     }
 
     fun toggleDislike(track: MusicTrack) {
@@ -1759,7 +2175,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     val resolved = runCatching {
                         innerTube.resolveAudioStream(
                             videoId = track.videoId,
-                            quality = _state.value.library.streamingQuality,
+                            quality = effectiveStreamingQuality(),
                             excludeClients = excluded,
                         )
                     }.getOrElse { err ->
@@ -1929,6 +2345,14 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        if (networkCallbackRegistered) {
+            runCatching { connectivityManager?.unregisterNetworkCallback(networkCallback) }
+            networkCallbackRegistered = false
+        }
+        if (audioDeviceCallbackRegistered) {
+            runCatching { audioManager?.unregisterAudioDeviceCallback(vmAudioDeviceCallback) }
+            audioDeviceCallbackRegistered = false
+        }
         if (MusicPlaybackBridge.delegate === transportDelegate) {
             MusicPlaybackBridge.delegate = null
         }
