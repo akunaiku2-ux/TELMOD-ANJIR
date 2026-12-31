@@ -494,6 +494,10 @@ class DriveEngine(
             }
         },
         onLog = { level, tag, msg -> logger.log(level, tag, msg) },
+        sntpSeedProvider = {
+            // L-2: seed SNTP hanya bila setting aktif; null berarti tanpa seed.
+            if (_settings.value.sntpEnabled) SntpClock.queryOffsetMs() else null
+        },
     )
 
     private val telegramOps = TelegramDriveOps(

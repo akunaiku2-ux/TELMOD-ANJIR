@@ -162,4 +162,17 @@ class TlRuntimeTest {
         assertThrows(TlException.UnexpectedEof::class.java) { TlReader(byteArrayOf(1, 2)).readInt() }
         assertThrows(TlException.UnexpectedEof::class.java) { TlReader(ByteArray(0)).readLong() }
     }
+
+    @Test
+    fun readStringStrictAcceptsValidUtf8() {
+        val w = TlWriter(64); w.writeString("h\u00E9llo\u2192hash")
+        assertEquals("h\u00E9llo\u2192hash", TlReader(w.toByteArray()).readStringStrict())
+    }
+
+    @Test
+    fun readStringStrictRejectsInvalidUtf8ButLossyReadTolerates() {
+        val w = TlWriter(64); w.writeBytes(byteArrayOf(0x61, 0xFF.toByte(), 0x62))
+        assertThrows(TlException.InvalidUtf8::class.java) { TlReader(w.toByteArray()).readStringStrict() }
+        assertEquals("a\uFFFDb", TlReader(w.toByteArray()).readString())
+    }
 }

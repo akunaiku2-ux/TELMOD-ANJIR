@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 package vaultline.mtproto
+import vaultline.tl.TL_PONG
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -461,5 +462,31 @@ class MtprotoSessionTest {
         val outcome = runFakeHandshake(tamperHash = true)
         assertTrue(outcome.outputs.filterIsInstance<Output.AuthKeyCreated>().isEmpty())
         assertTrue(outcome.outputs.filterIsInstance<Output.Fatal>().any { it.error.code == ProtocolErrorCode.HANDSHAKE_FAILED })
+    }
+
+    @Test
+    fun pongEmitsPongReceivedWithPingId() {
+        val pingW = TlWriter(16); MtPing(0x123456789L).serialize(pingW)
+        val (_, sent) = send(88L, pingW.toByteArray(), contentRelated = true)
+        val pongW = TlWriter(32).apply {
+            writeInt(TL_PONG); writeLong(sent.msgId); writeLong(0x123456789L)
+        }
+        val outs = session.handle(Input.Bytes(serverPacket(serverMsgId(nowSec()), 1, pongW.toByteArray())))
+        assertEquals(0x123456789L, outs.filterIsInstance<Output.PongReceived>().single().pingId)
+        assertEquals(88L, outs.filterIsInstance<Output.Response>().single().requestId)
+    }
+
+    @Test
+    fun storedOffsetWinsOverInitialSeed() {
+        val seeded = MtprotoSession(
+            dcId = 2,
+            rsaKeys = emptyList(),
+            existingAuthKey = AuthKeyRecord(authKey.copyOf(), authKeyId.copyOf(), salt0, 0L),
+            initialTimeOffsetMs = 120_000L,
+            clockMs = { nowMs },
+        )
+        val outs = seeded.handle(Input.Send(OutgoingRequest(5L, byteArrayOf(1, 0, 0, 0), true)))
+        val dec = writesOf(outs).single()
+        assertEquals(nowSec(), dec.msgId ushr 32)
     }
 }

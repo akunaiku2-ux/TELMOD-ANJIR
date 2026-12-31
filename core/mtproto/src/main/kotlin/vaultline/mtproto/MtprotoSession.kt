@@ -101,6 +101,7 @@ sealed interface Output {
     data class AuthKeyCreated(val record: AuthKeyRecord) : Output
     data class SaltChanged(val salt: Long) : Output
     data class TimeOffsetChanged(val timeOffsetMs: Long) : Output
+    data class PongReceived(val pingId: Long) : Output
     data class BadMsgNotification(val errorCode: Int, val badMsgId: Long, val retrying: Boolean) : Output
     data class Fatal(val error: ProtocolError) : Output
 }
@@ -122,6 +123,7 @@ class MtprotoSession(
     private val dcId: Int,
     private val rsaKeys: List<MtprotoRsaPublicKey>,
     private val existingAuthKey: AuthKeyRecord? = null,
+    private val initialTimeOffsetMs: Long = 0L,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
     private val rng: SecureRandom = SecureRandom(),
 ) : Session {
@@ -131,7 +133,8 @@ class MtprotoSession(
     private var authKey: ByteArray? = existingAuthKey?.authKey?.copyOf()
     private var authKeyId: ByteArray? = existingAuthKey?.authKeyId?.copyOf()
     private var serverSalt: Long = existingAuthKey?.serverSalt ?: 0L
-    private var timeOffsetMs: Long = existingAuthKey?.timeOffsetMs ?: 0L
+    // Record tersimpan selalu menang; seed SNTP hanya untuk auth key baru (L-2).
+    private var timeOffsetMs: Long = existingAuthKey?.timeOffsetMs ?: initialTimeOffsetMs
     private var sessionId: Long = rng.nextLong()
     private var contentSeq: Int = 0
     private var lastOutgoingMsgId: Long = 0L
@@ -922,6 +925,7 @@ class MtprotoSession(
                     clearInflightAliases(req.requestId)
                     out.add(Output.Response(req.requestId, body))
                 }
+                out.add(Output.PongReceived(pingId))
                 if (pingId == Long.MIN_VALUE) return
             }
             TL_MSGS_STATE_INFO -> {

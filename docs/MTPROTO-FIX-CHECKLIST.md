@@ -108,12 +108,12 @@ Setiap simbol: konstanta ID sesuai skema + builder/decoder + test serialize/deco
 
 ## Stage 8 — L-2 s.d. L-7
 
-- [ ] L-2 SNTP menjadi seed offset awal sesi (hanya saat belum ada record & setting aktif)
-- [ ] L-3 Korelasi pong berdasarkan `ping_id` di sesi + client
-- [ ] L-4 `apiId <= 0` tidak lagi berpura-pura READY tanpa initConnection
-- [ ] L-5 `readStringStrict` + dipakai untuk field yang dikirim balik
-- [ ] L-6 `lastPing` hanya maju bila ping benar-benar terkirim
-- [ ] L-7 `invoke()` tahan terhadap `ClosedSendChannelException` saat stop
+- [x] L-2 SNTP menjadi seed offset awal sesi (hanya saat belum ada record & setting aktif)
+- [x] L-3 Korelasi pong berdasarkan `ping_id` di sesi + client
+- [x] L-4 `apiId <= 0` tidak lagi berpura-pura READY tanpa initConnection
+- [x] L-5 `readStringStrict` + dipakai untuk field yang dikirim balik
+- [x] L-6 `lastPing` hanya maju bila ping benar-benar terkirim
+- [x] L-7 `invoke()` tahan terhadap `ClosedSendChannelException` saat stop
 
 ## Stage 9 — Final & dokumentasi jujur
 

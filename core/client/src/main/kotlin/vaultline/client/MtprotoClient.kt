@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ClosedSendChannelException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -120,6 +121,7 @@ class MtprotoDcConnection(
     private val initTimeoutMs: Long = INIT_TIMEOUT_MS,
     val isMediaDc: Boolean = false,
     val laneTag: String = "ctrl",
+    private val sntpSeedProvider: (suspend () -> Long?)? = null,
 ) {
     private sealed interface ActorEvent {
         data class SessionInput(val gen: Int, val input: Input) : ActorEvent
@@ -163,9 +165,17 @@ class MtprotoDcConnection(
 
     internal fun hasPendingRequests(): Boolean = pendingRpcs.isNotEmpty()
 
-    private val serverFrameSeq = AtomicLong(0L)
-    private val pingBaselineFrameSeq = AtomicLong(0L)
     private val pendingPingSentAtMs = AtomicLong(0L)
+    private val pendingPingId = AtomicLong(0L)
+
+    @Volatile
+    private var apiIdMissingWarned = false
+
+    @Volatile
+    private var sntpSeedQueried = false
+
+    @Volatile
+    private var sntpSeedOffsetMs: Long? = null
 
     @Volatile
     private var stopped = false
@@ -210,7 +220,12 @@ class MtprotoDcConnection(
         val reqId = requestIdGen.getAndIncrement()
         val deferred = CompletableDeferred<ByteArray>()
         pendingRpcs[reqId] = deferred
-        actorInbox.send(ActorEvent.Outgoing(OutgoingRequest(reqId, payload, contentRelated = true)))
+        try {
+            actorInbox.send(ActorEvent.Outgoing(OutgoingRequest(reqId, payload, contentRelated = true)))
+        } catch (e: ClosedSendChannelException) {
+            pendingRpcs.remove(reqId)
+            throw EngineError.NetworkUnavailable("Connection to DC${dcEndpoint.id} was closed")
+        }
         return try {
             val raw = withTimeout(timeoutMs) { deferred.await() }
             function.responseDecoder.decode(TlReader(raw))
@@ -322,11 +337,25 @@ class MtprotoDcConnection(
                 sock.getOutputStream().flush()
 
                 val existing = sessionStore.load(ownerKind, ownerId, dcEndpoint.id, useTestDc)
-                val proto = MtprotoSession(dcId = protocolDcId, rsaKeys = rsaKeys, existingAuthKey = existing)
+                val seedOffsetMs = if (existing == null) {
+                    if (!sntpSeedQueried) {
+                        sntpSeedQueried = true
+                        sntpSeedOffsetMs = runCatching { sntpSeedProvider?.invoke() }.getOrNull()
+                    }
+                    sntpSeedOffsetMs ?: 0L
+                } else {
+                    0L
+                }
+                val proto = MtprotoSession(
+                    dcId = protocolDcId,
+                    rsaKeys = rsaKeys,
+                    existingAuthKey = existing,
+                    initialTimeOffsetMs = seedOffsetMs,
+                )
 
-                serverFrameSeq.set(0L)
-                pingBaselineFrameSeq.set(0L)
                 pendingPingSentAtMs.set(0L)
+                pendingPingId.set(0L)
+                apiIdMissingWarned = false
                 readerJob = parentScope.launch(Dispatchers.IO) { readLoop(gen, sock, framing) }
                 tickerJob = parentScope.launch(Dispatchers.IO) { tickLoop(gen, sock) }
 
@@ -340,11 +369,14 @@ class MtprotoDcConnection(
                     if (initRequestId != null || _state.value == ConnectionState.READY) return
                     val apiId = apiIdProvider()
                     if (apiId <= 0) {
-                        _state.value = ConnectionState.READY
-                        reconnectAttempt = 0
-                        lastFailure = null
+                        _state.value = ConnectionState.INITIALIZING
+                        if (!apiIdMissingWarned) {
+                            apiIdMissingWarned = true
+                            onLog("WARN", "MTProto", "DC${dcEndpoint.id} apiId belum tersedia (<=0); initConnection ditunda sampai apiId valid")
+                        }
                         return
                     }
+                    apiIdMissingWarned = false
                     _state.value = ConnectionState.INITIALIZING
                     val reqId = requestIdGen.getAndIncrement()
                     initRequestId = reqId
@@ -412,6 +444,11 @@ class MtprotoDcConnection(
                                 fatalReason = msg
                                 transportClosed = true
                                 break
+                            }
+                            if (event.input is Input.Tick && handshakeDone && initRequestId == null &&
+                                _state.value == ConnectionState.INITIALIZING
+                            ) {
+                                beginInitIfNeeded()
                             }
                             val outputs = proto.handle(event.input)
                             val saltRefreshOutputs = if (event.input is Input.Tick &&
@@ -490,6 +527,13 @@ class MtprotoDcConnection(
                                         } else {
                                             pendingRpcs.remove(output.requestId)
                                                 ?.completeExceptionally(MtprotoRpcException(output.code, output.message))
+                                        }
+                                    }
+                                    is Output.PongReceived -> {
+                                        val pending = pendingPingId.get()
+                                        if (pending != 0L && output.pingId == pending) {
+                                            pendingPingSentAtMs.set(0L)
+                                            pendingPingId.set(0L)
                                         }
                                     }
                                     is Output.Update -> {
@@ -603,8 +647,11 @@ class MtprotoDcConnection(
                 for (frame in frames) {
                     when (frame) {
                         is TransportFrame.Payload -> {
-                            serverFrameSeq.incrementAndGet()
-                            actorInbox.send(ActorEvent.SessionInput(gen, Input.Bytes(frame.bytes)))
+                            try {
+                                actorInbox.send(ActorEvent.SessionInput(gen, Input.Bytes(frame.bytes)))
+                            } catch (e: ClosedSendChannelException) {
+                                return
+                            }
                         }
                         is TransportFrame.TransportError -> {
                             val msg = "Telegram transport error ${frame.code}"
@@ -661,13 +708,16 @@ class MtprotoDcConnection(
             actorInbox.trySend(ActorEvent.SessionInput(gen, Input.Tick(now)))
             if (_state.value != ConnectionState.READY) {
                 pendingPingSentAtMs.set(0L)
+                pendingPingId.set(0L)
                 continue
             }
             val pingSentAt = pendingPingSentAtMs.get()
             if (pingSentAt > 0L) {
-                if (serverFrameSeq.get() > pingBaselineFrameSeq.get()) {
+                // Liveness hanya dikonfirmasi pong dengan ping_id cocok
+                // (Output.PongReceived di actor loop), bukan frame server apa pun.
+                if (now - pingSentAt >= PING_TIMEOUT_MS) {
                     pendingPingSentAtMs.set(0L)
-                } else if (now - pingSentAt >= PING_TIMEOUT_MS) {
+                    pendingPingId.set(0L)
                     lastFailure = "Ping timeout after ${PING_TIMEOUT_MS / 1000}s"
                     onLog("WARN", "MTProto", "DC${dcEndpoint.id} ping timeout (>=${PING_TIMEOUT_MS / 1000}s without server response); reconnecting")
                     runCatching { sock.close() }
@@ -675,16 +725,17 @@ class MtprotoDcConnection(
                     return
                 }
             } else if (now - lastPing >= PING_INTERVAL_MS) {
-                lastPing = now
-                val baseline = serverFrameSeq.get()
+                val pingId = Random.nextLong()
                 val ping = TlWriter(16).apply {
-                    MtPingDelayDisconnect(Random.nextLong(), 75).serialize(this)
+                    MtPingDelayDisconnect(pingId, 75).serialize(this)
                 }.toByteArray()
                 val queued = actorInbox.trySend(
                     ActorEvent.Outgoing(OutgoingRequest(requestIdGen.getAndIncrement(), ping, contentRelated = false)),
                 )
                 if (queued.isSuccess) {
-                    pingBaselineFrameSeq.set(baseline)
+                    // L-6: lastPing hanya maju bila ping benar-benar masuk antrian.
+                    lastPing = now
+                    pendingPingId.set(pingId)
                     pendingPingSentAtMs.set(now)
                 }
             }
@@ -755,6 +806,7 @@ class MtprotoClientPool(
     private val clientMetadata: MtprotoClientMetadata = MtprotoClientMetadata(),
     private val onUpdate: (ByteArray) -> Unit = {},
     private val onLog: (level: String, tag: String, message: String) -> Unit = { _, _, _ -> },
+    private val sntpSeedProvider: (suspend () -> Long?)? = null,
 ) {
     private val connections = ConcurrentHashMap<String, MtprotoDcConnection>()
     private val learnedProdDcs = ConcurrentHashMap<Int, DcEndpoint>()
@@ -880,6 +932,7 @@ class MtprotoClientPool(
                 onLog = onLog,
                 isMediaDc = useMedia,
                 laneTag = lane,
+                sntpSeedProvider = sntpSeedProvider,
             )
         }
     }

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 package vaultline.tl
+import org.junit.Assert.assertThrows
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -182,5 +183,24 @@ class AuthTlTest {
         assertFalse(token.contains("+"))
         assertFalse(token.contains("/"))
         assertFalse(token.contains("="))
+    }
+
+    @Test
+    fun sentCodePhoneCodeHashDecodedStrict() {
+        val ok = TlWriter(128).apply {
+            writeInt(TL_AUTH_SENT_CODE); writeInt(0)
+            writeInt(TL_AUTH_SENT_CODE_TYPE_SMS); writeInt(5)
+            writeString("hash-123")
+        }.toByteArray()
+        val decoded = AuthSentCodeResult.decode(ok)
+        assertTrue(decoded is AuthSentCodeResult.Sent)
+        assertEquals("hash-123", (decoded as AuthSentCodeResult.Sent).phoneCodeHash)
+
+        val bad = TlWriter(128).apply {
+            writeInt(TL_AUTH_SENT_CODE); writeInt(0)
+            writeInt(TL_AUTH_SENT_CODE_TYPE_SMS); writeInt(5)
+            writeBytes(byteArrayOf(0xFF.toByte(), 0xFE.toByte()))
+        }.toByteArray()
+        assertThrows(TlException.InvalidUtf8::class.java) { AuthSentCodeResult.decode(bad) }
     }
 }
