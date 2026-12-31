@@ -861,6 +861,10 @@
     <string name="music_refresh_session">Switch / Refresh Account</string>
     <string name="music_auth_done_manual">Done / Use Session</string>
     <string name="music_auth_manual_missing">Sign-in cookies not detected yet. Finish login first, then tap again.</string>
+    <string name="music_auth_ssl_error">Secure connection (SSL) could not be verified. Sign-in was blocked for safety.</string>
+    <string name="music_auth_load_error">Failed to load the sign-in page. Check your connection and tap Refresh.</string>
+    <string name="music_session_expired">Your YouTube Music session expired. Please sign in again.</string>
+    <string name="music_sign_in_save_failed">Signed in for this session, but saving encrypted login to device failed.</string>
     <string name="music_kind_song">Song</string>
     <string name="music_kind_video">Video</string>
     <string name="music_kind_album">Album</string>

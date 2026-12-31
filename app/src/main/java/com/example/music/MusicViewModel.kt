@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * ViewModel pusat klien Musik Vaultline 100% native Kotlin adaptasi Aeri × BitChord: nyambungin InnerTubeClient (rotasi VISIONOS/ANDROID_VR/ANDROID_MUSIC/IOS/TVHTML5/MWEB/WEB_REMIX + dekripsi signatureCipher), LyricsClient (ELRC/TTML), MusicLibraryStore, MusicAuthManager Keystore, ExoPlayer ber-chunked Range/crossfade/gapless dengan auto-failover 8 klien saat 403/2004, telemetri live Stats for Nerds, toggle layout Classic/Centered, kontrol MediaSession background, sinkronisasi akun, dan pemindai audio lokal MediaStore.
+ * ViewModel pusat klien Musik Vaultline 100% native Kotlin adaptasi Aeri × BitChord: nyambungin InnerTubeClient (jembatan YtWebViewBridge buat eval cipher/n-param & PoToken plus rotasi klien), deteksi sesi kedaluwarsa dengan masa tenggang setelah login baru biar nggak langsung ke-logout, cek hasil simpan sesi terenkripsi & urutkan hidrasi profil sebelum sync library, LyricsClient (ELRC/TTML), MusicLibraryStore, ExoPlayer chunked Range/crossfade/gapless failover hingga 16 klien, dan pemindai audio lokal MediaStore.
  */
 
 import android.Manifest
@@ -42,6 +42,7 @@ import java.util.UUID
 
 class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     private val innerTube = InnerTubeClient()
+    private val webViewBridge = YtWebViewBridge(app.applicationContext)
     private val lyricsClient = LyricsClient()
     private val store = MusicLibraryStore(app.filesDir)
     val authManager = MusicAuthManager(app.applicationContext)
@@ -64,6 +65,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     private var preloadedStreamStats: Pair<String, StreamStats>? = null
     private var lastSkippedSegmentKey: String? = null
     private var lastServiceSyncMs = 0L
+    private var lastSessionCapturedAtMs = 0L
 
     private val transportDelegate = object : MusicTransportDelegate {
         override fun onRemotePlayPause() = togglePlayPause()
@@ -203,7 +205,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 if (isRemote && cur != null && isStreamReject) {
                     val failed = failedClientsByTrack.getOrPut(cur.videoId) { linkedSetOf() }
                     activeStreamSource?.takeIf { it.isNotBlank() }?.let { failed.add(it) }
-                    if (failed.size < 12) {
+                    if (failed.size < 16) {
                         val resumeAt = engine.currentPositionMs().takeIf { it > 0L } ?: _state.value.positionMs
                         playTrackInternal(
                             track = cur,
@@ -229,7 +231,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                         isBotCheckError = message.contains("bot", ignoreCase = true) ||
                             message.contains("sign in", ignoreCase = true) ||
                             message.contains("LOGIN_REQUIRED", ignoreCase = true) ||
-                            httpStatusCode == 403,
+                            (httpStatusCode == 403 && !_state.value.account.isSignedIn),
                         lastDiagnostics = failDiag,
                         streamStats = it.streamStats?.copy(diagnostics = failDiag),
                     )
@@ -251,6 +253,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     )
 
     init {
+        innerTube.attachWebViewBridge(webViewBridge)
         MusicPlaybackBridge.delegate = transportDelegate
         runCatching {
             val req = NetworkRequest.Builder()
@@ -308,6 +311,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             if (session != null) {
                 innerTube.authSession = session
                 innerTube.syncVisitorData(session.visitorData)
+                launch { authManager.restoreCookiesToWebViewIfMissing(session) }
                 _state.update {
                     it.copy(
                         account = MusicAccountState(
@@ -330,26 +334,65 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private fun refreshAccountProfile() {
         viewModelScope.launch {
-            val profile = runCatching { innerTube.fetchAccountInfo() }.getOrNull() ?: return@launch
-            _state.update { it.copy(account = profile) }
-            val current = innerTube.authSession ?: return@launch
-            val updated = current.copy(
-                accountName = profile.displayName ?: current.accountName,
-                accountHandle = profile.handle ?: current.accountHandle,
-                avatarUrl = profile.avatarUrl ?: current.avatarUrl,
-                visitorData = innerTube.visitorData ?: current.visitorData,
-            )
-            innerTube.authSession = updated
-            authManager.saveSession(updated)
+            refreshAccountProfileNow()
+        }
+    }
+
+    private suspend fun refreshAccountProfileNow() {
+        when (val res = runCatching { innerTube.fetchAccountInfoResult() }.getOrElse { AccountMenuResult.NetworkUnavailable() }) {
+            is AccountMenuResult.Valid -> {
+                val profile = res.account
+                _state.update { it.copy(account = profile) }
+                val current = innerTube.authSession ?: return
+                val updated = current.copy(
+                    accountName = profile.displayName ?: current.accountName,
+                    accountHandle = profile.handle ?: current.accountHandle,
+                    avatarUrl = profile.avatarUrl ?: current.avatarUrl,
+                    visitorData = innerTube.visitorData ?: current.visitorData,
+                )
+                innerTube.authSession = updated
+                authManager.saveSession(updated)
+            }
+            AccountMenuResult.SessionExpired -> {
+                val capturedRecently = lastSessionCapturedAtMs > 0L &&
+                    (System.currentTimeMillis() - lastSessionCapturedAtMs) < 10_000L
+                if (capturedRecently) {
+                    // Guard against transient 401/403 immediately after WebView sign-in redirect
+                    return
+                }
+                lastSessionCapturedAtMs = 0L
+                innerTube.authSession = null
+                webViewBridge.clearSessionState()
+                authManager.clearSession()
+                failedClientsByTrack.clear()
+                activeStreamSource = null
+                _state.update {
+                    it.copy(
+                        account = MusicAccountState(),
+                        snackMessage = app.getString(R.string.music_session_expired),
+                    )
+                }
+            }
+            is AccountMenuResult.NetworkUnavailable -> {
+                // Keep cached encrypted session when offline or experiencing transient network failure
+            }
         }
     }
 
     fun openLoginSheet() {
-        _state.update { it.copy(showLoginSheet = true, showAccountSheet = false) }
+        _state.update {
+            it.copy(showLoginSheet = true, loginForAccountSwitch = false, showAccountSheet = false)
+        }
+    }
+
+    fun openAccountSwitchSheet() {
+        _state.update {
+            it.copy(showLoginSheet = true, loginForAccountSwitch = true, showAccountSheet = false)
+        }
     }
 
     fun closeLoginSheet() {
-        _state.update { it.copy(showLoginSheet = false) }
+        _state.update { it.copy(showLoginSheet = false, loginForAccountSwitch = false) }
     }
 
     fun openAccountSheet() {
@@ -370,19 +413,29 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun onWebViewSessionCaptured(session: MusicAuthSession) {
         viewModelScope.launch {
+            lastSessionCapturedAtMs = System.currentTimeMillis()
             innerTube.authSession = session
             innerTube.syncVisitorData(session.visitorData)
-            authManager.saveSession(session)
+            val saved = authManager.saveSession(session)
             failedClientsByTrack.clear()
             activeStreamSource = null
             _state.update {
                 it.copy(
                     showLoginSheet = false,
-                    account = MusicAccountState(isSignedIn = true, displayName = "YouTube Music"),
-                    snackMessage = app.getString(R.string.music_sign_in_done),
+                    loginForAccountSwitch = false,
+                    account = MusicAccountState(
+                        isSignedIn = true,
+                        displayName = session.accountName ?: "YouTube Music",
+                        handle = session.accountHandle,
+                        avatarUrl = session.avatarUrl,
+                    ),
+                    snackMessage = app.getString(
+                        if (saved) R.string.music_sign_in_done else R.string.music_sign_in_save_failed,
+                    ),
                 )
             }
-            refreshAccountProfile()
+            // Hydrate account profile/visitorData/dataSyncId before syncing library and home
+            refreshAccountProfileNow()
             syncAccountLibrary(silent = true)
             loadHome(_state.value.selectedMoodParams)
             if (_state.value.playbackError != null || _state.value.isBotCheckError) {
@@ -393,7 +446,9 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun signOutYouTubeMusic() {
         viewModelScope.launch {
+            lastSessionCapturedAtMs = 0L
             innerTube.authSession = null
+            webViewBridge.clearSessionState()
             authManager.clearSession()
             failedClientsByTrack.clear()
             activeStreamSource = null
@@ -1279,7 +1334,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     val isBot = err is BotCheckException ||
                         rawMsg.contains("bot", ignoreCase = true) ||
                         rawMsg.contains("sign in", ignoreCase = true) ||
-                        rawMsg.contains("403", ignoreCase = true) ||
+                        (rawMsg.contains("403", ignoreCase = true) && !_state.value.account.isSignedIn) ||
                         rawMsg.contains("LOGIN_REQUIRED", ignoreCase = true)
                     _state.update {
                         it.copy(
@@ -2366,6 +2421,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         radioJob?.cancel()
         fxSaveJob?.cancel()
         preloadJob?.cancel()
+        webViewBridge.release()
         engine.release()
         super.onCleared()
     }

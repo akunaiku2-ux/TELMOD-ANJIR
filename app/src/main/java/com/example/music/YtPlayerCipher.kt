@@ -6,11 +6,12 @@
 package com.example.music
 
 /**
- * Pengambil konfigurasi player live YouTube Music & dekripsi signatureCipher Kotlin murni gaya Aeri × BitChord (tanpa engine JS pihak ketiga): narik signatureTimestamp (sts), versi live WEB_REMIX, apiKey, dan visitorData terpisah buat browse vs player, plus parser base.js fleksibel buat pola var/let/const/property helper.
+ * Pengambil konfigurasi player live YouTube Music & dekripsi signatureCipher/parameter `n` adaptasi Aeri × BitChord: parsing Kotlin murni dulu biar nol overhead, lalu fallback eksekusi snippet JS asli dari `base.js` di sandbox WebView Android bawaan (tanpa lib pihak ketiga) kalau pola obfuscation terbaru bikin regex meleset.
  */
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
@@ -39,14 +40,39 @@ private data class ParsedCipherPlan(
     val ops: List<CipherOp>,
 )
 
+private data class ExtractedJsSnippet(
+    val playerJsUrl: String,
+    val scriptSetup: String,
+    val fnName: String,
+)
+
 class YtPlayerCipher(
     private val webUserAgent: String =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36",
 ) {
+    @Volatile var jsEvaluator: (suspend (String) -> String?)? = null
     @Volatile private var cachedConfig: YtPlayerConfig? = null
     @Volatile private var cachedPlan: ParsedCipherPlan? = null
+    @Volatile private var cachedSigJsSnippet: ExtractedJsSnippet? = null
+    @Volatile private var cachedNJsSnippet: ExtractedJsSnippet? = null
     @Volatile private var cachedBaseJsUrl: String? = null
     @Volatile private var cachedBaseJsBody: String? = null
+
+    fun updateLiveConfig(
+        signatureTimestamp: Int? = null,
+        webRemixVersion: String? = null,
+        apiKey: String? = null,
+        visitorData: String? = null,
+    ) {
+        val cur = cachedConfig ?: YtPlayerConfig()
+        cachedConfig = cur.copy(
+            signatureTimestamp = signatureTimestamp ?: cur.signatureTimestamp,
+            webRemixVersion = webRemixVersion?.takeIf { it.isNotBlank() } ?: cur.webRemixVersion,
+            apiKey = apiKey?.takeIf { it.isNotBlank() } ?: cur.apiKey,
+            browseVisitorData = visitorData?.takeIf { it.isNotBlank() } ?: cur.browseVisitorData,
+            fetchedAtMs = System.currentTimeMillis(),
+        )
+    }
 
     suspend fun ensurePlayerConfig(forceRefresh: Boolean = false): YtPlayerConfig = withContext(Dispatchers.IO) {
         val current = cachedConfig
@@ -129,13 +155,13 @@ class YtPlayerCipher(
     suspend fun decipherSignatureCipher(signatureCipher: String): String? = withContext(Dispatchers.IO) {
         val params = parseQueryParams(signatureCipher)
         val rawUrl = params["url"]?.takeIf { it.startsWith("http") } ?: return@withContext null
-        val encryptedSig = params["s"]?.takeIf { it.isNotBlank() } ?: return@withContext rawUrl
+        val encryptedSig = params["s"]?.takeIf { it.isNotBlank() } ?: return@withContext transformNParamIfNeeded(rawUrl)
         val sigParamName = params["sp"]?.takeIf { it.isNotBlank() } ?: "signature"
 
-        val ops = ensureCipherOps() ?: return@withContext null
-        val deciphered = executeCipherOps(encryptedSig, ops)
+        val deciphered = resolveCipherValue(encryptedSig) ?: return@withContext null
         val sep = if (rawUrl.contains("?")) "&" else "?"
-        "$rawUrl$sep$sigParamName=${URLEncoder.encode(deciphered, "UTF-8")}"
+        val signedUrl = "$rawUrl$sep$sigParamName=${URLEncoder.encode(deciphered, "UTF-8")}"
+        transformNParamIfNeeded(signedUrl)
     }
 
     suspend fun resolveFormatUrl(
@@ -143,12 +169,41 @@ class YtPlayerCipher(
         signatureCipher: String?,
     ): String? {
         if (!directUrl.isNullOrBlank() && directUrl.startsWith("http")) {
-            return directUrl
+            return transformNParamIfNeeded(directUrl)
         }
         if (!signatureCipher.isNullOrBlank()) {
             return decipherSignatureCipher(signatureCipher)
         }
         return null
+    }
+
+    private suspend fun resolveCipherValue(encryptedSig: String): String? {
+        // Tier 1: pure Kotlin op replay (0 ms overhead)
+        ensureCipherOps()?.let { ops ->
+            return executeCipherOps(encryptedSig, ops)
+        }
+        // Tier 2: native Android WebView JS evaluation of extracted base.js decipher snippet
+        val evaluator = jsEvaluator ?: return null
+        val snippet = ensureSigJsSnippet() ?: return null
+        val quotedSig = JSONObject.quote(encryptedSig)
+        val callScript = "(function(){try{${snippet.scriptSetup};return String(${snippet.fnName}($quotedSig));}catch(e){return null;}})();"
+        return runCatching { evaluator(callScript) }.getOrNull()?.takeIf { it.isNotBlank() && it != encryptedSig }
+    }
+
+    private suspend fun transformNParamIfNeeded(url: String): String {
+        val evaluator = jsEvaluator ?: return url
+        val nMatch = Regex("""([?&]n=)([^&#]+)""").find(url) ?: return url
+        val rawN = runCatching { URLDecoder.decode(nMatch.groupValues[2], "UTF-8") }.getOrDefault(nMatch.groupValues[2])
+        if (rawN.isBlank()) return url
+        val snippet = ensureNJsSnippet() ?: return url
+        val quotedN = JSONObject.quote(rawN)
+        val callScript = "(function(){try{${snippet.scriptSetup};return String(${snippet.fnName}($quotedN));}catch(e){return null;}})();"
+        val solved = runCatching { evaluator(callScript) }.getOrNull()
+        if (solved.isNullOrBlank() || solved == rawN || solved.contains("enhanced_except")) {
+            return url
+        }
+        val encoded = URLEncoder.encode(solved, "UTF-8")
+        return url.replaceRange(nMatch.range, "${nMatch.groupValues[1]}$encoded")
     }
 
     private suspend fun ensureCipherOps(): List<CipherOp>? {
@@ -160,6 +215,46 @@ class YtPlayerCipher(
         val parsed = parseCipherPlanFromJs(js) ?: return null
         cachedPlan = ParsedCipherPlan(playerJsUrl = jsUrl, ops = parsed)
         return parsed
+    }
+
+    private suspend fun ensureSigJsSnippet(): ExtractedJsSnippet? {
+        val cfg = ensurePlayerConfig()
+        val jsUrl = cfg.playerJsUrl ?: return null
+        cachedSigJsSnippet?.takeIf { it.playerJsUrl == jsUrl }?.let { return it }
+
+        val js = loadBaseJs(jsUrl) ?: return null
+        val fnName = findDecipherFunctionName(js) ?: return null
+        val fnFull = findFunctionDeclaration(js, fnName) ?: return null
+        val helperName = Regex("""([a-zA-Z0-9_$]+)(?:\.[a-zA-Z0-9_$]+|\[["'][a-zA-Z0-9_$]+["']\])\([^,]+,\s*\d+\)""")
+            .find(fnFull)?.groupValues?.getOrNull(1)
+        val helperDecl = helperName?.let { findHelperObjectDeclaration(js, it) }.orEmpty()
+        // Capture optional global string table array referenced inside newer 2025/2026 base.js players
+        val arrMatch = Regex("""(?:var|let|const)\s+([a-zA-Z0-9_$]+)\s*=\s*"[^"]{12,}"\.split\("[^"]+"\)""")
+            .find(js)?.value?.plus(";") ?: ""
+        val snippet = ExtractedJsSnippet(
+            playerJsUrl = jsUrl,
+            scriptSetup = "$arrMatch\n$helperDecl\n$fnFull",
+            fnName = fnName,
+        )
+        cachedSigJsSnippet = snippet
+        return snippet
+    }
+
+    private suspend fun ensureNJsSnippet(): ExtractedJsSnippet? {
+        val cfg = ensurePlayerConfig()
+        val jsUrl = cfg.playerJsUrl ?: return null
+        cachedNJsSnippet?.takeIf { it.playerJsUrl == jsUrl }?.let { return it }
+
+        val js = loadBaseJs(jsUrl) ?: return null
+        val fnName = findNTransformFunctionName(js) ?: return null
+        val fnFull = findBalancedFunctionDeclaration(js, fnName) ?: return null
+        val snippet = ExtractedJsSnippet(
+            playerJsUrl = jsUrl,
+            scriptSetup = fnFull,
+            fnName = fnName,
+        )
+        cachedNJsSnippet = snippet
+        return snippet
     }
 
     private fun loadBaseJs(url: String): String? {
@@ -190,8 +285,8 @@ class YtPlayerCipher(
         val fnName = findDecipherFunctionName(js) ?: return null
         val fnBody = findFunctionBody(js, fnName) ?: return null
 
-        val callRegex = Regex("""([a-zA-Z0-9_$]+)\.(["']?)([a-zA-Z0-9_$]+)\2\([^,]+,(\d+)\)""")
-        val bracketCallRegex = Regex("""([a-zA-Z0-9_$]+)\[["']([a-zA-Z0-9_$]+)["']\]\([^,]+,(\d+)\)""")
+        val callRegex = Regex("""([a-zA-Z0-9_$]+)\.(["']?)([a-zA-Z0-9_$]+)\2\([^,]+,\s*(\d+)\)""")
+        val bracketCallRegex = Regex("""([a-zA-Z0-9_$]+)\[["']([a-zA-Z0-9_$]+)["']\]\([^,]+,\s*(\d+)\)""")
         val indexedSteps = mutableListOf<Pair<Int, Triple<String, String, Int>>>()
         for (m in callRegex.findAll(fnBody)) {
             indexedSteps.add(m.range.first to Triple(m.groupValues[1], m.groupValues[3], m.groupValues[4].toIntOrNull() ?: 0))
@@ -221,17 +316,37 @@ class YtPlayerCipher(
 
     private fun findDecipherFunctionName(js: String): String? {
         val patterns = listOf(
-            Regex("""\b[cs]\s*&&\s*[adf]\.set\([^,]+\s*,\s*encodeURIComponent\(([a-zA-Z0-9$]+)\("""),
-            Regex("""\b[a-zA-Z0-9$]+\s*&&\s*[a-zA-Z0-9$]+\.set\([^,]+\s*,\s*encodeURIComponent\(([a-zA-Z0-9$]+)\("""),
-            Regex("""\b([a-zA-Z0-9$]{2,})\s*=\s*function\(\s*a\s*\)\s*\{\s*a\s*=\s*a\.split\(\s*""\s*\)"""),
-            Regex("""([a-zA-Z0-9$]+)\s*=\s*function\(\s*a\s*\)\s*\{\s*a\s*=\s*a\.split\(\s*(?:""|\w+\[\d+\])\s*\)"""),
-            Regex("""\bm=([a-zA-Z0-9$]{2,})\(decodeURIComponent\(h\.s\)\)"""),
-            Regex("""\bc\s*&&\s*d\.set\([^,]+,\s*(?:encodeURIComponent\s*\()?\s*([a-zA-Z0-9$]+)\("""),
+            Regex("""\b[cs]\s*&&\s*[adf]\.set\([^,]+\s*,\s*encodeURIComponent\(([a-zA-Z0-9_$]+)\("""),
+            Regex("""\b[a-zA-Z0-9_$]+\s*&&\s*[a-zA-Z0-9_$]+\.set\([^,]+\s*,\s*encodeURIComponent\(([a-zA-Z0-9_$]+)\("""),
+            Regex("""\b[a-zA-Z0-9_$]+\.set\(\s*(?:"signature"|'signature'|[^,]+)\s*,\s*(?:encodeURIComponent\s*\()?\s*([a-zA-Z0-9_$]+)\("""),
+            Regex("""\b([a-zA-Z0-9_$]{2,})\s*=\s*function\(\s*a\s*\)\s*\{\s*a\s*=\s*a\.split\(\s*(?:""|\w+\[\d+\])\s*\)"""),
+            Regex("""function\s+([a-zA-Z0-9_$]{2,})\(\s*a\s*\)\s*\{\s*a\s*=\s*a\.split\(\s*(?:""|\w+\[\d+\])\s*\)"""),
+            Regex("""\bm=([a-zA-Z0-9_$]{2,})\(decodeURIComponent\(h\.s\)\)"""),
+            Regex("""\bc\s*&&\s*d\.set\([^,]+,\s*(?:encodeURIComponent\s*\()?\s*([a-zA-Z0-9_$]+)\("""),
+        )
+        for (p in patterns) {
+            for (m in p.findAll(js)) {
+                val match = m.groupValues.getOrNull(1) ?: continue
+                if (match == "encodeURIComponent" || match == "decodeURIComponent") continue
+                if (findFunctionBody(js, match) != null) return match
+            }
+        }
+        return null
+    }
+
+    private fun findNTransformFunctionName(js: String): String? {
+        val patterns = listOf(
+            Regex("""\b([a-zA-Z0-9_$]+)\s*=\s*function\([a-zA-Z0-9_$]+\)\s*\{var\s+[a-zA-Z0-9_$]+=[a-zA-Z0-9_$]+\.split\(""\),[^}]*enhanced_except"""),
+            Regex("""\b[a-zA-Z0-9_$]+\s*=\s*\[([a-zA-Z0-9_$]+)\];"""),
+            Regex("""\.get\("n"\)\)&&\([a-zA-Z0-9_$]+=([a-zA-Z0-9_$]+)(?:\[(\d+)\])?\([a-zA-Z0-9_$]+\)"""),
         )
         for (p in patterns) {
             val match = p.find(js)?.groupValues?.getOrNull(1)
-            if (!match.isNullOrBlank() && match != "encodeURIComponent" && match != "decodeURIComponent") {
-                if (findFunctionBody(js, match) != null) return match
+            if (!match.isNullOrBlank()) {
+                val decl = findBalancedFunctionDeclaration(js, match)
+                if (decl != null && (decl.contains("enhanced_except") || decl.contains("splice("))) {
+                    return match
+                }
             }
         }
         return null
@@ -252,6 +367,34 @@ class YtPlayerCipher(
         return null
     }
 
+    private fun findFunctionDeclaration(js: String, name: String): String? {
+        val body = findFunctionBody(js, name) ?: return null
+        return "var $name = function(a){$body};"
+    }
+
+    private fun findBalancedFunctionDeclaration(js: String, name: String): String? {
+        val escaped = Regex.escape(name)
+        val markers = listOf(
+            Regex("""(?:var|let|const)\s+$escaped\s*=\s*function\s*\([^)]*\)\s*\{"""),
+            Regex("""[;,\s]$escaped\s*=\s*function\s*\([^)]*\)\s*\{"""),
+            Regex("""function\s+$escaped\s*\([^)]*\)\s*\{"""),
+        )
+        for (marker in markers) {
+            val m = marker.find(js) ?: continue
+            val braceStart = m.range.last
+            val end = findMatchingBrace(js, braceStart) ?: continue
+            val decl = js.substring(m.range.first, end + 1).trimStart(';', ',', ' ', '\n', '\r')
+            if (decl.startsWith("function ")) return decl
+            return if (decl.startsWith("var ") || decl.startsWith("let ") || decl.startsWith("const ")) "$decl;" else "var $decl;"
+        }
+        return null
+    }
+
+    private fun findHelperObjectDeclaration(js: String, objName: String): String? {
+        val body = findHelperObjectBody(js, objName) ?: return null
+        return "var $objName = {$body};"
+    }
+
     private fun findHelperObjectBody(js: String, objName: String): String? {
         val escaped = Regex.escape(objName)
         val markerPatterns = listOf(
@@ -262,19 +405,36 @@ class YtPlayerCipher(
         for (markerRegex in markerPatterns) {
             val m = markerRegex.find(js) ?: continue
             val start = m.range.last
-            var depth = 0
-            for (i in start until js.length) {
-                when (js[i]) {
+            val end = findMatchingBrace(js, start) ?: continue
+            val body = js.substring(start + 1, end)
+            if (body.contains("function(") || body.contains("function (") || body.contains("=>")) {
+                return body
+            }
+        }
+        return null
+    }
+
+    private fun findMatchingBrace(src: String, openIdx: Int): Int? {
+        var depth = 0
+        var inStr: Char? = null
+        var escaped = false
+        for (i in openIdx until src.length) {
+            val c = src[i]
+            if (inStr != null) {
+                if (escaped) {
+                    escaped = false
+                } else if (c == '\\') {
+                    escaped = true
+                } else if (c == inStr) {
+                    inStr = null
+                }
+            } else {
+                when (c) {
+                    '"', '\'' -> inStr = c
                     '{' -> depth++
                     '}' -> {
                         depth--
-                        if (depth == 0) {
-                            val body = js.substring(start + 1, i)
-                            if (body.contains("function(") || body.contains("function (")) {
-                                return body
-                            }
-                            break
-                        }
+                        if (depth == 0) return i
                     }
                 }
             }
@@ -284,9 +444,9 @@ class YtPlayerCipher(
 
     private fun parseHelperMethods(objBody: String): Map<String, String> {
         val result = mutableMapOf<String, String>()
-        val methodRegex = Regex("""([a-zA-Z0-9_$]+)\s*:\s*function\s*\([^)]*\)\s*\{([^}]*)\}""")
+        val methodRegex = Regex("""(["']?[a-zA-Z0-9_$]+["']?)\s*:\s*function\s*\([^)]*\)\s*\{([^}]*)\}""")
         for (m in methodRegex.findAll(objBody)) {
-            val name = m.groupValues[1]
+            val name = m.groupValues[1].trim('"', '\'')
             val body = m.groupValues[2]
             when {
                 body.contains("reverse()") -> result[name] = "reverse"

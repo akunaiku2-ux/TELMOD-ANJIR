@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Kumpulan model data klien musik bergaya BitChord × Aeri di tab Musik Vaultline: lagu, shelf beranda/jelajah, detail album/artis/playlist, lirik per kata, gaya layout pemutar Classic/Centered, telemetry Stats for Nerds, memori FX/EQ kustom per lagu, kualitas streaming, dan state lengkap MusicUiState.
+ * Kumpulan model data klien musik bergaya BitChord × Aeri di tab Musik Vaultline: lagu, shelf beranda/jelajah, detail album/artis/playlist, lirik per kata, gaya layout pemutar Classic/Centered, telemetry Stats for Nerds, memori FX/EQ kustom per lagu, kualitas streaming, penanda ganti akun login WebView, dan state lengkap MusicUiState.
  */
 
 import androidx.compose.runtime.Immutable
@@ -302,6 +302,7 @@ data class MusicUiState(
     val activeSubTab: MusicSubTab = MusicSubTab.HOME,
     val account: MusicAccountState = MusicAccountState(),
     val showLoginSheet: Boolean = false,
+    val loginForAccountSwitch: Boolean = false,
     val showAccountSheet: Boolean = false,
     val showMusicSettingsSheet: Boolean = false,
     val showStatsSheet: Boolean = false,

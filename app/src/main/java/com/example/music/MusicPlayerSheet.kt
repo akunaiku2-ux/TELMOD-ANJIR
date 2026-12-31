@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Antarmuka pemutar musik penuh adaptasi gaya Apple Music × BitChord: sampul full-bleed memudar ke gradien gelap album, info codec inline ke Stats for Nerds, badge sumber lirik yang bisa diketuk buat buka pengaturan provider, penanda segmen SponsorBlock halus di scrubber, transport besar polos, slider volume hardware STREAM_MUSIC real-time, plus mode lirik & layar penuh.
+ * Antarmuka pemutar musik penuh adaptasi gaya Apple Music × BitChord: sampul full-bleed memudar ke gradien gelap album, info codec inline ke Stats for Nerds, badge sumber lirik yang bisa diketuk buat buka pengaturan provider, penanda segmen SponsorBlock halus di scrubber, transport besar polos, slider volume hardware STREAM_MUSIC real-time, pembeda mode ganti akun login WebView, plus mode lirik & layar penuh.
  */
 
 import android.content.BroadcastReceiver
@@ -282,6 +282,7 @@ fun NowPlayingSheet(
             onDismiss = vm::closeLoginSheet,
             onCapturedSession = vm::onWebViewSessionCaptured,
             authManager = vm.authManager,
+            isAccountSwitch = state.loginForAccountSwitch,
         )
     }
 
@@ -289,7 +290,9 @@ fun NowPlayingSheet(
         MusicAccountSheet(
             account = state.account,
             onDismiss = vm::closeAccountSheet,
-            onOpenLogin = vm::openLoginSheet,
+            onOpenLogin = {
+                if (state.account.isSignedIn) vm.openAccountSwitchSheet() else vm.openLoginSheet()
+            },
             onSignOut = vm::signOutYouTubeMusic,
         )
     }

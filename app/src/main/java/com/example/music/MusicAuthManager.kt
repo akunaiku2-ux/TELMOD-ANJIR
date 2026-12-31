@@ -6,17 +6,20 @@
 package com.example.music
 
 /**
- * Pengelola sesi login YouTube Music lokal berbasis AndroidKeystoreSealer: nyimpen cookie, dataSyncId (Brand Account), dan visitorData secara terenkripsi di filesDir/music_auth.enc, bikin header Authorization SAPISIDHASH, plus bersihin cookie WebView pas keluar akun.
+ * Pengelola sesi login YouTube Music lokal berbasis AndroidKeystoreSealer: validasi pasangan cookie (SAPISID + SID/PSID), simpan atomik ke filesDir/music_auth.enc dengan status Boolean biar gagal simpan nggak diam-diam, hapus file korup biar nggak nyangkut, bersihin CookieManager & WebStorage pas logout, dan sinkron balik cookie terenkripsi ke WebView kalau cache sistem hilang.
  */
 
 import android.content.Context
 import android.webkit.CookieManager
+import android.webkit.WebStorage
 import com.example.platform.AndroidKeystoreSealer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
+import kotlin.coroutines.resume
 
 data class MusicAuthSession(
     val cookie: String,
@@ -41,6 +44,19 @@ data class MusicAuthSession(
             }
         }
         return null
+    }
+
+    fun hasCoreAuthCookies(): Boolean {
+        val hasSap = sapisid.isNotBlank() ||
+            findCookieVal("SAPISID") != null ||
+            findCookieVal("__Secure-3PAPISID") != null ||
+            findCookieVal("__Secure-1PAPISID") != null
+        val hasSid = findCookieVal("SID") != null ||
+            findCookieVal("__Secure-3PSID") != null ||
+            findCookieVal("__Secure-1PSID") != null ||
+            findCookieVal("HSID") != null ||
+            findCookieVal("SSID") != null
+        return hasSap && hasSid && cookie.isNotBlank()
     }
 
     fun buildSapisidHash(origin: String = "https://music.youtube.com"): String {
@@ -90,14 +106,17 @@ class MusicAuthManager(private val context: Context) {
 
     suspend fun loadSession(): MusicAuthSession? = withContext(Dispatchers.IO) {
         if (!authFile.exists()) return@withContext null
-        runCatching {
+        try {
             val sealed = authFile.readBytes()
             val plain = sealer.unseal(sealed, aad)
             val json = JSONObject(String(plain, Charsets.UTF_8))
             val cookie = json.optString("cookie")
             val sapisid = json.optString("sapisid")
-            if (cookie.isBlank() || sapisid.isBlank()) return@runCatching null
-            MusicAuthSession(
+            if (cookie.isBlank() || sapisid.isBlank()) {
+                runCatching { authFile.delete() }
+                return@withContext null
+            }
+            val session = MusicAuthSession(
                 cookie = cookie,
                 sapisid = sapisid,
                 authUser = json.optString("authUser", "0"),
@@ -107,10 +126,20 @@ class MusicAuthManager(private val context: Context) {
                 dataSyncId = json.optString("dataSyncId").takeIf { it.isNotBlank() && it != "null" },
                 visitorData = json.optString("visitorData").takeIf { it.isNotBlank() && it != "null" },
             )
-        }.getOrNull()
+            if (!session.hasCoreAuthCookies()) {
+                runCatching { authFile.delete() }
+                null
+            } else {
+                session
+            }
+        } catch (_: Throwable) {
+            // Keystore key invalidated or file corrupted: delete dead blob so next login starts clean
+            runCatching { authFile.delete() }
+            null
+        }
     }
 
-    suspend fun saveSession(session: MusicAuthSession) = withContext(Dispatchers.IO) {
+    suspend fun saveSession(session: MusicAuthSession): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             val json = JSONObject().apply {
                 put("cookie", session.cookie)
@@ -124,23 +153,74 @@ class MusicAuthManager(private val context: Context) {
             }
             val sealed = sealer.seal(json.toString().toByteArray(Charsets.UTF_8), aad)
             val tmp = File(context.filesDir, "music_auth.enc.tmp")
+            val backup = File(context.filesDir, "music_auth.enc.bak")
             tmp.writeBytes(sealed)
-            if (authFile.exists()) authFile.delete()
-            if (!tmp.renameTo(authFile)) {
-                tmp.copyTo(authFile, overwrite = true)
+            if (tmp.length() != sealed.size.toLong()) {
                 tmp.delete()
+                error("Failed to write complete session file")
             }
-        }
+            // POSIX atomic overwrite when supported; otherwise keep backup until replacement finishes
+            if (!tmp.renameTo(authFile)) {
+                if (authFile.exists()) {
+                    authFile.copyTo(backup, overwrite = true)
+                }
+                runCatching {
+                    tmp.copyTo(authFile, overwrite = true)
+                    tmp.delete()
+                    backup.delete()
+                }.onFailure { err ->
+                    if (backup.exists()) {
+                        runCatching { backup.copyTo(authFile, overwrite = true) }
+                        backup.delete()
+                    }
+                    tmp.delete()
+                    throw err
+                }
+            }
+            authFile.exists() && authFile.length() == sealed.size.toLong()
+        }.getOrDefault(false)
     }
 
     suspend fun clearSession() = withContext(Dispatchers.IO) {
         runCatching { authFile.delete() }
+        runCatching { File(context.filesDir, "music_auth.enc.tmp").delete() }
+        runCatching { File(context.filesDir, "music_auth.enc.bak").delete() }
         withContext(Dispatchers.Main) {
+            runCatching { WebStorage.getInstance().deleteAllData() }
             runCatching {
                 val cm = CookieManager.getInstance()
-                cm.removeAllCookies(null)
-                cm.flush()
+                suspendCancellableCoroutine<Unit> { cont ->
+                    cm.removeAllCookies {
+                        runCatching { cm.flush() }
+                        if (cont.isActive) cont.resume(Unit)
+                    }
+                }
             }
+        }
+    }
+
+    /**
+     * Re-hydrates encrypted session cookies into Android WebView CookieManager only if WebView
+     * lost its YouTube cookies (e.g. after system cache clearing). Never writes non-YouTube domains.
+     */
+    suspend fun restoreCookiesToWebViewIfMissing(session: MusicAuthSession) = withContext(Dispatchers.Main) {
+        runCatching {
+            val cm = CookieManager.getInstance()
+            val existing = cm.getCookie("https://music.youtube.com").orEmpty()
+            if (existing.contains("SAPISID=") || existing.contains("__Secure-3PAPISID=")) return@runCatching
+            cm.setAcceptCookie(true)
+            val domains = listOf("https://music.youtube.com", "https://www.youtube.com", "https://m.youtube.com")
+            for (part in session.cookie.split(";")) {
+                val trimmed = part.trim()
+                val idx = trimmed.indexOf('=')
+                if (idx <= 0) continue
+                val key = trimmed.substring(0, idx).trim()
+                val secureAttr = if (key.startsWith("__Secure-") || key.startsWith("__Host-")) "; Secure" else ""
+                val domainAttr = if (key.startsWith("__Host-")) "" else "; Domain=.youtube.com"
+                val cookieLine = "$trimmed; Path=/$domainAttr$secureAttr; SameSite=None"
+                domains.forEach { domain -> cm.setCookie(domain, cookieLine) }
+            }
+            cm.flush()
         }
     }
 
@@ -161,6 +241,12 @@ class MusicAuthManager(private val context: Context) {
             ?: findCookieValue(merged, "__Secure-3PAPISID")
             ?: findCookieValue(merged, "__Secure-1PAPISID")
             ?: return null
+        val hasSid = findCookieValue(merged, "SID") != null ||
+            findCookieValue(merged, "__Secure-3PSID") != null ||
+            findCookieValue(merged, "__Secure-1PSID") != null ||
+            findCookieValue(merged, "HSID") != null ||
+            findCookieValue(merged, "SSID") != null
+        if (!hasSid) return null
         val authUser = url
             ?.let { Regex("[?&]authuser=(\\d+)").find(it)?.groupValues?.getOrNull(1) }
             ?: "0"

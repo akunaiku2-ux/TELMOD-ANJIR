@@ -6,15 +6,20 @@
 package com.example.music
 
 /**
- * Sheet login WebView bawaan Android KHUSUS untuk sesi akun Google YouTube Music (dilengkapi tombol manual "Selesai / Gunakan Sesi" plus ekstraksi dataSyncId & visitorData dari ytcfg) dan sheet profil akun terenkripsi Android Keystore; nol WebView buat pemutaran audio.
+ * Sheet login WebView bawaan Android khusus akun Google YouTube Music: bersihin token "; wv" & "Version/x.x" biar Google login/2FA lancar di HP fisik, dukung URL AccountChooser buat ganti akun tanpa ke-capture ulang otomatis, kunci HTTPS-only & batal SSL error, plus flush CookieManager rapi waktu sheet ditutup.
  */
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
+import android.net.http.SslError
+import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
@@ -75,8 +80,25 @@ import org.json.JSONTokener
 private const val YTM_LOGIN_URL =
     "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F"
 
+private const val YTM_SWITCH_ACCOUNT_URL =
+    "https://accounts.google.com/AccountChooser?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F"
+
 private const val EXTRACT_YTCFG_JS =
     """(function(){try{var c=(window.ytcfg&&window.ytcfg.data_)||{};return JSON.stringify({ds:c.DATASYNC_ID||c.DELEGATED_SESSION_ID||'',vd:c.VISITOR_DATA||''});}catch(e){return '{}';}})();"""
+
+private val WEBVIEW_VERSION_TOKEN = Regex("""\s+Version/\d+\.\d+""")
+
+private fun isYtmHost(url: String?): Boolean {
+    if (url.isNullOrBlank()) return false
+    val host = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull() ?: return false
+    return host == "music.youtube.com" || host == "www.music.youtube.com"
+}
+
+private fun isGoogleAccountHost(url: String?): Boolean {
+    if (url.isNullOrBlank()) return false
+    val host = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull() ?: return false
+    return host == "accounts.google.com"
+}
 
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -85,12 +107,17 @@ fun MusicLoginWebViewSheet(
     onDismiss: () -> Unit,
     onCapturedSession: (MusicAuthSession) -> Unit,
     authManager: MusicAuthManager,
+    isAccountSwitch: Boolean = false,
 ) {
     var progress by remember { mutableIntStateOf(0) }
     var captured by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var disposed by remember { mutableStateOf(false) }
+    var chooserDisplayed by remember(isAccountSwitch) { mutableStateOf(!isAccountSwitch) }
     var manualError by remember { mutableStateOf<String?>(null) }
     val missingMsg = stringResource(R.string.music_auth_manual_missing)
+    val sslErrorMsg = stringResource(R.string.music_auth_ssl_error)
+    val loadErrorMsg = stringResource(R.string.music_auth_load_error)
 
     fun tryCaptureFromWebView(
         wv: WebView?,
@@ -98,36 +125,43 @@ fun MusicLoginWebViewSheet(
         showMissingIfAbsent: Boolean,
         allowRetry: Boolean = false,
     ) {
-        if (captured) return
+        if (captured || disposed) return
         val targetUrl = url ?: wv?.url ?: "https://music.youtube.com"
         CookieManager.getInstance().flush()
-        if (wv != null) {
-            wv.evaluateJavascript(EXTRACT_YTCFG_JS) { raw ->
-                val unwrapped = raw?.let {
-                    runCatching { JSONTokener(it).nextValue() }.getOrNull()
+        if (wv != null && !disposed) {
+            runCatching {
+                wv.evaluateJavascript(EXTRACT_YTCFG_JS) { raw ->
+                    if (captured || disposed) return@evaluateJavascript
+                    val unwrapped = raw?.let {
+                        runCatching { JSONTokener(it).nextValue() }.getOrNull()
+                    }
+                    val json = when (unwrapped) {
+                        is JSONObject -> unwrapped
+                        is String -> runCatching { JSONObject(unwrapped) }.getOrNull()
+                        else -> null
+                    }
+                    val ds = json?.optString("ds")?.takeIf { it.isNotBlank() && it != "null" }
+                    val vd = json?.optString("vd")?.takeIf { it.isNotBlank() && it != "null" }
+                    val sess = authManager.extractSessionFromWebView(targetUrl, dataSyncId = ds, visitorData = vd)
+                    if (sess != null && allowRetry && ds.isNullOrBlank() && vd.isNullOrBlank() && isYtmHost(targetUrl)) {
+                        // Wait briefly once so window.ytcfg.data_ finishes hydrating on initial redirect.
+                        wv.postDelayed({
+                            if (!disposed && !captured) {
+                                tryCaptureFromWebView(wv, wv.url ?: targetUrl, showMissingIfAbsent = false, allowRetry = false)
+                            }
+                        }, 700L)
+                        return@evaluateJavascript
+                    }
+                    if (sess != null && !captured) {
+                        captured = true
+                        manualError = null
+                        onCapturedSession(sess)
+                    } else if (showMissingIfAbsent) {
+                        manualError = missingMsg
+                    }
                 }
-                val json = when (unwrapped) {
-                    is JSONObject -> unwrapped
-                    is String -> runCatching { JSONObject(unwrapped) }.getOrNull()
-                    else -> null
-                }
-                val ds = json?.optString("ds")?.takeIf { it.isNotBlank() && it != "null" }
-                val vd = json?.optString("vd")?.takeIf { it.isNotBlank() && it != "null" }
-                val sess = authManager.extractSessionFromWebView(targetUrl, dataSyncId = ds, visitorData = vd)
-                if (sess != null && allowRetry && ds.isNullOrBlank() && vd.isNullOrBlank() && targetUrl.contains("music.youtube.com")) {
-                    // Wait briefly once so window.ytcfg.data_ finishes hydrating on initial redirect.
-                    wv.postDelayed({
-                        tryCaptureFromWebView(wv, wv.url ?: targetUrl, showMissingIfAbsent = false, allowRetry = false)
-                    }, 700L)
-                    return@evaluateJavascript
-                }
-                if (sess != null && !captured) {
-                    captured = true
-                    manualError = null
-                    onCapturedSession(sess)
-                } else if (showMissingIfAbsent) {
-                    manualError = missingMsg
-                }
+            }.onFailure {
+                if (showMissingIfAbsent) manualError = missingMsg
             }
         } else {
             val sess = authManager.extractSessionFromWebView(targetUrl)
@@ -219,21 +253,29 @@ fun MusicLoginWebViewSheet(
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.databaseEnabled = true
-                        settings.userAgentString =
-                            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36"
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        // Keep the device's real Chromium version while stripping WebView tokens so Google login/2FA behaves like mobile Chrome
+                        settings.userAgentString = settings.userAgentString
+                            .replace("; wv", "")
+                            .replace(WEBVIEW_VERSION_TOKEN, "")
                         webChromeClient = object : WebChromeClient() {
                             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                 progress = newProgress
                             }
                         }
                         webViewClient = object : WebViewClient() {
-                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = false
+                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                                val u = request?.url ?: return true
+                                return !u.scheme.equals("https", ignoreCase = true)
+                            }
 
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                 super.onPageStarted(view, url, favicon)
-                                if (!captured && url != null && url.contains("music.youtube.com")) {
+                                if (!captured && !disposed && isYtmHost(url)) {
                                     CookieManager.getInstance().flush()
-                                    if (authManager.extractSessionFromWebView(url) != null) {
+                                    if (chooserDisplayed && url != null && authManager.extractSessionFromWebView(url) != null) {
                                         manualError = null
                                     }
                                 }
@@ -241,23 +283,61 @@ fun MusicLoginWebViewSheet(
 
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 super.onPageFinished(view, url)
-                                if (!captured && url != null && url.contains("music.youtube.com")) {
+                                if (captured || disposed || url == null) return
+                                if (!chooserDisplayed && isGoogleAccountHost(url)) {
+                                    chooserDisplayed = true
+                                    return
+                                }
+                                if (chooserDisplayed && isYtmHost(url)) {
                                     tryCaptureFromWebView(view, url, showMissingIfAbsent = false, allowRetry = true)
+                                }
+                            }
+
+                            override fun onReceivedError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                error: WebResourceError?,
+                            ) {
+                                super.onReceivedError(view, request, error)
+                                if (request?.isForMainFrame == true && !disposed) {
+                                    manualError = loadErrorMsg
+                                }
+                            }
+
+                            override fun onReceivedSslError(
+                                view: WebView?,
+                                handler: SslErrorHandler?,
+                                error: SslError?,
+                            ) {
+                                handler?.cancel()
+                                if (!disposed) {
+                                    manualError = sslErrorMsg
                                 }
                             }
 
                             override fun onRenderProcessGone(
                                 view: WebView?,
                                 detail: RenderProcessGoneDetail?,
-                            ): Boolean = true
+                            ): Boolean {
+                                webViewRef = null
+                                if (!disposed) {
+                                    manualError = loadErrorMsg
+                                }
+                                return true
+                            }
                         }
-                        loadUrl(YTM_LOGIN_URL)
+                        loadUrl(if (isAccountSwitch) YTM_SWITCH_ACCOUNT_URL else YTM_LOGIN_URL)
                         webViewRef = this
                     }
                 },
                 onRelease = { wv ->
-                    wv.stopLoading()
-                    wv.destroy()
+                    disposed = true
+                    webViewRef = null
+                    runCatching { CookieManager.getInstance().flush() }
+                    runCatching {
+                        wv.stopLoading()
+                        wv.destroy()
+                    }
                 },
             )
 

@@ -861,6 +861,10 @@
     <string name="music_refresh_session">Ganti / Segarkan Akun</string>
     <string name="music_auth_done_manual">Selesai / Gunakan Sesi</string>
     <string name="music_auth_manual_missing">Cookie login belum terdeteksi. Selesaikan login dulu lalu ketuk lagi.</string>
+    <string name="music_auth_ssl_error">Koneksi aman (SSL) tidak dapat diverifikasi. Login dibatalkan demi keamanan.</string>
+    <string name="music_auth_load_error">Halaman login gagal dimuat. Periksa koneksi lalu ketuk Muat ulang.</string>
+    <string name="music_session_expired">Sesi YouTube Music sudah kedaluwarsa. Silakan masuk kembali.</string>
+    <string name="music_sign_in_save_failed">Berhasil masuk untuk sesi ini, tapi gagal menyimpan login terenkripsi ke perangkat.</string>
     <string name="music_kind_song">Lagu</string>
     <string name="music_kind_video">Video</string>
     <string name="music_kind_album">Album</string>

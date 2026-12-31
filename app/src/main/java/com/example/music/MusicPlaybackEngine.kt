@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Mesin pemutar audio Media3 ExoPlayer 100% native adaptasi Aeri × BitChord: pembaca chunked HTTP Range 1 MiB khusus googlevideo.com biar anti 403/stall tengah lagu, auto-pause saat headset dicabut, hint MIME MediaItem, live telemetry decoder audio, Equalizer 5-band, BassBoost, LoudnessEnhancer, skip silence, crossfade equal-power, gapless preload, plus downloader offline tervalidasi Content-Length.
+ * Mesin pemutar audio Media3 ExoPlayer 100% native adaptasi Aeri × BitChord: pembaca chunked HTTP Range 1 MiB khusus googlevideo.com yang nggak nge-retry error fatal/interupsi, deteksi kode HTTP aman dari obfuscation R8, validasi HTTPS & MIME pas download offline biar file nggak ketimpa halaman HTML portal, auto-pause headset, EQ 5-band, crossfade equal-power, dan gapless preload.
  */
 
 import android.content.Context
@@ -204,16 +204,16 @@ class MusicPlaybackEngine(
         }
     }
 
+    @OptIn(UnstableApi::class)
     private fun extractHttpStatusCode(error: PlaybackException): Int? {
         var cur: Throwable? = error
         while (cur != null) {
-            val name = cur.javaClass.simpleName
-            val msg = cur.message.orEmpty()
-            if (name.contains("InvalidResponseCode", ignoreCase = true) || msg.contains("403")) {
-                val m = Regex("(?:Response code:|HTTP)\\s*(\\d{3})", RegexOption.IGNORE_CASE).find(msg)
-                if (m != null) return m.groupValues[1].toIntOrNull()
-                if (msg.contains("403")) return 403
+            if (cur is HttpDataSource.InvalidResponseCodeException) {
+                return cur.responseCode
             }
+            val msg = cur.message.orEmpty()
+            val m = Regex("(?:Response code:|HTTP)\\s*(\\d{3})", RegexOption.IGNORE_CASE).find(msg)
+            if (m != null) return m.groupValues[1].toIntOrNull()
             cur = cur.cause
         }
         return null
@@ -495,7 +495,10 @@ class MusicPlaybackEngine(
             isCrossfading = false
             next.volume = masterVolumeScale
             next.play()
-            old?.release()
+            runCatching {
+                old?.stop()
+                old?.release()
+            }
         }
         attachAudioFxIfNeeded(next.audioSessionId)
         return true
@@ -787,6 +790,7 @@ class MusicPlaybackEngine(
         tmp: File,
         headers: Map<String, String>,
     ) {
+        require(url.startsWith("https://", ignoreCase = true)) { "Only HTTPS downloads are allowed" }
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 30_000
@@ -798,6 +802,10 @@ class MusicPlaybackEngine(
         }
         try {
             if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
+            val ct = conn.contentType.orEmpty().lowercase(java.util.Locale.US)
+            if (ct.contains("text/html") || ct.contains("application/json")) {
+                error("Unexpected content type: $ct")
+            }
             val expectedLen = conn.contentLengthLong
             conn.inputStream.use { input ->
                 tmp.outputStream().use { output -> input.copyTo(output, bufferSize = 32 * 1024) }
@@ -818,6 +826,7 @@ class MusicPlaybackEngine(
         contentLengthHint: Long,
         useQueryRange: Boolean,
     ) {
+        require(url.startsWith("https://", ignoreCase = true)) { "Only HTTPS downloads are allowed" }
         val chunkSize = 1024L * 1024L
         var offset = 0L
         var total = contentLengthHint
@@ -855,6 +864,10 @@ class MusicPlaybackEngine(
                         continue
                     }
                     if (code !in listOf(200, 206)) error("HTTP $code")
+                    val ct = conn.contentType.orEmpty().lowercase(java.util.Locale.US)
+                    if (ct.contains("text/html") || ct.contains("application/json")) {
+                        error("Unexpected content type: $ct")
+                    }
                     val cr = conn.getHeaderField("Content-Range")
                     if (cr != null && total <= 0L) {
                         val slash = cr.indexOf('/')
@@ -1176,6 +1189,13 @@ private class ChunkedGoogleVideoDataSource(
             val read = try {
                 d.read(buffer, offset, length)
             } catch (t: Throwable) {
+                // Do not retry fatal HTTP rejections or cancelled/interrupted reads during seek/stop
+                if (t is java.io.InterruptedIOException ||
+                    Thread.currentThread().isInterrupted ||
+                    (t is HttpDataSource.InvalidResponseCodeException && t.responseCode in listOf(401, 403, 404, 410))
+                ) {
+                    throw t
+                }
                 // Retry the current chunk once at exact currentPosition if connection dropped mid-window
                 if (openNextChunk(retryOnce = false)) {
                     delegate?.read(buffer, offset, length) ?: throw t
