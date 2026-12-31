@@ -1742,8 +1742,8 @@ class InnerTubeClient {
             ?: audioConfig?.optDouble("perceptualLoudnessDb", Double.NaN)
                 ?.takeIf { !it.isNaN() && it.isFinite() }
             ?: return null
-        val target = audioConfig.optDouble("loudnessTargetLkfs", -14.0)
-            .takeIf { !it.isNaN() && it.isFinite() } ?: -14.0
+        val target = audioConfig?.optDouble("loudnessTargetLkfs", -14.0)
+            ?.takeIf { !it.isNaN() && it.isFinite() } ?: -14.0
         return (absolute - target).toFloat()
     }
 
