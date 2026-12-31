@@ -10,22 +10,46 @@ package com.example.music
  */
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 
 class MusicLibraryStore(private val filesDir: File) {
     private val libraryFile = File(filesDir, "music_library.json")
+    private val backupFile = File(filesDir, "music_library.json.bak")
+    // Semua save diserialisasi lewat mutex ini: ViewModel menembakkan save tanpa antrian,
+    // dan dua write bersamaan ke tmp yang sama bikin JSON korup / rename nyangkut setengah.
+    private val saveMutex = Mutex()
     val offlineDir = File(filesDir, "music_offline").apply { mkdirs() }
 
     suspend fun load(): MusicLibrarySnapshot = withContext(Dispatchers.IO) {
         if (!libraryFile.exists()) return@withContext MusicLibrarySnapshot()
+        val parsed = runCatching {
+            parseSnapshotJson(JSONObject(libraryFile.readText()), validateOfflineFiles = true)
+        }.getOrNull()
+        if (parsed != null) return@withContext parsed
+        // File utama korup: coba salinan .bak dari save terakhir yang sukses, JANGAN langsung
+        // kosongkan semuanya — save berikutnya bakal menimpa file korup dengan default dan
+        // liked/playlist hilang permanen (bug lama: getOrDefault(empty)).
+        val fromBackup = runCatching {
+            if (backupFile.exists()) {
+                parseSnapshotJson(JSONObject(backupFile.readText()), validateOfflineFiles = true)
+            } else null
+        }.getOrNull()
+        if (fromBackup != null) {
+            runCatching { backupFile.copyTo(libraryFile, overwrite = true) }
+            return@withContext fromBackup
+        }
+        // Kedua file tidak terbaca: arsipkan file korup sebagai bukti, jangan dibuang diam-diam.
         runCatching {
-            val root = JSONObject(libraryFile.readText())
-            parseSnapshotJson(root, validateOfflineFiles = true)
-        }.getOrDefault(MusicLibrarySnapshot())
+            libraryFile.copyTo(File(filesDir, "music_library.json.corrupt-${System.currentTimeMillis()}"), overwrite = false)
+        }
+        MusicLibrarySnapshot()
     }
 
     private fun parseSnapshotJson(root: JSONObject, validateOfflineFiles: Boolean): MusicLibrarySnapshot {
@@ -407,14 +431,30 @@ class MusicLibraryStore(private val filesDir: File) {
         }.getOrNull()
 
     suspend fun save(snapshot: MusicLibrarySnapshot) = withContext(Dispatchers.IO) {
-        runCatching {
-            val root = serializeSnapshotJson(snapshot, includeOfflinePaths = true)
-            val tmp = File(filesDir, "music_library.json.tmp")
-            tmp.writeText(root.toString())
-            if (libraryFile.exists()) libraryFile.delete()
-            if (!tmp.renameTo(libraryFile)) {
-                tmp.copyTo(libraryFile, overwrite = true)
-                tmp.delete()
+        // Serialized + atomik beneran: tulis ke tmp unik, fsync, rotasi file lama ke .bak,
+        // baru rename menimpa. Versi lama menghapus libraryFile DULU sebelum rename — crash
+        // di celah itu (atau save bersamaan) bikin seluruh library, liked, playlist, dan
+        // preferensi hilang tanpa jejak.
+        saveMutex.withLock {
+            runCatching {
+                val root = serializeSnapshotJson(snapshot, includeOfflinePaths = true)
+                val tmp = File(filesDir, "music_library.json.${System.nanoTime()}.tmp")
+                try {
+                    FileOutputStream(tmp).use { out ->
+                        out.write(root.toString().toByteArray(Charsets.UTF_8))
+                        out.flush()
+                        runCatching { out.fd.sync() }
+                    }
+                    if (libraryFile.exists()) {
+                        runCatching { libraryFile.copyTo(backupFile, overwrite = true) }
+                    }
+                    if (!tmp.renameTo(libraryFile)) {
+                        tmp.copyTo(libraryFile, overwrite = true)
+                        tmp.delete()
+                    }
+                } finally {
+                    runCatching { if (tmp.exists()) tmp.delete() }
+                }
             }
         }
     }

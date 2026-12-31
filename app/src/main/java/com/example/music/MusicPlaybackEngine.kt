@@ -132,6 +132,7 @@ class MusicPlaybackEngine(
             val contentLengthHint: Long,
             val mimeTypeHint: String?,
             val useQueryRange: Boolean,
+            val sourceClient: String = "",
         ) : LastLoadedSource
 
         data class Local(val uri: Uri) : LastLoadedSource
@@ -334,8 +335,10 @@ class MusicPlaybackEngine(
         val speakerBypass = pendingDisableLoudnessOnSpeaker && getOutputStatus().isBuiltInSpeaker
         runCatching {
             if (pendingNormalizeVolume && !speakerBypass && db != null && db.isFinite()) {
-                // YouTube reports negative loudnessDb for loud tracks; normalize gently around -14 dB target
-                val gainMb = ((-db - 1f).coerceIn(-6f, 6f) * 100f).roundToInt()
+                // Sama persis dengan BitChord loudnessGainMb: gainMb = -loudnessDb*100,
+                // dibatasi [-1500, +300] milibel (maks boost +3 dB, maks potong -15 dB).
+                // Formula lama (-db-1 clamp +-6 dB) nge-boost nyaris semua lagu sampai +6 dB.
+                val gainMb = (-db * 100f).roundToInt().coerceIn(-1500, 300)
                 le.setTargetGain(gainMb)
                 le.enabled = gainMb != 0
             } else {
@@ -430,6 +433,7 @@ class MusicPlaybackEngine(
                         source.contentLengthHint,
                         source.mimeTypeHint,
                         source.useQueryRange,
+                        source.sourceClient,
                     ),
                 )
             }
@@ -461,18 +465,19 @@ class MusicPlaybackEngine(
         contentLengthHint: Long = -1L,
         mimeTypeHint: String? = null,
         useQueryRange: Boolean = false,
+        sourceClient: String = "",
     ) {
         if (preloadedVideoId == videoId && preloadPlayer != null) return
         releasePreload()
         val p = buildExoPlayer(primary = false)
-        val source = buildHttpSource(url, userAgent, headers, contentLengthHint, mimeTypeHint, useQueryRange)
+        val source = buildHttpSource(url, userAgent, headers, contentLengthHint, mimeTypeHint, useQueryRange, sourceClient)
         p.volume = 0f
         p.setMediaSource(source)
         p.playWhenReady = false
         p.prepare()
         preloadPlayer = p
         preloadedVideoId = videoId
-        preloadedSource = LastLoadedSource.Remote(url, userAgent, headers, contentLengthHint, mimeTypeHint, useQueryRange)
+        preloadedSource = LastLoadedSource.Remote(url, userAgent, headers, contentLengthHint, mimeTypeHint, useQueryRange, sourceClient)
     }
 
     fun preloadLocal(videoId: String, uri: Uri) {
@@ -522,6 +527,9 @@ class MusicPlaybackEngine(
     private fun runEqualPowerCrossfade(outgoing: ExoPlayer, incoming: ExoPlayer, seconds: Int) {
         crossfadeJob?.cancel()
         isCrossfading = true
+        // Pemain lama melepas handle audio-focus: dua player sama-sama handle fokus
+        // bikin incoming yang baru play memicu outgoing kena transient loss di tengah fade.
+        runCatching { outgoing.setAudioAttributes(buildAudioAttributes(pendingSpatialAudio), false) }
         val durationMs = (seconds.coerceIn(1, 12) * 1000L)
         incoming.volume = 0f
         incoming.play()
@@ -555,6 +563,7 @@ class MusicPlaybackEngine(
         contentLengthHint: Long,
         mimeTypeHint: String?,
         useQueryRange: Boolean,
+        sourceClient: String = "",
     ): ProgressiveMediaSource {
         val mergedHeaders = LinkedHashMap<String, String>().apply {
             put("Accept", "*/*")
@@ -568,7 +577,7 @@ class MusicPlaybackEngine(
             .setReadTimeoutMs(20_000)
             .setDefaultRequestProperties(mergedHeaders)
         val dataSourceFactory = DataSource.Factory {
-            ChunkedGoogleVideoDataSource(httpFactory, contentLengthHint, useQueryRange)
+            ChunkedGoogleVideoDataSource(httpFactory, contentLengthHint, useQueryRange, sourceClient)
         }
         val extractorsFactory = DefaultExtractorsFactory()
             .setConstantBitrateSeekingEnabled(true)
@@ -593,11 +602,12 @@ class MusicPlaybackEngine(
         contentLengthHint: Long = -1L,
         mimeTypeHint: String? = null,
         useQueryRange: Boolean = false,
+        sourceClient: String = "",
     ) {
         val old = player
-        lastLoadedSource = LastLoadedSource.Remote(url, userAgent, headers, contentLengthHint, mimeTypeHint, useQueryRange)
+        lastLoadedSource = LastLoadedSource.Remote(url, userAgent, headers, contentLengthHint, mimeTypeHint, useQueryRange, sourceClient)
         fadePauseJob?.cancel()
-        val source = buildHttpSource(url, userAgent, headers, contentLengthHint, mimeTypeHint, useQueryRange)
+        val source = buildHttpSource(url, userAgent, headers, contentLengthHint, mimeTypeHint, useQueryRange, sourceClient)
         if (allowCrossfadeOnSkip && old != null && old.isPlaying && crossfadeDurationSec > 0) {
             val next = buildExoPlayer(primary = true)
             next.setMediaSource(source)
@@ -914,16 +924,40 @@ class MusicPlaybackEngine(
                         error("Unexpected content type: $ct")
                     }
                     val cr = conn.getHeaderField("Content-Range")
-                    if (cr != null && total <= 0L) {
-                        val slash = cr.indexOf('/')
-                        if (slash >= 0) {
-                            cr.substring(slash + 1).trim().toLongOrNull()?.let { total = it }
+                    if (cr != null) {
+                        // "bytes START-END/TOTAL": verifikasi body memang mulai di offset kita.
+                        val rangePart = cr.substringAfter(' ', "").substringBefore('/')
+                        val startPart = rangePart.substringBefore('-').trim().toLongOrNull()
+                        if (startPart != null && startPart != offset) {
+                            if (!queryMode && startPart == 0L) {
+                                // Server mengabaikan Range header: retry chunk ini via &range=
+                                queryMode = true
+                                continue
+                            }
+                            error("Content-Range mismatch: start=$startPart offset=$offset")
                         }
+                        if (total <= 0L) {
+                            cr.substringAfter('/').trim().toLongOrNull()?.let { total = it }
+                        }
+                    } else if (offset > 0L && code == 200) {
+                        // Range diabaikan, body mulai dari byte 0 — menulisnya di offset > 0
+                        // mengkorup file secara permanen (bug lama). Retry via query range;
+                        // kalau query mode juga kena 200 penuh, gagal bersih daripada korup.
+                        if (!queryMode) {
+                            queryMode = true
+                            continue
+                        }
+                        error("Server returned full body for ranged request at offset $offset")
                     }
+                    // Batasi tulisan per chunk sesuai requestedLen saat server menghormati range,
+                    // supaya body berlebih tidak menggeser offset chunk berikutnya.
+                    val chunkCap = if (code == 200 && cr == null) Long.MAX_VALUE else requestedLen
                     var readThisChunk = 0L
                     conn.inputStream.use { input ->
                         while (true) {
-                            val n = input.read(buf)
+                            val remainingCap = chunkCap - readThisChunk
+                            if (remainingCap <= 0L) break
+                            val n = input.read(buf, 0, minOf(buf.size.toLong(), remainingCap).toInt())
                             if (n <= 0) break
                             out.write(buf, 0, n)
                             readThisChunk += n
@@ -1036,6 +1070,7 @@ private class ChunkedGoogleVideoDataSource(
     private val httpFactory: DefaultHttpDataSource.Factory,
     private val contentLengthHint: Long,
     private val initialQueryRange: Boolean = false,
+    private val sourceClient: String = "",
 ) : DataSource {
     private val transferListeners = mutableListOf<TransferListener>()
     private var delegate: HttpDataSource? = null
@@ -1142,7 +1177,13 @@ private class ChunkedGoogleVideoDataSource(
         if (requestedEndExclusive != C.LENGTH_UNSET.toLong() && currentPosition >= requestedEndExclusive) {
             return false
         }
-        var targetLen = CHUNK_SIZE_BYTES
+        // BitChord rangeBytesFor: 1 MiB umum, 512 KiB khusus ANDROID_VR/TVHTML5_SIMPLY —
+        // server googlevideo buat klien TV/VR itu sensitif sama window range yang kegedean.
+        var targetLen = if (sourceClient in setOf("ANDROID_VR", "ANDROID_VR_LEGACY", "TVHTML5_SIMPLY")) {
+            SMALL_CHUNK_SIZE_BYTES
+        } else {
+            CHUNK_SIZE_BYTES
+        }
         if (knownTotalLength != C.LENGTH_UNSET.toLong()) {
             targetLen = minOf(targetLen, knownTotalLength - currentPosition)
         }
@@ -1315,6 +1356,7 @@ private class ChunkedGoogleVideoDataSource(
 
     private companion object {
         const val CHUNK_SIZE_BYTES = 1024L * 1024L // 1 MiB window
+        const val SMALL_CHUNK_SIZE_BYTES = 512L * 1024L // 512 KiB (ANDROID_VR / TVHTML5_SIMPLY)
     }
 }
 

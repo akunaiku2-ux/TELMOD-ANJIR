@@ -66,6 +66,16 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     private var preloadedStreamStats: Pair<String, StreamStats>? = null
     private var lastResolvedStream: Pair<String, ResolvedStream>? = null
     private var lastSkippedSegmentKey: String? = null
+    // Permutasi shuffle persisten (indeks antrean, jangkar di lagu berjalan) via MusicQueueMath:
+    // next/previous ngikutin urutan yang sama, bukan lempar dadu tiap skip kayak sebelumnya.
+    private var shuffleOrder: List<Int> = emptyList()
+    private var saveJob: Job? = null
+    // Token request monotonik: respons jaringan yang telat (home mood A datang setelah user
+    // pindah ke mood B, browse A selesai setelah B dibuka) dibuang, bukan menimpa layar baru.
+    private var homeReqToken = 0
+    private var exploreReqToken = 0
+    private var searchReqToken = 0
+    private var detailReqToken = 0
     private var lastServiceSyncMs = 0L
     private var lastSessionCapturedAtMs = 0L
 
@@ -786,7 +796,10 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         if (cur.localUri != null || st.sponsorSegments.isEmpty()) return
         val activeCats = st.library.sponsorBlockCategories
         val match = st.sponsorSegments.firstOrNull { seg ->
-            seg.category in activeCats && posMs >= seg.startMs && posMs < seg.endMs - 400L
+            // fitsDuration ala Aeri: segmen cuma di-skip kalau durasi cut komunitas cocok
+            // dengan lagu yang diputar (< 3 dtk), biar segmen dari upload lain tidak salah tempat.
+            seg.category in activeCats && seg.fitsDuration(st.durationMs) &&
+                posMs >= seg.startMs && posMs < seg.endMs - 400L
         } ?: return
         val segKey = "${cur.videoId}:${match.startMs}-${match.endMs}"
         if (segKey == lastSkippedSegmentKey) return
@@ -811,7 +824,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun maybePreloadAndCrossfade(posMs: Long, durMs: Long) {
         if (durMs <= 8000L) return
         val state = _state.value
-        if (state.shuffleEnabled || state.repeatMode == RepeatMode.ONE) return
+        if (state.repeatMode == RepeatMode.ONE) return
         val remaining = durMs - posMs
         val lib = state.library
         val nextIdx = peekNextIndex() ?: return
@@ -846,14 +859,36 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 }
                 recordHistoryAndPlayCount(nextTrack)
                 loadLyricsFor(nextTrack)
+                // Segmen SponsorBlock lagu berikutnya wajib dimuat ulang di jalur crossfade;
+                // dulu cuma jalur playTrackInternal yang memuat, jadi segmen lagu lama nyangkut.
+                loadSponsorSegmentsFor(nextTrack)
                 pushMediaServiceSnapshot(force = true)
             }
         }
     }
 
+    /** Urutan shuffle valid untuk antrean sekarang; dibuat ulang (jangkar lagu berjalan) bila basi. */
+    private fun ensureShuffleOrder(): List<Int> {
+        val q = _state.value.queue
+        val cur = _state.value.queueIndex
+        if (MusicQueueMath.isValidOrder(shuffleOrder, q.size, cur)) return shuffleOrder
+        shuffleOrder = MusicQueueMath.generateOrder(q.size, cur.coerceAtLeast(0), kotlin.random.Random.Default)
+        return shuffleOrder
+    }
+
+    private fun invalidateShuffleOrder() {
+        shuffleOrder = emptyList()
+    }
+
     private fun peekNextIndex(): Int? {
         val q = _state.value.queue
         if (q.size <= 1) return null
+        if (_state.value.shuffleEnabled) {
+            return MusicQueueMath.nextInOrder(
+                ensureShuffleOrder(), _state.value.queueIndex,
+                _state.value.repeatMode == RepeatMode.ALL,
+            )
+        }
         val nextIdx = _state.value.queueIndex + 1
         return when {
             nextIdx in q.indices -> nextIdx
@@ -901,6 +936,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 contentLengthHint = resolved.contentLengthBytes,
                 mimeTypeHint = resolved.mimeType.substringBefore(';').trim(),
                 useQueryRange = resolved.useQueryRange,
+                sourceClient = resolved.source,
             )
         }
     }
@@ -984,10 +1020,12 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun loadHome(moodParams: String? = null) {
+        val req = ++homeReqToken
         viewModelScope.launch {
             _state.update { it.copy(isLoadingHome = true, homeError = null, selectedMoodParams = moodParams) }
             runCatching { innerTube.fetchHome(moodParams) }
                 .onSuccess { res ->
+                    if (req != homeReqToken) return@onSuccess
                     _state.update {
                         it.copy(
                             isLoadingHome = false,
@@ -999,6 +1037,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     }
                 }
                 .onFailure { err ->
+                    if (req != homeReqToken) return@onFailure
                     _state.update {
                         it.copy(
                             isLoadingHome = false,
@@ -1031,10 +1070,12 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun loadExplore() {
+        val req = ++exploreReqToken
         viewModelScope.launch {
             _state.update { it.copy(isLoadingExplore = true, exploreError = null) }
             runCatching { innerTube.fetchExplore() }
                 .onSuccess { res ->
+                    if (req != exploreReqToken) return@onSuccess
                     _state.update {
                         it.copy(
                             isLoadingExplore = false,
@@ -1045,6 +1086,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     }
                 }
                 .onFailure { err ->
+                    if (req != exploreReqToken) return@onFailure
                     _state.update {
                         it.copy(
                             isLoadingExplore = false,
@@ -1093,13 +1135,20 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         suggestionsJob = viewModelScope.launch {
             delay(280L)
             val sug = runCatching { innerTube.fetchSearchSuggestions(query) }.getOrDefault(emptyList())
-            _state.update { it.copy(searchSuggestions = sug) }
+            // User bisa sudah submit / mengetik query lain selagi fetch jalan.
+            if (_state.value.searchQuery == query) {
+                _state.update { it.copy(searchSuggestions = sug) }
+            }
         }
     }
 
     fun submitSearch(query: String = _state.value.searchQuery, filter: MusicSearchFilter = _state.value.searchFilter) {
         val q = query.trim()
         if (q.isEmpty()) return
+        // Suggestions yang masih jalan wajib dibatalkan: sebelumnya respons telatnya
+        // mengisi ulang daftar suggestion yang sudah dibersihkan submitSearch.
+        suggestionsJob?.cancel()
+        val req = ++searchReqToken
         updateLibrary { lib ->
             lib.copy(searchHistory = (listOf(q) + lib.searchHistory.filterNot { it.equals(q, ignoreCase = true) }).take(20))
         }
@@ -1116,6 +1165,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { innerTube.search(q, filter) }
                 .onSuccess { res ->
+                    if (req != searchReqToken) return@onSuccess
                     _state.update {
                         it.copy(
                             isSearching = false,
@@ -1126,6 +1176,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     }
                 }
                 .onFailure { err ->
+                    if (req != searchReqToken) return@onFailure
                     _state.update {
                         it.copy(
                             isSearching = false,
@@ -1175,6 +1226,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             playTrack(item.track, startRadio = true)
             return
         }
+        val req = ++detailReqToken
         viewModelScope.launch {
             _state.update {
                 it.copy(
@@ -1191,9 +1243,11 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             }
             runCatching { innerTube.fetchBrowseDetail(item.id, item.kind) }
                 .onSuccess { detail ->
+                    if (req != detailReqToken) return@onSuccess
                     _state.update { it.copy(isLoadingDetail = false, activeDetail = detail, detailError = null) }
                 }
                 .onFailure { err ->
+                    if (req != detailReqToken) return@onFailure
                     _state.update {
                         it.copy(
                             isLoadingDetail = false,
@@ -1243,7 +1297,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                             it.copy(
                                 isLoadingMoreDetail = false,
                                 activeDetail = cur.copy(
-                                    tracks = (cur.tracks + nextPage.tracks).distinctBy { t -> t.videoId },
+                                    // Duplikat videoId dalam playlist user itu sah — jangan collapse.
+                                    tracks = cur.tracks + nextPage.tracks,
                                     continuation = nextPage.continuation,
                                 ),
                             )
@@ -1259,6 +1314,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun dismissDetail() {
+        detailReqToken++
         _state.update { it.copy(activeDetail = null, detailError = null, isLoadingDetail = false, isLoadingMoreDetail = false) }
     }
 
@@ -1268,6 +1324,11 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             else -> listOf(track)
         }
         val idx = nextQueue.indexOfFirst { it.videoId == track.videoId }.coerceAtLeast(0)
+        if (_state.value.shuffleEnabled) {
+            shuffleOrder = MusicQueueMath.generateOrder(nextQueue.size, idx, kotlin.random.Random.Default)
+        } else {
+            invalidateShuffleOrder()
+        }
         _state.update {
             it.copy(
                 queue = nextQueue,
@@ -1283,6 +1344,9 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun playQueueAt(index: Int, allowCrossfadeOnSkip: Boolean = false) {
         val q = _state.value.queue
         val track = q.getOrNull(index) ?: return
+        if (_state.value.shuffleEnabled) {
+            shuffleOrder = MusicQueueMath.generateOrder(q.size, index, kotlin.random.Random.Default)
+        }
         _state.update { it.copy(queueIndex = index, playbackError = null, isBotCheckError = false) }
         playTrackInternal(track, fetchRadioIfNeeded = false, allowCrossfadeOnSkip = allowCrossfadeOnSkip)
     }
@@ -1291,6 +1355,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         val current = _state.value.queue.toMutableList()
         val insertIdx = (_state.value.queueIndex + 1).coerceIn(0, current.size)
         current.add(insertIdx, track)
+        invalidateShuffleOrder()
         _state.update { it.copy(queue = current, snackMessage = app.getString(R.string.music_added_play_next)) }
     }
 
@@ -1299,6 +1364,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         val current = _state.value.queue.toMutableList()
         val insertIdx = (_state.value.queueIndex + 1).coerceIn(0, current.size)
         current.addAll(insertIdx, tracks)
+        invalidateShuffleOrder()
         _state.update {
             it.copy(
                 queue = current,
@@ -1310,6 +1376,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun addToQueue(track: MusicTrack) {
         val current = _state.value.queue.toMutableList()
         current.add(track)
+        invalidateShuffleOrder()
         _state.update { it.copy(queue = current, snackMessage = app.getString(R.string.music_added_queue)) }
     }
 
@@ -1318,6 +1385,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         if (index !in q.indices || index == _state.value.queueIndex) return
         q.removeAt(index)
         val newIdx = if (index < _state.value.queueIndex) _state.value.queueIndex - 1 else _state.value.queueIndex
+        invalidateShuffleOrder()
         _state.update { it.copy(queue = q, queueIndex = newIdx) }
     }
 
@@ -1333,6 +1401,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             fromIndex > curIdx && toIndex <= curIdx -> curIdx + 1
             else -> curIdx
         }
+        invalidateShuffleOrder()
         _state.update { it.copy(queue = q, queueIndex = newCurIdx) }
     }
 
@@ -1576,6 +1645,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                             contentLengthHint = stream.contentLengthBytes,
                             mimeTypeHint = stream.mimeType.substringBefore(';').trim(),
                             useQueryRange = stream.useQueryRange,
+                            sourceClient = stream.source,
                         )
                     }
                 }
@@ -1743,7 +1813,16 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         val q = _state.value.queue
         if (q.isEmpty()) return
         val nextIdx = if (_state.value.shuffleEnabled && q.size > 1) {
-            q.indices.filter { it != _state.value.queueIndex }.random()
+            // Ikuti permutasi yang sudah dibuat (bisa balik ke lagu sebelumnya); null = ujung
+            // urutan tanpa repeat ALL -> berhenti, jangan lempar dadu yang bisa ngulang lagu.
+            MusicQueueMath.nextInOrder(
+                ensureShuffleOrder(), _state.value.queueIndex,
+                _state.value.repeatMode == RepeatMode.ALL,
+            ) ?: run {
+                _state.update { it.copy(isPlaying = false) }
+                pushMediaServiceSnapshot(force = true)
+                return
+            }
         } else {
             val candidate = _state.value.queueIndex + 1
             if (candidate < q.size) candidate
@@ -1760,12 +1839,25 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         }
         val q = _state.value.queue
         if (q.isEmpty()) return
-        val prevIdx = (_state.value.queueIndex - 1).coerceAtLeast(0)
+        val prevIdx = if (_state.value.shuffleEnabled && q.size > 1) {
+            // Previous = lagu yang terakhir diputar dalam urutan shuffle, bukan index-1 mentah.
+            MusicQueueMath.previousInOrder(
+                ensureShuffleOrder(), _state.value.queueIndex,
+                _state.value.repeatMode == RepeatMode.ALL,
+            ) ?: _state.value.queueIndex
+        } else {
+            (_state.value.queueIndex - 1).coerceAtLeast(0)
+        }
         playQueueAt(prevIdx, allowCrossfadeOnSkip = true)
     }
 
     fun toggleShuffle() {
-        _state.update { it.copy(shuffleEnabled = !it.shuffleEnabled) }
+        val enabling = !_state.value.shuffleEnabled
+        if (enabling) {
+            val q = _state.value.queue
+            shuffleOrder = MusicQueueMath.generateOrder(q.size, _state.value.queueIndex.coerceAtLeast(0), kotlin.random.Random.Default)
+        }
+        _state.update { it.copy(shuffleEnabled = enabling) }
         pushMediaServiceSnapshot(force = true)
     }
 
@@ -2287,26 +2379,42 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         var remaining = minutes * 60_000L
         _state.update { it.copy(sleepTimerRemainingMs = remaining, sleepAtEndOfTrack = false) }
         sleepJob = viewModelScope.launch {
-            while (remaining > 5_000L) {
-                delay(1000L)
-                remaining -= 1000L
-                _state.update { it.copy(sleepTimerRemainingMs = remaining.coerceAtLeast(0L)) }
+            // Hitung dari elapsedRealtime (bukan kurang 1 dtk per tick): tick delay() meleset
+            // saat HP sibuk/sleep, dan timer lama tetap jalan waktu pause bikin lagu mati
+            // mendadak pas user lagi pause. Sekarang countdown hanya maju saat benar-benar playing.
+            var lastTickMs = android.os.SystemClock.elapsedRealtime()
+            var lastShownSec = -1L
+            while (isActive && remaining > 5_000L) {
+                delay(250L)
+                val nowMs = android.os.SystemClock.elapsedRealtime()
+                val deltaMs = (nowMs - lastTickMs).coerceAtLeast(0L)
+                lastTickMs = nowMs
+                if (_state.value.isPlaying || _state.value.isBuffering) {
+                    remaining -= deltaMs
+                }
+                val shownSec = remaining.coerceAtLeast(0L) / 1000L
+                if (shownSec != lastShownSec) {
+                    lastShownSec = shownSec
+                    _state.update { it.copy(sleepTimerRemainingMs = remaining.coerceAtLeast(0L)) }
+                }
             }
             // Smooth 5-second fade-out before pausing (BitChord-inspired)
             val fadeSteps = 20
             val stepMs = 250L
             for (step in fadeSteps downTo 1) {
-                if (remaining <= 0L) break
+                if (!isActive || remaining <= 0L) break
                 val scale = step.toFloat() / fadeSteps.toFloat()
                 engine.setVolumeScale(scale)
                 delay(stepMs)
                 remaining = (remaining - stepMs).coerceAtLeast(0L)
                 _state.update { it.copy(sleepTimerRemainingMs = remaining) }
             }
-            engine.pause()
-            engine.setVolumeScale(1.0f)
-            _state.update { it.copy(isPlaying = false, sleepTimerRemainingMs = 0L) }
-            pushMediaServiceSnapshot(force = true)
+            if (isActive) {
+                engine.pause()
+                engine.setVolumeScale(1.0f)
+                _state.update { it.copy(isPlaying = false, sleepTimerRemainingMs = 0L) }
+                pushMediaServiceSnapshot(force = true)
+            }
         }
     }
 
@@ -2337,7 +2445,16 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             viewModelScope.launch {
                 val ok = innerTube.setLikeStatus(track.videoId, willLike)
                 if (!ok) {
-                    updateLibrary { lib -> lib.copy(likedTracks = prevLiked, dislikedIds = prevDisliked) }
+                    // Rollback bedah, bukan restore snapshot utuh: toggle lain yang terjadi
+                    // selagi request terbang tidak boleh ikut terhapus.
+                    updateLibrary { lib ->
+                        lib.copy(
+                            likedTracks = if (willLike) lib.likedTracks.filterNot { it.videoId == track.videoId }
+                                else if (lib.likedTracks.none { it.videoId == track.videoId }) listOf(track) + lib.likedTracks
+                                else lib.likedTracks,
+                            dislikedIds = if (willLike && track.videoId in prevDisliked) lib.dislikedIds + track.videoId else lib.dislikedIds,
+                        )
+                    }
                     _state.update { it.copy(snackMessage = app.getString(R.string.music_like_sync_failed)) }
                     pushMediaServiceSnapshot(force = true)
                 }
@@ -2360,7 +2477,15 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             viewModelScope.launch {
                 val ok = innerTube.setDislikeStatus(track.videoId, willDislike)
                 if (!ok) {
-                    updateLibrary { lib -> lib.copy(likedTracks = prevLiked, dislikedIds = prevDisliked) }
+                    val wasLiked = prevLiked.any { it.videoId == track.videoId }
+                    updateLibrary { lib ->
+                        lib.copy(
+                            dislikedIds = if (willDislike) lib.dislikedIds - track.videoId else lib.dislikedIds + track.videoId,
+                            likedTracks = if (willDislike && wasLiked && lib.likedTracks.none { it.videoId == track.videoId }) {
+                                listOf(track) + lib.likedTracks
+                            } else lib.likedTracks,
+                        )
+                    }
                     _state.update { it.copy(snackMessage = app.getString(R.string.music_like_sync_failed)) }
                 }
             }
@@ -2841,7 +2966,13 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun updateLibrary(transform: (MusicLibrarySnapshot) -> MusicLibrarySnapshot) {
         val next = transform(_state.value.library)
         _state.update { it.copy(library = next) }
-        viewModelScope.launch { store.save(next) }
+        // Satu saveJob conflated: transform cepat beruntun (slider EQ per tick, spam like)
+        // cukup menyimpan snapshot TERAKHIR, bukan launch IO tak terbatas yang saling
+        // rebut file tmp dan bisa menulis state basi belakangan.
+        saveJob?.cancel()
+        saveJob = viewModelScope.launch(Dispatchers.IO) {
+            store.save(_state.value.library)
+        }
     }
 
     fun stopAndClearPlayback() {
@@ -2852,6 +2983,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         preloadJob?.cancel()
         sleepJob?.cancel()
         failedClientsByTrack.clear()
+        invalidateShuffleOrder()
         activeStreamSource = null
         lastResolvedStream = null
         preloadedStreamStats = null

@@ -122,8 +122,8 @@ class LyricsClient {
         for (provider in order) {
             val result = try {
                 when (provider) {
-                    LyricsProviderPref.UNISON -> if (hasVideoId) queryUnison(track.videoId) else null
-                    LyricsProviderPref.BETTER_LYRICS -> queryBetterLyrics(cleanTitle, cleanArtist)
+                    LyricsProviderPref.UNISON -> if (hasVideoId) queryUnison(track.videoId, durationSec) else null
+                    LyricsProviderPref.BETTER_LYRICS -> queryBetterLyrics(cleanTitle, cleanArtist, durationSec, track.album)
                     LyricsProviderPref.SIMP_MUSIC -> if (hasVideoId) querySimpMusic(track.videoId) else null
                     LyricsProviderPref.LRCLIB -> {
                         val exact = runCatching { queryLrcLibGet(cleanTitle, cleanArtist, durationSec) }.getOrNull()
@@ -337,9 +337,11 @@ class LyricsClient {
         return abs(candidateSec - expectedSec) <= MAX_DURATION_DELTA_SEC
     }
 
-    private fun queryUnison(videoId: String): LyricsResult? {
+    private fun queryUnison(videoId: String, durationSec: Int? = null): LyricsResult? {
         val vEnc = URLEncoder.encode(videoId, "UTF-8")
-        val body = httpGet("https://unison.betterlyrics.org/lyrics?v=$vEnc") ?: return null
+        // Aeri mengirim duration juga supaya server bisa menolak lirik buat versi lagu yang beda durasi.
+        val durParam = durationSec?.takeIf { it > 0 }?.let { "&duration=$it" }.orEmpty()
+        val body = httpGet("https://unison.betterlyrics.org/lyrics?v=$vEnc$durParam") ?: return null
         val root = JSONObject(body)
         if (!root.optBoolean("success", false)) return null
         val data = root.optJSONObject("data") ?: return null
@@ -360,13 +362,20 @@ class LyricsClient {
         }
     }
 
-    private fun queryBetterLyrics(title: String, artist: String): LyricsResult? {
+    private fun queryBetterLyrics(title: String, artist: String, durationSec: Int? = null, album: String? = null): LyricsResult? {
         if (title.isBlank() || artist.isBlank()) return null
         val tEnc = URLEncoder.encode(title, "UTF-8")
         val aEnc = URLEncoder.encode(artist, "UTF-8")
+        // Host asli extension (BitChord sama): api.betterlyrics.org baru dibalik Turnstile
+        // yang tidak bisa dijawab native client, jadi boidu.dev didahulukan.
+        // d=durasi detik + al=album bikin server tidak salah ngasih lirik versi live/radio-edit.
+        val extra = buildString {
+            durationSec?.takeIf { it > 0 }?.let { append("&d=$it") }
+            album?.takeIf { it.isNotBlank() }?.let { append("&al=${URLEncoder.encode(it, "UTF-8")}") }
+        }
         val endpoints = listOf(
-            "https://api.betterlyrics.org/getLyrics?a=$aEnc&s=$tEnc",
-            "https://lyrics-api.boidu.dev/getLyrics?s=$tEnc&a=$aEnc",
+            "https://lyrics-api.boidu.dev/getLyrics?s=$tEnc&a=$aEnc$extra",
+            "https://api.betterlyrics.org/getLyrics?a=$aEnc&s=$tEnc$extra",
         )
         for (url in endpoints) {
             val body = httpGet(url) ?: continue

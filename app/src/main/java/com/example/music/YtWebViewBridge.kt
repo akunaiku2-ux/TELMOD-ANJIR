@@ -63,7 +63,7 @@ data class CapturedAudioStream(
 class YtWebViewBridge(
     private val context: Context,
     private val webUserAgent: String =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val jsMutex = Mutex()
@@ -208,7 +208,7 @@ class YtWebViewBridge(
         val activeWebViewRef = AtomicReference<WebView?>(null)
         val finishedRef = AtomicBoolean(false)
         val mobileUa =
-            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36"
+            "Mozilla/5.0 (Linux; Android 15; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36"
 
         fun finish(note: String, ua: String) {
             if (!finishedRef.compareAndSet(false, true)) return
@@ -287,8 +287,9 @@ class YtWebViewBridge(
 
             @JavascriptInterface
             fun onAudioUrl(rawUrl: String?) {
-                if (!isGoogleVideoPlaybackUrl(rawUrl)) return
-                handleInterceptedUrl(rawUrl!!)
+                val url = rawUrl ?: return
+                if (!isGoogleVideoPlaybackUrl(url)) return
+                handleInterceptedUrl(url)
             }
 
             private fun handleInterceptedUrl(rawUrl: String) {

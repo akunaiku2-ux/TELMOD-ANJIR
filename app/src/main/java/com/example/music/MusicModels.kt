@@ -103,7 +103,15 @@ data class SponsorBlockSegment(
     val startMs: Long,
     val endMs: Long,
     val category: String,
-)
+    // Durasi cut video saat segmen ini ditandai komunitas; 0 = tidak diketahui.
+    // Segmen hanya boleh di-skip kalau durasi lagu yang diputar cocok (selisih < 3 dtk),
+    // sama persis kayak Aeri Segment.fits() biar segmen dari upload lain nggak salah posisi.
+    val videoDurationMs: Long = 0L,
+) {
+    fun fitsDuration(durationMs: Long): Boolean =
+        videoDurationMs <= 0L || durationMs <= 0L ||
+            kotlin.math.abs(videoDurationMs - durationMs) < 3_000L
+}
 
 enum class LyricsProviderPref(val displayName: String) {
     AUTO("Auto"),

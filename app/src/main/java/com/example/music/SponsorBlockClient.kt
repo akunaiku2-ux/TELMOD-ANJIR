@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Klien SponsorBlock Kotlin murni adaptasi gaya BitChord buat ngambil segmen sponsor, intro, outro, dan non-musik langsung dari sponsor.ajay.app dengan cache LRU terbatas 64 lagu biar pemutaran bebas basa-basi.
+ * Klien SponsorBlock Kotlin murni adaptasi Aeri buat ngambil segmen skip dari sponsor.ajay.app: privasi dijaga pakai endpoint hash-prefix SHA-256 4 digit hex persis kayak extension resminya, cuma actionType=skip yang diproses (segmen mute nggak bakal asal di-seek), tabrakan hash difilter balik pakai videoID asli, terus tiap segmen dicatet durasi cut-nya biar ntar bisa dicek cocok nggaknya sama lagu yang lagi diputar.
  */
 
 import android.util.LruCache
@@ -17,11 +17,13 @@ import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.security.MessageDigest
 
 object SponsorBlockClient {
     private val validVideoIdRegex = Regex("^[A-Za-z0-9_-]{6,20}$")
     private val cache = LruCache<String, List<SponsorBlockSegment>>(64)
     private const val MAX_RESPONSE_BYTES = 256 * 1024
+    private const val API_BASE = "https://sponsor.ajay.app/api/skipSegments"
 
     val DEFAULT_CATEGORIES = listOf("sponsor", "intro", "outro", "music_offtopic")
 
@@ -36,10 +38,16 @@ object SponsorBlockClient {
         val cacheKey = "$videoId|${sortedCats.joinToString(",")}"
         cache.get(cacheKey)?.let { return@withContext it }
 
+        // Privasi ala extension SponsorBlock resmi + Aeri: server cuma nerima 4 hex pertama
+        // dari SHA-256(videoId), lalu kita filter balik videoID-nya di sisi klien.
+        val hashHex = MessageDigest.getInstance("SHA-256")
+            .digest(videoId.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val prefix = hashHex.take(4)
         val catsJson = JSONArray().apply { sortedCats.forEach { put(it) } }.toString()
-        val url = "https://sponsor.ajay.app/api/skipSegments" +
-            "?videoID=${URLEncoder.encode(videoId, "UTF-8")}" +
-            "&categories=${URLEncoder.encode(catsJson, "UTF-8")}"
+        val url = "$API_BASE/$prefix" +
+            "?categories=${URLEncoder.encode(catsJson, "UTF-8")}" +
+            "&actionType=${URLEncoder.encode("skip", "UTF-8")}"
 
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
@@ -58,25 +66,7 @@ object SponsorBlockClient {
                 return@withContext emptyList()
             }
             val raw = readBoundedText(conn, MAX_RESPONSE_BYTES) ?: return@withContext emptyList()
-            val arr = JSONArray(raw)
-            val parsed = mutableListOf<SponsorBlockSegment>()
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val category = obj.optString("category").takeIf { it.isNotBlank() } ?: continue
-                val seg = obj.optJSONArray("segment") ?: continue
-                if (seg.length() < 2) continue
-                val startSec = seg.optDouble(0, -1.0)
-                val endSec = seg.optDouble(1, -1.0)
-                if (startSec < 0.0 || endSec <= startSec + 0.5) continue
-                parsed.add(
-                    SponsorBlockSegment(
-                        startMs = (startSec * 1000.0).toLong(),
-                        endMs = (endSec * 1000.0).toLong(),
-                        category = category,
-                    ),
-                )
-            }
-            val result = parsed.sortedBy { it.startMs }
+            val result = parseSkipSegments(raw, videoId)
             cache.put(cacheKey, result)
             result
         } catch (ce: CancellationException) {
@@ -86,6 +76,44 @@ object SponsorBlockClient {
         } finally {
             conn.disconnect()
         }
+    }
+
+    /**
+     * Parse respons skipSegments endpoint hash-prefix: array of video objects yang berbagi
+     * prefix hash sama. Cuma video dengan videoID yang diminta yang diproses (tabrakan prefix
+     * bisa ngasih video lain), dan cuma segmen actionType=skip.
+     */
+    internal fun parseSkipSegments(raw: String, videoId: String): List<SponsorBlockSegment> {
+        val root = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        val parsed = mutableListOf<SponsorBlockSegment>()
+        for (i in 0 until root.length()) {
+            val video = root.optJSONObject(i) ?: continue
+            if (video.optString("videoID") != videoId) continue
+            val segments = video.optJSONArray("segments") ?: continue
+            for (j in 0 until segments.length()) {
+                val obj = segments.optJSONObject(j) ?: continue
+                val actionType = obj.optString("actionType").takeIf { it.isNotBlank() }
+                // Respons tanpa actionType dianggap skip demi kompatibilitas server lama,
+                // tapi mute/full/poi_highlight HARUS dibuang: itu bukan buat di-seek.
+                if (actionType != null && !actionType.equals("skip", ignoreCase = true)) continue
+                val category = obj.optString("category").takeIf { it.isNotBlank() } ?: continue
+                val seg = obj.optJSONArray("segment") ?: continue
+                if (seg.length() < 2) continue
+                val startSec = seg.optDouble(0, -1.0)
+                val endSec = seg.optDouble(1, -1.0)
+                if (startSec < 0.0 || endSec <= startSec + 0.5) continue
+                val durationSec = obj.optDouble("videoDuration", -1.0)
+                parsed.add(
+                    SponsorBlockSegment(
+                        startMs = (startSec * 1000.0).toLong(),
+                        endMs = (endSec * 1000.0).toLong(),
+                        category = category,
+                        videoDurationMs = if (durationSec > 0.0) (durationSec * 1000.0).toLong() else 0L,
+                    ),
+                )
+            }
+        }
+        return parsed.sortedBy { it.startMs }
     }
 
     fun clearCache() {

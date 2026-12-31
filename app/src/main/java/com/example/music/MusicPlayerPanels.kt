@@ -95,6 +95,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -196,6 +197,14 @@ internal fun LyricsPane(
     val offsetMs = track?.let { state.library.lyricOffsets[it.videoId] } ?: 0L
     val effectivePosMs = (state.positionMs + offsetMs).coerceAtLeast(0L)
     val listState = rememberLazyListState()
+    // Aeri-style follow: geseran manual user mematikan auto-scroll supaya layar tidak
+    // melawan jari; follow nyala lagi saat user tap baris (seek) atau ganti lagu.
+    var followActive by remember(track?.videoId) { mutableStateOf(true) }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (scrolling) followActive = false
+        }
+    }
     val clipboard = LocalClipboardManager.current
     var showSyncBar by remember { mutableStateOf(false) }
     var copiedLyrics by remember(track?.videoId, state.lyrics.size, state.plainLyrics) { mutableStateOf(false) }
@@ -210,8 +219,8 @@ internal fun LyricsPane(
         if (idx >= 0) idx else 0
     }
 
-    LaunchedEffect(activeIdx, state.lyrics.size) {
-        if (state.lyrics.isNotEmpty() && activeIdx in state.lyrics.indices) {
+    LaunchedEffect(activeIdx, state.lyrics.size, followActive) {
+        if (followActive && !listState.isScrollInProgress && state.lyrics.isNotEmpty() && activeIdx in state.lyrics.indices) {
             val targetOffset = if (isFullscreen) 200 else 130
             runCatching { listState.animateScrollToItem(activeIdx, scrollOffset = -targetOffset) }
         }
@@ -325,6 +334,7 @@ internal fun LyricsPane(
                                     if (isActive) {
                                         onToggleFullscreen()
                                     } else {
+                                        followActive = true
                                         vm.seekTo((line.timeMs - offsetMs).coerceAtLeast(0L))
                                     }
                                 }

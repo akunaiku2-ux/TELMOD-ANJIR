@@ -9,7 +9,12 @@ package com.example.music
  * Klien pemutaran & katalog YouTube Music Kotlin murni adaptasi Aeri × BitChord: rotasi klien native dulu baru web dengan lazy playerCfg, cache stream singkat + preferredClientKey biar play ngebut, validasi skema HTTPS ketat, deteksi sesi kedaluwarsa lewat AccountMenuResult, sinkronisasi penuh multi-halaman untuk liked songs & playlist akun, plus mutasi dua arah (like/dislike, buat/ganti nama/hapus playlist, tambah/hapus lagu dengan setVideoId).
  */
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -74,7 +79,7 @@ sealed interface AccountMenuResult {
 class InnerTubeClient {
     private val baseUrl = "https://music.youtube.com/youtubei/v1"
     private val webUserAgent =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
     private val playerCipher = YtPlayerCipher(webUserAgent)
     @Volatile private var webViewBridge: YtWebViewBridge? = null
 
@@ -85,9 +90,15 @@ class InnerTubeClient {
 
     @Volatile var visitorData: String? = null
     @Volatile var authSession: MusicAuthSession? = null
-    @Volatile private var liveWebRemixVersion: String = "1.20250401.01.00"
-    @Volatile private var liveWebVersion: String = "2.20250401.01.00"
+    // Versi fallback mengikuti PlayerClient BitChord terkini; versi live tetap diambil
+    // dari config player asli (YtPlayerCipher/WebView harvest) tiap sesi jalan.
+    @Volatile private var liveWebRemixVersion: String = "1.20260707.12.00"
+    @Volatile private var liveWebVersion: String = "2.20260708.00.00"
     @Volatile private var preferredClientKey: String? = null
+    // Jok processor khusus resolve: timeout harvest WebView dibungkus di sini supaya
+    // coroutine yang dibatalkan pemanggil tidak meninggalkan lock WebView nyangkut.
+    private val processorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     private val streamCacheLock = Any()
     private val streamCache = object : LinkedHashMap<String, Pair<Long, ResolvedStream>>(24, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, ResolvedStream>>?): Boolean =
@@ -657,7 +668,9 @@ class InnerTubeClient {
                 ?: headerObj?.optJSONObject("foregroundThumbnail")?.bestThumbUrl()
             val tracks = mutableListOf<MusicTrack>()
             collectTracksFromResponsiveItems(json, tracks)
-            val deduped = tracks.distinctBy { it.videoId }.map { t ->
+            // Playlist USER bisa berisi video yang sama berkali-kali (mis. mix ulang);
+            // entri duplikat itu sah dan harus dipertahankan urutannya — jangan distinctBy videoId.
+            val deduped = tracks.map { t ->
                 if (t.thumbnailUrl.isNullOrBlank() && !thumb.isNullOrBlank()) t.copy(thumbnailUrl = thumb) else t
             }
             val parsedShelves = parseShelves(json).let { all ->
@@ -762,7 +775,7 @@ class InnerTubeClient {
         val tvCobaltUa =
             "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)"
         val mwebUa =
-            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36"
+            "Mozilla/5.0 (Linux; Android 15; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36"
 
         fun webRemixSpec(auth: Boolean) = PlayerClientSpec(
             endpoint = "$baseUrl/player?prettyPrint=false${currentApiKeyQuery()}",
@@ -782,7 +795,7 @@ class InnerTubeClient {
         fun mwebSpec(auth: Boolean) = PlayerClientSpec(
             endpoint = "https://m.youtube.com/youtubei/v1/player?prettyPrint=false${currentApiKeyQuery()}",
             clientName = "MWEB",
-            clientVersion = "2.20250401.01.00",
+            clientVersion = "2.20260708.00.00",
             androidSdkVersion = null,
             userAgent = mwebUa,
             clientIdHeader = "2",
@@ -812,7 +825,7 @@ class InnerTubeClient {
         fun tvSpec() = PlayerClientSpec(
             endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false${currentApiKeyQuery()}",
             clientName = "TVHTML5",
-            clientVersion = "7.20250923.13.00",
+            clientVersion = "7.20260707.07.00",
             androidSdkVersion = null,
             userAgent = tvCobaltUa,
             clientIdHeader = "7",
@@ -848,7 +861,7 @@ class InnerTubeClient {
         fun webEmbeddedSpec() = PlayerClientSpec(
             endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false${currentApiKeyQuery()}",
             clientName = "WEB_EMBEDDED_PLAYER",
-            clientVersion = "1.20250401.01.00",
+            clientVersion = "1.20260707.12.00",
             androidSdkVersion = null,
             userAgent = webUserAgent,
             clientIdHeader = "56",
@@ -864,9 +877,9 @@ class InnerTubeClient {
         val iosSpec = PlayerClientSpec(
             endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
             clientName = "IOS",
-            clientVersion = "20.10.4",
+            clientVersion = "21.29.1",
             androidSdkVersion = null,
-            userAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            userAgent = "com.google.ios.youtube/21.29.1 (iPhone16,2; U; CPU iOS 18_5 like Mac OS X;)",
             clientIdHeader = "5",
             deviceMake = "Apple",
             deviceModel = "iPhone16,2",
@@ -882,12 +895,12 @@ class InnerTubeClient {
         val androidSpec = PlayerClientSpec(
             endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
             clientName = "ANDROID",
-            clientVersion = "20.10.38",
-            androidSdkVersion = 34,
-            userAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 14; en_US) gzip",
+            clientVersion = "21.26.364",
+            androidSdkVersion = 35,
+            userAgent = "com.google.android.youtube/21.26.364 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002; Cronet/132.0.6834.79) gzip",
             clientIdHeader = "3",
             osName = "Android",
-            osVersion = "14",
+            osVersion = "15",
             sendAuth = false,
             sendOrigin = false,
             sendVisitorData = false,
@@ -953,12 +966,12 @@ class InnerTubeClient {
         val androidMusicSpec = PlayerClientSpec(
             endpoint = "$baseUrl/player?prettyPrint=false",
             clientName = "ANDROID_MUSIC",
-            clientVersion = "7.27.52",
-            androidSdkVersion = 34,
-            userAgent = "com.google.android.apps.youtube.music/7.27.52 (Linux; U; Android 14; en_US) gzip",
+            clientVersion = "8.39.42",
+            androidSdkVersion = 35,
+            userAgent = "com.google.android.apps.youtube.music/8.39.42 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002) gzip",
             clientIdHeader = "21",
             osName = "Android",
-            osVersion = "14",
+            osVersion = "15",
             sendAuth = false,
             sendOrigin = false,
             sendVisitorData = false,
@@ -1231,7 +1244,19 @@ class InnerTubeClient {
         // Native Android WebView BotGuard PoToken + direct non-SABR audio URL harvest fallback
         val bridge = webViewBridge
         if (bridge != null && "WEBVIEW_POT" !in excludeClients) {
-            val harvest = bridge.harvestTokenAndStream(videoId)
+            val harvest = try {
+                kotlinx.coroutines.withTimeoutOrNull(20_000L) {
+                    processorScope.async { bridge.harvestTokenAndStream(videoId) }.await()
+                }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                // Parent yang benar-benar membatalkan: teruskan cancellation-nya, jangan pura-pura sukses.
+                if (!kotlinx.coroutines.currentCoroutineContext().isActive) throw ce
+                attemptLog.add("WEBVIEW_POT: timeout (${ce.message ?: "timeout"})")
+                null
+            }
+            if (harvest == null) {
+                attemptLog.add("WEBVIEW_POT: harvest timeout 20s")
+            } else {
             syncVisitorData(harvest.visitorData)
             harvest.webRemixVersion?.takeIf { it.isNotBlank() }?.let { liveWebRemixVersion = it }
             harvest.webVersion?.takeIf { it.isNotBlank() }?.let { liveWebVersion = it }
@@ -1267,8 +1292,16 @@ class InnerTubeClient {
                         itag = cap.itag,
                     )
                 }
-                for (candidate in orderByQuality(mapped, quality).take(2)) {
-                    val probe = probeStreamReadable(candidate.url, candidate.userAgent, candidate.headers)
+                // Probe dua kandidat teratas secara paralel (BitChord StreamResolver memakai
+                // pola yang sama): probe sekuensial 3.5 dtk x2 bikin start lagu terasa lambat.
+                val probeResults = coroutineScope {
+                    orderByQuality(mapped, quality).take(2).map { candidate ->
+                        async(Dispatchers.IO) {
+                            candidate to probeStreamReadable(candidate.url, candidate.userAgent, candidate.headers)
+                        }
+                    }.awaitAll()
+                }
+                for ((candidate, probe) in probeResults) {
                     if (probe.status == ProbeStatus.OK) {
                         val modeTag = if (probe.usedQueryRange) "qrange" else "hrange"
                         attemptLog.add("WEBVIEW_POT: OK (${candidate.audioCodec ?: "audio"} ${candidate.bitrate / 1000}kbps $modeTag)")
@@ -1320,6 +1353,7 @@ class InnerTubeClient {
                     attemptClient(spec, freshPoToken)?.let { return@withContext it }
                 }
             }
+            } // if (harvest != null)
         }
 
         if (!directSourceStream && "watch_page" !in excludeClients) {
@@ -1396,11 +1430,11 @@ class InnerTubeClient {
         var sabrCount = 0
         val hasServerAbr = streamingData.has("serverAbrStreamingUrl")
 
-        val loudnessDb = playerJson.optJSONObject("playerConfig")
-            ?.optJSONObject("audioConfig")
-            ?.optDouble("loudnessDb", Double.NaN)
-            ?.takeIf { !it.isNaN() && it.isFinite() }
-            ?.toFloat()
+        // Loudness Db: jalur utama audioConfig.loudnessDb, fallback ke LKFS dari
+        // trackAbsoluteLoudnessLkfs/perceptualLoudnessDb dikurangi loudnessTargetLkfs
+        // (persis cara Aeri loudness() bekerja) supaya normalisasi tetap jalan
+        // walau playerConfig tidak membawa loudnessDb.
+        val loudnessDb = computeLoudnessDb(playerJson)
 
         fun extractCodec(mime: String): String? =
             Regex("""codecs="([^"]+)"""").find(mime)?.groupValues?.getOrNull(1)
@@ -1691,6 +1725,26 @@ class InnerTubeClient {
         return match.groupValues.getOrNull(1)
     }
 
+    /**
+     * Loudness relatif dalam dB dari player response: audioConfig.loudnessDb menang; kalau kosong
+     * pakai nilai absolut LKFS (trackAbsoluteLoudnessLkfs atau perceptualLoudnessDb) dikurangi
+     * loudnessTargetLkfs (default -14). Sama dengan Aeri `innertube::loudness()`.
+     */
+    internal fun computeLoudnessDb(playerJson: JSONObject): Float? {
+        val audioConfig = playerJson.optJSONObject("playerConfig")?.optJSONObject("audioConfig")
+        audioConfig?.optDouble("loudnessDb", Double.NaN)
+            ?.takeIf { !it.isNaN() && it.isFinite() }
+            ?.let { return it.toFloat() }
+        val absolute = audioConfig?.optDouble("trackAbsoluteLoudnessLkfs", Double.NaN)
+            ?.takeIf { !it.isNaN() && it.isFinite() }
+            ?: audioConfig?.optDouble("perceptualLoudnessDb", Double.NaN)
+                ?.takeIf { !it.isNaN() && it.isFinite() }
+            ?: return null
+        val target = audioConfig.optDouble("loudnessTargetLkfs", -14.0)
+            .takeIf { !it.isNaN() && it.isFinite() } ?: -14.0
+        return (absolute - target).toFloat()
+    }
+
     private fun orderByQuality(candidates: List<ResolvedStream>, quality: StreamingQuality): List<ResolvedStream> {
         if (candidates.isEmpty()) return emptyList()
         return when (quality) {
@@ -1853,6 +1907,8 @@ class InnerTubeClient {
             } else {
                 null
             }
+        } catch (e: java.io.IOException) {
+            null
         } finally {
             conn.disconnect()
         }
@@ -1935,6 +1991,11 @@ class InnerTubeClient {
                     ?: if (ct.contains("text/html")) "HTML error page (check network/proxy)" else null
                 HttpJsonResult(code = code, json = null, errorMessage = errMsg)
             }
+        } catch (e: java.io.IOException) {
+            // Jaringan putus/timeout di tengah request: kembalikan hasil gagal yang bersih.
+            // Dulu IOException lolos mentah dan bikin crash pemanggil yang tidak membungkus
+            // runCatching (mis. setLikeStatus dari ViewModel).
+            HttpJsonResult(code = 0, json = null, errorMessage = e.message ?: "network error")
         } finally {
             conn.disconnect()
         }

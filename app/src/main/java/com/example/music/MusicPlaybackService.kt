@@ -139,9 +139,12 @@ class MusicPlaybackService : Service() {
         }
     }
 
+    // Callback ini SENGAJA tidak meneruskan onRemoteAudioDevicesChanged: MusicViewModel
+    // sudah mendaftarkan AudioDeviceCallback sendiri buat refresh status output, jadi
+    // forward dari sini cuma bikin refreshAudioOutputStatus jalan dua kali tiap colok/cabut.
+    // Service hanya menangani auto-play Bluetooth yang butuh snapshot bridge.
     private val audioDeviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
-            MusicPlaybackBridge.delegate?.onRemoteAudioDevicesChanged()
             val snap = MusicPlaybackBridge.latestSnapshot ?: return
             if (!snap.autoPlayOnBluetooth || snap.isPlaying) return
             val hasBt = addedDevices.any { dev ->
@@ -158,9 +161,6 @@ class MusicPlaybackService : Service() {
             }
         }
 
-        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
-            MusicPlaybackBridge.delegate?.onRemoteAudioDevicesChanged()
-        }
     }
 
     override fun onCreate() {
