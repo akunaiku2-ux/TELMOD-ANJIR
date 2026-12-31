@@ -83,12 +83,12 @@ Setiap simbol: konstanta ID sesuai skema + builder/decoder + test serialize/deco
 
 ## Stage 5 — M-5: Pemulihan RANDOM_ID_DUPLICATE
 
-- [ ] Pada `RANDOM_ID_DUPLICATE`, engine mencari hasil di history channel
+- [x] Pada `RANDOM_ID_DUPLICATE`, engine mencari hasil di history channel
       (match nama tersimpan + ukuran + mime) dan men-commit intent
-- [ ] Kegagalan RPC biasa tidak lagi menandai intent `orphaned`;
+- [x] Kegagalan RPC biasa tidak lagi menandai intent `orphaned`;
       resume selalu memakai random_id yang sama untuk (job, part, channel)
-- [ ] `messages.forwardMessages` memakai pola persistensi yang sama
-- [ ] Test matcher + transisi state intent
+- [x] `messages.forwardMessages` memakai pola persistensi yang sama
+- [x] Test matcher + transisi state intent
 
 ## Stage 6 — M-6: Jalur media DC hidup
 

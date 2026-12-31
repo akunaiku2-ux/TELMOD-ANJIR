@@ -74,6 +74,10 @@ import vaultline.tl.CdnFileResult
 import vaultline.tl.CdnParts
 import vaultline.tl.TgDocumentInfo
 import vaultline.tl.UploadFileResult
+import vaultline.tl.PartMessageMatcher
+import vaultline.tl.TgMessageInfo
+import vaultline.tl.TlFunction
+import vaultline.model.UploadIntentPolicy
 import vaultline.transfer.ByteBudget
 import vaultline.transfer.JobStateMachine
 import vaultline.transfer.SliceBitmask
@@ -206,6 +210,158 @@ class TelegramDriveOps(
      * Fetches incremental updates for a Telegram channel using `updates.getChannelDifference`.
      * Callers receiving [ChannelDifferenceResult.TooLong] should rescan via `messages.getHistory`.
      */
+    private data class SentPart(val messageId: Int, val document: TgDocumentInfo?)
+
+    /**
+     * Stage 5 (M-5): send RPC guarded by a persisted upload intent. Marks the intent
+     * sent, invokes, and commits on success. On RANDOM_ID_DUPLICATE (a previous attempt
+     * landed but its response was lost) [recoverDuplicate] searches channel history and
+     * commits against the found message. Ordinary RPC failures rethrow WITHOUT
+     * orphaning the intent, so a resumed job reuses the same random_id for
+     * (job, part, channel) instead of producing a second copy of the part.
+     */
+    private suspend fun invokeWithIntentRecovery(
+        ownerKind: String,
+        ownerId: Long,
+        homeDc: Int,
+        function: TlFunction<ByteArray>,
+        intentRandomId: Long,
+        recoverDuplicate: suspend () -> TgMessageInfo?,
+    ): SentPart {
+        database.updateUploadIntentState(intentRandomId, state = UploadIntentPolicy.SENT)
+        val raw = try {
+            clientPool.invokeWithMigration(
+                ownerKind = ownerKind,
+                ownerId = ownerId,
+                homeDc = homeDc,
+                function = function,
+                methodFamily = "messages",
+                allowExportAuth = ownerKind == "user",
+            )
+        } catch (e: MtprotoRpcException) {
+            if (e.rpcMessage.contains("RANDOM_ID_DUPLICATE", ignoreCase = true)) {
+                val found = recoverDuplicate()
+                if (found != null) {
+                    database.updateUploadIntentState(
+                        intentRandomId,
+                        state = UploadIntentPolicy.COMMITTED,
+                        messageId = found.id,
+                    )
+                    logger.log("INFO", "Upload", "Recovered RANDOM_ID_DUPLICATE intent $intentRandomId as message ${found.id}")
+                    return SentPart(found.id, found.document)
+                }
+            }
+            // Intent stays SENT (resumable with the same random_id); never orphaned here.
+            throw e
+        }
+        val msgId = DriveTlDecoder.extractMessageIdsFromUpdates(raw).firstOrNull()
+            ?: DriveTlDecoder.extractMessages(raw).firstOrNull()?.id
+        if (msgId == null) {
+            val found = recoverDuplicate()
+            if (found != null) {
+                database.updateUploadIntentState(
+                    intentRandomId,
+                    state = UploadIntentPolicy.COMMITTED,
+                    messageId = found.id,
+                )
+                return SentPart(found.id, found.document)
+            }
+            // Intent stays SENT: resume re-sends with the same random_id; server-side
+            // duplicate detection + history search will recover the landed copy.
+            throw IllegalStateException(
+                "Telegram tidak mengembalikan ID pesan untuk intent $intentRandomId (intent tetap sent untuk resume)",
+            )
+        }
+        database.updateUploadIntentState(intentRandomId, state = UploadIntentPolicy.COMMITTED, messageId = msgId)
+        return SentPart(msgId, DriveTlDecoder.extractDocuments(raw).firstOrNull())
+    }
+
+    /** Searches channel history (newest first, up to 5 pages of 100) for the part document. */
+    private suspend fun findPartMessageInHistory(
+        homeDc: Int,
+        ownerKind: String,
+        ownerId: Long,
+        channelId: Long,
+        channelAccessHash: Long,
+        criteria: PartMessageMatcher.Criteria,
+    ): TgMessageInfo? {
+        val peer = InputPeer.Channel(channelId, channelAccessHash)
+        var offsetId = 0
+        repeat(5) {
+            val raw = clientPool.invokeWithMigration(
+                ownerKind = ownerKind,
+                ownerId = ownerId,
+                homeDc = homeDc,
+                function = ApiFunctions.messagesGetHistory(peer = peer, offsetId = offsetId, limit = 100),
+                methodFamily = "messages",
+                allowExportAuth = ownerKind == "user",
+            )
+            val messages = DriveTlDecoder.extractMessages(raw)
+            val foundId = PartMessageMatcher.findMessageId(messages, criteria)
+            if (foundId != null) return messages.firstOrNull { it.id == foundId }
+            if (messages.size < 100) return null
+            offsetId = messages.last().id
+        }
+        return null
+    }
+
+    /**
+     * Forwards a part message into the target channel under the same persisted-intent
+     * pattern as sendMedia (Stage 5, M-5): prepared -> sent -> committed, with
+     * RANDOM_ID_DUPLICATE recovery from channel history. Returns the landed message id.
+     */
+    suspend fun forwardPartMessage(
+        userId: Long,
+        homeDc: Int,
+        jobId: String,
+        partNo: Int,
+        fromChannelId: Long,
+        fromAccessHash: Long,
+        sourceMessageId: Int,
+        targetChannelId: Long,
+        targetAccessHash: Long,
+        criteria: PartMessageMatcher.Criteria,
+    ): Int {
+        val reusableIntent = database.loadReusableUploadIntent(jobId, partNo, targetChannelId)
+        val intentRandomId = reusableIntent?.randomId ?: rng.nextLong().let { if (it == 0L) 1L else it }
+        if (reusableIntent == null) {
+            database.saveUploadIntent(
+                UploadIntentRow(
+                    randomId = intentRandomId,
+                    jobId = jobId,
+                    partNo = partNo,
+                    channelId = targetChannelId,
+                    messageId = null,
+                    state = UploadIntentPolicy.PREPARED,
+                    createdAtMs = System.currentTimeMillis(),
+                ),
+            )
+        }
+        val sent = invokeWithIntentRecovery(
+            ownerKind = "user",
+            ownerId = userId,
+            homeDc = homeDc,
+            function = ApiFunctions.messagesForwardMessages(
+                fromPeer = InputPeer.Channel(fromChannelId, fromAccessHash),
+                ids = listOf(sourceMessageId),
+                randomIds = listOf(intentRandomId),
+                toPeer = InputPeer.Channel(targetChannelId, targetAccessHash),
+            ),
+            intentRandomId = intentRandomId,
+            recoverDuplicate = {
+                findPartMessageInHistory(
+                    homeDc = homeDc,
+                    ownerKind = "user",
+                    ownerId = userId,
+                    channelId = targetChannelId,
+                    channelAccessHash = targetAccessHash,
+                    criteria = criteria,
+                )
+            },
+        )
+        return sent.messageId
+    }
+
     suspend fun fetchChannelDifference(
         userId: Long,
         homeDc: Int,
@@ -818,7 +974,7 @@ class TelegramDriveOps(
                                     partNo = partNo,
                                     channelId = targetChannel.channelId,
                                     messageId = null,
-                                    state = "prepared",
+                                    state = UploadIntentPolicy.PREPARED,
                                     createdAtMs = System.currentTimeMillis(),
                                 ),
                             )
@@ -836,32 +992,37 @@ class TelegramDriveOps(
                         )
                         val sendOwnerKind = if (useBotId != null) "bot" else "user"
                         val sendOwnerId = useBotId ?: userId
-                        database.updateUploadIntentState(intentRandomId, state = "sent")
-                        val sendRaw = try {
-                            clientPool.invokeWithMigration(
+                        val sent = try {
+                            invokeWithIntentRecovery(
                                 ownerKind = sendOwnerKind,
                                 ownerId = sendOwnerId,
                                 homeDc = homeDc,
                                 function = sendFn,
-                                methodFamily = "messages",
-                                allowExportAuth = sendOwnerKind == "user",
+                                intentRandomId = intentRandomId,
+                                recoverDuplicate = {
+                                    findPartMessageInHistory(
+                                        homeDc = homeDc,
+                                        ownerKind = sendOwnerKind,
+                                        ownerId = sendOwnerId,
+                                        channelId = targetChannel.channelId,
+                                        channelAccessHash = channelAccessHash,
+                                        criteria = PartMessageMatcher.Criteria(
+                                            storedName = storedName,
+                                            sizeBytes = partLen,
+                                            mimeType = mime,
+                                        ),
+                                    )
+                                },
                             )
                         } catch (e: MtprotoRpcException) {
-                            database.updateUploadIntentState(intentRandomId, state = "orphaned")
                             if (useBotId != null) {
                                 logger.log("WARN", "Upload", "Bot $useBotId failed sendMedia for part $partNo (${e.rpcMessage}); clearing bot bitmask instead of finalizing under wrong identity")
                                 database.deleteUploadBitmask(job.id, partNo)
                             }
                             throw e
                         }
-                        val msgId = DriveTlDecoder.extractMessageIdsFromUpdates(sendRaw).firstOrNull()
-                            ?: DriveTlDecoder.extractMessages(sendRaw).firstOrNull()?.id
-                            ?: run {
-                                database.updateUploadIntentState(intentRandomId, state = "orphaned")
-                                throw IllegalStateException("Telegram tidak mengembalikan ID pesan setelah upload part $partNo")
-                            }
-                        database.updateUploadIntentState(intentRandomId, state = "committed", messageId = msgId)
-                        val doc = DriveTlDecoder.extractDocuments(sendRaw).firstOrNull()
+                        val msgId = sent.messageId
+                        val doc = sent.document
                         if (useBotId != null) {
                             database.incrementBotUploadCount(useBotId!!)
                         }
