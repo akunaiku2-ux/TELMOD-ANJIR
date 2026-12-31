@@ -410,3 +410,41 @@ BitChord kini memakai library InnerTubeX; library itu dan kode pemintanya berlis
 - Run `53024180248` (debug + semua unit test): **PASS** — 37 test musik hijau, `:app:assembleDebug` + verifikasi tanda tangan hijau.
 - Run `53024746544` (release + semua unit test + `create_release=true`): **PASS** — `:app:assembleRelease` (R8) ditandatangani keystore GitHub Secrets (tanpa peringatan kunci sementara), GitHub Release **v1.0.10** terbit publik menarget `112d113`: `Vaultline-v1.0.10-release.apk` (10.993.787 byte) + file `.sha256`.
 - Verifikasi akhir tetap di perangkat pengguna: setelah instal v1.0.10 dan memutar lagu yang sama, baris diagnostik yang sehat adalah `VISIONOS_LEGACY[guest]: OK (...)` (audio langsung penuh) atau, sebagai jaring terakhir, `IOS_PRODUCER[guest]: OK (... kbps qrange/hrange)` dengan itag 18. Sandbox tidak bisa menjangkau youtubei/googlevideo (allowlist jaringan), jadi klaim playback perangkat tidak dibuat dari sini.
+
+
+---
+
+## Bagian J — Audit ketujuh: lirik tidak bergerak, karaoke patah-patah, tidak realtime (v1.0.11)
+
+Pengguna melaporkan v1.0.10: playback sangat baik & stabil, tetapi lirik (1) kadang tidak bergerak sama sekali, (2) karaoke patah-patah/tidak mulus, (3) saat panel lirik dibuka posisinya tidak di lagu yang sedang berbunyi. Audit total rantai lirik: ticker posisi `MusicViewModel` → state `positionMs` → `LyricsPane` (scroll, follow, karaoke kata & baris) → parser `LyricsClient`/`parseYtTimedLyrics`, dibandingkan dengan renderer Aeri (`src/ui/karaoke.rs`, port Better Lyrics).
+
+### Akar masalah (terbukti di kode)
+
+| # | Bug | Mekanisme |
+|---|---|---|
+| 1 | **Follow mematikan dirinya sendiri** | Deteksi "user sedang scroll" memakai `snapshotFlow { isScrollInProgress }`. Scroll terprogram (`animateScrollToItem`) juga menaikkan flag itu, sehingga detik pertama auto-scroll berjalan, `followActive` langsung false dan effect membatalkan scroll-nya; follow tetap mati sampai user tap baris. Ini persis gejala "lirik tidak bergerak" |
+| 2 | **Panel selalu mulai dari baris 0** | `LazyListState()` tanpa index awal; membuka lirik di tengah lagu tidak pernah lompat ke baris aktif, dan animasi dari baris 0 ke baris 40 terasa tidak realtime |
+| 3 | **Jam posisi terlalu kasar untuk karaoke** | Ticker ViewModel 350ms, atau 80ms (≈12fps) hanya bila karaoke aktif. Warna kata/sweep baris berubah diskrit per tick, dan sweep baris mengejar target dengan tween 110ms yang selalu tertinggal — patah-patah |
+| 4 | Offset scroll salah satuan | `animateScrollToItem(..., scrollOffset = -130)` mengirim 130 *piksel* padahal maksudnya 130dp |
+| 5 | Seek saat pause tidak terlihat | State posisi hanya diperbarui ticker saat playing; efek frame lama tidak menyelaraskan ulang saat pause→seek, highlight baris basi sampai lagu diputar lagi |
+
+### Adaptasi pola Aeri (`src/ui/karaoke.rs`) ke Compose
+
+- **Jam frame kontinu**: di `LyricsPane`, posisi mentah diekstrapolasi per frame (`withFrameMillis`) dari anchor tick terakhir dengan kecepatan FX (0.78x–1.28x dihormati), anchor diselaraskan ulang tiap tick baru. Progres kata & sweep baris kini 60fps, bukan 12fps. `derivedStateOf` menjaga pane hanya recompose saat nomor baris aktif berubah, dan hanya baris aktif yang membaca jam frame.
+- **Lead ala Aeri/Better Lyrics**: highlight kata dimajukan 150ms (word-synced), sweep baris 115ms (line-synced) agar penyalaan terasa tepat saat kata terdengar.
+- **Scroll: lompat + tenang**: listState lahir di baris aktif (`firstVisibleItemIndex`); target jauh (pertama tampil/seek jauh) dilompat langsung dengan `scrollToItem`, tetangga dekat dianimasikan — meniru prinsip Aeri "view jumps, lines ease".
+- **Follow hanya oleh jari**: deteksi reader-scroll kini `interactionSource.interactions` + `DragInteraction.Start` — scroll terprogram tidak lagi mematikan follow. Tap baris tetap menyalakan follow + seek.
+- **Ticker 80ms setiap tab lirik terbuka** (tanpa syarat karaoke), plus sinkronisasi jam frame khusus pause agar seek saat pause langsung terlihat.
+- Parser lirik (LRC enhanced per-kata, KRC, TTML per-span, YTM timed per-baris) diaudit dan **tidak berubah** — `endMs`/kata per provider sudah benar; lirik *plain* (tanpa timing) tetap tidak bisa di-follow per waktu dan memang hanya tampil statis.
+
+### Unit test baru
+
+- `AuditSeventhPassTest` (3 test) — `activeLyricIndex` di tepi sebelum baris pertama, sesudah terakhir, tepat di awal baris, dan start duplikat.
+- Total test musik: **40** (37 audit sebelumnya + 3 audit ketujuh).
+
+### Verifikasi CI audit ketujuh
+
+- Run `53027256449` gagal compile di parameter konstruktor `LazyListState` (`initialFirstVisibleItemIndex` bukan nama parameter konstruktor) dan `53502756254`/lanjutan `53027534795` menyisakan satu error (`InteractionSource` perlu `.interactions`) — keduanya diperbaiki dari log diagnostik CI (`ci-diagnostics`): `c4d8c3a`, `9c53a26`.
+- Run `53027757654` (debug + semua unit test): **PASS** — compile, 40 test musik hijau, `:app:assembleDebug` + verifikasi tanda tangan hijau.
+- Run `53028285729` (release + semua unit test + `create_release=true`): **PASS** — `:app:assembleRelease` (R8) ditandatangani keystore GitHub Secrets, GitHub Release **v1.0.11** terbit publik menarget `9c53a26`.
+- Kelulusan rasa gerak (60fps di layar, blur baris nonaktif) tetap verifikasi perangkat: botol di Blur lirik nonaktif adalah render-effect per item yang paling berat di HP kelas bawah bila frame-time masih terasa patah pada perangkat pengguna.
