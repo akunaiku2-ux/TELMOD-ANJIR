@@ -92,6 +92,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -452,6 +453,7 @@ fun EncryptionWizardScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val ioScope = rememberCoroutineScope()
     var label by remember { mutableStateOf("") }
     var hint by remember { mutableStateOf("") }
@@ -474,7 +476,7 @@ fun EncryptionWizardScreen(
                     }.isSuccess
                 }
                 val msg = if (ok) R.string.msg_saved else R.string.msg_backup_save_failed
-                Toast.makeText(context, context.getString(msg), Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, resources.getString(msg), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -690,6 +692,7 @@ fun AddDownloadDialog(
     ) -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val onCellular = remember { isOnCellularNetwork(context) }
     val startsOnBt = !initialMagnet.isNullOrBlank() || initialTorrentBytes != null
     var tabIndex by remember { mutableIntStateOf(if (startsOnBt) 1 else 0) }
@@ -724,13 +727,13 @@ fun AddDownloadDialog(
                 }
                 result.onSuccess { bytes ->
                     if (bytes == null) {
-                        Toast.makeText(context, context.getString(R.string.msg_file_too_large, 16), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, resources.getString(R.string.msg_file_too_large, 16), Toast.LENGTH_SHORT).show()
                     } else if (bytes.isNotEmpty()) {
                         pickedTorrentBytes = bytes
                         pickedTorrentName = uri.lastPathSegment?.substringAfterLast('/') ?: "selected.torrent"
                     }
                 }.onFailure { err ->
-                    Toast.makeText(context, "${context.getString(R.string.error_generic_prefix)} ${err.message.orEmpty()}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "${resources.getString(R.string.error_generic_prefix)} ${err.message.orEmpty()}", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -1202,6 +1205,7 @@ fun EncryptedConfigCard(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val ioScope = rememberCoroutineScope()
     var passphrase by remember { mutableStateOf("") }
     var includeProxies by remember { mutableStateOf(true) }
@@ -1222,7 +1226,7 @@ fun EncryptedConfigCard(
                     }.isSuccess
                 }
                 val msg = if (ok) R.string.config_exported_ok else R.string.msg_backup_save_failed
-                Toast.makeText(context, context.getString(msg), Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, resources.getString(msg), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -1243,13 +1247,13 @@ fun EncryptedConfigCard(
                 }
                 result.onSuccess { blob ->
                     if (blob == null) {
-                        Toast.makeText(context, context.getString(R.string.msg_file_too_large, 8), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, resources.getString(R.string.msg_file_too_large, 8), Toast.LENGTH_SHORT).show()
                     } else if (blob.isNotEmpty()) {
                         onImportConfig(blob, pwChars)
                         passphrase = ""
                     }
                 }.onFailure { err ->
-                    Toast.makeText(context, "${context.getString(R.string.error_generic_prefix)} ${err.message.orEmpty()}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "${resources.getString(R.string.error_generic_prefix)} ${err.message.orEmpty()}", Toast.LENGTH_SHORT).show()
                 }
             }
         }

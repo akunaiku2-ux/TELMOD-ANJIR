@@ -631,6 +631,7 @@ private fun VaultlineRoot(
 
     val shareHashCopiedMsg = stringResource(R.string.shares_hash_copied_notice)
     val localizedContext = LocalContext.current
+    val localizedResources = LocalResources.current
 
     LaunchedEffect(Unit) {
         vm.effects.collect { effect ->
@@ -638,18 +639,18 @@ private fun VaultlineRoot(
                 is UiEffect.Message -> snackbarHostState.showSnackbar(effect.text)
                 is UiEffect.MessageRes -> {
                     val text = if (effect.args.isEmpty()) {
-                        localizedContext.getString(effect.resId)
+                        localizedResources.getString(effect.resId)
                     } else {
-                        localizedContext.getString(effect.resId, *effect.args.toTypedArray())
+                        localizedResources.getString(effect.resId, *effect.args.toTypedArray())
                     }
                     snackbarHostState.showSnackbar(text)
                 }
                 is UiEffect.Error -> snackbarHostState.showSnackbar("$errorPrefix ${effect.text}")
                 is UiEffect.ErrorRes -> {
                     val text = if (effect.args.isEmpty()) {
-                        localizedContext.getString(effect.resId)
+                        localizedResources.getString(effect.resId)
                     } else {
-                        localizedContext.getString(effect.resId, *effect.args.toTypedArray())
+                        localizedResources.getString(effect.resId, *effect.args.toTypedArray())
                     }
                     snackbarHostState.showSnackbar("$errorPrefix $text")
                 }
@@ -659,9 +660,9 @@ private fun VaultlineRoot(
                         vaultline.model.ImportVerdict.PASSED_WITH_WARNINGS -> R.string.verdict_warnings
                         vaultline.model.ImportVerdict.FAILED -> R.string.verdict_failed
                     }
-                    val verdictText = localizedContext.getString(verdictRes)
+                    val verdictText = localizedResources.getString(verdictRes)
                     snackbarHostState.showSnackbar(
-                        localizedContext.getString(R.string.msg_import_verdict, verdictText, effect.filesImported),
+                        localizedResources.getString(R.string.msg_import_verdict, verdictText, effect.filesImported),
                     )
                 }
                 is UiEffect.PreviewFeedback -> {

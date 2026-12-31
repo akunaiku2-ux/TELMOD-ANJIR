@@ -2685,11 +2685,11 @@ class InnerTubeClient {
     private fun JSONObject.runsText(): String {
         val runs = optJSONArray("runs")
         if (runs != null) {
-            return buildString {
-                for (i in 0 until runs.length()) {
-                    append(runs.optJSONObject(i)?.optString("text").orEmpty())
-                }
+            val sb = StringBuilder()
+            for (i in 0 until runs.length()) {
+                sb.append(runs.optJSONObject(i)?.optString("text").orEmpty())
             }
+            return sb.toString()
         }
         return optString("simpleText")
     }

@@ -83,6 +83,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -117,6 +118,7 @@ fun MusicScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
 
     var playlistBatchTarget by remember { mutableStateOf<List<MusicTrack>?>(null) }
@@ -142,7 +144,7 @@ fun MusicScreen(
                     ?.substringAfterLast('/')
                     ?.substringBeforeLast('.')
                     ?.takeIf { it.isNotBlank() }
-                    ?: context.getString(R.string.music_playlists)
+                    ?: resources.getString(R.string.music_playlists)
                 vm.importPlaylistRaw(content, fallbackName)
             } else {
                 vm.notifySnack(R.string.music_playlist_import_failed)
