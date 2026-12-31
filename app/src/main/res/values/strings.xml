@@ -906,7 +906,7 @@
     <string name="music_error_search">Search failed</string>
     <string name="music_error_detail">Failed to load details</string>
     <string name="music_error_playback">Playback error</string>
-    <string name="music_error_library_save">Couldn't save the music library. Check available storage and try again.</string>
+    <string name="music_error_library_save">Unable to save the music library. Check available storage and try again.</string>
     <string name="music_search_history">Recent searches</string>
     <string name="music_search_clear_history">Clear history</string>
     <string name="music_search_empty">No matching results found.</string>
