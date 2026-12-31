@@ -41,7 +41,7 @@ class TlParserTest {
         assertTrue(byName.getValue("messages.getHistory").isFunction)
 
         val sendCode = byName.getValue("auth.sendCode")
-        assertEquals(0xa677244f, sendCode.id)
+        assertEquals(0xa677244f.toInt(), sendCode.id)
         assertEquals(listOf("phone_number", "api_id", "api_hash", "settings"), sendCode.params.map { it.name })
         assertEquals("auth.SentCode", sendCode.resultType)
 

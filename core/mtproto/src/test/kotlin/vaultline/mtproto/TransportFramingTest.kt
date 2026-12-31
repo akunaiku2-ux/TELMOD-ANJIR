@@ -173,11 +173,14 @@ class TransportFramingTest {
         val header = transport.createInitHeader()
         val ddTail = decryptHeaderTail(header, ddSecret.copyOfRange(1, 17))
         assertArrayEquals(byteArrayOf(0xDD.toByte(), 0xDD.toByte(), 0xDD.toByte(), 0xDD.toByte()), ddTail.copyOfRange(0, 4))
-        // Mirror memakai 16 byte setelah prefix dd.
-        val payload = ByteArray(40)
-        val raw = ByteArray(4 + 40) { 0x55 }
-        raw[0] = 40; raw[1] = 0; raw[2] = 0; raw[3] = 0
-        val wire = mirrorEncrypt(header, ddSecret.copyOfRange(1, 17), raw)
+        // Mirror memakai 16 byte setelah prefix dd. Packet padded: payload
+        // 40 byte + pad 6 -> (46-24)%16 == 6 trailer dibuang penerima.
+        val payload = ByteArray(40) { (it + 1).toByte() }
+        val raw = payload + ByteArray(6) { 0xAB.toByte() }
+        val framed = ByteArray(4 + raw.size)
+        framed[0] = raw.size.toByte(); framed[1] = 0; framed[2] = 0; framed[3] = 0
+        System.arraycopy(raw, 0, framed, 4, raw.size)
+        val wire = mirrorEncrypt(header, ddSecret.copyOfRange(1, 17), framed)
         val frames = transport.feed(wire)
         assertEquals(1, frames.size)
         assertArrayEquals(payload, (frames[0] as TransportFrame.Payload).bytes)
