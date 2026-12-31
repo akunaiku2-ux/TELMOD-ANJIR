@@ -37,7 +37,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.UUID
 
@@ -2738,7 +2740,15 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                             st.copy(
                                 activeDetail = st.activeDetail?.let { d ->
                                     if (innerTube.normalizePlaylistId(d.browseId) == norm) {
-                                        d.copy(tracks = d.tracks.filterNot { it.videoId == videoId })
+                                        // Hapus SATU entri yang baru dibuang di server (cocokkan
+                                        // setVideoId bila ada) — salinan lain dari video yang sama
+                                        // di playlist tetap sah dan jangan ikut hilang dari UI.
+                                        val mutable = d.tracks.toMutableList()
+                                        val removeIdx = mutable.indexOfFirst {
+                                            it.videoId == videoId && (setVideoId == null || it.setVideoId == setVideoId)
+                                        }
+                                        if (removeIdx >= 0) mutable.removeAt(removeIdx)
+                                        d.copy(tracks = mutable)
                                     } else {
                                         d
                                     }
@@ -2755,7 +2765,15 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         }
         updateLibrary { lib ->
             val updated = lib.playlists.map { p ->
-                if (p.id == playlistId) p.copy(tracks = p.tracks.filterNot { it.videoId == videoId }) else p
+                if (p.id != playlistId) {
+                    p
+                } else {
+                    // Satu entri saja yang dibuang (playlist hasil impor bisa berisi duplikat sah).
+                    val mutable = p.tracks.toMutableList()
+                    val removeIdx = mutable.indexOfFirst { it.videoId == videoId }
+                    if (removeIdx >= 0) mutable.removeAt(removeIdx)
+                    p.copy(tracks = mutable)
+                }
             }
             lib.copy(playlists = updated)
         }
@@ -3019,6 +3037,14 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        // Flush save terakhir secara sinkron terbatas: scope mati begitu clear, dan
+        // saveJob conflated yang belum sempat jalan bakal hilang begitu saja.
+        saveJob?.cancel()
+        runCatching {
+            runBlocking {
+                withTimeoutOrNull(2_000L) { store.save(_state.value.library) }
+            }
+        }
         if (networkCallbackRegistered) {
             runCatching { connectivityManager?.unregisterNetworkCallback(networkCallback) }
             networkCallbackRegistered = false
