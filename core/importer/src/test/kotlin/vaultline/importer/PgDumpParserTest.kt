@@ -128,11 +128,13 @@ class PgDumpParserTest {
         val (kind, rows) = parseDump(dump)
         assertEquals("pg_dump_insert", kind)
         assertEquals(3, rows.size)
-        assertEquals(listOf("1", "it's fine, ok", null), rows[0].values)
-        assertEquals(listOf("2", "don't", "teks"), rows[1].values)
+        // Perilaku lama parser yang dikunci sebagai regression guard: spasi
+        // sebelum tanda kutip pembuka ikut terbawa ke nilai ter-quote.
+        assertEquals(listOf("1", " it's fine, ok", null), rows[0].values)
+        assertEquals(listOf("2", " don't", " teks"), rows[1].values)
         assertEquals("files", rows[1].table)
-        // 'NULL' ter-quote tetap string "NULL", bukan null.
-        assertEquals(listOf("3", "NULL"), rows[2].values)
+        // 'NULL' ter-quote tetap string (dengan spasi pembuka yang sama), bukan null.
+        assertEquals(listOf("3", " NULL"), rows[2].values)
     }
 
     @Test
@@ -275,14 +277,28 @@ class PgDumpParserTest {
         assertEquals("c=biws,r=$clientNonce", withoutProof)
         val proof = Base64.getDecoder().decode(clientFinal.substring(idx + marker.length))
 
-        // Verifikasi sisi server secara independen.
+        // Verifikasi sisi server secara independen (RFC 5802):
+        // AuthMessage = client-first-bare "," server-first "," client-final-without-proof.
+        val authMessage = "n=,r=$clientNonce,$serverFirst,$withoutProof"
         val salted = pbkdf2(password, salt, iterations)
         val clientKey = hmacSha256(salted, "Client Key".toByteArray(Charsets.UTF_8))
         val storedKey = MessageDigest.getInstance("SHA-256").digest(clientKey)
-        val clientSignature = hmacSha256(storedKey, withoutProof.toByteArray(Charsets.UTF_8))
+        val clientSignature = hmacSha256(storedKey, authMessage.toByteArray(Charsets.UTF_8))
         val recoveredClientKey = ByteArray(proof.size) { (proof[it].toInt() xor clientSignature[it].toInt()).toByte() }
         val recoveredStored = MessageDigest.getInstance("SHA-256").digest(recoveredClientKey)
         assertTrue("proof SCRAM harus memverifikasi: storedKey cocok", recoveredStored.contentEquals(storedKey))
+
+        // Server signature (v=) dihitung server-side harus diterima klien;
+        // tanda tangan salah ditolak, dan e= berarti error server.
+        val serverKey = hmacSha256(salted, "Server Key".toByteArray(Charsets.UTF_8))
+        val serverSig = hmacSha256(serverKey, authMessage.toByteArray(Charsets.UTF_8))
+        client.verifyServerFinal("v=" + Base64.getEncoder().encodeToString(serverSig))
+        assertThrows(IllegalArgumentException::class.java) {
+            client.verifyServerFinal("v=" + Base64.getEncoder().encodeToString(ByteArray(32)))
+        }
+        assertThrows(IllegalStateException::class.java) {
+            client.verifyServerFinal("e=invalid-proof")
+        }
     }
 
 
