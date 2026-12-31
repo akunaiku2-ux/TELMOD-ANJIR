@@ -418,4 +418,14 @@ object TlUpdateInspector {
             else -> false
         }
     }
+
+    /**
+     * True when the payload is a standalone updatesTooLong result (the server cannot
+     * replay the update gap; the caller should resync via updates.getState +
+     * updates.getDifference, see TelegramDriveOps.recoverUpdates).
+     */
+    fun containsUpdatesTooLong(bytes: ByteArray): Boolean {
+        if (bytes.size < 4) return false
+        return TlReader(bytes).peekInt() == TL_UPDATES_TOO_LONG
+    }
 }

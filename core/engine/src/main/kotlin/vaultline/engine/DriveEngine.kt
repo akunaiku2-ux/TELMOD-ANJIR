@@ -482,6 +482,9 @@ class DriveEngine(
             if (TlUpdateInspector.containsLoginToken(raw)) {
                 qrWakeChannel.trySend(Unit)
             }
+            if (TlUpdateInspector.containsUpdatesTooLong(raw)) {
+                scheduleUpdatesRecovery()
+            }
         },
         onLog = { level, tag, msg -> logger.log(level, tag, msg) },
     )
@@ -497,6 +500,35 @@ class DriveEngine(
         apiIdProvider = { apiId },
         apiHashProvider = { apiHash },
     )
+
+    private val updatesRecoveryInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Stage 3 (M-3): when the server answers updatesTooLong the local update gap cannot be
+     * replayed, so resync via updates.getState + getDifference. Single-flight: concurrent
+     * tooLong pushes coalesce into one recovery.
+     */
+    private fun scheduleUpdatesRecovery() {
+        val state = _authState.value
+        val userId = state.userId ?: return
+        val homeDc = state.homeDc ?: return
+        if (!updatesRecoveryInFlight.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                val recovered = telegramOps.recoverUpdates(userId, homeDc)
+                logger.log(
+                    "INFO", "Updates",
+                    "Recovered after updatesTooLong: pts=${recovered.pts} seq=${recovered.seq}",
+                )
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                logger.log("WARN", "Updates", "updatesTooLong recovery failed: ${t.message}")
+            } finally {
+                updatesRecoveryInFlight.set(false)
+            }
+        }
+    }
 
     private val activeTransferJobs = ConcurrentHashMap<String, Job>()
     private val transferWaitQueue = java.util.concurrent.ConcurrentLinkedQueue<TransferJob>()

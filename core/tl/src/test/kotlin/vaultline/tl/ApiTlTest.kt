@@ -185,4 +185,358 @@ class ApiTlTest {
         assertEquals(TL_INPUT_PEER_USER, user.readInt())
         assertEquals(10L, user.readLong()); assertEquals(20L, user.readLong())
     }
+
+    // ---- Stage 3 (M-3): 17 required symbols ----
+
+    private fun TlObject.ser(): ByteArray {
+        val w = TlWriter(128); serialize(w); return w.toByteArray()
+    }
+
+    @Test
+    fun stage3AuthBuildersSerialize() {
+        val cancel = TlReader(ApiFunctions.authCancelCode("+62812", "hash42").bytes())
+        assertEquals(TL_AUTH_CANCEL_CODE, cancel.readInt())
+        assertEquals("+62812", cancel.readString())
+        assertEquals("hash42", cancel.readString())
+        cancel.ensureConsumed()
+
+        val token = byteArrayOf(1, 2, 3, 4, 5)
+        val accept = TlReader(ApiFunctions.authAcceptLoginToken(token).bytes())
+        assertEquals(TL_AUTH_ACCEPT_LOGIN_TOKEN, accept.readInt())
+        assertArrayEquals(token, accept.readBytes())
+        accept.ensureConsumed()
+    }
+
+    @Test
+    fun stage3UsersContactsBuildersSerialize() {
+        val full = TlReader(ApiFunctions.usersGetFullUser(InputUser(42L, 99L)).bytes())
+        assertEquals(TL_USERS_GET_FULL_USER, full.readInt())
+        assertEquals(TL_INPUT_USER, full.readInt())
+        assertEquals(42L, full.readLong()); assertEquals(99L, full.readLong())
+        full.ensureConsumed()
+
+        val plain = TlReader(ApiFunctions.contactsResolveUsername("vaultline").bytes())
+        assertEquals(TL_CONTACTS_RESOLVE_USERNAME, plain.readInt())
+        assertEquals(0, plain.readInt())
+        assertEquals("vaultline", plain.readString())
+        plain.ensureConsumed()
+
+        val ref = TlReader(ApiFunctions.contactsResolveUsername("vaultline", "refpage").bytes())
+        assertEquals(TL_CONTACTS_RESOLVE_USERNAME, ref.readInt())
+        assertEquals(1, ref.readInt()) // referer flag bit0
+        assertEquals("vaultline", ref.readString())
+        assertEquals("refpage", ref.readString())
+        ref.ensureConsumed()
+    }
+
+    @Test
+    fun stage3ChannelBuildersSerialize() {
+        val ch = InputChannel(7L, 8L)
+        for ((fn, ctor) in listOf(
+            ApiFunctions.channelsEditTitle(ch, "New title") to TL_CHANNELS_EDIT_TITLE,
+            ApiFunctions.channelsDeleteChannel(ch) to TL_CHANNELS_DELETE_CHANNEL,
+            ApiFunctions.channelsGetFullChannel(ch) to TL_CHANNELS_GET_FULL_CHANNEL,
+            ApiFunctions.channelsLeaveChannel(ch) to TL_CHANNELS_LEAVE_CHANNEL,
+        )) {
+            val r = TlReader(fn.bytes())
+            assertEquals(ctor, r.readInt())
+            assertEquals(TL_INPUT_CHANNEL, r.readInt())
+            assertEquals(7L, r.readLong()); assertEquals(8L, r.readLong())
+            if (ctor == TL_CHANNELS_EDIT_TITLE) assertEquals("New title", r.readString())
+            r.ensureConsumed()
+        }
+    }
+
+    @Test
+    fun stage3BotsFilterAndGetParticipantsSerialize() {
+        val bots = TlReader(ChannelParticipantsBots.ser())
+        assertEquals(TL_CHANNEL_PARTICIPANTS_BOTS, bots.readInt())
+        bots.ensureConsumed()
+
+        val r = TlReader(
+            ApiFunctions.channelsGetParticipants(
+                channel = InputChannel(7L, 8L),
+                filter = ChannelParticipantsBots,
+                offset = 0,
+                limit = 100,
+            ).bytes(),
+        )
+        assertEquals(TL_CHANNELS_GET_PARTICIPANTS, r.readInt())
+        assertEquals(TL_INPUT_CHANNEL, r.readInt())
+        assertEquals(7L, r.readLong()); assertEquals(8L, r.readLong())
+        assertEquals(TL_CHANNEL_PARTICIPANTS_BOTS, r.readInt())
+        assertEquals(0, r.readInt())
+        assertEquals(100, r.readInt())
+        assertEquals(0L, r.readLong())
+        r.ensureConsumed()
+    }
+
+    @Test
+    fun stage3MessagesBuildersSerialize() {
+        // messages.getMessages wraps ids in inputMessageID (#a676a322)
+        val gm = TlReader(ApiFunctions.messagesGetMessages(listOf(3, 4)).bytes())
+        assertEquals(TL_MESSAGES_GET_MESSAGES, gm.readInt())
+        assertEquals(TL_VECTOR, gm.readInt())
+        assertEquals(2, gm.readInt())
+        assertEquals(TL_INPUT_MESSAGE_ID, gm.readInt()); assertEquals(3, gm.readInt())
+        assertEquals(TL_INPUT_MESSAGE_ID, gm.readInt()); assertEquals(4, gm.readInt())
+        gm.ensureConsumed()
+
+        // messages.search minimal: flags 0, no offset_rate in layer 237
+        val search = TlReader(ApiFunctions.messagesSearch(peer = InputPeer.Empty, q = "kw").bytes())
+        assertEquals(TL_MESSAGES_SEARCH, search.readInt())
+        assertEquals(0, search.readInt())
+        assertEquals(TL_INPUT_PEER_EMPTY, search.readInt())
+        assertEquals("kw", search.readString())
+        assertEquals(TL_INPUT_MESSAGES_FILTER_EMPTY, search.readInt())
+        repeat(7) { search.readInt() }
+        assertEquals(0L, search.readLong())
+        search.ensureConsumed()
+
+        // messages.search flagged: from_id (bit0) + top_msg_id (bit1)
+        val flagged = TlReader(
+            ApiFunctions.messagesSearch(peer = InputPeer.Empty, fromId = InputPeer.Self, topMsgId = 3).bytes(),
+        )
+        assertEquals(TL_MESSAGES_SEARCH, flagged.readInt())
+        assertEquals(0b11, flagged.readInt())
+        assertEquals(TL_INPUT_PEER_EMPTY, flagged.readInt())
+        assertEquals("", flagged.readString())
+        assertEquals(TL_INPUT_PEER_SELF, flagged.readInt())
+        assertEquals(3, flagged.readInt())
+        assertEquals(TL_INPUT_MESSAGES_FILTER_EMPTY, flagged.readInt())
+
+        // messages.editMessage: message bit11 only
+        val edit = TlReader(ApiFunctions.messagesEditMessage(InputPeer.Empty, 9, message = "hi").bytes())
+        assertEquals(TL_MESSAGES_EDIT_MESSAGE, edit.readInt())
+        assertEquals(1 shl 11, edit.readInt())
+        assertEquals(TL_INPUT_PEER_EMPTY, edit.readInt())
+        assertEquals(9, edit.readInt())
+        assertEquals("hi", edit.readString())
+        edit.ensureConsumed()
+
+        // messages.editMessage with media + schedule: bits 11|14|15
+        val mediaRaw = byteArrayOf(9, 9, 9, 9)
+        val edit2 = TlReader(
+            ApiFunctions.messagesEditMessage(
+                InputPeer.Empty, 9, message = "m", media = mediaRaw, scheduleDate = 1700000000,
+            ).bytes(),
+        )
+        assertEquals(TL_MESSAGES_EDIT_MESSAGE, edit2.readInt())
+        assertEquals((1 shl 11) or (1 shl 14) or (1 shl 15), edit2.readInt())
+        assertEquals(TL_INPUT_PEER_EMPTY, edit2.readInt())
+        assertEquals(9, edit2.readInt())
+        assertEquals("m", edit2.readString())
+        assertArrayEquals(mediaRaw, edit2.readRaw(4))
+        assertEquals(1700000000, edit2.readInt())
+        edit2.ensureConsumed()
+
+        // messages.uploadMedia passes the InputMedia bytes through after the peer
+        val doc = TlInputDocument(1L, 2L, byteArrayOf(7))
+        val upload = TlReader(ApiFunctions.messagesUploadMedia(InputPeer.Empty, doc.ser()).bytes())
+        assertEquals(TL_MESSAGES_UPLOAD_MEDIA, upload.readInt())
+        assertEquals(0, upload.readInt())
+        assertEquals(TL_INPUT_PEER_EMPTY, upload.readInt())
+        assertEquals(doc, TlInputDocument.decode(upload))
+        upload.ensureConsumed()
+    }
+
+    @Test
+    fun stage3UpdatesBuildersSerialize() {
+        val state = TlReader(ApiFunctions.updatesGetState().bytes())
+        assertEquals(TL_UPDATES_GET_STATE, state.readInt())
+        state.ensureConsumed()
+
+        // minimal: flags 0, pts, date, qts
+        val minimal = TlReader(ApiFunctions.updatesGetDifference(pts = 10, date = 5, qts = 0).bytes())
+        assertEquals(TL_UPDATES_GET_DIFFERENCE, minimal.readInt())
+        assertEquals(0, minimal.readInt())
+        assertEquals(10, minimal.readInt())
+        assertEquals(5, minimal.readInt())
+        assertEquals(0, minimal.readInt())
+        minimal.ensureConsumed()
+
+        // flagged: order is pts, pts_limit(bit1), pts_total_limit(bit0), date, qts
+        val flagged = TlReader(
+            ApiFunctions.updatesGetDifference(pts = 10, date = 5, qts = 0, ptsLimit = 100, ptsTotalLimit = 1000).bytes(),
+        )
+        assertEquals(TL_UPDATES_GET_DIFFERENCE, flagged.readInt())
+        assertEquals(0b11, flagged.readInt())
+        assertEquals(10, flagged.readInt())
+        assertEquals(100, flagged.readInt())
+        assertEquals(1000, flagged.readInt())
+        assertEquals(5, flagged.readInt())
+        assertEquals(0, flagged.readInt())
+        flagged.ensureConsumed()
+    }
+
+    @Test
+    fun stage3UpdatesStateRoundTripAndTooLong() {
+        val original = TlUpdatesState(pts = 111, qts = 7, date = 1700000000, seq = 42, unreadCount = 3)
+        assertEquals(original, TlUpdatesState.decode(TlReader(original.ser())))
+
+        // updatesTooLong has no fields
+        val tooLong = TlReader(TlUpdatesTooLongResult.ser())
+        assertEquals(TL_UPDATES_TOO_LONG, tooLong.readInt())
+        assertEquals(TlUpdatesTooLongResult, TlUpdatesTooLongResult.decode(TlReader(TlUpdatesTooLongResult.ser())))
+
+        // wrong constructor is rejected loudly
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            TlUpdatesState.decode(TlReader(TlUpdatesTooLongResult.ser()))
+        }
+    }
+
+    @Test
+    fun stage3DifferenceDecodeVariants() {
+        fun bytes(block: TlWriter.() -> Unit): ByteArray {
+            val w = TlWriter(128); w.block(); return w.toByteArray()
+        }
+
+        val empty = TlUpdatesDifference.decode(
+            TlReader(bytes { writeInt(TL_UPDATES_DIFFERENCE_EMPTY); writeInt(123); writeInt(7) }),
+        )
+        assertTrue(empty.isEmpty); assertTrue(!empty.isSlice); assertEquals(null, empty.tooLongPts)
+
+        val tooLong = TlUpdatesDifference.decode(
+            TlReader(bytes { writeInt(TL_UPDATES_DIFFERENCE_TOO_LONG); writeInt(555) }),
+        )
+        assertEquals(555, tooLong.tooLongPts); assertTrue(!tooLong.isEmpty)
+
+        // slice: opaque tail kept verbatim; trailing updates.state recovered from last 24 bytes
+        val stateBytes = TlUpdatesState(111, 7, 1700000000, 42, 3).ser()
+        val slice = TlUpdatesDifference.decode(
+            TlReader(
+                bytes {
+                    writeInt(TL_UPDATES_DIFFERENCE_SLICE); writeInt(0)
+                    writeRaw(byteArrayOf(1, 2, 3, 4)); writeRaw(stateBytes)
+                },
+            ),
+        )
+        assertTrue(slice.isSlice); assertEquals(111, slice.state?.pts)
+        assertEquals(4 + 24, slice.rawTail.size)
+
+        // slice without a trailing state: state stays null (caller resyncs via getState)
+        val noState = TlUpdatesDifference.decode(
+            TlReader(bytes { writeInt(TL_UPDATES_DIFFERENCE_SLICE); writeInt(0); writeRaw(byteArrayOf(1, 2)) }),
+        )
+        assertEquals(null, noState.state)
+
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            TlUpdatesDifference.decode(TlReader(TlUpdatesTooLongResult.ser()))
+        }
+    }
+
+    @Test
+    fun stage3MessagesEnvelopeDecodeHeaders() {
+        fun bytes(block: TlWriter.() -> Unit): ByteArray {
+            val w = TlWriter(128); w.block(); return w.toByteArray()
+        }
+
+        val slice = TlMessagesEnvelope.decode(
+            TlReader(
+                bytes {
+                    writeInt(TL_MESSAGES_MESSAGES_SLICE); writeInt(1 shl 0) // next_rate present
+                    writeInt(17); writeInt(999)
+                    writeRaw(byteArrayOf(0xAB.toByte(), 0xAB.toByte(), 0xAB.toByte()))
+                },
+            ),
+        )
+        assertEquals(17, slice.count); assertEquals(null, slice.pts)
+        assertArrayEquals(byteArrayOf(0xAB.toByte(), 0xAB.toByte(), 0xAB.toByte()), slice.rawTail)
+
+        val channel = TlMessagesEnvelope.decode(
+            TlReader(
+                bytes {
+                    writeInt(TL_MESSAGES_CHANNEL_MESSAGES); writeInt(1 shl 2) // offset_id_offset present
+                    writeInt(42); writeInt(3); writeInt(2)
+                },
+            ),
+        )
+        assertEquals(42, channel.pts); assertEquals(3, channel.count)
+        assertEquals(0, channel.rawTail.size)
+    }
+
+    @Test
+    fun stage3ChatFullAndUserFullHeadlines() {
+        fun bytes(block: TlWriter.() -> Unit): ByteArray {
+            val w = TlWriter(128); w.block(); return w.toByteArray()
+        }
+
+        val chat = TlChatFull.decode(
+            TlReader(
+                bytes {
+                    writeInt(TL_MESSAGES_CHAT_FULL); writeInt(0x2633421b)
+                    writeInt(0); writeLong(777L); writeString("vault")
+                    writeInt(0x0BADF00D) // trailing fields intentionally not consumed
+                },
+            ),
+        )
+        assertEquals(777L, chat.id); assertEquals("vault", chat.about)
+
+        val user = TlUserFull.decode(
+            TlReader(
+                bytes {
+                    writeInt(TL_USERS_USER_FULL); writeInt(0x12c774ad)
+                    writeInt(1 shl 1); writeInt(0); writeLong(55L); writeString("about text")
+                },
+            ),
+        )
+        assertEquals(55L, user.id); assertEquals("about text", user.about)
+
+        val userNoAbout = TlUserFull.decode(
+            TlReader(
+                bytes {
+                    writeInt(TL_USERS_USER_FULL); writeInt(0x12c774ad)
+                    writeInt(0); writeInt(0); writeLong(56L)
+                },
+            ),
+        )
+        assertEquals(56L, userNoAbout.id); assertEquals(null, userNoAbout.about)
+    }
+
+    @Test
+    fun stage3ResolvedPeerAndInputDocument() {
+        fun bytes(block: TlWriter.() -> Unit): ByteArray {
+            val w = TlWriter(128); w.block(); return w.toByteArray()
+        }
+
+        val resolved = TlResolvedPeer.decode(
+            TlReader(bytes { writeInt(0x7f077ad9); writeInt(TL_PEER_CHANNEL); writeLong(909L) }),
+        )
+        assertEquals(TlPeerRef("channel", 909L), resolved.peer)
+
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            TlResolvedPeer.decode(TlReader(bytes { writeInt(0x7f077ad9); writeInt(0x12345678) }))
+        }
+
+        val doc = TlInputDocument(11L, 22L, byteArrayOf(9, 8, 7))
+        val decoded = TlInputDocument.decode(TlReader(doc.ser()))
+        assertEquals(doc, decoded)
+        assertArrayEquals(byteArrayOf(9, 8, 7), decoded.fileReference)
+    }
+
+    @Test
+    fun stage3RecoveryPlanAndInspector() {
+        fun diff(
+            isSlice: Boolean = false,
+            isEmpty: Boolean = false,
+            tooLongPts: Int? = null,
+            state: TlUpdatesState? = null,
+        ) = TlUpdatesDifference(isSlice, isEmpty, tooLongPts, state, ByteArray(0))
+
+        assertEquals(UpdatesRecovery.Step.Done, UpdatesRecovery.nextStep(diff(isEmpty = true)))
+        assertEquals(UpdatesRecovery.Step.Done, UpdatesRecovery.nextStep(diff()))
+        assertEquals(UpdatesRecovery.Step.ResyncFromState, UpdatesRecovery.nextStep(diff(tooLongPts = 5)))
+        assertEquals(
+            UpdatesRecovery.Step.Continue(111),
+            UpdatesRecovery.nextStep(diff(isSlice = true, state = TlUpdatesState(111, 0, 0, 0, 0))),
+        )
+        assertEquals(
+            UpdatesRecovery.Step.ResyncFromState,
+            UpdatesRecovery.nextStep(diff(isSlice = true, state = null)),
+        )
+
+        assertTrue(TlUpdateInspector.containsUpdatesTooLong(TlUpdatesTooLongResult.ser()))
+        assertTrue(!TlUpdateInspector.containsUpdatesTooLong(byteArrayOf(1, 2, 3)))
+        assertTrue(!TlUpdateInspector.containsUpdatesTooLong(TlUpdatesState(1, 2, 3, 4, 5).ser()))
+    }
 }

@@ -62,14 +62,14 @@ di JVM unit test); `core/engine` diuji lewat fungsi murni pada Stage 4/5/7.
 
 Setiap simbol: konstanta ID sesuai skema + builder/decoder + test serialize/decode.
 
-- [ ] Auth: `auth.cancelCode`, `auth.acceptLoginToken`
-- [ ] Users/contacts: `users.getFullUser`, `contacts.resolveUsername`
-- [ ] Channels: `channels.editTitle`, `channels.deleteChannel`,
+- [x] Auth: `auth.cancelCode`, `auth.acceptLoginToken`
+- [x] Users/contacts: `users.getFullUser`, `contacts.resolveUsername`
+- [x] Channels: `channels.editTitle`, `channels.deleteChannel`,
       `channels.getFullChannel`, `channels.leaveChannel`, filter
       `channelParticipantsBots` dapat dipilih pada `channels.getParticipants`
-- [ ] Messages: `messages.getMessages`, `messages.search`,
+- [x] Messages: `messages.getMessages`, `messages.search`,
       `messages.editMessage`, `messages.uploadMedia`, `inputDocument`
-- [ ] Updates: `updates.getState` (decoder typed), `updates.getDifference`
+- [x] Updates: `updates.getState` (decoder typed), `updates.getDifference`
       (builder + decoder + helper recovery), `updatesTooLong`
       (decoder + hook recovery pada jalur update)
 

@@ -66,6 +66,10 @@ import vaultline.tl.InputDocumentFileLocation
 import vaultline.tl.InputPeer
 import vaultline.tl.InputUser
 import vaultline.tl.TgAppConfigResult
+import vaultline.tl.TlReader
+import vaultline.tl.TlUpdatesDifference
+import vaultline.tl.TlUpdatesState
+import vaultline.tl.UpdatesRecovery
 import vaultline.tl.TgDocumentInfo
 import vaultline.tl.UploadFileResult
 import vaultline.transfer.ByteBudget
@@ -123,6 +127,49 @@ class TelegramDriveOps(
     @Volatile private var appConfigHash: Int = 0
     @Volatile private var maxPartsDefault: Int = 4000
     @Volatile private var maxPartsPremium: Int = 8000
+
+    /**
+     * Updates resync after updatesTooLong (Stage 3, M-3): fetch the authoritative state,
+     * then drain getDifference rounds (guided by [UpdatesRecovery]) until the server tip.
+     * Bounded by [maxRounds]; the last known state is returned even when the cap is hit.
+     */
+    suspend fun recoverUpdates(userId: Long, homeDc: Int, maxRounds: Int = 16): TlUpdatesState {
+        suspend fun fetchState(): TlUpdatesState =
+            TlUpdatesState.decode(
+                TlReader(
+                    clientPool.invokeWithMigration(
+                        ownerKind = "user",
+                        ownerId = userId,
+                        homeDc = homeDc,
+                        function = ApiFunctions.updatesGetState(),
+                        methodFamily = "updates",
+                    ),
+                ),
+            )
+
+        var state = fetchState()
+        var rounds = 0
+        while (rounds < maxRounds) {
+            rounds++
+            val raw = clientPool.invokeWithMigration(
+                ownerKind = "user",
+                ownerId = userId,
+                homeDc = homeDc,
+                function = ApiFunctions.updatesGetDifference(
+                    pts = state.pts,
+                    date = state.date,
+                    qts = state.qts,
+                ),
+                methodFamily = "updates",
+            )
+            when (UpdatesRecovery.nextStep(TlUpdatesDifference.decode(TlReader(raw)))) {
+                UpdatesRecovery.Step.Done -> return state
+                is UpdatesRecovery.Step.Continue -> state = fetchState()
+                UpdatesRecovery.Step.ResyncFromState -> state = fetchState()
+            }
+        }
+        return state
+    }
 
     /**
      * Fetches Telegram server app configuration (`help.getAppConfig`) using the cached hash
