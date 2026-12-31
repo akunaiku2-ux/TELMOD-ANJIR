@@ -58,7 +58,6 @@ const val TL_CHANNELS_INVITE_TO_CHANNEL: Int = 0xc9e33d54L.toInt()
 const val TL_CHANNELS_GET_ADMINED_PUBLIC_CHANNELS: Int = 0xf8b036afL.toInt()
 const val TL_CHANNEL_PARTICIPANTS_ADMINS: Int = 0xb4608969L.toInt()
 const val TL_CHANNEL_PARTICIPANTS_BOTS: Int = 0xb0d1865bL.toInt()
-const val TL_CHANNELS_GET_PARTICIPANTS: Int = 0x77ced9d0
 const val TL_CHAT_ADMIN_RIGHTS: Int = 0x5fb224d5
 const val TL_MESSAGES_GET_DIALOGS: Int = 0xa0f4cb4fL.toInt()
 const val TL_MESSAGES_GET_HISTORY: Int = 0x4423e6c5
@@ -105,15 +104,9 @@ const val TL_UPDATES_DIFFERENCE: Int = 0xb78fca40L.toInt()
 const val TL_UPDATES_DIFFERENCE_EMPTY: Int = 0x5d75a138
 const val TL_UPDATES_DIFFERENCE_SLICE: Int = 0x07c52f53
 const val TL_UPDATES_DIFFERENCE_TOO_LONG: Int = 0x4afe8f6d
-const val TL_MESSAGES_MESSAGES: Int = 0x1d73e7ea
-const val TL_MESSAGES_MESSAGES_SLICE: Int = 0x5f206716
-const val TL_MESSAGES_CHANNEL_MESSAGES: Int = 0xc776ba4eL.toInt()
 const val TL_MESSAGES_CHAT_FULL: Int = 0xe5d7d19cL.toInt()
 const val TL_USERS_USER_FULL: Int = 0x3b6d152e
 const val TL_INPUT_MESSAGES_FILTER_EMPTY: Int = 0x57e2f66c
-const val TL_PEER_USER: Int = 0x59511722
-const val TL_PEER_CHAT: Int = 0x36c6019a
-const val TL_PEER_CHANNEL: Int = 0xa2a5371eL.toInt()
 const val TL_UPDATES_CHANNEL_DIFFERENCE_TOO_LONG: Int = 0x15b37781
 
 class RawTlFunction(
@@ -336,14 +329,6 @@ data class TlUpdatesState(
 data object TlUpdatesTooLongResult : TlObject {
     override val constructorId: Int = TL_UPDATES_TOO_LONG
     override fun serialize(w: TlWriter) { w.writeInt(TL_UPDATES_TOO_LONG) }
-
-    companion object {
-        fun decode(r: TlReader): TlUpdatesTooLongResult {
-            val ctor = r.readInt()
-            require(ctor == TL_UPDATES_TOO_LONG) { "expected updatesTooLong, got 0x${ctor.toUInt().toString(16)}" }
-            return TlUpdatesTooLongResult
-        }
-    }
 }
 
 /**

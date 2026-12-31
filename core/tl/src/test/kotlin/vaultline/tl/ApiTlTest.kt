@@ -377,7 +377,7 @@ class ApiTlTest {
         // updatesTooLong has no fields
         val tooLong = TlReader(TlUpdatesTooLongResult.ser())
         assertEquals(TL_UPDATES_TOO_LONG, tooLong.readInt())
-        assertEquals(TlUpdatesTooLongResult, TlUpdatesTooLongResult.decode(TlReader(TlUpdatesTooLongResult.ser())))
+        tooLong.ensureConsumed()
 
         // wrong constructor is rejected loudly
         org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
