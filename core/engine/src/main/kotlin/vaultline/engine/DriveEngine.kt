@@ -103,6 +103,7 @@ import vaultline.tl.AuthSentCodeResult
 import vaultline.tl.QrLoginUri
 import vaultline.tl.TL_LAYER
 import vaultline.tl.TgUserInfo
+import vaultline.tl.DriveTlDecoder
 import vaultline.tl.TlUpdateInspector
 import vaultline.db.listDownloadTasks
 import vaultline.db.listDriveEncryptionKeys
@@ -403,6 +404,12 @@ class DriveEngine(
 ) : DriveGateway {
     override val logger = RingLogger()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    init {
+        // Stage 7 (M-7): structural TL decoding is primary; surface every byte-scan
+        // fallback engagement in the engine log instead of failing silently.
+        DriveTlDecoder.structuralFallbackLogger = { msg -> logger.log("WARN", "TlDecode", msg) }
+    }
     private val _authState = MutableStateFlow(AuthState(useTestDc = useTestDc))
     override val authState: StateFlow<AuthState> = _authState.asStateFlow()
     private val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)

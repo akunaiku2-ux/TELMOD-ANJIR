@@ -19,6 +19,13 @@ const val TL_CHAT_EMPTY: Int = 0x29562865
 const val TL_MESSAGE: Int = 0x7600b9d3
 const val TL_MESSAGE_EMPTY: Int = 0x90a6ca84L.toInt()
 const val TL_MESSAGE_SERVICE: Int = 0x7a800e0a
+const val TL_UPDATE_NEW_MESSAGE: Int = 0x1f2b0afd
+const val TL_UPDATE_EDIT_MESSAGE: Int = 0xe40370a3L.toInt()
+const val TL_UPDATE_EDIT_CHANNEL_MESSAGE: Int = 0x1b3f4df7
+const val TL_UPDATE_SHORT_MESSAGE: Int = 0x313bc7f8
+const val TL_UPDATE_SHORT_CHAT_MESSAGE: Int = 0x4d6deea5L.toInt()
+const val TL_UPDATE_SHORT_SENT_MESSAGE: Int = 0x9015e101L.toInt()
+const val TL_MESSAGES_DIALOGS: Int = 0x2dfdd993
 
 const val TL_MESSAGE_MEDIA_DOCUMENT: Int = 0x52d8ccd9
 const val TL_MESSAGE_MEDIA_PHOTO: Int = 0xe216eb63L.toInt()
@@ -309,6 +316,13 @@ object DriveTlDecoder {
      */
     fun extractChannels(bytes: ByteArray): List<TgChannelInfo> {
         if (bytes.size < 4) return emptyList()
+        structuralChannels(bytes)?.let { return it }
+        logStructuralFallback("extractChannels")
+        return extractChannelsViaScan(bytes)
+    }
+
+    private fun extractChannelsViaScan(bytes: ByteArray): List<TgChannelInfo> {
+        if (bytes.size < 4) return emptyList()
         val out = LinkedHashMap<Long, TgChannelInfo>()
         val target = intToLeBytes(TL_CHANNEL)
         // Scan 4-byte TL word boundaries inside Updates / messages.Chats / messages.Dialogs response.
@@ -337,24 +351,20 @@ object DriveTlDecoder {
         if (bytes.size < 4) {
             return TgDialogsPage(emptyList(), 0, null, false, 0, 0, null, false)
         }
-        val r = TlReader(bytes)
-        val ctor = r.readInt()
-        if (ctor == TL_MESSAGES_DIALOGS_NOT_MODIFIED) {
-            val count = if (r.remaining >= 4) r.readInt() else 0
-            return TgDialogsPage(emptyList(), 0, count, false, 0, 0, null, false)
+        val bundle = structuralDialogsBundle(bytes) ?: run {
+            logStructuralFallback("decodeDialogsPage")
+            scanDialogsBundle(bytes)
         }
-        val isSlice = ctor == TL_MESSAGES_DIALOGS_SLICE
-        val totalCount = if (isSlice && r.remaining >= 8) {
-            r.readInt() // flags
-            r.readInt() // count
-        } else {
-            null
+        if (bundle.notModifiedCount != null) {
+            return TgDialogsPage(emptyList(), 0, bundle.notModifiedCount, false, 0, 0, null, false)
         }
-        val channels = extractChannels(bytes)
-        val channelHashes = channels.mapNotNull { ch -> ch.accessHash?.let { ch.channelId to it } }.toMap()
-        val userHashes = extractUserAccessHashes(bytes)
-        val dialogs = extractDialogs(bytes)
-        val messages = extractMessages(bytes)
+        val channels = bundle.channels
+        val channelHashes = bundle.channelHashes
+        val userHashes = bundle.userHashes
+        val dialogs = bundle.dialogs
+        val messages = bundle.messages
+        val totalCount = bundle.totalCount
+        val isSlice = bundle.isSlice
         val messageDateByPeerAndId = HashMap<Pair<Long, Int>, Int>()
         val messageDateById = HashMap<Int, Int>()
         for (m in messages) {
@@ -403,6 +413,12 @@ object DriveTlDecoder {
     }
 
     private fun extractDialogs(bytes: ByteArray): List<TgDialogRef> {
+        structuralDialogRefs(bytes)?.let { return it }
+        logStructuralFallback("extractDialogs")
+        return extractDialogsViaScan(bytes)
+    }
+
+    private fun extractDialogsViaScan(bytes: ByteArray): List<TgDialogRef> {
         val out = ArrayList<TgDialogRef>()
         val sig = intToLeBytes(TL_DIALOG)
         var idx = 4
@@ -427,6 +443,12 @@ object DriveTlDecoder {
     }
 
     private fun extractUserAccessHashes(bytes: ByteArray): Map<Long, Long> {
+        structuralUserAccessHashes(bytes)?.let { return it }
+        logStructuralFallback("extractUserAccessHashes")
+        return extractUserAccessHashesViaScan(bytes)
+    }
+
+    private fun extractUserAccessHashesViaScan(bytes: ByteArray): Map<Long, Long> {
         val out = HashMap<Long, Long>()
         val sig = intToLeBytes(TL_USER)
         var idx = 4
@@ -560,7 +582,434 @@ object DriveTlDecoder {
         )
     }
 
+    /**
+     * Receives a line whenever structural decoding fails and the legacy byte-scan
+     * extractor takes over (Stage 7, M-7). Wired to the engine logger in production;
+     * null in tests/tools (silent fallback).
+     */
+    @Volatile
+    var structuralFallbackLogger: ((String) -> Unit)? = null
+
+    private fun logStructuralFallback(what: String) {
+        structuralFallbackLogger?.invoke(
+            "structural TL decode failed for $what; falling back to byte-scan extraction",
+        )
+    }
+
+    // ---- Structural envelope walk (Stage 7, M-7) ----
+    // Segment boundaries come from TlStructuralSkipper (generated schema-237 field
+    // specs); per-segment prefix decoders below are the same structural readers the
+    // scan fallback uses, so both paths produce identical Tg* values on valid input.
+
+    private sealed interface MessageItem {
+        data class Seg(val range: IntRange) : MessageItem
+        data class Inline(val info: TgMessageInfo) : MessageItem
+    }
+
+    private data class EnvelopeWalk(
+        val items: List<MessageItem> = emptyList(),
+        val dialogSegments: List<IntRange> = emptyList(),
+        val chatSegments: List<IntRange> = emptyList(),
+        val userSegments: List<IntRange> = emptyList(),
+        val updateSegments: List<IntRange> = emptyList(),
+        val totalCount: Int? = null,
+        val isSlice: Boolean = false,
+        val notModifiedCount: Int? = null,
+    )
+
+    private data class DialogsBundle(
+        val channels: List<TgChannelInfo>,
+        val channelHashes: Map<Long, Long>,
+        val userHashes: Map<Long, Long>,
+        val dialogs: List<TgDialogRef>,
+        val messages: List<TgMessageInfo>,
+        val totalCount: Int?,
+        val isSlice: Boolean,
+        val notModifiedCount: Int?,
+    )
+
+    private fun walkEnvelope(bytes: ByteArray): EnvelopeWalk {
+        val r = TlReader(bytes)
+        return when (val ctor = r.readInt()) {
+            TL_MESSAGES_MESSAGES -> {
+                val msgs = readSegmentVector(r)
+                skipVector(r) // topics
+                val chats = readSegmentVector(r)
+                val users = readSegmentVector(r)
+                EnvelopeWalk(items = msgs.asItems(), chatSegments = chats, userSegments = users)
+            }
+            TL_MESSAGES_MESSAGES_SLICE -> {
+                val flags = r.readInt()
+                val count = r.readInt()
+                if ((flags and 1) != 0) r.readInt() // next_rate
+                if ((flags and (1 shl 2)) != 0) r.readInt() // offset_id_offset
+                if ((flags and (1 shl 3)) != 0) TlStructuralSkipper.skipValue(r) // search_flood
+                val msgs = readSegmentVector(r)
+                skipVector(r)
+                val chats = readSegmentVector(r)
+                val users = readSegmentVector(r)
+                EnvelopeWalk(items = msgs.asItems(), chatSegments = chats, userSegments = users, totalCount = count, isSlice = true)
+            }
+            TL_MESSAGES_CHANNEL_MESSAGES -> {
+                val flags = r.readInt()
+                r.readInt() // pts
+                val count = r.readInt()
+                if ((flags and (1 shl 2)) != 0) r.readInt() // offset_id_offset
+                val msgs = readSegmentVector(r)
+                skipVector(r)
+                val chats = readSegmentVector(r)
+                val users = readSegmentVector(r)
+                EnvelopeWalk(items = msgs.asItems(), chatSegments = chats, userSegments = users, totalCount = count)
+            }
+            TL_MESSAGES_DIALOGS -> {
+                val flags = r.readInt()
+                if ((flags and 1) != 0) skipVector(r) // topics
+                val dialogs = readSegmentVector(r)
+                val msgs = readSegmentVector(r)
+                val chats = readSegmentVector(r)
+                val users = readSegmentVector(r)
+                EnvelopeWalk(items = msgs.asItems(), dialogSegments = dialogs, chatSegments = chats, userSegments = users)
+            }
+            TL_MESSAGES_DIALOGS_SLICE -> {
+                val flags = r.readInt()
+                val count = r.readInt()
+                if ((flags and 1) != 0) skipVector(r) // topics
+                val dialogs = readSegmentVector(r)
+                val msgs = readSegmentVector(r)
+                val chats = readSegmentVector(r)
+                val users = readSegmentVector(r)
+                EnvelopeWalk(
+                    items = msgs.asItems(), dialogSegments = dialogs, chatSegments = chats,
+                    userSegments = users, totalCount = count, isSlice = true,
+                )
+            }
+            TL_MESSAGES_DIALOGS_NOT_MODIFIED -> EnvelopeWalk(notModifiedCount = r.readInt())
+            TL_UPDATES_CHANNEL_DIFFERENCE -> {
+                val flags = r.readInt()
+                r.readInt() // pts
+                if ((flags and (1 shl 1)) != 0) r.readInt() // timeout
+                if ((flags and (1 shl 2)) != 0) skipVector(r) // topics
+                val msgs = readSegmentVector(r)
+                skipVector(r) // other_updates
+                val chats = readSegmentVector(r)
+                val users = readSegmentVector(r)
+                EnvelopeWalk(items = msgs.asItems(), chatSegments = chats, userSegments = users)
+            }
+            TL_UPDATES_CHANNEL_DIFFERENCE_EMPTY, TL_UPDATES_CHANNEL_DIFFERENCE_TOO_LONG -> EnvelopeWalk()
+            TL_UPDATES, TL_UPDATES_COMBINED -> {
+                val updates = readSegmentVector(r)
+                val users = readSegmentVector(r)
+                val chats = readSegmentVector(r)
+                EnvelopeWalk(
+                    items = messageItemsFromUpdates(bytes, updates),
+                    chatSegments = chats, userSegments = users, updateSegments = updates,
+                )
+            }
+            TL_UPDATE_SHORT -> {
+                val start = r.position
+                TlStructuralSkipper.skipValue(r) // nested Update
+                val seg = start until r.position
+                EnvelopeWalk(items = messageItemsFromUpdates(bytes, listOf(seg)), updateSegments = listOf(seg))
+            }
+            TL_UPDATE_NEW_MESSAGE, TL_UPDATE_NEW_CHANNEL_MESSAGE, TL_UPDATE_EDIT_MESSAGE,
+            TL_UPDATE_EDIT_CHANNEL_MESSAGE, TL_UPDATE_SHORT_MESSAGE, TL_UPDATE_SHORT_CHAT_MESSAGE,
+            TL_UPDATE_SHORT_SENT_MESSAGE, TL_UPDATE_MESSAGE_ID -> {
+                val seg = 0 until bytes.size
+                EnvelopeWalk(items = messageItemsFromUpdates(bytes, listOf(seg)), updateSegments = listOf(seg))
+            }
+            TL_MESSAGE -> EnvelopeWalk(items = listOf(MessageItem.Seg(0 until bytes.size)))
+            else -> throw TlStructuralSkipper.StructuralException(
+                "unsupported top-level constructor 0x${ctor.toUInt().toString(16)} for structural walk",
+            )
+        }
+    }
+
+    private fun readSegmentVector(r: TlReader): List<IntRange> {
+        expectVectorCtor(r)
+        val count = checkedVectorCount(r)
+        val out = ArrayList<IntRange>(count)
+        repeat(count) {
+            val start = r.position
+            TlStructuralSkipper.skipValue(r)
+            out.add(start until r.position)
+        }
+        return out
+    }
+
+    private fun skipVector(r: TlReader) {
+        expectVectorCtor(r)
+        val count = checkedVectorCount(r)
+        repeat(count) { TlStructuralSkipper.skipValue(r) }
+    }
+
+    private fun expectVectorCtor(r: TlReader) {
+        val ctor = r.readInt()
+        if (ctor != TL_VECTOR) {
+            throw TlStructuralSkipper.StructuralException(
+                "expected vector constructor, got 0x${ctor.toUInt().toString(16)}",
+            )
+        }
+    }
+
+    private fun checkedVectorCount(r: TlReader): Int {
+        val count = r.readInt()
+        if (count < 0 || count > 1_000_000) {
+            throw TlStructuralSkipper.StructuralException("vector count out of range: $count")
+        }
+        return count
+    }
+
+    private fun List<IntRange>.asItems(): List<MessageItem> = map { MessageItem.Seg(it) }
+
+    private fun messageItemsFromUpdates(bytes: ByteArray, updates: List<IntRange>): List<MessageItem> {
+        val out = ArrayList<MessageItem>()
+        for (seg in updates) {
+            val r = TlReader(bytes, seg.first, seg.last + 1 - seg.first)
+            when (val ctor = r.readInt()) {
+                TL_UPDATE_NEW_MESSAGE, TL_UPDATE_NEW_CHANNEL_MESSAGE,
+                TL_UPDATE_EDIT_MESSAGE, TL_UPDATE_EDIT_CHANNEL_MESSAGE -> {
+                    val start = r.position
+                    TlStructuralSkipper.skipValue(r) // the Message payload
+                    out.add(MessageItem.Seg(start until r.position))
+                }
+                TL_UPDATE_SHORT -> {
+                    val start = r.position
+                    TlStructuralSkipper.skipValue(r) // nested Update
+                    out.addAll(messageItemsFromUpdates(bytes, listOf(start until r.position)))
+                }
+                TL_UPDATE_SHORT_MESSAGE -> decodeShortMessage(r, chat = false)?.let { out.add(MessageItem.Inline(it)) }
+                TL_UPDATE_SHORT_CHAT_MESSAGE -> decodeShortMessage(r, chat = true)?.let { out.add(MessageItem.Inline(it)) }
+                TL_UPDATE_SHORT_SENT_MESSAGE -> decodeShortSentMessage(r)?.let { out.add(MessageItem.Inline(it)) }
+                else -> Unit // other updates carry no Message payload we expose
+            }
+        }
+        return out
+    }
+
+    private fun decodeShortMessage(r: TlReader, chat: Boolean): TgMessageInfo? {
+        r.readInt() // flags
+        val id = r.readInt()
+        if (chat) {
+            r.readLong() // from_id
+            val chatId = r.readLong()
+            val text = r.readString()
+            r.readInt(); r.readInt() // pts, pts_count
+            val date = r.readInt()
+            return TgMessageInfo(id = id, channelId = chatId, date = date, text = text)
+        }
+        r.readLong() // user_id
+        val text = r.readString()
+        r.readInt(); r.readInt() // pts, pts_count
+        val date = r.readInt()
+        return TgMessageInfo(id = id, channelId = null, date = date, text = text)
+    }
+
+    private fun decodeShortSentMessage(r: TlReader): TgMessageInfo? {
+        val flags = r.readInt()
+        val id = r.readInt()
+        r.readInt() // pts
+        r.readInt() // pts_count
+        val date = r.readInt()
+        var doc: TgDocumentInfo? = null
+        if ((flags and (1 shl 9)) != 0 && r.remaining >= 4) {
+            val mediaCtor = r.readInt()
+            if (mediaCtor == TL_MESSAGE_MEDIA_DOCUMENT) {
+                val mediaFlags = r.readInt()
+                if ((mediaFlags and 1) != 0) doc = decodeDocument(r)
+            }
+        }
+        return TgMessageInfo(id = id, channelId = null, date = date, text = "", document = doc)
+    }
+
+    private fun decodeMessageSegment(bytes: ByteArray, range: IntRange): TgMessageInfo? {
+        val r = TlReader(bytes, range.first, range.last + 1 - range.first)
+        return when (r.readInt()) {
+            TL_MESSAGE -> decodeMessagePrefix(bytes, range.first, validateDate = false)
+            TL_MESSAGE_EMPTY -> {
+                val flags = r.readInt()
+                val id = r.readInt()
+                val channelId = if ((flags and 1) != 0) readPeerChannelId(r) else null
+                TgMessageInfo(id = id, channelId = channelId, date = 0, text = "")
+            }
+            TL_MESSAGE_SERVICE -> {
+                val flags = r.readInt()
+                val id = r.readInt()
+                if ((flags and (1 shl 8)) != 0) skipPeer(r) // from_id
+                val channelId = readPeerChannelId(r) // peer_id
+                if ((flags and (1 shl 28)) != 0) skipPeer(r) // saved_peer_id
+                if ((flags and (1 shl 3)) != 0 && !skipMessageReplyHeader(r)) return null
+                val date = r.readInt()
+                TgMessageInfo(id = id, channelId = channelId, date = date, text = "")
+            }
+            else -> null
+        }
+    }
+
+    private fun decodeMessageItems(bytes: ByteArray, items: List<MessageItem>): List<TgMessageInfo> {
+        val out = ArrayList<TgMessageInfo>()
+        val seen = HashSet<Int>()
+        for (item in items) {
+            val info = when (item) {
+                is MessageItem.Seg -> decodeMessageSegment(bytes, item.range)
+                is MessageItem.Inline -> item.info
+            } ?: continue
+            if (info.id > 0 && seen.add(info.id)) out.add(info)
+        }
+        return out
+    }
+
+    private fun decodeUserAccessHash(bytes: ByteArray, startPos: Int): Pair<Long, Long>? {
+        val r = TlReader(bytes, startPos, bytes.size - startPos)
+        if (r.readInt() != TL_USER) return null
+        val flags = r.readInt()
+        r.readInt() // flags2
+        val id = r.readLong()
+        if (id <= 0L || id > 999_999_999_999_999L) return null
+        if ((flags and 1) == 0) return null
+        val hash = r.readLong()
+        return if (hash != 0L) id to hash else null
+    }
+
+    private fun decodeDialogSegment(bytes: ByteArray, startPos: Int): TgDialogRef? {
+        val r = TlReader(bytes, startPos, bytes.size - startPos)
+        if (r.readInt() != TL_DIALOG) return null
+        r.readInt() // flags
+        val peer = readPeerRef(r)
+        val topMessage = r.readInt()
+        if (peer.second <= 0L || topMessage < 0) return null
+        return TgDialogRef(peer.first, peer.second, topMessage)
+    }
+
+    private fun mergeChannels(infos: List<TgChannelInfo>): List<TgChannelInfo> {
+        val out = LinkedHashMap<Long, TgChannelInfo>()
+        for (info in infos) {
+            val prev = out[info.channelId]
+            // Prefer non-min entries or entries carrying a real access_hash.
+            if (prev == null || (prev.accessHash == null && info.accessHash != null) || (prev.isMin && !info.isMin)) {
+                out[info.channelId] = info
+            }
+        }
+        return out.values.toList()
+    }
+
+    private fun structuralMessages(bytes: ByteArray): List<TgMessageInfo>? = runCatching {
+        decodeMessageItems(bytes, walkEnvelope(bytes).items)
+    }.getOrNull()
+
+    private fun structuralDocuments(bytes: ByteArray): List<TgDocumentInfo>? = runCatching {
+        val walk = walkEnvelope(bytes)
+        val out = ArrayList<TgDocumentInfo>()
+        val seen = HashSet<Long>()
+        for (info in decodeMessageItems(bytes, walk.items)) {
+            val doc = info.document ?: continue
+            if (doc.dcId in 1..5 && doc.size >= 0L && seen.add(doc.id)) out.add(doc)
+        }
+        out
+    }.getOrNull()
+
+    private fun structuralChannels(bytes: ByteArray): List<TgChannelInfo>? = runCatching {
+        mergeChannels(walkEnvelope(bytes).chatSegments.mapNotNull { decodeChannelPrefix(bytes, it.first) })
+    }.getOrNull()
+
+    private fun structuralUserAccessHashes(bytes: ByteArray): Map<Long, Long>? = runCatching {
+        val out = HashMap<Long, Long>()
+        for (seg in walkEnvelope(bytes).userSegments) {
+            val (id, hash) = decodeUserAccessHash(bytes, seg.first) ?: continue
+            out.putIfAbsent(id, hash)
+        }
+        out
+    }.getOrNull()
+
+    private fun structuralDialogRefs(bytes: ByteArray): List<TgDialogRef>? = runCatching {
+        val out = ArrayList<TgDialogRef>()
+        for (seg in walkEnvelope(bytes).dialogSegments) {
+            val ref = decodeDialogSegment(bytes, seg.first) ?: continue
+            if (out.none { it.peerKind == ref.peerKind && it.peerId == ref.peerId }) out.add(ref)
+        }
+        out
+    }.getOrNull()
+
+    private fun structuralMessageIds(bytes: ByteArray): List<Int>? = runCatching {
+        val walk = walkEnvelope(bytes)
+        val out = ArrayList<Int>()
+        fun visit(seg: IntRange) {
+            val r = TlReader(bytes, seg.first, seg.last + 1 - seg.first)
+            when (r.readInt()) {
+                TL_UPDATE_MESSAGE_ID -> {
+                    val id = r.readInt()
+                    if (id > 0 && id !in out) out.add(id)
+                }
+                TL_UPDATE_SHORT -> {
+                    val start = r.position
+                    TlStructuralSkipper.skipValue(r)
+                    visit(start until r.position)
+                }
+                else -> Unit
+            }
+        }
+        walk.updateSegments.forEach { visit(it) }
+        out
+    }.getOrNull()
+
+    private fun structuralDialogsBundle(bytes: ByteArray): DialogsBundle? = runCatching {
+        val walk = walkEnvelope(bytes)
+        val isDialogsEnvelope = walk.dialogSegments.isNotEmpty() || walk.isSlice ||
+            walk.notModifiedCount != null || walk.totalCount != null
+        if (!isDialogsEnvelope) return@runCatching null
+        val channels = mergeChannels(walk.chatSegments.mapNotNull { decodeChannelPrefix(bytes, it.first) })
+        val dialogs = ArrayList<TgDialogRef>()
+        for (seg in walk.dialogSegments) {
+            val ref = decodeDialogSegment(bytes, seg.first) ?: continue
+            if (dialogs.none { it.peerKind == ref.peerKind && it.peerId == ref.peerId }) dialogs.add(ref)
+        }
+        DialogsBundle(
+            channels = channels,
+            channelHashes = channels.mapNotNull { ch -> ch.accessHash?.let { ch.channelId to it } }.toMap(),
+            userHashes = walk.userSegments.mapNotNull { decodeUserAccessHash(bytes, it.first) }.toMap(),
+            dialogs = dialogs,
+            messages = decodeMessageItems(bytes, walk.items),
+            totalCount = walk.totalCount,
+            isSlice = walk.isSlice,
+            notModifiedCount = walk.notModifiedCount,
+        )
+    }.getOrNull()
+
+    private fun scanDialogsBundle(bytes: ByteArray): DialogsBundle {
+        val r = TlReader(bytes)
+        val ctor = r.readInt()
+        if (ctor == TL_MESSAGES_DIALOGS_NOT_MODIFIED) {
+            val count = if (r.remaining >= 4) r.readInt() else 0
+            return DialogsBundle(emptyList(), emptyMap(), emptyMap(), emptyList(), emptyList(), null, false, count)
+        }
+        val isSlice = ctor == TL_MESSAGES_DIALOGS_SLICE
+        val totalCount = if (isSlice && r.remaining >= 8) {
+            r.readInt() // flags
+            r.readInt() // count
+        } else {
+            null
+        }
+        val channels = extractChannelsViaScan(bytes)
+        val channelHashes = channels.mapNotNull { ch -> ch.accessHash?.let { ch.channelId to it } }.toMap()
+        return DialogsBundle(
+            channels = channels,
+            channelHashes = channelHashes,
+            userHashes = extractUserAccessHashesViaScan(bytes),
+            dialogs = extractDialogsViaScan(bytes),
+            messages = extractMessagesViaScan(bytes),
+            totalCount = totalCount,
+            isSlice = isSlice,
+            notModifiedCount = null,
+        )
+    }
+
     fun extractDocuments(bytes: ByteArray): List<TgDocumentInfo> {
+        if (bytes.size < 4) return emptyList()
+        structuralDocuments(bytes)?.let { return it }
+        logStructuralFallback("extractDocuments")
+        return extractDocumentsViaScan(bytes)
+    }
+
+    private fun extractDocumentsViaScan(bytes: ByteArray): List<TgDocumentInfo> {
         if (bytes.size < 4) return emptyList()
         val out = ArrayList<TgDocumentInfo>()
         val docSig = intToLeBytes(TL_DOCUMENT)
@@ -582,6 +1031,13 @@ object DriveTlDecoder {
 
     fun extractMessageIdsFromUpdates(bytes: ByteArray): List<Int> {
         if (bytes.size < 4) return emptyList()
+        structuralMessageIds(bytes)?.let { return it }
+        logStructuralFallback("extractMessageIdsFromUpdates")
+        return extractMessageIdsViaScan(bytes)
+    }
+
+    private fun extractMessageIdsViaScan(bytes: ByteArray): List<Int> {
+        if (bytes.size < 4) return emptyList()
         val out = ArrayList<Int>()
         val msgIdSig = intToLeBytes(TL_UPDATE_MESSAGE_ID)
         var idx = 0
@@ -602,6 +1058,13 @@ object DriveTlDecoder {
      */
     fun extractMessages(bytes: ByteArray): List<TgMessageInfo> {
         if (bytes.size < 4) return emptyList()
+        structuralMessages(bytes)?.let { return it }
+        logStructuralFallback("extractMessages")
+        return extractMessagesViaScan(bytes)
+    }
+
+    private fun extractMessagesViaScan(bytes: ByteArray): List<TgMessageInfo> {
+        if (bytes.size < 4) return emptyList()
         val out = ArrayList<TgMessageInfo>()
         val msgSig = intToLeBytes(TL_MESSAGE)
         var idx = 0
@@ -617,7 +1080,7 @@ object DriveTlDecoder {
         return out
     }
 
-    private fun decodeMessagePrefix(bytes: ByteArray, startPos: Int): TgMessageInfo? {
+    private fun decodeMessagePrefix(bytes: ByteArray, startPos: Int, validateDate: Boolean = true): TgMessageInfo? {
         val r = TlReader(bytes, startPos, bytes.size - startPos)
         if (r.readInt() != TL_MESSAGE) return null
         val flags = r.readInt()
@@ -650,7 +1113,7 @@ object DriveTlDecoder {
             }
         }
         val dateUnsigned = date.toLong() and 0xFFFFFFFFL
-        if (dateUnsigned < 1_000_000_000L || dateUnsigned > 2_500_000_000L) return null
+        if (validateDate && (dateUnsigned < 1_000_000_000L || dateUnsigned > 2_500_000_000L)) return null
         return TgMessageInfo(id = id, channelId = channelId, date = date, text = text, document = doc)
     }
 

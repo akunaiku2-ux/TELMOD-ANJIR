@@ -99,12 +99,12 @@ Setiap simbol: konstanta ID sesuai skema + builder/decoder + test serialize/deco
 
 ## Stage 7 — M-7: Decode struktural TL (scan byte hanya fallback)
 
-- [ ] Decoder struktural utama untuk `messages.getHistory` /
+- [x] Decoder struktural utama untuk `messages.getHistory` /
       `channels.getMessages` / `messages.getDialogs` /
       `updates.channelDifference` / respons `sendMedia`
-- [ ] Walk penuh Message/User/Chat/Dialog sesuai skema 237
-- [ ] Scan byte-level lama hanya dipakai bila decode struktural gagal (dengan log)
-- [ ] Golden test termasuk bait false-positive (isi teks menyerupai constructor)
+- [x] Walk penuh Message/User/Chat/Dialog sesuai skema 237
+- [x] Scan byte-level lama hanya dipakai bila decode struktural gagal (dengan log)
+- [x] Golden test termasuk bait false-positive (isi teks menyerupai constructor)
 
 ## Stage 8 — L-2 s.d. L-7
 

@@ -50,16 +50,19 @@ val generateTlSchemaIndex by tasks.registering(JavaExec::class) {
     classpath = codegenRuntime.get()
     mainClass.set("vaultline.tl.codegen.MainKt")
     val outFile = generatedTlDir.get().file("vaultline/tl/generated/TlSchemaIndex.kt").asFile
+    val skipOutFile = generatedTlDir.get().file("vaultline/tl/generated/TlSkipTable.kt").asFile
     args = listOf(
         tlSchemasDir.absolutePath,
         tlSchemasDir.resolve("required_symbols.txt").absolutePath,
         outFile.absolutePath,
         tlSchemasDir.resolve("required_pending.txt").absolutePath,
         handWrittenTlDirs.joinToString(",") { it.absolutePath },
+        skipOutFile.absolutePath,
     )
     inputs.dir(tlSchemasDir)
     handWrittenTlDirs.forEach { inputs.dir(it) }
     outputs.file(outFile)
+    outputs.file(skipOutFile)
 }
 
 kotlin {
