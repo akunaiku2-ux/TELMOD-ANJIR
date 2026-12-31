@@ -349,6 +349,9 @@ jobs:
           DIAG_DIR="$(mktemp -d)"
           [ -f /tmp/gradle-test.log ] && tail -n 500 /tmp/gradle-test.log > "$DIAG_DIR/gradle-test-tail.log" || true
           [ -f /tmp/gradle-build.log ] && tail -n 500 /tmp/gradle-build.log > "$DIAG_DIR/gradle-build-tail.log" || true
+          [ -f /tmp/gradle-lint.log ] && tail -n 800 /tmp/gradle-lint.log > "$DIAG_DIR/gradle-lint-tail.log" || true
+          find . -path '*/reports/lint-results-debug.*' | head -n 20 >> "$DIAG_DIR/apk-list.txt" 2>/dev/null || true
+          find . -name 'lint-results-debug.txt' -exec cat {} + > "$DIAG_DIR/lint-results.txt" 2>/dev/null || true
           find . -path '*/build/test-results/*' -name '*.xml' | head -n 30 | while read -r f; do echo "===== $f"; cat "$f"; done > "$DIAG_DIR/test-results.xml" || true
           find . -path '*/build/outputs/*' -name '*.apk' > "$DIAG_DIR/apk-list.txt" || true
           ls -la app/build/outputs/apk/debug app/build/outputs/apk/release >> "$DIAG_DIR/apk-list.txt" 2>&1 || true
