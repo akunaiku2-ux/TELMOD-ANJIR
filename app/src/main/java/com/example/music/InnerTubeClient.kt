@@ -9,10 +9,19 @@ package com.example.music
  * Klien pemutaran & katalog YouTube Music Kotlin murni adaptasi Aeri × BitChord: rotasi klien native dulu baru web dengan lazy playerCfg, cache stream singkat + preferredClientKey biar play ngebut, validasi skema HTTPS ketat, deteksi sesi kedaluwarsa lewat AccountMenuResult, sinkronisasi penuh multi-halaman untuk liked songs & playlist akun, plus mutasi dua arah (like/dislike, buat/ganti nama/hapus playlist, tambah/hapus lagu dengan setVideoId).
  */
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.io.InterruptedIOException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
@@ -74,7 +83,7 @@ sealed interface AccountMenuResult {
 class InnerTubeClient {
     private val baseUrl = "https://music.youtube.com/youtubei/v1"
     private val webUserAgent =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
     private val playerCipher = YtPlayerCipher(webUserAgent)
     @Volatile private var webViewBridge: YtWebViewBridge? = null
 
@@ -85,9 +94,15 @@ class InnerTubeClient {
 
     @Volatile var visitorData: String? = null
     @Volatile var authSession: MusicAuthSession? = null
-    @Volatile private var liveWebRemixVersion: String = "1.20250401.01.00"
-    @Volatile private var liveWebVersion: String = "2.20250401.01.00"
+    // Versi fallback mengikuti PlayerClient BitChord terkini; versi live tetap diambil
+    // dari config player asli (YtPlayerCipher/WebView harvest) tiap sesi jalan.
+    @Volatile private var liveWebRemixVersion: String = "1.20260707.12.00"
+    @Volatile private var liveWebVersion: String = "2.20260708.00.00"
     @Volatile private var preferredClientKey: String? = null
+    // Jok processor khusus resolve: timeout harvest WebView dibungkus di sini supaya
+    // coroutine yang dibatalkan pemanggil tidak meninggalkan lock WebView nyangkut.
+    private val processorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     private val streamCacheLock = Any()
     private val streamCache = object : LinkedHashMap<String, Pair<Long, ResolvedStream>>(24, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, ResolvedStream>>?): Boolean =
@@ -245,9 +260,16 @@ class InnerTubeClient {
         } else if (!visitorData.isNullOrBlank() && visitorData != sess.visitorData) {
             authSession = sess.copy(visitorData = visitorData)
         }
+        // Header akun absen / nama kosong = tidak ada akun yang bisa dibaca server
+        // (paritas BitChord parseAccount yang null pada kondisi ini): sesi sudah
+        // tidak berlaku walau HTTP-nya 200, jadi laporkan kedaluwarsa, bukan
+        // "signed-in" generik yang menutupi kegagalan mutasi berikutnya.
         val header = findFirstObjectByKey(json, "activeAccountHeaderRenderer")
-            ?: return@withContext AccountMenuResult.Valid(MusicAccountState(isSignedIn = true))
+            ?: return@withContext AccountMenuResult.SessionExpired
         val name = header.optJSONObject("accountName")?.runsText()
+        if (name.isNullOrBlank()) {
+            return@withContext AccountMenuResult.SessionExpired
+        }
         val handle = header.optJSONObject("channelHandle")?.runsText()
             ?: header.optJSONObject("email")?.runsText()
         val avatar = header.optJSONObject("accountPhoto")?.bestThumbUrl()
@@ -321,7 +343,9 @@ class InnerTubeClient {
             put("privacyStatus", privacyStatus)
             if (videoIds.isNotEmpty()) {
                 val arr = JSONArray()
-                videoIds.distinct().forEach { vid -> arr.put(vid) }
+                // Urutan & duplikat dipertahankan: impor playlist sah berisi video yang sama
+                // lebih dari sekali; distinct di sini bakal membuang entri itu diam-diam.
+                videoIds.forEach { vid -> arr.put(vid) }
                 put("videoIds", arr)
             }
         }
@@ -426,6 +450,33 @@ class InnerTubeClient {
         }
     }
 
+    /**
+     * Geser satu entri playlist akun tepat sebelum [beforeSetVideoId] (null = paling akhir),
+     * persis aksi ACTION_MOVE_VIDEO_BEFORE BitChord. Tanpa ini reorder di UI cuma mengubah
+     * tampilan lokal dan urutan di server tidak pernah ikut berubah.
+     */
+    suspend fun moveTrackInAccountPlaylist(
+        playlistId: String,
+        setVideoId: String,
+        beforeSetVideoId: String?,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val sess = authSession ?: return@withContext Result.failure(IllegalStateException("Not signed in"))
+        if (setVideoId.isBlank()) return@withContext Result.failure(IllegalArgumentException("Missing setVideoId"))
+        val actionObj = JSONObject().apply {
+            put("action", "ACTION_MOVE_VIDEO_BEFORE")
+            put("setVideoId", setVideoId)
+            if (!beforeSetVideoId.isNullOrBlank()) put("movedSetVideoIdSuccessor", beforeSetVideoId)
+        }
+        val body = webRemixContextBody().apply {
+            put("playlistId", normalizePlaylistId(playlistId))
+            put("actions", JSONArray().put(actionObj))
+        }
+        runCatching {
+            val res = postJsonWithStatus("$baseUrl/browse/edit_playlist", body, webUserAgent, sess.toAuthHeaders())
+            if (!isOkApiResponse(res)) error("Failed to move track in playlist (HTTP ${res.code})")
+        }
+    }
+
     suspend fun fetchAccountLibrary(): AccountLibrarySyncResult = withContext(Dispatchers.IO) {
         authSession ?: return@withContext AccountLibrarySyncResult()
         val likedPrimary = runCatching { fetchBrowseTracks("FEmusic_liked_videos", maxPages = 8) }.getOrDefault(emptyList())
@@ -481,7 +532,9 @@ class InnerTubeClient {
             continuation = next
             page++
         }
-        return out.distinctBy { it.videoId }
+        // Liked songs bisa berisi video yang sama berkali-kali (sah di server);
+        // collapse di sini bikin lagu kembar hilang dari liked setelah sync.
+        return out
     }
 
     private fun fetchBrowseCollectionItems(browseId: String, maxPages: Int = 5): List<MusicBrowseItem> {
@@ -657,7 +710,9 @@ class InnerTubeClient {
                 ?: headerObj?.optJSONObject("foregroundThumbnail")?.bestThumbUrl()
             val tracks = mutableListOf<MusicTrack>()
             collectTracksFromResponsiveItems(json, tracks)
-            val deduped = tracks.distinctBy { it.videoId }.map { t ->
+            // Playlist USER bisa berisi video yang sama berkali-kali (mis. mix ulang);
+            // entri duplikat itu sah dan harus dipertahankan urutannya — jangan distinctBy videoId.
+            val deduped = tracks.map { t ->
                 if (t.thumbnailUrl.isNullOrBlank() && !thumb.isNullOrBlank()) t.copy(thumbnailUrl = thumb) else t
             }
             val parsedShelves = parseShelves(json).let { all ->
@@ -685,13 +740,14 @@ class InnerTubeClient {
 
     suspend fun fetchRadioQueue(videoId: String, radioMode: RadioMode = RadioMode.NORMAL): List<MusicTrack> =
         withContext(Dispatchers.IO) {
+            // Body radio persis BitChord Innertube.next(): videoId + playlistId RDAMVM +
+            // isAudioOnly + tunerSettingValue per mode. enablePersistentPlaylistPanel/params
+            // tambahan versi lama diabaikan server dan cuma nambah ukuran request.
             val body = webRemixContextBody().apply {
                 put("videoId", videoId)
                 put("playlistId", "RDAMVM$videoId")
                 put("isAudioOnly", true)
-                put("enablePersistentPlaylistPanel", true)
-                put("tunerSettingValue", "AUTOMIX_SETTING_NORMAL")
-                put("params", radioMode.suffixParams)
+                put("tunerSettingValue", radioMode.tunerSettingValue)
             }
             val json = postJson("$baseUrl/next", body, webUserAgent, authSession?.toAuthHeaders().orEmpty())
                 ?: return@withContext emptyList()
@@ -715,6 +771,64 @@ class InnerTubeClient {
         }
         val browseJson = postJson("$baseUrl/browse", browseBody, webUserAgent, headers) ?: return@withContext null
         findDescriptionShelfText(browseJson)
+    }
+
+    /**
+     * Lirik *bertimed* dari tab Lyrics YouTube Music buat video yang sedang diputar.
+     * Client web hanya pernah dapat musicDescriptionShelfRenderer polos, sedangkan
+     * client mobile Android Music dapat timedLyricsModel (BitChord `browseMobile`,
+     * Aeri `timed_lyrics`) — makanya browse kedua dilakukan anonim sebagai
+     * ANDROID_MUSIC tanpa cookie/visitor web. Versi pertama pakai punya Aeri
+     * (9.50.51); bila server menolaknya (400 -> json null), coba versi BitChord
+     * (7.21.50). Bila server menjawab tapi tanpa timedLyricsData, fungsi ini
+     * langsung selesai null supaya pemanggil fallback ke shelf plain.
+     */
+    suspend fun fetchLyricsTimed(videoId: String): List<LyricLine>? = withContext(Dispatchers.IO) {
+        if (!YT_TIMED_VIDEO_ID.matches(videoId)) return@withContext null
+        val headers = authSession?.toAuthHeaders().orEmpty()
+        val nextBody = webRemixContextBody().apply {
+            put("videoId", videoId)
+            put("isAudioOnly", true)
+        }
+        val nextJson = postJson("$baseUrl/next", nextBody, webUserAgent, headers) ?: return@withContext null
+        extractVisitorData(nextJson)
+        val (lyricsBrowseId, lyricsParams) = findLyricsEndpoint(nextJson) ?: return@withContext null
+        for (version in listOf("9.50.51", "7.21.50")) {
+            val mobileBody = JSONObject().apply {
+                put(
+                    "context",
+                    JSONObject().apply {
+                        put(
+                            "client",
+                            JSONObject().apply {
+                                put("clientName", "ANDROID_MUSIC")
+                                put("clientVersion", version)
+                                put("hl", deviceLang())
+                                put("gl", deviceCountry())
+                            },
+                        )
+                    },
+                )
+                put("browseId", lyricsBrowseId)
+                lyricsParams?.let { put("params", it) }
+            }
+            val mobileHeaders = mapOf(
+                "X-YouTube-Client-Name" to "21",
+                "X-YouTube-Client-Version" to version,
+            )
+            val mobileUserAgent =
+                "com.google.android.apps.youtube.music/$version (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002) gzip"
+            val mobileJson = postJsonWithStatus(
+                url = "$baseUrl/browse?prettyPrint=false",
+                body = mobileBody,
+                userAgent = mobileUserAgent,
+                extraHeaders = mobileHeaders,
+                sendOrigin = true,
+                includeVisitorHeader = false,
+            ).json ?: continue
+            return@withContext parseYtTimedLyrics(mobileJson)
+        }
+        null
     }
 
     suspend fun resolveAudioStream(
@@ -758,11 +872,11 @@ class InnerTubeClient {
         val androidVrUa =
             "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
         val androidVrLegacyUa =
-            "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+            "com.google.android.apps.youtube.vr.oculus/1.43.32 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/107.0.5284.2) gzip"
         val tvCobaltUa =
             "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)"
         val mwebUa =
-            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36"
+            "Mozilla/5.0 (Linux; Android 15; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36"
 
         fun webRemixSpec(auth: Boolean) = PlayerClientSpec(
             endpoint = "$baseUrl/player?prettyPrint=false${currentApiKeyQuery()}",
@@ -782,7 +896,7 @@ class InnerTubeClient {
         fun mwebSpec(auth: Boolean) = PlayerClientSpec(
             endpoint = "https://m.youtube.com/youtubei/v1/player?prettyPrint=false${currentApiKeyQuery()}",
             clientName = "MWEB",
-            clientVersion = "2.20250401.01.00",
+            clientVersion = "2.20260708.00.00",
             androidSdkVersion = null,
             userAgent = mwebUa,
             clientIdHeader = "2",
@@ -812,7 +926,7 @@ class InnerTubeClient {
         fun tvSpec() = PlayerClientSpec(
             endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false${currentApiKeyQuery()}",
             clientName = "TVHTML5",
-            clientVersion = "7.20250923.13.00",
+            clientVersion = "7.20260707.07.00",
             androidSdkVersion = null,
             userAgent = tvCobaltUa,
             clientIdHeader = "7",
@@ -848,7 +962,7 @@ class InnerTubeClient {
         fun webEmbeddedSpec() = PlayerClientSpec(
             endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false${currentApiKeyQuery()}",
             clientName = "WEB_EMBEDDED_PLAYER",
-            clientVersion = "1.20250401.01.00",
+            clientVersion = "1.20260707.12.00",
             androidSdkVersion = null,
             userAgent = webUserAgent,
             clientIdHeader = "56",
@@ -864,9 +978,9 @@ class InnerTubeClient {
         val iosSpec = PlayerClientSpec(
             endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
             clientName = "IOS",
-            clientVersion = "20.10.4",
+            clientVersion = "21.29.1",
             androidSdkVersion = null,
-            userAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            userAgent = "com.google.ios.youtube/21.29.1 (iPhone16,2; U; CPU iOS 18_5 like Mac OS X;)",
             clientIdHeader = "5",
             deviceMake = "Apple",
             deviceModel = "iPhone16,2",
@@ -879,15 +993,21 @@ class InnerTubeClient {
             includeClientUaInBody = false,
         )
 
+        val iosLegacySpec = iosSpec.copy(
+            clientVersion = "21.26.4",
+            userAgent = "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            excludeKey = "IOS_LEGACY",
+        )
+
         val androidSpec = PlayerClientSpec(
             endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
             clientName = "ANDROID",
-            clientVersion = "20.10.38",
-            androidSdkVersion = 34,
-            userAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 14; en_US) gzip",
+            clientVersion = "21.26.364",
+            androidSdkVersion = 35,
+            userAgent = "com.google.android.youtube/21.26.364 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002; Cronet/132.0.6834.79) gzip",
             clientIdHeader = "3",
             osName = "Android",
-            osVersion = "14",
+            osVersion = "15",
             sendAuth = false,
             sendOrigin = false,
             sendVisitorData = false,
@@ -934,8 +1054,8 @@ class InnerTubeClient {
         val androidVrLegacySpec = PlayerClientSpec(
             endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
             clientName = "ANDROID_VR",
-            excludeKey = "ANDROID_VR_160",
-            clientVersion = "1.60.19",
+            excludeKey = "ANDROID_VR_143",
+            clientVersion = "1.43.32",
             androidSdkVersion = 32,
             userAgent = androidVrLegacyUa,
             clientIdHeader = "28",
@@ -953,12 +1073,12 @@ class InnerTubeClient {
         val androidMusicSpec = PlayerClientSpec(
             endpoint = "$baseUrl/player?prettyPrint=false",
             clientName = "ANDROID_MUSIC",
-            clientVersion = "7.27.52",
-            androidSdkVersion = 34,
-            userAgent = "com.google.android.apps.youtube.music/7.27.52 (Linux; U; Android 14; en_US) gzip",
+            clientVersion = "8.39.42",
+            androidSdkVersion = 35,
+            userAgent = "com.google.android.apps.youtube.music/8.39.42 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002) gzip",
             clientIdHeader = "21",
             osName = "Android",
-            osVersion = "14",
+            osVersion = "15",
             sendAuth = false,
             sendOrigin = false,
             sendVisitorData = false,
@@ -993,6 +1113,7 @@ class InnerTubeClient {
                     add(webRemixSpec(auth = true))
                 }
                 add(iosSpec)
+                add(iosLegacySpec)
                 add(visionOsSpec)
                 add(androidVrSpec)
                 add(androidSpec)
@@ -1011,6 +1132,7 @@ class InnerTubeClient {
         } else {
             listOf(
                 iosSpec,
+                iosLegacySpec,
                 visionOsSpec,
                 androidVrSpec,
                 androidSpec,
@@ -1231,7 +1353,19 @@ class InnerTubeClient {
         // Native Android WebView BotGuard PoToken + direct non-SABR audio URL harvest fallback
         val bridge = webViewBridge
         if (bridge != null && "WEBVIEW_POT" !in excludeClients) {
-            val harvest = bridge.harvestTokenAndStream(videoId)
+            val harvest = try {
+                kotlinx.coroutines.withTimeoutOrNull(20_000L) {
+                    processorScope.async { bridge.harvestTokenAndStream(videoId) }.await()
+                }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                // Parent yang benar-benar membatalkan: teruskan cancellation-nya, jangan pura-pura sukses.
+                if (!currentCoroutineContext().isActive) throw ce
+                attemptLog.add("WEBVIEW_POT: timeout (${ce.message ?: "timeout"})")
+                null
+            }
+            if (harvest == null) {
+                attemptLog.add("WEBVIEW_POT: harvest timeout 20s")
+            } else {
             syncVisitorData(harvest.visitorData)
             harvest.webRemixVersion?.takeIf { it.isNotBlank() }?.let { liveWebRemixVersion = it }
             harvest.webVersion?.takeIf { it.isNotBlank() }?.let { liveWebVersion = it }
@@ -1267,8 +1401,16 @@ class InnerTubeClient {
                         itag = cap.itag,
                     )
                 }
-                for (candidate in orderByQuality(mapped, quality).take(2)) {
-                    val probe = probeStreamReadable(candidate.url, candidate.userAgent, candidate.headers)
+                // Probe dua kandidat teratas secara paralel (BitChord StreamResolver memakai
+                // pola yang sama): probe sekuensial 3.5 dtk x2 bikin start lagu terasa lambat.
+                val probeResults = coroutineScope {
+                    orderByQuality(mapped, quality).take(2).map { candidate ->
+                        async(Dispatchers.IO) {
+                            candidate to probeStreamReadable(candidate.url, candidate.userAgent, candidate.headers)
+                        }
+                    }.awaitAll()
+                }
+                for ((candidate, probe) in probeResults) {
                     if (probe.status == ProbeStatus.OK) {
                         val modeTag = if (probe.usedQueryRange) "qrange" else "hrange"
                         attemptLog.add("WEBVIEW_POT: OK (${candidate.audioCodec ?: "audio"} ${candidate.bitrate / 1000}kbps $modeTag)")
@@ -1320,6 +1462,7 @@ class InnerTubeClient {
                     attemptClient(spec, freshPoToken)?.let { return@withContext it }
                 }
             }
+            } // if (harvest != null)
         }
 
         if (!directSourceStream && "watch_page" !in excludeClients) {
@@ -1396,11 +1539,11 @@ class InnerTubeClient {
         var sabrCount = 0
         val hasServerAbr = streamingData.has("serverAbrStreamingUrl")
 
-        val loudnessDb = playerJson.optJSONObject("playerConfig")
-            ?.optJSONObject("audioConfig")
-            ?.optDouble("loudnessDb", Double.NaN)
-            ?.takeIf { !it.isNaN() && it.isFinite() }
-            ?.toFloat()
+        // Loudness Db: jalur utama audioConfig.loudnessDb, fallback ke LKFS dari
+        // trackAbsoluteLoudnessLkfs/perceptualLoudnessDb dikurangi loudnessTargetLkfs
+        // (persis cara Aeri loudness() bekerja) supaya normalisasi tetap jalan
+        // walau playerConfig tidak membawa loudnessDb.
+        val loudnessDb = computeLoudnessDb(playerJson)
 
         fun extractCodec(mime: String): String? =
             Regex("""codecs="([^"]+)"""").find(mime)?.groupValues?.getOrNull(1)
@@ -1691,6 +1834,26 @@ class InnerTubeClient {
         return match.groupValues.getOrNull(1)
     }
 
+    /**
+     * Loudness relatif dalam dB dari player response: audioConfig.loudnessDb menang; kalau kosong
+     * pakai nilai absolut LKFS (trackAbsoluteLoudnessLkfs atau perceptualLoudnessDb) dikurangi
+     * loudnessTargetLkfs (default -14). Sama dengan Aeri `innertube::loudness()`.
+     */
+    internal fun computeLoudnessDb(playerJson: JSONObject): Float? {
+        val audioConfig = playerJson.optJSONObject("playerConfig")?.optJSONObject("audioConfig")
+        audioConfig?.optDouble("loudnessDb", Double.NaN)
+            ?.takeIf { !it.isNaN() && it.isFinite() }
+            ?.let { return it.toFloat() }
+        val absolute = audioConfig?.optDouble("trackAbsoluteLoudnessLkfs", Double.NaN)
+            ?.takeIf { !it.isNaN() && it.isFinite() }
+            ?: audioConfig?.optDouble("perceptualLoudnessDb", Double.NaN)
+                ?.takeIf { !it.isNaN() && it.isFinite() }
+            ?: return null
+        val target = audioConfig?.optDouble("loudnessTargetLkfs", -14.0)
+            ?.takeIf { !it.isNaN() && it.isFinite() } ?: -14.0
+        return (absolute - target).toFloat()
+    }
+
     private fun orderByQuality(candidates: List<ResolvedStream>, quality: StreamingQuality): List<ResolvedStream> {
         if (candidates.isEmpty()) return emptyList()
         return when (quality) {
@@ -1713,13 +1876,15 @@ class InnerTubeClient {
                 }.thenByDescending { it.mimeType.contains("mp4", true) },
             )
             // High: highest bitrate available, favoring Premium 256 kbps Opus (774) / AAC (141)
-            StreamingQuality.HIGH -> candidates.sortedByDescending {
-                it.bitrate + when {
-                    it.itag == 774 || it.itag == 141 -> 24_000
-                    it.mimeType.contains("webm", true) || it.mimeType.contains("opus", true) -> 16_000
-                    else -> 8_000
-                }
-            }
+            StreamingQuality.HIGH -> candidates.sortedWith(
+                compareByDescending<ResolvedStream> {
+                    it.bitrate + when {
+                        it.itag == 774 || it.itag == 141 -> 24_000
+                        it.mimeType.contains("webm", true) || it.mimeType.contains("opus", true) -> 16_000
+                        else -> 8_000
+                    }
+                }.thenByDescending { it.mimeType.contains("mp4", true) },
+            )
         }
     }
 
@@ -1777,7 +1942,8 @@ class InnerTubeClient {
         if (!vd.isNullOrBlank()) visitorData = vd
     }
 
-    private fun findDataSyncId(node: Any?): String? {
+    private fun findDataSyncId(node: Any?, depth: Int = 0): String? {
+        if (depth > 64) return null
         when (node) {
             is JSONObject -> {
                 val direct = node.optString("delegatedSessionId")
@@ -1786,19 +1952,20 @@ class InnerTubeClient {
                 if (direct != null) return direct
                 val keys = node.keys()
                 while (keys.hasNext()) {
-                    findDataSyncId(node.opt(keys.next()))?.let { return it }
+                    findDataSyncId(node.opt(keys.next()), depth + 1)?.let { return it }
                 }
             }
             is JSONArray -> {
                 for (i in 0 until node.length()) {
-                    findDataSyncId(node.opt(i))?.let { return it }
+                    findDataSyncId(node.opt(i), depth + 1)?.let { return it }
                 }
             }
         }
         return null
     }
 
-    private fun findContinuationToken(node: Any?): String? {
+    private fun findContinuationToken(node: Any?, depth: Int = 0): String? {
+        if (depth > 64) return null
         when (node) {
             is JSONObject -> {
                 node.optJSONObject("nextContinuationData")?.optString("continuation")
@@ -1820,12 +1987,12 @@ class InnerTubeClient {
                 }
                 val keys = node.keys()
                 while (keys.hasNext()) {
-                    findContinuationToken(node.opt(keys.next()))?.let { return it }
+                    findContinuationToken(node.opt(keys.next()), depth + 1)?.let { return it }
                 }
             }
             is JSONArray -> {
                 for (i in 0 until node.length()) {
-                    findContinuationToken(node.opt(i))?.let { return it }
+                    findContinuationToken(node.opt(i), depth + 1)?.let { return it }
                 }
             }
         }
@@ -1849,10 +2016,12 @@ class InnerTubeClient {
         }
         return try {
             if (conn.responseCode in 200..299) {
-                conn.inputStream.bufferedReader().use { it.readText() }
+                readBoundedText(conn.inputStream, MAX_HTTP_RESPONSE_BYTES)
             } else {
                 null
             }
+        } catch (e: java.io.IOException) {
+            null
         } finally {
             conn.disconnect()
         }
@@ -1918,7 +2087,15 @@ class InnerTubeClient {
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            // Batasi ukuran respons: readText() mentah bisa menghabiskan heap kalau
+            // portal captive/MITM/server mengembalikan body raksasa. Respon InnerTube
+            // yang sah jauh di bawah batas ini; lewat -> gagal bersih, bukan OOM.
+            val text = if (stream == null) {
+                ""
+            } else {
+                readBoundedText(stream, MAX_HTTP_RESPONSE_BYTES)
+                    ?: return HttpJsonResult(code = code, json = null, errorMessage = "response too large")
+            }
             val ct = conn.contentType.orEmpty().lowercase(Locale.US)
             if (code in 200..299 && text.isNotBlank()) {
                 val parsed = runCatching { JSONObject(text) }.getOrNull()
@@ -1935,23 +2112,29 @@ class InnerTubeClient {
                     ?: if (ct.contains("text/html")) "HTML error page (check network/proxy)" else null
                 HttpJsonResult(code = code, json = null, errorMessage = errMsg)
             }
+        } catch (e: java.io.IOException) {
+            // Jaringan putus/timeout di tengah request: kembalikan hasil gagal yang bersih.
+            // Dulu IOException lolos mentah dan bikin crash pemanggil yang tidak membungkus
+            // runCatching (mis. setLikeStatus dari ViewModel).
+            HttpJsonResult(code = 0, json = null, errorMessage = e.message ?: "network error")
         } finally {
             conn.disconnect()
         }
     }
 
-    private fun findFirstObjectByKey(node: Any?, key: String): JSONObject? {
+    private fun findFirstObjectByKey(node: Any?, key: String, depth: Int = 0): JSONObject? {
+        if (depth > 64) return null
         when (node) {
             is JSONObject -> {
                 node.optJSONObject(key)?.let { return it }
                 val keys = node.keys()
                 while (keys.hasNext()) {
-                    findFirstObjectByKey(node.opt(keys.next()), key)?.let { return it }
+                    findFirstObjectByKey(node.opt(keys.next()), key, depth + 1)?.let { return it }
                 }
             }
             is JSONArray -> {
                 for (i in 0 until node.length()) {
-                    findFirstObjectByKey(node.opt(i), key)?.let { return it }
+                    findFirstObjectByKey(node.opt(i), key, depth + 1)?.let { return it }
                 }
             }
         }
@@ -1991,7 +2174,8 @@ class InnerTubeClient {
         return shelves.filter { it.items.isNotEmpty() }
     }
 
-    private fun collectShelves(node: Any?, out: MutableList<MusicShelf>) {
+    private fun collectShelves(node: Any?, out: MutableList<MusicShelf>, depth: Int = 0) {
+        if (depth > 64) return
         when (node) {
             is JSONObject -> {
                 if (adBlockEnabled && hasAdMarker(node)) return
@@ -2037,11 +2221,11 @@ class InnerTubeClient {
                 while (keys.hasNext()) {
                     val k = keys.next()
                     if (adBlockEnabled && isAdOrPromoKey(k)) continue
-                    collectShelves(node.opt(k), out)
+                    collectShelves(node.opt(k), out, depth + 1)
                 }
             }
             is JSONArray -> {
-                for (i in 0 until node.length()) collectShelves(node.opt(i), out)
+                for (i in 0 until node.length()) collectShelves(node.opt(i), out, depth + 1)
             }
         }
     }
@@ -2051,7 +2235,8 @@ class InnerTubeClient {
         return t == "promoted" || t == "sponsored" || t == "disponsori" || t == "iklan"
     }
 
-    private fun collectCollectionItems(node: Any?, out: MutableList<MusicBrowseItem>) {
+    private fun collectCollectionItems(node: Any?, out: MutableList<MusicBrowseItem>, depth: Int = 0) {
+        if (depth > 64) return
         when (node) {
             is JSONObject -> {
                 if (adBlockEnabled && hasAdMarker(node)) return
@@ -2067,16 +2252,17 @@ class InnerTubeClient {
                 while (keys.hasNext()) {
                     val k = keys.next()
                     if (adBlockEnabled && isAdOrPromoKey(k)) continue
-                    collectCollectionItems(node.opt(k), out)
+                    collectCollectionItems(node.opt(k), out, depth + 1)
                 }
             }
             is JSONArray -> {
-                for (i in 0 until node.length()) collectCollectionItems(node.opt(i), out)
+                for (i in 0 until node.length()) collectCollectionItems(node.opt(i), out, depth + 1)
             }
         }
     }
 
-    private fun collectSearchItems(node: Any?, out: MutableList<MusicBrowseItem>) {
+    private fun collectSearchItems(node: Any?, out: MutableList<MusicBrowseItem>, depth: Int = 0) {
+        if (depth > 64) return
         when (node) {
             is JSONObject -> {
                 if (adBlockEnabled && hasAdMarker(node)) return
@@ -2088,16 +2274,17 @@ class InnerTubeClient {
                 while (keys.hasNext()) {
                     val k = keys.next()
                     if (adBlockEnabled && isAdOrPromoKey(k)) continue
-                    collectSearchItems(node.opt(k), out)
+                    collectSearchItems(node.opt(k), out, depth + 1)
                 }
             }
             is JSONArray -> {
-                for (i in 0 until node.length()) collectSearchItems(node.opt(i), out)
+                for (i in 0 until node.length()) collectSearchItems(node.opt(i), out, depth + 1)
             }
         }
     }
 
-    private fun collectTracksFromResponsiveItems(node: Any?, out: MutableList<MusicTrack>) {
+    private fun collectTracksFromResponsiveItems(node: Any?, out: MutableList<MusicTrack>, depth: Int = 0) {
+        if (depth > 64) return
         when (node) {
             is JSONObject -> {
                 node.optJSONObject("musicResponsiveListItemRenderer")?.let { r ->
@@ -2105,15 +2292,16 @@ class InnerTubeClient {
                     return
                 }
                 val keys = node.keys()
-                while (keys.hasNext()) collectTracksFromResponsiveItems(node.opt(keys.next()), out)
+                while (keys.hasNext()) collectTracksFromResponsiveItems(node.opt(keys.next()), out, depth + 1)
             }
             is JSONArray -> {
-                for (i in 0 until node.length()) collectTracksFromResponsiveItems(node.opt(i), out)
+                for (i in 0 until node.length()) collectTracksFromResponsiveItems(node.opt(i), out, depth + 1)
             }
         }
     }
 
-    private fun collectPlaylistPanelTracks(node: Any?, out: MutableList<MusicTrack>) {
+    private fun collectPlaylistPanelTracks(node: Any?, out: MutableList<MusicTrack>, depth: Int = 0) {
+        if (depth > 64) return
         when (node) {
             is JSONObject -> {
                 node.optJSONObject("playlistPanelVideoRenderer")?.let { r ->
@@ -2138,10 +2326,10 @@ class InnerTubeClient {
                     return
                 }
                 val keys = node.keys()
-                while (keys.hasNext()) collectPlaylistPanelTracks(node.opt(keys.next()), out)
+                while (keys.hasNext()) collectPlaylistPanelTracks(node.opt(keys.next()), out, depth + 1)
             }
             is JSONArray -> {
-                for (i in 0 until node.length()) collectPlaylistPanelTracks(node.opt(i), out)
+                for (i in 0 until node.length()) collectPlaylistPanelTracks(node.opt(i), out, depth + 1)
             }
         }
     }
@@ -2352,13 +2540,18 @@ class InnerTubeClient {
         return null
     }
 
-    private fun findLyricsBrowseId(node: Any?): String? {
+    private fun findLyricsBrowseId(node: Any?, depth: Int = 0): String? =
+        findLyricsEndpoint(node, depth)?.first
+
+    private fun findLyricsEndpoint(node: Any?, depth: Int = 0): Pair<String, String?>? {
+        if (depth > 64) return null
         when (node) {
             is JSONObject -> {
                 val tab = node.optJSONObject("tabRenderer")
                 if (tab != null) {
                     val browseEndpoint = tab.optJSONObject("endpoint")?.optJSONObject("browseEndpoint")
                     val browseId = browseEndpoint?.optString("browseId")?.takeIf { it.isNotBlank() }
+                    val params = browseEndpoint?.optString("params")?.takeIf { it.isNotBlank() }
                     val pageType = browseEndpoint
                         ?.optJSONObject("browseEndpointContextSupportedConfigs")
                         ?.optJSONObject("browseEndpointContextMusicConfig")
@@ -2370,24 +2563,25 @@ class InnerTubeClient {
                         title.equals("Lyrics", ignoreCase = true) ||
                         title.equals("Lirik", ignoreCase = true)
                     if (isLyricsTab && browseId != null) {
-                        return browseId
+                        return browseId to params
                     }
                 }
                 val keys = node.keys()
                 while (keys.hasNext()) {
-                    findLyricsBrowseId(node.opt(keys.next()))?.let { return it }
+                    findLyricsEndpoint(node.opt(keys.next()), depth + 1)?.let { return it }
                 }
             }
             is JSONArray -> {
                 for (i in 0 until node.length()) {
-                    findLyricsBrowseId(node.opt(i))?.let { return it }
+                    findLyricsEndpoint(node.opt(i), depth + 1)?.let { return it }
                 }
             }
         }
         return null
     }
 
-    private fun findDescriptionShelfText(node: Any?): String? {
+    private fun findDescriptionShelfText(node: Any?, depth: Int = 0): String? {
+        if (depth > 64) return null
         when (node) {
             is JSONObject -> {
                 node.optJSONObject("musicDescriptionShelfRenderer")?.let { s ->
@@ -2395,12 +2589,12 @@ class InnerTubeClient {
                 }
                 val keys = node.keys()
                 while (keys.hasNext()) {
-                    findDescriptionShelfText(node.opt(keys.next()))?.let { return it }
+                    findDescriptionShelfText(node.opt(keys.next()), depth + 1)?.let { return it }
                 }
             }
             is JSONArray -> {
                 for (i in 0 until node.length()) {
-                    findDescriptionShelfText(node.opt(i))?.let { return it }
+                    findDescriptionShelfText(node.opt(i), depth + 1)?.let { return it }
                 }
             }
         }
@@ -2448,4 +2642,111 @@ class InnerTubeClient {
             else -> 0L
         }
     }
+}
+
+private const val MAX_HTTP_RESPONSE_BYTES = 16 * 1024 * 1024
+private val YT_TIMED_VIDEO_ID = Regex("""[A-Za-z0-9_-]{11}""")
+
+/**
+ * Baca stream teks dengan plafon ukuran. Mengembalikan null bila stream kosong
+ * (null) atau isinya melebihi [maxBytes] — pemanggil memperlakukannya sebagai
+ * respons gagal yang bersih. Sengaja berhenti membaca begitu batas lewat supaya
+ * body raksasa tidak pernah tertampung utuh di heap.
+ */
+fun readBoundedText(input: InputStream?, maxBytes: Int): String? {
+    if (input == null) return null
+    val out = ByteArrayOutputStream()
+    val buf = ByteArray(16 * 1024)
+    var total = 0
+    while (true) {
+        val n = input.read(buf)
+        if (n <= 0) break
+        total += n
+        if (total > maxBytes) return null
+        out.write(buf, 0, n)
+    }
+    return out.toString("UTF-8")
+}
+
+/**
+ * Parse `timedLyricsData` (model yang hanya dikirim YouTube ke client mobile)
+ * jadi [LyricLine]s terurut waktu. Baris kosong dibuang; baris yang isinya cuma
+ * tanda musik ("♪") diubah jadi baris break kosong; break ganda berurutan
+ * dibuang. Mengembalikan null bila tidak ada satu pun baris bernyanyi, supaya
+ * pemanggil bisa fallback ke lirik plain.
+ */
+fun parseYtTimedLyrics(root: JSONObject): List<LyricLine>? {
+    val data = findTimedLyricsArray(root, 0) ?: return null
+    val parsed = mutableListOf<LyricLine>()
+    for (i in 0 until data.length()) {
+        val line = data.optJSONObject(i) ?: continue
+        val rawText = line.optString("lyricLine").trim()
+        if (rawText.isEmpty()) continue
+        val cue = line.optJSONObject("cueRange") ?: continue
+        val start = optYtLong(cue, "startTimeMilliseconds") ?: continue
+        val end = optYtLong(cue, "endTimeMilliseconds") ?: 0L
+        parsed.add(
+            LyricLine(
+                timeMs = start,
+                text = if (isYtInstrumentalMark(rawText)) "" else rawText,
+                endMs = end,
+            ),
+        )
+    }
+    val sorted = parsed.sortedBy { it.timeMs }
+    val deduped = sorted.filterIndexed { index, line ->
+        line.text.isNotEmpty() || sorted.getOrNull(index - 1)?.text?.isEmpty() != true
+    }
+    val lines = deduped.mapIndexed { index, line ->
+        if (line.endMs > line.timeMs) {
+            line
+        } else {
+            val fallbackEnd = deduped.getOrNull(index + 1)?.timeMs ?: (line.timeMs + 4_000L)
+            line.copy(endMs = fallbackEnd.coerceAtLeast(line.timeMs + 500L))
+        }
+    }
+    return lines.takeIf { ls -> ls.any { it.text.isNotEmpty() } }
+}
+
+private fun findTimedLyricsArray(node: Any?, depth: Int): JSONArray? {
+    if (depth > 64) return null
+    when (node) {
+        is JSONObject -> {
+            node.optJSONArray("timedLyricsData")?.let { return it }
+            val keys = node.keys()
+            while (keys.hasNext()) {
+                findTimedLyricsArray(node.opt(keys.next()), depth + 1)?.let { return it }
+            }
+        }
+        is JSONArray -> {
+            for (i in 0 until node.length()) {
+                findTimedLyricsArray(node.opt(i), depth + 1)?.let { return it }
+            }
+        }
+    }
+    return null
+}
+
+private fun optYtLong(obj: JSONObject, name: String): Long? =
+    when (val v = obj.opt(name)) {
+        is Number -> v.toLong()
+        is String -> v.trim().toLongOrNull()
+        else -> null
+    }
+
+private val INSTRUMENTAL_MARK_CODEPOINTS = setOf(0x266A, 0x266B, 0x266C, 0x2669, 0x1F3B5, 0x1F3B6)
+
+/** True bila teks hanya berisi tanda musik ("♪", "♫", "🎶", ...) — penanda break instrumental YTM. */
+private fun isYtInstrumentalMark(text: String): Boolean {
+    var any = false
+    var i = 0
+    while (i < text.length) {
+        val cp = text.codePointAt(i)
+        when {
+            cp in INSTRUMENTAL_MARK_CODEPOINTS -> any = true
+            !Character.isWhitespace(cp) && cp != 0xFE0F && cp != 0xFE0E -> return false
+        }
+        i += Character.charCount(cp)
+    }
+    return any
 }

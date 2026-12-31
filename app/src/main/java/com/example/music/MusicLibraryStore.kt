@@ -10,22 +10,52 @@ package com.example.music
  */
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 
 class MusicLibraryStore(private val filesDir: File) {
     private val libraryFile = File(filesDir, "music_library.json")
+    private val backupFile = File(filesDir, "music_library.json.bak")
+    // Semua save diserialisasi lewat mutex ini: ViewModel menembakkan save tanpa antrian,
+    // dan dua write bersamaan ke tmp yang sama bikin JSON korup / rename nyangkut setengah.
+    private val saveMutex = Mutex()
     val offlineDir = File(filesDir, "music_offline").apply { mkdirs() }
 
     suspend fun load(): MusicLibrarySnapshot = withContext(Dispatchers.IO) {
-        if (!libraryFile.exists()) return@withContext MusicLibrarySnapshot()
+        if (!libraryFile.exists()) {
+            // File utama hilang (crash di celah save): .bak masih bisa menyelamatkan library.
+            val fromBak = runCatching {
+                if (backupFile.exists()) parseSnapshotJson(JSONObject(backupFile.readText()), validateOfflineFiles = true) else null
+            }.getOrNull()
+            return@withContext fromBak ?: MusicLibrarySnapshot()
+        }
+        val parsed = runCatching {
+            parseSnapshotJson(JSONObject(libraryFile.readText()), validateOfflineFiles = true)
+        }.getOrNull()
+        if (parsed != null) return@withContext parsed
+        // File utama korup: coba salinan .bak dari save terakhir yang sukses, JANGAN langsung
+        // kosongkan semuanya — save berikutnya bakal menimpa file korup dengan default dan
+        // liked/playlist hilang permanen (bug lama: getOrDefault(empty)).
+        val fromBackup = runCatching {
+            if (backupFile.exists()) {
+                parseSnapshotJson(JSONObject(backupFile.readText()), validateOfflineFiles = true)
+            } else null
+        }.getOrNull()
+        if (fromBackup != null) {
+            runCatching { backupFile.copyTo(libraryFile, overwrite = true) }
+            return@withContext fromBackup
+        }
+        // Kedua file tidak terbaca: arsipkan file korup sebagai bukti, jangan dibuang diam-diam.
         runCatching {
-            val root = JSONObject(libraryFile.readText())
-            parseSnapshotJson(root, validateOfflineFiles = true)
-        }.getOrDefault(MusicLibrarySnapshot())
+            libraryFile.copyTo(File(filesDir, "music_library.json.corrupt-${System.currentTimeMillis()}"), overwrite = false)
+        }
+        MusicLibrarySnapshot()
     }
 
     private fun parseSnapshotJson(root: JSONObject, validateOfflineFiles: Boolean): MusicLibrarySnapshot {
@@ -69,6 +99,11 @@ class MusicLibraryStore(private val filesDir: File) {
                 }
             }
         }
+        // Metadata offline hanya dipertahankan buat videoId yang path-nya valid saat ini.
+        val offlineTrackMetas = root.optJSONArray("offlineTrackMetas")?.toTrackList()
+            ?.filter { it.videoId in offlinePaths }
+            ?.associateBy { it.videoId }
+            .orEmpty()
         val trackFx = mutableMapOf<String, TrackFxMemory>()
         root.optJSONObject("trackFx")?.let { obj ->
             obj.keys().forEach { k ->
@@ -201,6 +236,7 @@ class MusicLibraryStore(private val filesDir: File) {
             history = history,
             playCounts = playCounts,
             offlinePaths = offlinePaths,
+            offlineTrackMetas = offlineTrackMetas,
             trackFx = trackFx,
             searchHistory = searchHistory,
             lyricOffsets = lyricOffsets,
@@ -298,6 +334,7 @@ class MusicLibraryStore(private val filesDir: File) {
                         snapshot.offlinePaths.forEach { (k, v) -> put(k, v) }
                     },
                 )
+                put("offlineTrackMetas", snapshot.offlineTrackMetas.values.toList().toJsonArray())
             }
             put(
                 "trackFx",
@@ -403,25 +440,43 @@ class MusicLibraryStore(private val filesDir: File) {
             if (!looksLikeBackup) return@runCatching null
             val parsed = parseSnapshotJson(root, validateOfflineFiles = false)
             // Keep existing verified local offline downloads intact on restore.
-            parsed.copy(offlinePaths = current.offlinePaths)
+            parsed.copy(offlinePaths = current.offlinePaths, offlineTrackMetas = current.offlineTrackMetas)
         }.getOrNull()
 
     suspend fun save(snapshot: MusicLibrarySnapshot) = withContext(Dispatchers.IO) {
-        runCatching {
-            val root = serializeSnapshotJson(snapshot, includeOfflinePaths = true)
-            val tmp = File(filesDir, "music_library.json.tmp")
-            tmp.writeText(root.toString())
-            if (libraryFile.exists()) libraryFile.delete()
-            if (!tmp.renameTo(libraryFile)) {
-                tmp.copyTo(libraryFile, overwrite = true)
-                tmp.delete()
+        // Serialized + atomik beneran: tulis ke tmp unik, fsync, rotasi file lama ke .bak,
+        // baru rename menimpa. Versi lama menghapus libraryFile DULU sebelum rename — crash
+        // di celah itu (atau save bersamaan) bikin seluruh library, liked, playlist, dan
+        // preferensi hilang tanpa jejak.
+        saveMutex.withLock {
+            runCatching {
+                val root = serializeSnapshotJson(snapshot, includeOfflinePaths = true)
+                val tmp = File(filesDir, "music_library.json.${System.nanoTime()}.tmp")
+                try {
+                    FileOutputStream(tmp).use { out ->
+                        out.write(root.toString().toByteArray(Charsets.UTF_8))
+                        out.flush()
+                        runCatching { out.fd.sync() }
+                    }
+                    if (libraryFile.exists()) {
+                        runCatching { libraryFile.copyTo(backupFile, overwrite = true) }
+                    }
+                    if (!tmp.renameTo(libraryFile)) {
+                        tmp.copyTo(libraryFile, overwrite = true)
+                        tmp.delete()
+                    }
+                } finally {
+                    runCatching { if (tmp.exists()) tmp.delete() }
+                }
             }
         }
     }
 
     suspend fun cleanupOrphanedParts(): Long = withContext(Dispatchers.IO) {
         offlineDir.listFiles()?.forEach { f ->
-            if (f.name.endsWith(".part") || f.length() < 1024L) {
+            // Hanya file .part (unduhan gagal setengah jalan) yang dibuang: file utuh
+            // berukuran kecil (klip pendek) sah dan jangan ikut terhapus.
+            if (f.name.endsWith(".part")) {
                 runCatching { f.delete() }
             }
         }
@@ -429,10 +484,10 @@ class MusicLibraryStore(private val filesDir: File) {
     }
 
     fun tempPartsBytes(): Long =
-        offlineDir.listFiles()?.filter { it.name.endsWith(".part") || it.length() < 1024L }?.sumOf { it.length() } ?: 0L
+        offlineDir.listFiles()?.filter { it.name.endsWith(".part") }?.sumOf { it.length() } ?: 0L
 
     fun offlineTotalBytes(): Long =
-        offlineDir.listFiles()?.filter { !it.name.endsWith(".part") && it.length() >= 1024L }?.sumOf { it.length() } ?: 0L
+        offlineDir.listFiles()?.filter { !it.name.endsWith(".part") }?.sumOf { it.length() } ?: 0L
 
     suspend fun deleteAllOfflineFiles() = withContext(Dispatchers.IO) {
         offlineDir.listFiles()?.forEach { runCatching { it.delete() } }
@@ -566,6 +621,7 @@ class MusicLibraryStore(private val filesDir: File) {
                     put("thumbnailUrl", t.thumbnailUrl ?: JSONObject.NULL)
                     put("isVideo", t.isVideo)
                     put("localUri", t.localUri ?: JSONObject.NULL)
+                    put("setVideoId", t.setVideoId ?: JSONObject.NULL)
                 },
             )
         }
@@ -589,6 +645,7 @@ class MusicLibraryStore(private val filesDir: File) {
                     thumbnailUrl = o.optString("thumbnailUrl").takeIf { it.isNotBlank() && it != "null" },
                     isVideo = o.optBoolean("isVideo", false),
                     localUri = o.optString("localUri").takeIf { it.isNotBlank() && it != "null" },
+                    setVideoId = o.optString("setVideoId").takeIf { it.isNotBlank() && it != "null" },
                 ),
             )
         }

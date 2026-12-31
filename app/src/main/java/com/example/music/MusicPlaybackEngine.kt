@@ -43,6 +43,8 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -132,6 +134,7 @@ class MusicPlaybackEngine(
             val contentLengthHint: Long,
             val mimeTypeHint: String?,
             val useQueryRange: Boolean,
+            val sourceClient: String = "",
         ) : LastLoadedSource
 
         data class Local(val uri: Uri) : LastLoadedSource
@@ -189,7 +192,9 @@ class MusicPlaybackEngine(
                     if (!isCrossfading) callback.onTrackEnded()
                 }
                 Player.STATE_IDLE -> {
-                    if (target.mediaItemCount == 0 && lastLoadedSource == null) return
+                    // Media kosong = bukan "paused karena user": jangan paksa UI berhenti.
+                    // Dulu idle sesaat setelah rebuild/seek menimpa isPlaying jadi false.
+                    if (target.mediaItemCount == 0) return
                     callback.onStateChanged(false, false)
                 }
             }
@@ -334,8 +339,10 @@ class MusicPlaybackEngine(
         val speakerBypass = pendingDisableLoudnessOnSpeaker && getOutputStatus().isBuiltInSpeaker
         runCatching {
             if (pendingNormalizeVolume && !speakerBypass && db != null && db.isFinite()) {
-                // YouTube reports negative loudnessDb for loud tracks; normalize gently around -14 dB target
-                val gainMb = ((-db - 1f).coerceIn(-6f, 6f) * 100f).roundToInt()
+                // Sama persis dengan BitChord loudnessGainMb: gainMb = -loudnessDb*100,
+                // dibatasi [-1500, +300] milibel (maks boost +3 dB, maks potong -15 dB).
+                // Formula lama (-db-1 clamp +-6 dB) nge-boost nyaris semua lagu sampai +6 dB.
+                val gainMb = (-db * 100f).roundToInt().coerceIn(-1500, 300)
                 le.setTargetGain(gainMb)
                 le.enabled = gainMb != 0
             } else {
@@ -430,6 +437,7 @@ class MusicPlaybackEngine(
                         source.contentLengthHint,
                         source.mimeTypeHint,
                         source.useQueryRange,
+                        source.sourceClient,
                     ),
                 )
             }
@@ -461,18 +469,19 @@ class MusicPlaybackEngine(
         contentLengthHint: Long = -1L,
         mimeTypeHint: String? = null,
         useQueryRange: Boolean = false,
+        sourceClient: String = "",
     ) {
         if (preloadedVideoId == videoId && preloadPlayer != null) return
         releasePreload()
         val p = buildExoPlayer(primary = false)
-        val source = buildHttpSource(url, userAgent, headers, contentLengthHint, mimeTypeHint, useQueryRange)
+        val source = buildHttpSource(url, userAgent, headers, contentLengthHint, mimeTypeHint, useQueryRange, sourceClient)
         p.volume = 0f
         p.setMediaSource(source)
         p.playWhenReady = false
         p.prepare()
         preloadPlayer = p
         preloadedVideoId = videoId
-        preloadedSource = LastLoadedSource.Remote(url, userAgent, headers, contentLengthHint, mimeTypeHint, useQueryRange)
+        preloadedSource = LastLoadedSource.Remote(url, userAgent, headers, contentLengthHint, mimeTypeHint, useQueryRange, sourceClient)
     }
 
     fun preloadLocal(videoId: String, uri: Uri) {
@@ -522,6 +531,9 @@ class MusicPlaybackEngine(
     private fun runEqualPowerCrossfade(outgoing: ExoPlayer, incoming: ExoPlayer, seconds: Int) {
         crossfadeJob?.cancel()
         isCrossfading = true
+        // Pemain lama melepas handle audio-focus: dua player sama-sama handle fokus
+        // bikin incoming yang baru play memicu outgoing kena transient loss di tengah fade.
+        runCatching { outgoing.setAudioAttributes(buildAudioAttributes(pendingSpatialAudio), false) }
         val durationMs = (seconds.coerceIn(1, 12) * 1000L)
         incoming.volume = 0f
         incoming.play()
@@ -555,6 +567,7 @@ class MusicPlaybackEngine(
         contentLengthHint: Long,
         mimeTypeHint: String?,
         useQueryRange: Boolean,
+        sourceClient: String = "",
     ): ProgressiveMediaSource {
         val mergedHeaders = LinkedHashMap<String, String>().apply {
             put("Accept", "*/*")
@@ -568,7 +581,7 @@ class MusicPlaybackEngine(
             .setReadTimeoutMs(20_000)
             .setDefaultRequestProperties(mergedHeaders)
         val dataSourceFactory = DataSource.Factory {
-            ChunkedGoogleVideoDataSource(httpFactory, contentLengthHint, useQueryRange)
+            ChunkedGoogleVideoDataSource(httpFactory, contentLengthHint, useQueryRange, sourceClient)
         }
         val extractorsFactory = DefaultExtractorsFactory()
             .setConstantBitrateSeekingEnabled(true)
@@ -593,11 +606,12 @@ class MusicPlaybackEngine(
         contentLengthHint: Long = -1L,
         mimeTypeHint: String? = null,
         useQueryRange: Boolean = false,
+        sourceClient: String = "",
     ) {
         val old = player
-        lastLoadedSource = LastLoadedSource.Remote(url, userAgent, headers, contentLengthHint, mimeTypeHint, useQueryRange)
+        lastLoadedSource = LastLoadedSource.Remote(url, userAgent, headers, contentLengthHint, mimeTypeHint, useQueryRange, sourceClient)
         fadePauseJob?.cancel()
-        val source = buildHttpSource(url, userAgent, headers, contentLengthHint, mimeTypeHint, useQueryRange)
+        val source = buildHttpSource(url, userAgent, headers, contentLengthHint, mimeTypeHint, useQueryRange, sourceClient)
         if (allowCrossfadeOnSkip && old != null && old.isPlaying && crossfadeDurationSec > 0) {
             val next = buildExoPlayer(primary = true)
             next.setMediaSource(source)
@@ -687,13 +701,15 @@ class MusicPlaybackEngine(
                     val steps = 12
                     val stepDelay = 50L // ~600 ms smooth fade out
                     for (i in 1..steps) {
+                        if (player !== p) break
                         val factor = 1f - (i.toFloat() / steps.toFloat())
                         p.volume = (startVol * factor).coerceIn(0f, 1f)
                         delay(stepDelay)
                     }
-                    p.pause()
+                    // Track bisa saja diganti di tengah fade: pause hanya player yang masih aktif.
+                    if (player === p) p.pause()
                 } finally {
-                    p.volume = masterVolumeScale
+                    if (player === p) p.volume = masterVolumeScale
                     fadePauseJob = null
                 }
             }
@@ -781,6 +797,7 @@ class MusicPlaybackEngine(
         headers: Map<String, String> = emptyMap(),
         contentLengthHint: Long = -1L,
         useQueryRange: Boolean = false,
+        sourceClient: String = "",
     ): Result<File> =
         withContext(Dispatchers.IO) {
             target.parentFile?.mkdirs()
@@ -788,13 +805,13 @@ class MusicPlaybackEngine(
             runCatching {
                 val isGoogleVideo = url.contains("googlevideo.com", ignoreCase = true)
                 if (isGoogleVideo && (useQueryRange || contentLengthHint > 0L)) {
-                    downloadChunked(url, userAgent, tmp, headers, contentLengthHint, useQueryRange)
+                    downloadChunked(url, userAgent, tmp, headers, contentLengthHint, useQueryRange, sourceClient)
                 } else {
                     try {
                         downloadSingleGet(url, userAgent, tmp, headers)
                     } catch (e: IllegalStateException) {
                         if (isGoogleVideo && (e.message?.contains("403") == true || e.message?.contains("416") == true)) {
-                            downloadChunked(url, userAgent, tmp, headers, contentLengthHint, useQueryRange = true)
+                            downloadChunked(url, userAgent, tmp, headers, contentLengthHint, useQueryRange = true, sourceClient = sourceClient)
                         } else {
                             throw e
                         }
@@ -814,7 +831,7 @@ class MusicPlaybackEngine(
             }
         }
 
-    private fun downloadSingleGet(
+    private suspend fun downloadSingleGet(
         url: String,
         userAgent: String,
         tmp: File,
@@ -838,7 +855,15 @@ class MusicPlaybackEngine(
             }
             val expectedLen = conn.contentLengthLong
             conn.inputStream.use { input ->
-                tmp.outputStream().use { output -> input.copyTo(output, bufferSize = 32 * 1024) }
+                tmp.outputStream().use { output ->
+                    val buf = ByteArray(32 * 1024)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        output.write(buf, 0, n)
+                    }
+                }
             }
             if (expectedLen > 0L && tmp.length() < (expectedLen * 95L) / 100L) {
                 error("Incomplete download (${tmp.length()}/$expectedLen bytes)")
@@ -848,16 +873,23 @@ class MusicPlaybackEngine(
         }
     }
 
-    private fun downloadChunked(
+    private suspend fun downloadChunked(
         url: String,
         userAgent: String,
         tmp: File,
         headers: Map<String, String>,
         contentLengthHint: Long,
         useQueryRange: Boolean,
+        sourceClient: String = "",
     ) {
         require(url.startsWith("https://", ignoreCase = true)) { "Only HTTPS downloads are allowed" }
-        val chunkSize = 1024L * 1024L
+        // Sama kayak playback (ChunkedGoogleVideoDataSource): jendela 512 KiB buat
+        // klien VR/TV, 1 MiB buat lainnya — jangan hardcode 1 MiB buat semua unduhan.
+        val chunkSize = if (isNarrowRangeSourceClient(sourceClient)) {
+            512L * 1024L
+        } else {
+            1024L * 1024L
+        }
         var offset = 0L
         var total = contentLengthHint
         var queryMode = useQueryRange
@@ -865,6 +897,7 @@ class MusicPlaybackEngine(
         val buf = ByteArray(32 * 1024)
         tmp.outputStream().use { out ->
             while (true) {
+                currentCoroutineContext().ensureActive()
                 if (total > 0L && offset >= total) break
                 val end = if (total > 0L) minOf(offset + chunkSize - 1L, total - 1L) else offset + chunkSize - 1L
                 val requestedLen = end - offset + 1L
@@ -914,16 +947,41 @@ class MusicPlaybackEngine(
                         error("Unexpected content type: $ct")
                     }
                     val cr = conn.getHeaderField("Content-Range")
-                    if (cr != null && total <= 0L) {
-                        val slash = cr.indexOf('/')
-                        if (slash >= 0) {
-                            cr.substring(slash + 1).trim().toLongOrNull()?.let { total = it }
+                    if (cr != null) {
+                        // "bytes START-END/TOTAL": verifikasi body memang mulai di offset kita.
+                        val rangePart = cr.substringAfter(' ', "").substringBefore('/')
+                        val startPart = rangePart.substringBefore('-').trim().toLongOrNull()
+                        if (startPart != null && startPart != offset) {
+                            if (!queryMode && startPart == 0L) {
+                                // Server mengabaikan Range header: retry chunk ini via &range=
+                                queryMode = true
+                                continue
+                            }
+                            error("Content-Range mismatch: start=$startPart offset=$offset")
                         }
+                        if (total <= 0L) {
+                            cr.substringAfter('/').trim().toLongOrNull()?.let { total = it }
+                        }
+                    } else if (offset > 0L && code == 200) {
+                        // Range diabaikan, body mulai dari byte 0 — menulisnya di offset > 0
+                        // mengkorup file secara permanen (bug lama). Retry via query range;
+                        // kalau query mode juga kena 200 penuh, gagal bersih daripada korup.
+                        if (!queryMode) {
+                            queryMode = true
+                            continue
+                        }
+                        error("Server returned full body for ranged request at offset $offset")
                     }
+                    // Batasi tulisan per chunk sesuai requestedLen saat server menghormati range,
+                    // supaya body berlebih tidak menggeser offset chunk berikutnya.
+                    val chunkCap = if (code == 200 && cr == null) Long.MAX_VALUE else requestedLen
                     var readThisChunk = 0L
                     conn.inputStream.use { input ->
                         while (true) {
-                            val n = input.read(buf)
+                            currentCoroutineContext().ensureActive()
+                            val remainingCap = chunkCap - readThisChunk
+                            if (remainingCap <= 0L) break
+                            val n = input.read(buf, 0, minOf(buf.size.toLong(), remainingCap).toInt())
                             if (n <= 0) break
                             out.write(buf, 0, n)
                             readThisChunk += n
@@ -982,50 +1040,98 @@ private class StereoBalanceAudioProcessor : BaseAudioProcessor() {
     @Volatile
     var balance: Float = 0f
 
+    // Sisa byte parsial (< 1 frame stereo) ditahan antar queueInput biar frame tidak
+    // bergeser: dulu byte ekor dibuang diam-diam dan frame berikutnya mulai miring.
+    private var pendingCarry: ByteArray = ByteArray(0)
+
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-        val supported = inputAudioFormat.channelCount == 2 &&
+        // Mono wajib diterima sebagai pass-through: menolaknya bikin audio sink gagal
+        // total buat track mono (balance memang tak relevan buat 1 channel).
+        val supported = (inputAudioFormat.channelCount == 1 || inputAudioFormat.channelCount == 2) &&
             (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT || inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT)
         return if (supported) inputAudioFormat else AudioProcessor.AudioFormat.NOT_SET
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
-        val remaining = inputBuffer.remaining()
+        // Gabung sisa frame sebelumnya dengan input kali ini dulu.
+        var working: ByteBuffer = inputBuffer
+        if (pendingCarry.isNotEmpty()) {
+            val merged = ByteArray(pendingCarry.size + inputBuffer.remaining())
+            System.arraycopy(pendingCarry, 0, merged, 0, pendingCarry.size)
+            val copy = inputBuffer.duplicate()
+            copy.get(merged, pendingCarry.size, copy.remaining())
+            pendingCarry = ByteArray(0)
+            working = ByteBuffer.wrap(merged)
+        }
+        val remaining = working.remaining()
         if (remaining == 0) return
         val bal = balance.coerceIn(-1f, 1f)
         val out = replaceOutputBuffer(remaining)
         if (abs(bal) < 0.005f) {
-            out.put(inputBuffer)
+            out.put(working)
             out.flip()
             return
         }
+        val isFloat = inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
+        val channels = inputAudioFormat.channelCount.coerceAtLeast(1)
+        val bytesPerSample = if (isFloat) 4 else 2
+        val frameBytes = bytesPerSample * channels
+        val usable = remaining - (remaining % frameBytes)
+        if (usable < remaining) {
+            // Tahan byte ekor parsial buat queueInput berikutnya (bukan dibuang).
+            pendingCarry = ByteArray(remaining - usable)
+            val pos = working.position()
+            working.position(pos + usable)
+            working.get(pendingCarry)
+            working.position(pos)
+        }
         val leftGain = if (bal > 0f) (1f - bal) else 1f
         val rightGain = if (bal < 0f) (1f + bal) else 1f
-        inputBuffer.order(ByteOrder.nativeOrder())
+        working.order(ByteOrder.nativeOrder())
         out.order(ByteOrder.nativeOrder())
-        when (inputAudioFormat.encoding) {
-            C.ENCODING_PCM_16BIT -> {
-                while (inputBuffer.remaining() >= 4) {
-                    val l = (inputBuffer.short * leftGain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
-                    val r = (inputBuffer.short * rightGain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+        var processed = 0
+        if (isFloat) {
+            while (processed + frameBytes <= usable) {
+                val l = if (channels >= 1) working.float * leftGain else 0f
+                if (channels == 1) {
+                    out.putFloat(l.coerceIn(-1f, 1f))
+                } else {
+                    val r = working.float * rightGain
+                    out.putFloat(l.coerceIn(-1f, 1f))
+                    out.putFloat(r.coerceIn(-1f, 1f))
+                }
+                processed += frameBytes
+            }
+        } else {
+            while (processed + frameBytes <= usable) {
+                if (channels == 1) {
+                    val l = (working.short * leftGain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                    out.putShort(l)
+                } else {
+                    val l = (working.short * leftGain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                    val r = (working.short * rightGain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
                     out.putShort(l)
                     out.putShort(r)
                 }
+                processed += frameBytes
             }
-            C.ENCODING_PCM_FLOAT -> {
-                while (inputBuffer.remaining() >= 8) {
-                    val l = (inputBuffer.float * leftGain).coerceIn(-1f, 1f)
-                    val r = (inputBuffer.float * rightGain).coerceIn(-1f, 1f)
-                    out.putFloat(l)
-                    out.putFloat(r)
-                }
-            }
-        }
-        while (inputBuffer.hasRemaining()) {
-            out.put(inputBuffer.get())
         }
         out.flip()
     }
 }
+
+/**
+ * Klien yang googlevideo-nya hanya melayani range sempit 512 KiB (BitChord
+ * `PlayerClient.rangeBytesFor`): ANDROID_VR termasuk legacy (excludeKey
+ * ANDROID_VR_143) dan semua varian TVHTML5_SIMPLY*
+ * (TVHTML5_SIMPLY_EMBEDDED_PLAYER). ResolvedStream.source berisi excludeKey
+ * spec, bukan clientName — pencocokan exact nama tak pernah kena keduanya,
+ * makanya di sini ber-prefix, sama seperti BitChord.
+ */
+internal fun isNarrowRangeSourceClient(sourceClient: String): Boolean =
+    sourceClient == "ANDROID_VR" ||
+        sourceClient.startsWith("ANDROID_VR_") ||
+        sourceClient.startsWith("TVHTML5_SIMPLY")
 
 /**
  * DataSource HTTP chunked 1 MiB khusus `*.googlevideo.com` biar stream audio
@@ -1036,6 +1142,7 @@ private class ChunkedGoogleVideoDataSource(
     private val httpFactory: DefaultHttpDataSource.Factory,
     private val contentLengthHint: Long,
     private val initialQueryRange: Boolean = false,
+    private val sourceClient: String = "",
 ) : DataSource {
     private val transferListeners = mutableListOf<TransferListener>()
     private var delegate: HttpDataSource? = null
@@ -1142,7 +1249,13 @@ private class ChunkedGoogleVideoDataSource(
         if (requestedEndExclusive != C.LENGTH_UNSET.toLong() && currentPosition >= requestedEndExclusive) {
             return false
         }
-        var targetLen = CHUNK_SIZE_BYTES
+        // BitChord rangeBytesFor: 1 MiB umum, 512 KiB khusus ANDROID_VR/TVHTML5_SIMPLY —
+        // server googlevideo buat klien TV/VR itu sensitif sama window range yang kegedean.
+        var targetLen = if (isNarrowRangeSourceClient(sourceClient)) {
+            SMALL_CHUNK_SIZE_BYTES
+        } else {
+            CHUNK_SIZE_BYTES
+        }
         if (knownTotalLength != C.LENGTH_UNSET.toLong()) {
             targetLen = minOf(targetLen, knownTotalLength - currentPosition)
         }
@@ -1252,7 +1365,11 @@ private class ChunkedGoogleVideoDataSource(
         }
 
         while (true) {
-            val d = delegate ?: if (!openNextChunk(retryOnce = true)) return C.RESULT_END_OF_INPUT else delegate!!
+            var d = delegate
+            if (d == null) {
+                if (!openNextChunk(retryOnce = true)) return C.RESULT_END_OF_INPUT
+                d = delegate ?: return C.RESULT_END_OF_INPUT
+            }
             val read = try {
                 d.read(buffer, offset, length)
             } catch (t: Throwable) {
@@ -1315,6 +1432,7 @@ private class ChunkedGoogleVideoDataSource(
 
     private companion object {
         const val CHUNK_SIZE_BYTES = 1024L * 1024L // 1 MiB window
+        const val SMALL_CHUNK_SIZE_BYTES = 512L * 1024L // 512 KiB (ANDROID_VR / TVHTML5_SIMPLY)
     }
 }
 

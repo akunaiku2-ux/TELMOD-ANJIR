@@ -40,7 +40,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -95,12 +97,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,6 +116,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
@@ -195,9 +200,17 @@ internal fun LyricsPane(
     val track = state.currentTrack
     val offsetMs = track?.let { state.library.lyricOffsets[it.videoId] } ?: 0L
     val effectivePosMs = (state.positionMs + offsetMs).coerceAtLeast(0L)
-    val listState = rememberLazyListState()
+    val listState = remember(track?.videoId) { LazyListState() }
+    // Aeri-style follow: geseran manual user mematikan auto-scroll supaya layar tidak
+    // melawan jari; follow nyala lagi saat user tap baris (seek) atau ganti lagu.
+    var followActive by remember(track?.videoId) { mutableStateOf(true) }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (scrolling) followActive = false
+        }
+    }
     val clipboard = LocalClipboardManager.current
-    var showSyncBar by remember { mutableStateOf(false) }
+    var showSyncBar by remember(track?.videoId) { mutableStateOf(false) }
     var copiedLyrics by remember(track?.videoId, state.lyrics.size, state.plainLyrics) { mutableStateOf(false) }
     val fontScale = state.library.lyricsFontScale.coerceIn(0.8f, 1.35f)
     val textAlign = if (state.library.lyricsCenterAlign) TextAlign.Center else TextAlign.Start
@@ -206,12 +219,11 @@ internal fun LyricsPane(
     val lyricLineHeightSp = (33f * fontScale).sp
 
     val activeIdx = remember(state.lyrics, effectivePosMs) {
-        val idx = state.lyrics.indexOfLast { it.timeMs <= effectivePosMs }
-        if (idx >= 0) idx else 0
+        activeLyricIndex(state.lyrics, effectivePosMs)
     }
 
-    LaunchedEffect(activeIdx, state.lyrics.size) {
-        if (state.lyrics.isNotEmpty() && activeIdx in state.lyrics.indices) {
+    LaunchedEffect(activeIdx, state.lyrics.size, followActive, isFullscreen) {
+        if (followActive && !listState.isScrollInProgress && state.lyrics.isNotEmpty() && activeIdx in state.lyrics.indices) {
             val targetOffset = if (isFullscreen) 200 else 130
             runCatching { listState.animateScrollToItem(activeIdx, scrollOffset = -targetOffset) }
         }
@@ -325,6 +337,7 @@ internal fun LyricsPane(
                                     if (isActive) {
                                         onToggleFullscreen()
                                     } else {
+                                        followActive = true
                                         vm.seekTo((line.timeMs - offsetMs).coerceAtLeast(0L))
                                     }
                                 }
@@ -367,8 +380,8 @@ internal fun LyricsPane(
                                         }
                                         val nextWord = line.words.getOrNull(wi + 1)
                                         if (nextWord != null &&
-                                            !w.text.last().isWhitespace() &&
-                                            !nextWord.text.first().isWhitespace()
+                                            w.text.lastOrNull()?.isWhitespace() != true &&
+                                            nextWord.text.firstOrNull()?.isWhitespace() != true
                                         ) {
                                             append(" ")
                                         }
@@ -482,7 +495,7 @@ internal fun LyricsPane(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(remember(track?.videoId) { ScrollState(0) })
                         .padding(horizontal = 24.dp, vertical = 20.dp),
                     horizontalAlignment = columnAlign,
                 ) {
@@ -726,10 +739,25 @@ internal fun QueuePane(
     modifier: Modifier = Modifier,
 ) {
     var showSaveDialog by remember { mutableStateOf(false) }
-    var saveName by remember { mutableStateOf("") }
+    // Reset tiap dialog dibuka: nama playlist sesi sebelumnya jangan kebawa ke sesi baru.
+    var saveName by remember(showSaveDialog) { mutableStateOf("") }
     var draggingIndex by remember { mutableIntStateOf(-1) }
     var dragAccumPx by remember { mutableFloatStateOf(0f) }
     val rowHeightPx = with(LocalDensity.current) { 64.dp.toPx() }
+    // Scroll langsung ke lagu yang sedang diputar saat antrean dibuka, dan ikut
+    // berpindah tiap lagu berganti — kecuali saat user sedang drag reorder.
+    val queueListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = state.queueIndex.coerceIn(0, (state.queue.size - 1).coerceAtLeast(0)),
+    )
+    LaunchedEffect(state.queueIndex) {
+        if (draggingIndex == -1 && state.queueIndex in state.queue.indices) {
+            queueListState.animateScrollToItem(state.queueIndex)
+        }
+    }
+    // Kunci item stabil per kemunculan videoId: kunci berbasis index berubah tiap
+    // langkah reorder, yang membuang komposisi item yang sedang di-drag di tengah
+    // gesture (detector ke-cancel, harus long-press ulang tiap langkah).
+    val itemKeys = remember(state.queue) { queueItemKeys(state.queue) }
 
     Column(
         modifier = modifier
@@ -850,11 +878,12 @@ internal fun QueuePane(
             }
         } else {
             LazyColumn(
+                state = queueListState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                itemsIndexed(state.queue, key = { idx, item -> "${idx}_${item.videoId}" }) { index, item ->
+                itemsIndexed(state.queue, key = { idx, _ -> itemKeys.getOrElse(idx) { "queue_fallback_$idx" } }) { index, item ->
                     val isCurrent = index == state.queueIndex
                     val isDragging = index == draggingIndex
                     Row(
@@ -869,6 +898,8 @@ internal fun QueuePane(
                                     else -> Color.Transparent
                                 },
                             )
+                            .zIndex(if (isDragging) 1f else 0f)
+                            .graphicsLayer { if (isDragging) translationY = dragAccumPx }
                             .clickable { vm.playQueueAt(index) }
                             .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
                             .testTag("music_queue_row_$index"),
@@ -913,11 +944,15 @@ internal fun QueuePane(
                                 )
                             }
                         }
+                        val currentQueue by rememberUpdatedState(state.queue)
                         Box(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .size(44.dp)
-                                .pointerInput(index, state.queue.size) {
+                                // Key videoId (bukan index!): key index me-restart detector
+                                // di tengah drag tiap item pindah satu langkah, bikin
+                                // reorder putus dan harus long-press ulang tiap langkah.
+                                .pointerInput(item.videoId) {
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = {
                                             draggingIndex = index
@@ -936,8 +971,9 @@ internal fun QueuePane(
                                             dragAccumPx += dragAmount.y
                                             if (abs(dragAccumPx) >= rowHeightPx * 0.72f) {
                                                 val delta = if (dragAccumPx > 0f) 1 else -1
-                                                val target = (draggingIndex + delta).coerceIn(0, state.queue.lastIndex)
-                                                if (target != draggingIndex && draggingIndex in state.queue.indices) {
+                                                val q = currentQueue
+                                                val target = (draggingIndex + delta).coerceIn(0, q.lastIndex)
+                                                if (target != draggingIndex && draggingIndex in q.indices) {
                                                     vm.moveQueueItem(draggingIndex, target)
                                                     draggingIndex = target
                                                 }
@@ -1169,7 +1205,7 @@ internal fun MoreOptionsSheet(
             }
             MoreSheetRow(
                 icon = Icons.Outlined.BlurOn,
-                label = "${stringResource(R.string.music_lyrics_blur)}: ${if (state.library.blurInactiveLyrics) "ON" else "OFF"}",
+                label = "${stringResource(R.string.music_lyrics_blur)}: ${stringResource(if (state.library.blurInactiveLyrics) R.string.music_state_on else R.string.music_state_off)}",
                 onClick = onToggleBlur,
                 testTag = "music_more_blur",
             )
@@ -1757,7 +1793,7 @@ internal fun SleepTimerBottomSheet(
             presets.forEach { mins ->
                 SleepOptionRow(
                     label = stringResource(R.string.music_sleep_minutes, mins),
-                    selected = false,
+                    selected = state.sleepTimerRemainingMs > 0L && state.sleepTimerPresetMinutes == mins,
                     onClick = { vm.setSleepTimerMinutes(mins); onDismiss() },
                 )
             }
@@ -1815,11 +1851,54 @@ internal fun formatAudioSpecLine(stats: StreamStats?, stereoLabel: String, monoL
     return parts.joinToString(" · ")
 }
 
+/**
+ * Kunci LazyColumn antrean yang stabil per kemunculan: videoId + nomor urut
+ * kemunculan di dalam antrean. Kunci stabil melewati reorder (selama bukan
+ * melewati kembarannya sendiri), sedangkan kunci berbasis index berubah dan
+ * membuang komposisi item di tengah drag.
+ */
+internal fun queueItemKeys(queue: List<MusicTrack>): List<String> {
+    val counts = mutableMapOf<String, Int>()
+    return queue.map { item ->
+        val occurrence = counts[item.videoId] ?: 0
+        counts[item.videoId] = occurrence + 1
+        "${item.videoId}#$occurrence"
+    }
+}
+
+
+/**
+ * Indeks baris lirik aktif buat [posMs] via binary search (lirik hasil parser selalu
+ * terurut naik). indexOfLast linear per tick 250ms itu O(n) tiap frame dan terasa di
+ * lirik ribuan baris; binary search cukup O(log n).
+ */
+internal fun activeLyricIndex(lines: List<LyricLine>, posMs: Long): Int {
+    if (lines.isEmpty()) return 0
+    var lo = 0
+    var hi = lines.lastIndex
+    var result = 0
+    while (lo <= hi) {
+        val mid = (lo + hi) ushr 1
+        if (lines[mid].timeMs <= posMs) {
+            result = mid
+            lo = mid + 1
+        } else {
+            hi = mid - 1
+        }
+    }
+    return result
+}
+
 internal fun formatMusicTime(ms: Long): String {
     val totalSec = (ms.coerceAtLeast(0L) / 1000L)
-    val mins = totalSec / 60L
+    val hours = totalSec / 3600L
+    val mins = (totalSec % 3600L) / 60L
     val secs = totalSec % 60L
-    return String.format(Locale.US, "%d:%02d", mins, secs)
+    return if (hours > 0L) {
+        String.format(Locale.US, "%d:%02d:%02d", hours, mins, secs)
+    } else {
+        String.format(Locale.US, "%d:%02d", mins, secs)
+    }
 }
 
 internal fun formatMusicBytes(bytes: Long): String {

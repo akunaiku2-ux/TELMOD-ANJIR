@@ -108,8 +108,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -1206,9 +1208,11 @@ internal fun SettingsSwitchContent(
                 )
             }
         }
+        // onCheckedChange null: baris luar sudah toggle, Switch sendiri jadi target
+        // kedua yang bikin sakelar nge-toggle dua kali (balik ke nilai semula).
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             enabled = enabled,
         )
     }
@@ -1341,7 +1345,8 @@ internal fun SettingsSliderContent(
     onValueChange: (Float) -> Unit,
     testTag: String? = null,
 ) {
-    var widthPx by remember { mutableStateOf(1f) }
+    var widthPx by remember { mutableFloatStateOf(1f) }
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
     val fraction = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val activeColor = MaterialTheme.colorScheme.primary
@@ -1379,7 +1384,7 @@ internal fun SettingsSliderContent(
                     detectTapGestures { offset ->
                         val norm = (offset.x / widthPx).coerceIn(0f, 1f)
                         val raw = range.start + norm * (range.endInclusive - range.start)
-                        onValueChange(snapValue(raw, range, steps))
+                        currentOnValueChange(snapValue(raw, range, steps))
                     }
                 }
                 .pointerInput(range, steps) {
@@ -1387,7 +1392,7 @@ internal fun SettingsSliderContent(
                         change.consume()
                         val norm = (change.position.x / widthPx).coerceIn(0f, 1f)
                         val raw = range.start + norm * (range.endInclusive - range.start)
-                        onValueChange(snapValue(raw, range, steps))
+                        currentOnValueChange(snapValue(raw, range, steps))
                     }
                 },
             contentAlignment = Alignment.Center,

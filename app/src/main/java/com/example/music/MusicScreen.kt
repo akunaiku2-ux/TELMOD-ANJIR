@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -102,6 +103,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private enum class LocalCollectionKind {
+    LIKED,
+    OFFLINE,
+    ACCOUNT_HISTORY,
+    LOCAL_AUDIO,
+}
+
 @Composable
 fun MusicScreen(
     state: MusicUiState,
@@ -114,7 +122,7 @@ fun MusicScreen(
     var playlistBatchTarget by remember { mutableStateOf<List<MusicTrack>?>(null) }
     var showNewPlaylistDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var localCollectionView by remember { mutableStateOf<Pair<String, List<MusicTrack>>?>(null) }
+    var localCollectionView by remember { mutableStateOf<LocalCollectionKind?>(null) }
     var openLocalPlaylistId by remember { mutableStateOf<String?>(null) }
     var pendingExport by remember { mutableStateOf<Pair<MusicPlaylist, String>?>(null) }
     var showFxFromSettings by remember { mutableStateOf(false) }
@@ -415,7 +423,7 @@ fun MusicScreen(
                     },
                     onOpenStats = { vm.setStatsSheetOpen(true) },
                     onSyncAccount = { vm.syncAccountLibrary(silent = false) },
-                    onOpenCollection = { title, tracks -> localCollectionView = title to tracks },
+                    onOpenCollection = { kind -> localCollectionView = kind },
                     onOpenLocalPlaylist = { pl -> openLocalPlaylistId = pl.id },
                     onRenamePlaylist = { pl -> renameTarget = pl.id to pl.name },
                     onExportPlaylist = { pl, fmt ->
@@ -475,6 +483,7 @@ fun MusicScreen(
             onRenameAccountPlaylist = { pid, currentTitle -> renameTarget = pid to currentTitle },
             onDeleteAccountPlaylist = { pid -> vm.deletePlaylist(pid) },
             onRemoveFromAccountPlaylist = { pid, vid, setVid -> vm.removeTrackFromPlaylist(pid, vid, setVid) },
+            onMoveAccountTrack = vm::moveTrackInPlaylist,
         )
     }
 
@@ -482,7 +491,8 @@ fun MusicScreen(
     openLocalPlaylistId?.let { pid ->
         val pl = state.library.playlists.find { it.id == pid }
         if (pl == null) {
-            openLocalPlaylistId = null
+            // Jangan tulis state di tengah komposisi: jadwalkan setelah frame ini.
+            LaunchedEffect(pid) { openLocalPlaylistId = null }
         } else {
             MusicDetailBottomSheet(
                 detail = MusicBrowseDetail(
@@ -527,8 +537,21 @@ fun MusicScreen(
         }
     }
 
-    // Static local collection sheet (Liked / Offline / Synced History)
-    localCollectionView?.let { (title, tracks) ->
+    // Live local collection sheet (Liked / Offline / Synced History / Local Audio):
+    // isinya dibaca dari state terbaru tiap recompose, bukan snapshot Pair yang membeku
+    // saat sheet dibuka (unduh/hapus offline atau sync di belakang layar tidak terlihat).
+    localCollectionView?.let { kind ->
+        val lib = state.library
+        val (title, tracks) = when (kind) {
+            LocalCollectionKind.LIKED -> stringResource(R.string.music_liked_songs) to lib.likedTracks
+            LocalCollectionKind.OFFLINE -> {
+                val byId = (lib.offlineTrackMetas.values.toList() + lib.likedTracks + lib.history + lib.playlists.flatMap { it.tracks })
+                    .associateBy { it.videoId }
+                stringResource(R.string.music_offline_tracks) to lib.offlinePaths.keys.mapNotNull { byId[it] }
+            }
+            LocalCollectionKind.ACCOUNT_HISTORY -> stringResource(R.string.music_account_history) to lib.syncedHistory
+            LocalCollectionKind.LOCAL_AUDIO -> stringResource(R.string.music_local_audio_title) to state.localAudioTracks
+        }
         MusicDetailBottomSheet(
             detail = MusicBrowseDetail(
                 browseId = "local",
@@ -823,7 +846,7 @@ private fun FeedTabContent(
                 }
             }
 
-            items(shelves, key = { "${it.title}_${it.items.firstOrNull()?.id}" }) { shelf ->
+            itemsIndexed(shelves, key = { idx, s -> "${s.title}_${s.items.firstOrNull()?.id}_${s.items.lastOrNull()?.id}_${s.items.size}_$idx" }) { _, shelf ->
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (shelf.title.isNotBlank()) {
                         Text(
@@ -1128,7 +1151,7 @@ private fun LibraryTabContent(
     onImportPlaylist: () -> Unit,
     onOpenStats: () -> Unit,
     onSyncAccount: () -> Unit,
-    onOpenCollection: (String, List<MusicTrack>) -> Unit,
+    onOpenCollection: (LocalCollectionKind) -> Unit,
     onOpenLocalPlaylist: (MusicPlaylist) -> Unit,
     onRenamePlaylist: (MusicPlaylist) -> Unit,
     onExportPlaylist: (MusicPlaylist, String) -> Unit,
@@ -1143,8 +1166,10 @@ private fun LibraryTabContent(
     onOpenAccount: () -> Unit,
 ) {
     val lib = state.library
-    val offlineTracks = remember(lib.offlinePaths, lib.history, lib.likedTracks, lib.playlists) {
-        val byId = (lib.likedTracks + lib.history + lib.playlists.flatMap { it.tracks }).associateBy { it.videoId }
+    val offlineTracks = remember(lib.offlinePaths, lib.offlineTrackMetas, lib.history, lib.likedTracks, lib.playlists) {
+        // Metas offline didahulukan: lagu yang sudah terlempar dari history (cap 100)
+        // tetap punya judul/artis/thumbnail dari metadata unduhan tersendiri.
+        val byId = (lib.offlineTrackMetas.values.toList() + lib.likedTracks + lib.history + lib.playlists.flatMap { it.tracks }).associateBy { it.videoId }
         lib.offlinePaths.keys.mapNotNull { byId[it] }
     }
     val likedLabel = stringResource(R.string.music_liked_songs)
@@ -1215,7 +1240,7 @@ private fun LibraryTabContent(
                     icon = Icons.Outlined.Favorite,
                     title = likedLabel,
                     subtitle = "${lib.likedTracks.size}",
-                    onClick = { onOpenCollection(likedLabel, lib.likedTracks) },
+                    onClick = { onOpenCollection(LocalCollectionKind.LIKED) },
                     modifier = Modifier.weight(1f),
                 )
                 val offlineSubtitle = if (state.offlineStorageBytes > 0L) {
@@ -1231,7 +1256,7 @@ private fun LibraryTabContent(
                     icon = Icons.Outlined.DownloadDone,
                     title = offlineLabel,
                     subtitle = offlineSubtitle,
-                    onClick = { onOpenCollection(offlineLabel, offlineTracks) },
+                    onClick = { onOpenCollection(LocalCollectionKind.OFFLINE) },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -1427,7 +1452,7 @@ private fun LibraryTabContent(
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .clickable { onOpenCollection(accHistLabel, lib.syncedHistory) },
+                        .clickable { onOpenCollection(LocalCollectionKind.ACCOUNT_HISTORY) },
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1513,7 +1538,6 @@ private fun LibraryTabContent(
             }
         } else if (state.localAudioTracks.isNotEmpty()) {
             item(key = "local_audio_count") {
-                val localTitle = stringResource(R.string.music_local_audio_title)
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1521,7 +1545,7 @@ private fun LibraryTabContent(
                         .fillMaxWidth()
                         .heightIn(min = 54.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .clickable { onOpenCollection(localTitle, state.localAudioTracks) },
+                        .clickable { onOpenCollection(LocalCollectionKind.LOCAL_AUDIO) },
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),

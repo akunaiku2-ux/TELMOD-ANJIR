@@ -95,6 +95,9 @@ object MusicPlaybackBridge {
         }
         val intent = Intent(appCtx, MusicPlaybackService::class.java).apply {
             action = MusicPlaybackService.ACTION_UPDATE
+            if (snapshot.isPlaying || snapshot.isBuffering) {
+                putExtra(MusicPlaybackService.EXTRA_STARTED_AS_FOREGROUND, true)
+            }
         }
         runCatching {
             if (snapshot.isPlaying || snapshot.isBuffering) {
@@ -111,6 +114,7 @@ class MusicPlaybackService : Service() {
         const val CHANNEL_ID = "vaultline_music_playback"
         const val NOTIF_ID = 4401
         const val ACTION_UPDATE = "com.example.music.ACTION_UPDATE"
+        const val EXTRA_STARTED_AS_FOREGROUND = "com.example.music.EXTRA_STARTED_AS_FOREGROUND"
         const val ACTION_PLAY_PAUSE = "com.example.music.ACTION_PLAY_PAUSE"
         const val ACTION_NEXT = "com.example.music.ACTION_NEXT"
         const val ACTION_PREV = "com.example.music.ACTION_PREV"
@@ -129,6 +133,7 @@ class MusicPlaybackService : Service() {
     private var noisyReceiverRegistered = false
     private var audioDeviceCallbackRegistered = false
     @Volatile internal var isForegroundActive = false
+    @Volatile private var foregroundStartPending = false
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val becomingNoisyReceiver = object : BroadcastReceiver() {
@@ -139,9 +144,12 @@ class MusicPlaybackService : Service() {
         }
     }
 
+    // Callback ini SENGAJA tidak meneruskan onRemoteAudioDevicesChanged: MusicViewModel
+    // sudah mendaftarkan AudioDeviceCallback sendiri buat refresh status output, jadi
+    // forward dari sini cuma bikin refreshAudioOutputStatus jalan dua kali tiap colok/cabut.
+    // Service hanya menangani auto-play Bluetooth yang butuh snapshot bridge.
     private val audioDeviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
-            MusicPlaybackBridge.delegate?.onRemoteAudioDevicesChanged()
             val snap = MusicPlaybackBridge.latestSnapshot ?: return
             if (!snap.autoPlayOnBluetooth || snap.isPlaying) return
             val hasBt = addedDevices.any { dev ->
@@ -158,9 +166,6 @@ class MusicPlaybackService : Service() {
             }
         }
 
-        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
-            MusicPlaybackBridge.delegate?.onRemoteAudioDevicesChanged()
-        }
     }
 
     override fun onCreate() {
@@ -223,6 +228,9 @@ class MusicPlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.getBooleanExtra(EXTRA_STARTED_AS_FOREGROUND, false) == true) {
+            foregroundStartPending = true
+        }
         when (intent?.action) {
             ACTION_PLAY_PAUSE -> MusicPlaybackBridge.delegate?.onRemotePlayPause()
             ACTION_NEXT -> MusicPlaybackBridge.delegate?.onRemoteNext()
@@ -231,6 +239,7 @@ class MusicPlaybackService : Service() {
             ACTION_TOGGLE_SHUFFLE -> MusicPlaybackBridge.delegate?.onRemoteToggleShuffle()
             ACTION_STOP -> {
                 MusicPlaybackBridge.delegate?.onRemoteStop()
+                satisfyPendingForegroundStart()
                 stopForegroundCompat()
                 stopSelf()
                 return START_NOT_STICKY
@@ -239,6 +248,7 @@ class MusicPlaybackService : Service() {
 
         val snap = MusicPlaybackBridge.latestSnapshot
         if (snap == null) {
+            satisfyPendingForegroundStart()
             stopForegroundCompat()
             stopSelf()
             return START_NOT_STICKY
@@ -261,6 +271,11 @@ class MusicPlaybackService : Service() {
             cachedArtUrl = artUrl
             serviceScope.launch {
                 val bmp = MusicArtworkLoader.load(cacheDir, artUrl)
+                if (bmp == null && cachedArtUrl == artUrl) {
+                    // Load gagal (jaringan): reset penanda supaya sync berikutnya mencoba lagi,
+                    // bukan selamanya terjebak tanpa artwork.
+                    cachedArtUrl = null
+                }
                 if (bmp != null && cachedArtUrl == artUrl) {
                     cachedArtBitmap = bmp
                     MusicPlaybackBridge.latestSnapshot?.let { latest ->
@@ -347,11 +362,18 @@ class MusicPlaybackService : Service() {
                     startForeground(NOTIF_ID, notif)
                 }
                 isForegroundActive = true
+                foregroundStartPending = false
             }.onFailure {
+                foregroundStartPending = false
                 isForegroundActive = false
                 runCatching { nm.notify(NOTIF_ID, notif) }
             }
         } else {
+            // Service ini bisa saja baru di-start lewat startForegroundService lalu
+            // langsung pause sebelum startForeground pertamanya sempat dipanggil:
+            // penuhi kewajiban start itu dulu, baru detach. Tanpa ini Android 12+
+            // melempar ForegroundServiceDidNotStartInTimeException.
+            satisfyPendingForegroundStart()
             isForegroundActive = false
             runCatching {
                 stopForeground(STOP_FOREGROUND_DETACH)
@@ -378,7 +400,6 @@ class MusicPlaybackService : Service() {
         val playPausePi = serviceActionPi(ACTION_PLAY_PAUSE, 2)
         val nextPi = serviceActionPi(ACTION_NEXT, 3)
         val shufflePi = serviceActionPi(ACTION_TOGGLE_SHUFFLE, 11)
-        val stopPi = serviceActionPi(ACTION_STOP, 4)
 
         val playPauseIcon = if (snap.isPlaying) R.drawable.ic_notif_pause else R.drawable.ic_notif_play
         val playPauseLabel = getString(if (snap.isPlaying) R.string.action_pause else R.string.action_resume)
@@ -389,6 +410,7 @@ class MusicPlaybackService : Service() {
             Notification.VISIBILITY_PRIVATE
         }
 
+        val pausePi = serviceActionPi(ACTION_PLAY_PAUSE, 12)
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notif_music_note)
             .setContentTitle(snap.title)
@@ -396,7 +418,9 @@ class MusicPlaybackService : Service() {
             .setSubText(snap.album?.takeIf { it.isNotBlank() })
             .setLargeIcon(artwork)
             .setContentIntent(openIntent)
-            .setDeleteIntent(stopPi)
+            // Swipe-dismiss = pause saja (BitChord tidak memasang deleteIntent): user yang
+            // tidak sengaja menggeser notifikasi tidak kehilangan sesi playback-nya.
+            .setDeleteIntent(pausePi)
             .setVisibility(visibility)
             .setOnlyAlertOnce(true)
             .setOngoing(snap.isPlaying)
@@ -482,6 +506,34 @@ class MusicPlaybackService : Service() {
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
             nm.createNotificationChannel(channel)
+        }
+    }
+
+    /**
+     * Penuhi kewajiban `startForeground()` buat start yang datang lewat
+     * `startForegroundService()` (ditandai [EXTRA_STARTED_AS_FOREGROUND]) bila
+     * service keburu berhenti/pause sebelum startForeground pertama sempat
+     * dipanggil. Tanpa ini Android 12+ melempar
+     * ForegroundServiceDidNotStartInTimeException walau service berhenti sendiri.
+     */
+    private fun satisfyPendingForegroundStart() {
+        if (!foregroundStartPending) return
+        foregroundStartPending = false
+        val notif = Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notif_music_note)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(getString(R.string.music_notif_channel_name))
+            .setOngoing(false)
+            .build()
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            } else {
+                startForeground(NOTIF_ID, notif)
+            }
+            isForegroundActive = true
+        }.onFailure {
+            isForegroundActive = false
         }
     }
 

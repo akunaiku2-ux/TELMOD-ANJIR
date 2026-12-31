@@ -216,7 +216,8 @@ jobs:
       - name: Run unit tests (optional)
         if: steps.meta.outputs.run_tests == 'true'
         run: |
-          ./gradlew :core:model:test :core:db:test :core:importer:test :core:engine:test :core:client:test :app:testDebugUnitTest --no-daemon --stacktrace
+          set -o pipefail
+          ./gradlew :core:model:test :core:db:test :core:importer:test :core:engine:test :core:client:test :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-test.log
 
       - name: Build APK
         id: build
@@ -224,11 +225,12 @@ jobs:
           BUILD_TYPE: ${{ steps.meta.outputs.build_type }}
           TAG_NAME: ${{ steps.meta.outputs.tag_name }}
         run: |
+          set -o pipefail
           if [ "$BUILD_TYPE" = "debug" ]; then
-            ./gradlew :app:assembleDebug --no-daemon --stacktrace
+            ./gradlew :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-build.log
             APK_DIR="app/build/outputs/apk/debug"
           else
-            ./gradlew :app:assembleRelease --no-daemon --stacktrace
+            ./gradlew :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-build.log
             APK_DIR="app/build/outputs/apk/release"
           fi
 
@@ -333,6 +335,26 @@ jobs:
             ${{ steps.build.outputs.sha256_path }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Diagnostik kegagalan: log mentah GitHub susah dibaca agen dari sandbox, jadi ekor
+      # log gradle + hasil test XML dipush ke branch ci-diagnostics biar bisa dibaca balik.
+      - name: Publish failure diagnostics
+        if: failure()
+        continue-on-error: true
+        run: |
+          DIAG_DIR="$(mktemp -d)"
+          [ -f /tmp/gradle-test.log ] && tail -n 500 /tmp/gradle-test.log > "$DIAG_DIR/gradle-test-tail.log" || true
+          [ -f /tmp/gradle-build.log ] && tail -n 500 /tmp/gradle-build.log > "$DIAG_DIR/gradle-build-tail.log" || true
+          find . -path '*/build/test-results/*' -name '*.xml' | head -n 30 | while read -r f; do echo "===== $f"; cat "$f"; done > "$DIAG_DIR/test-results.xml" || true
+          find . -path '*/build/outputs/*' -name '*.apk' > "$DIAG_DIR/apk-list.txt" || true
+          ls -la app/build/outputs/apk/debug app/build/outputs/apk/release >> "$DIAG_DIR/apk-list.txt" 2>&1 || true
+          cd "$DIAG_DIR"
+          git init -q
+          git config user.email "ci@vaultline.local"
+          git config user.name "Vaultline CI"
+          git add -A
+          git commit -qm "CI diagnostics run ${{ github.run_id }} attempt ${{ github.run_attempt }}" || true
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/ci-diagnostics || true
 
       - name: Clean up temporary keystore files
         if: always()

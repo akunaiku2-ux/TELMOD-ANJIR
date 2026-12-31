@@ -122,8 +122,8 @@ class LyricsClient {
         for (provider in order) {
             val result = try {
                 when (provider) {
-                    LyricsProviderPref.UNISON -> if (hasVideoId) queryUnison(track.videoId) else null
-                    LyricsProviderPref.BETTER_LYRICS -> queryBetterLyrics(cleanTitle, cleanArtist)
+                    LyricsProviderPref.UNISON -> if (hasVideoId) queryUnison(track.videoId, durationSec) else null
+                    LyricsProviderPref.BETTER_LYRICS -> queryBetterLyrics(cleanTitle, cleanArtist, durationSec, track.album)
                     LyricsProviderPref.SIMP_MUSIC -> if (hasVideoId) querySimpMusic(track.videoId) else null
                     LyricsProviderPref.LRCLIB -> {
                         val exact = runCatching { queryLrcLibGet(cleanTitle, cleanArtist, durationSec) }.getOrNull()
@@ -134,8 +134,16 @@ class LyricsClient {
                     LyricsProviderPref.KUGOU -> queryKuGou(cleanTitle, cleanArtist, durationSec)
                     LyricsProviderPref.YTM -> {
                         if (hasVideoId) {
-                            val ytPlain = innerTubeClient?.fetchLyricsPlain(track.videoId)
-                            if (!ytPlain.isNullOrBlank()) LyricsResult(plain = ytPlain, source = SOURCE_YTM) else null
+                            // Tab Lyrics YTM aslinya punya lirik bertimed bila ditanya sebagai
+                            // client mobile (BitChord browseMobile / Aeri timed_lyrics) —
+                            // coba itu dulu, baru fallback ke shelf plain yang selama ini dipakai.
+                            val ytTimed = innerTubeClient?.fetchLyricsTimed(track.videoId)
+                            if (!ytTimed.isNullOrEmpty()) {
+                                LyricsResult(synced = ytTimed, source = SOURCE_YTM)
+                            } else {
+                                val ytPlain = innerTubeClient?.fetchLyricsPlain(track.videoId)
+                                if (!ytPlain.isNullOrBlank()) LyricsResult(plain = ytPlain, source = SOURCE_YTM) else null
+                            }
                         } else null
                     }
                     LyricsProviderPref.AUTO -> null
@@ -337,9 +345,11 @@ class LyricsClient {
         return abs(candidateSec - expectedSec) <= MAX_DURATION_DELTA_SEC
     }
 
-    private fun queryUnison(videoId: String): LyricsResult? {
+    private fun queryUnison(videoId: String, durationSec: Int? = null): LyricsResult? {
         val vEnc = URLEncoder.encode(videoId, "UTF-8")
-        val body = httpGet("https://unison.betterlyrics.org/lyrics?v=$vEnc") ?: return null
+        // Aeri mengirim duration juga supaya server bisa menolak lirik buat versi lagu yang beda durasi.
+        val durParam = durationSec?.takeIf { it > 0 }?.let { "&duration=$it" }.orEmpty()
+        val body = httpGet("https://unison.betterlyrics.org/lyrics?v=$vEnc$durParam") ?: return null
         val root = JSONObject(body)
         if (!root.optBoolean("success", false)) return null
         val data = root.optJSONObject("data") ?: return null
@@ -360,13 +370,20 @@ class LyricsClient {
         }
     }
 
-    private fun queryBetterLyrics(title: String, artist: String): LyricsResult? {
+    private fun queryBetterLyrics(title: String, artist: String, durationSec: Int? = null, album: String? = null): LyricsResult? {
         if (title.isBlank() || artist.isBlank()) return null
         val tEnc = URLEncoder.encode(title, "UTF-8")
         val aEnc = URLEncoder.encode(artist, "UTF-8")
+        // Host asli extension (BitChord sama): api.betterlyrics.org baru dibalik Turnstile
+        // yang tidak bisa dijawab native client, jadi boidu.dev didahulukan.
+        // d=durasi detik + al=album bikin server tidak salah ngasih lirik versi live/radio-edit.
+        val extra = buildString {
+            durationSec?.takeIf { it > 0 }?.let { append("&d=$it") }
+            album?.takeIf { it.isNotBlank() }?.let { append("&al=${URLEncoder.encode(it, "UTF-8")}") }
+        }
         val endpoints = listOf(
-            "https://api.betterlyrics.org/getLyrics?a=$aEnc&s=$tEnc",
-            "https://lyrics-api.boidu.dev/getLyrics?s=$tEnc&a=$aEnc",
+            "https://lyrics-api.boidu.dev/getLyrics?s=$tEnc&a=$aEnc$extra",
+            "https://api.betterlyrics.org/getLyrics?a=$aEnc&s=$tEnc$extra",
         )
         for (url in endpoints) {
             val body = httpGet(url) ?: continue
@@ -472,9 +489,21 @@ class LyricsClient {
         val candBody = httpGet(candUrl) ?: return null
         val candidates = JSONObject(candBody).optJSONArray("candidates") ?: return null
         if (candidates.length() == 0) return null
-        val top = candidates.optJSONObject(0) ?: return null
-        val topDurSec = (top.optLong("duration", 0L) / 1000L).toInt().takeIf { it > 0 }
-        if (!isDurationAcceptable(durationSec, topDurSec)) return null
+        // Pilih kandidat berduraasi cocok terbaik, bukan selalu [0]: [0] bisa versi lagu lain.
+        var top: JSONObject? = null
+        var topDurPenalty = Int.MAX_VALUE
+        for (i in 0 until candidates.length()) {
+            val cand = candidates.optJSONObject(i) ?: continue
+            val durSec = (cand.optLong("duration", 0L) / 1000L).toInt().takeIf { it > 0 }
+            if (!isDurationAcceptable(durationSec, durSec)) continue
+            val penalty = if (durationSec != null && durSec != null) kotlin.math.abs(durSec - durationSec) else i
+            if (penalty < topDurPenalty) {
+                topDurPenalty = penalty
+                top = cand
+                if (penalty == 0) break
+            }
+        }
+        top ?: return null
         val id = top.optString("id").takeIf { it.isNotBlank() } ?: return null
         val accesskey = top.optString("accesskey").takeIf { it.isNotBlank() } ?: return null
 
@@ -747,7 +776,21 @@ class LyricsClient {
                 }
             }
             val text = if (words.isNotEmpty()) {
-                words.joinToString("") { it.text }.replace(Regex("\\s+"), " ").trim()
+                // Gabung teks antar-span juga (spasi di luar <span>): kata utuh tanpa spasi
+                // antar-span bikin baris TTML terbaca "Helloworld".
+                val builder = StringBuilder()
+                var cursor = 0
+                for (sm in spans) {
+                    if (sm.range.first > cursor) {
+                        builder.append(unescapeXml(inner.substring(cursor, sm.range.first).replace(Regex("<[^>]+>"), " ")))
+                    }
+                    builder.append(unescapeXml(sm.groupValues[2].replace(Regex("<[^>]+>"), "")))
+                    cursor = sm.range.last + 1
+                }
+                if (cursor < inner.length) {
+                    builder.append(unescapeXml(inner.substring(cursor).replace(Regex("<[^>]+>"), " ")))
+                }
+                builder.toString().replace(Regex("\\s+"), " ").trim()
             } else {
                 unescapeXml(inner.replace(Regex("<[^>]+>"), " ")).replace(Regex("\\s+"), " ").trim()
             }
@@ -766,7 +809,7 @@ class LyricsClient {
         val t = raw.trim()
         if (t.endsWith("ms", true)) return t.dropLast(2).toDoubleOrNull()?.toLong()
         if (t.endsWith("s", true)) return t.dropLast(1).toDoubleOrNull()?.times(1000.0)?.toLong()
-        val parts = t.split(":")
+        val parts = t.replace(',', '.').split(":")
         return when (parts.size) {
             2 -> {
                 val min = parts[0].toLongOrNull() ?: return null
@@ -894,7 +937,7 @@ class LyricsClient {
             'わ' to "wa", 'を' to "wo", 'ん' to "n",
             'ぁ' to "a", 'ぃ' to "i", 'ぅ' to "u", 'ぇ' to "e", 'ぉ' to "o",
             'ゃ' to "ya", 'ゅ' to "yu", 'ょ' to "yo", 'っ' to "",
-            'ー' to "-",
+            'ー' to "",
         )
         private val cyrillicMap = mapOf(
             'а' to "a", 'б' to "b", 'в' to "v", 'г' to "g", 'д' to "d", 'е' to "e", 'ё' to "yo",

@@ -146,3 +146,227 @@ Full parity matrix recorded in `docs/GAP-AUDIT.md`. Temporary reference clones u
 - **Release APK (`:app:assembleRelease`):** Still **NOT BUILT / NOT VERIFIED** (no `my-upload-key.jks` or `KEYSTORE_PATH`/`STORE_PASSWORD`/`KEY_PASSWORD` env vars in container; prior R8 run timed out).
 - **Live DC / Physical Device:** `UNVERIFIED` in this cloud container (no emulator, ADB, or Telegram DC credentials).
 
+
+---
+
+## 3. Bagian C — Audit 100% YouTube Music Client (BitChord × Aeri)
+
+Audit mendalam seluruh client pemutaran YouTube Music (`app/src/main/java/com/example/music/`, 19 file) terhadap dua referensi utama: **BitChord** (`TeamBitChord/BitChord`, Kotlin/Android) dan **Aeri** (`grapedjuice/aeri`, Rust). MTProto 2.0 tidak disentuh. Semua perbaikan diverifikasi hanya melalui GitHub Actions (tanpa build lokal).
+
+### Bug kritis & perbaikan utama
+
+| Area | Bug lama | Perbaikan (referensi) |
+| :--- | :--- | :--- |
+| `MusicLibraryStore.save()` | Menghapus `music_library.json` **sebelum** rename; crash di celah itu / save bersamaan ke satu tmp menghapus liked, playlist, semua preferensi | Save terserialisasi `Mutex`, tmp unik + `fsync`, rotasi ke `.bak` sebelum replace; `load()` korup pulihkan dari `.bak` dan arsipkan file korup, tidak lagi diam-diam jadi snapshot kosong |
+| Shuffle | Stateless: `skipNext` lempar dadu tiap kali, `skipPrevious` tidak bisa balik ke lagu terakhir | File baru `MusicQueueMath`: permutasi persisten berjangkar lagu berjalan (BitChord-style), dipakai `skipNext`/`skipPrevious`/`peekNextIndex`/gapless; mutasi antrean me-reset permutasi |
+| Sleep timer | Mengurangi 1 dtk per tick `delay()` — jalan terus saat pause dan drift | Wall-clock `elapsedRealtime`, countdown hanya maju saat playing/buffering, update UI per detik |
+| SponsorBlock | Mengirim `videoID` plaintext ke server; segmen `mute` ikut di-seek; tanpa cek durasi | Endpoint hash-prefix SHA-256 4-hex + filter `videoID` balik + hanya `actionType=skip` (Aeri), tiap segmen bawa `videoDuration`, `fitsDuration()` < 3 dtk sebelum skip |
+| Client versions | iOS 20.10.4 / Android 20.10.38 / WEB_REMIX 2025 — pemicu 403/bot-check | Disamakan BitChord terkini: iOS 21.29.1, Android 21.26.364, ANDROID_MUSIC 8.39.42, WEB_REMIX `1.20260707.12.00`, WEB `2.20260708.00.00`, TVHTML5 `7.20260707.07.00`, UA Chrome/141 / Pixel 9 Pro |
+| Loudness | Hanya `audioConfig.loudnessDb`; sering kosong sehingga normalisasi mati; gain clamp ±6 dB simetris | Fallback LKFS `trackAbsoluteLoudnessLkfs/perceptualLoudnessDb − loudnessTargetLkfs` (Aeri); gain `−loudnessDb×100` clamp `[−1500,+300]` mb (BitChord) |
+| Download offline chunked | Server abaikan `Range` di offset > 0 → body penuh dari byte 0 ditempel ke file (korup permanen) | Verifikasi `Content-Range` start == offset; retry via `&range=`; tulisan per chunk dibatasi `requestedLen`; gagal bersih ketimbang korup |
+| Streaming chunked | Selalu window 1 MiB | 512 KiB khusus `ANDROID_VR`/`TVHTML5_SIMPLY` via `sourceClient` (BitChord `rangeBytesFor`) |
+| Race async ViewModel | Browse/home/search/detail tanpa token: respons lama menimpa layar baru; suggestions telat repopulate sehabis submit; rollback like/dislike wholesale menghapus toggle lain | Token request monotonik per surface, `suggestionsJob.cancel()` saat submit, guard query cocok, rollback bedah per-track |
+| Crossfade | Segmen SponsorBlock tidak dimuat ulang di jalur promosi crossfade (segmen lagu lama nyangkut); shuffle mematikan total gapless/crossfade; dua player rebut audio-focus | `loadSponsorSegmentsFor(next)` saat promosi, shuffle-aware `peekNextIndex`, pemain lama lepas `handleAudioFocus` selama fade |
+| Playlist detail | `distinctBy videoId` membuang entri duplikat sah (video sama dua kali di playlist user); hapus track menghapus semua salinan | Duplikat dipertahankan (browse + pagination + UI), hapus = satu occurrence (cocokkan `setVideoId` di akun) |
+| Lyrics | BetterLyrics mencoba `api.betterlyrics.org` (Turnstile-walled) lebih dulu tanpa `d`/`al`; Unison tanpa durasi | `lyrics-api.boidu.dev` utama + `api.betterlyrics.org` fallback, param `d`/`al` (BitChord), Unison `&duration=` (Aeri) |
+| HTTP dasar | `postJsonWithStatus`/`getString` melempar `IOException` mentah — crash di pemanggil tanpa `runCatching` (mis. like saat offline) | `IOException` → hasil gagal bersih `code=0` |
+| WebView harvest | Tanpa timeout di jok processor; probe 2 kandidat sekuensial | `withTimeoutOrNull` 20 dtk di `processorScope` (Cancellation parent diteruskan, timeout sendiri lanjut fallback), probe paralel `asyncio`-style |
+| Save ViewModel | `updateLibrary` launch IO tak terbatas per transform (slider EQ per tick) saling rebut file | Satu `saveJob` conflated membaca snapshot terakhir; flush sinkron terbatas di `onCleared()` |
+| Layanan playback | `AudioDeviceCallback` ganda (Service + VM) me-refresh status dua kali | Service hanya urus auto-play Bluetooth; refresh tunggal di VM |
+| UI lirik | Auto-scroll melawan geseran manual user | Follow-scroll mati saat user scroll, nyala lagi saat tap baris/ganti lagu (perilaku Aeri); state dialog login/save-name/new-playlist di-key agar tidak basi antar sesi |
+
+### Unit test baru (target yang tadinya nol test di seluruh repo untuk area ini)
+
+- `MusicQueueMathTest` — permutasi berjangkar, round-trip next/previous, wrap/no-repeat, deteksi permutasi basi.
+- `SponsorBlockAndLoudnessTest` — filter tabrakan hash-prefix, buang `actionType=mute`, `fitsDuration`, prioritas `loudnessDb` vs fallback LKFS.
+
+### Verifikasi CI (GitHub Actions, run `52976259832` debug + `52976892317` release)
+
+- `:core:model:test :core:db:test :core:importer:test :core:engine:test :core:client:test :app:testDebugUnitTest` — **PASS** (termasuk 11 test baru).
+- `:app:assembleDebug` — **PASS**.
+- `:app:assembleRelease` (R8 + signing kunci sementara CI) — **PASS**.
+- Workflow ditambah langkah diagnostik: ekor log gradle + hasil test XML dipublikasikan ke branch `ci-diagnostics` saat gagal (sudah dihapus setelah tidak diperlukan) karena log mentah tidak terjangkau dari sandbox.
+
+## 4. Bagian D — Audit Kedua 100% YouTube Music Client (dari awal, BitChord × Aeri)
+
+Audit kedua membaca ulang seluruh `app/src/main/java/com/example/music/*` dari nol terhadap clone segar `--depth 1` BitChord (`TeamBitChord/BitChord`) dan Aeri (`grapedjuice/aeri`) di `/tmp`, tanpa mengasumsikan perbaikan audit pertama cukup. Versi naik ke **1.0.6** (`versionCode 7`). MTProto (`core/`) tidak disentuh.
+
+### Temuan audit kedua & perbaikan
+
+| Area | Bug lama | Perbaikan |
+| :--- | :--- | :--- |
+| Metadata offline | Lagu offline yang terlempar dari history (cap 100) hilang dari kartu Offline + Stats padahal file/path masih ada | `offlineTrackMetas` persisten (model + store serialize/parse + write/remove/clear di VM), dipakai kartu Offline & StatsSheet |
+| `setVideoId` | Tidak ikut tersimpan di JSON track — entri playlist akun kehilangan identitasnya setelah restart | `setVideoId` ditulis/dibaca di `toJsonArray`/`toTrackList` |
+| File offline kecil | Heuristik "< 1024B = sampah" di cleanup orphan menghapus klip pendek yang sah; `offlineTotalBytes` juga membuang file kecil valid | Orphan cleanup + hitungan byte hanya `.part` |
+| Pencarian basi | Hasil search lama menutupi suggestions saat query berubah sebelum submit | Hasil dibersihkan saat query divergen dari `lastSubmittedSearchQuery` |
+| Kunci LazyColumn | Key shelf hanya `title_firstId` — dua shelf mirip bertabrakan; tulis state saat komposisi untuk playlist lokal hilang | Key diskriminatif (title+first+last+size+idx); penutup playlist hilang via `LaunchedEffect` |
+| Artwork | `LruCache(64)` hitungan entri: 64 bitmap 512px ≈ 64 MB RAM; gambar pop-in kasar | Cache byte-sized (maxMemory/8, clamp 2–16 MiB) + fade-in 220ms |
+| Palet warna | Reset ke default tiap ganti thumbnail → background berkedip | Palet lama dipertahankan selama palet baru dimuat (mini player, NowPlaying, detail sheet) |
+| Scrubber | Marker SponsorBlock tertutup fill; state drag nyangkut antar lagu | Marker digambar di atas fill; drag state di-reset per `trackId` |
+| Queue drag | `pointerInput(index, size)` restart detector tiap item pindah satu langkah | Key `videoId` + `rememberUpdatedState` antrean |
+| Sleep timer | Preset tidak terlacak (baris terpilih tak pernah menyala); format waktu > 1 jam salah | `sleepTimerPresetMinutes` + `formatMusicTime` h:mm:ss |
+| Settings switch/slider | Switch toggle dua kali (row + switch sendiri); slider memakai callback basi | `onCheckedChange=null` pada Switch; slider `rememberUpdatedState` + `mutableFloatStateOf` |
+| Login WebView | SSL error ditampilkan untuk host asing; error main-frame akun Google menutupi alur; state `disposed` basi antar mode | Pesan SSL hanya host auth resmi, suppress error di accounts.google.com, `disposed` di-key per mode |
+| Hapus akun terakhir | Cookie WebView + PO-token sesi lama tertinggal ke login berikutnya | `clearSessionState()` + `clearWebViewCookiesOnly()` saat akun terakhir dibuang |
+| Radio | Body `next` membawa `params`/`enablePersistentPlaylistPanel` ekstra & mode tak berpengaruh | Body persis BitChord `Innertube.next()`: `videoId + RDAMVM + isAudioOnly + tunerSettingValue` per `RadioMode` |
+| Radio selesai telat | Mengganti seluruh queue, membuang antrean manual user | Item radio disisipkan setelah antrean manual saat ini; shuffle diinvalidasi |
+| `clearQueue()` | Permutasi shuffle & preload job tidak dibersihkan | `invalidateShuffleOrder()` + `preloadJob.cancel()` |
+| Download offline | Chunk size tidak sadar `sourceClient` (selalu 1 MiB) | `sourceClient` diteruskan VM→Engine, 512 KiB untuk VR/TVHTML5_SIMPLY |
+| Engine `STATE_IDLE` | Media kosong sesaat dilaporkan "paused" ke UI | Idle dengan media kosong tidak dilaporkan paused |
+| Fade-pause | Pemain lama yang sudah diganti tetap di-pause & volumenya diubah | Guard `player === p` di loop fade & finally |
+| StereoBalance | Menolak mono (audio sink gagal total); byte ekor parsial dibuang → frame geser | Mono pass-through; sisa frame parsial ditahan (`pendingCarry`) antar `queueInput` |
+| InnerTube liked | `distinctBy videoId` membuang liked duplikat yang sah di server | Duplikat dipertahankan end-to-end |
+| Kualitas HIGH | Tiebreak mp4 menempel di `List` (`thenByDescending`) — tidak compile | Comparator `compareByDescending{score}.thenByDescending{mp4}` |
+| Parser rekursif | JSONOptions dalam tak terbatas → stack overflow di payload jahat/besar | Guard `depth > 64` di 10 fungsi rekursif (20 situs rekursi) |
+| Reorder playlist akun | `moveTrackInPlaylist` hanya lokal; urutan akun tak pernah sync | Aksi `ACTION_MOVE_VIDEO_BEFORE` (BitChord) optimistis + rollback + serialisasi request; tombol naik/turun di detail akun; guard halaman-belum-termut |
+| Impor playlist | Selalu lokal walau sedang login | Semua trek remote + login → buat playlist akun sungguhan; gagal server → fallback lokal utuh; campuran lokal → lokal utuh |
+| Impor duplikat | `distinct()` di create membuang entri duplikat | VideoIds create dipertahankan urutan & duplikatnya |
+| Cookie auth restore | Atribut basi (Expired/Domain/Path) ikut terbawa bikin Chromium bingung; blob akun korup terhapus senyap; cek sesi hanya SID | Atribut dibuang ke name=value polos; blob korup diarsipkan `.enc.corrupt`; cek HSID/SSID juga |
+| Lyrics KuGou | Selalu kandidat [0] (bisa versi lagu lain) | Pilih kandidat dengan penalti durasi terkecil yang lolos gerbang ±10 dtk |
+| Lyrics TTML | Waktu desimal koma gagal parse; teks antar-span hilang ("Helloworld"); romanize `ー` jadi strip "-"" | Normalisasi koma→titik; teks gap antar-span dipertahankan; `ー` → "" |
+| Lirik aktif | `indexOfLast` linear per tick 250ms | `activeLyricIndex` binary search O(log n) |
+| Koleksi lokal (Liked/Offline/History/Audio Lokal) | Snapshot `Pair` membeku saat sheet dibuka | Sheet live dari state terbaru via `LocalCollectionKind` |
+| Notifikasi swipe | Delete intent = STOP: geser tak sengaja membunuh sesi | Swipe = pause; stop tetap via aksi eksplisit |
+| Artwork notifikasi | Gagal load → penanda URL tak pernah di-reset, retry tak pernah terjadi | Reset `cachedArtUrl` saat gagal |
+| Cipher pemain | `findMatchingBrace` tak kenal template literal; unduh base.js tanpa batas ukuran | Backtick diabaikan; unduhan dibatasi 32 MiB |
+| SponsorBlock | Kategori asing dari server diterima; **`videoDuration` dibaca dari objek segmen padahal API menaruhnya di level video** → `fitsDuration` selalu 0 dan gerbang durasi tak pernah aktif | Allowlist kategori skip; durasi dibaca dari objek video (fallback segmen) |
+| WebView harvest | Finish di stream pertama → probe hanya 1 kandidat | Tunggu ≥2 stream (tanpa PO-token) + jeda finish 900ms |
+| CI workflow | Step test/build memakai `\| tee` tanpa `pipefail`: kegagalan Gradle tertutup hijau palsu; test Robolectric tak pernah benar-benar jalan sejak targetSdk 37 (Robolectric 4.16.1 maks SDK 36) | `set -o pipefail`; test di-pin `@Config(sdk=[36])` |
+
+### Unit test baru
+
+- `AuditSecondPassTest` (13 test) — parser LRC multi-timestamp & word-tag, TTML word-span + desimal koma + suffix detik, romanisasi kana, binary search lirik aktif, langkah reorder playlist akun, format waktu/byte, nilai tuner radio, round-trip `setVideoId` + metadata offline `MusicLibraryStore`.
+
+### Verifikasi CI audit kedua
+
+- Run `52979391868` (debug+test): **gagal compile** — `thenByDescending` pada `List` + `SslError.url` String. Diperbaiki di `c42f4b9`.
+- Run `52979914937`: gagal inisialisasi Robolectric (`targetSdkVersion=37 > maxSdkVersion=36`) — ketahuan karena `pipefail` baru. Di-pin SDK 36 di `898a7a6`.
+- Run `52980265080`: 23/24 test musik jalan; 1 gagal — `videoDuration` SponsorBlock selalu 0 (bug parser di atas). Diperbaiki di `23b187d`.
+- Run `52980691477` (debug + semua unit test): **PASS** — `:app:testDebugUnitTest` 24 test musik (13 baru + 5 queue math + 6 SponsorBlock/loudness) hijau, modul `core:*:test` hijau, `:app:assembleDebug` + verifikasi tanda tangan hijau.
+- Run `52981441035` (release + semua unit test + `create_release=true`): **PASS** — `:app:assembleRelease` (R8) ditandatangani **keystore dari GitHub Secrets** (`signing_mode=secret`; catatan rilis tanpa peringatan kunci sementara membuktikannya), verifikasi `apksigner` hijau, GitHub Release **v1.0.6** terbit: `Vaultline-v1.0.6-release.apk` (10.991.231 byte, SHA-256 `e992301d75e883c91366567095147018c721c0cdbbb20955f58f145ed11d7726`) + file `.sha256`. Branch `ci-diagnostics` dihapus setelah hijau.
+
+
+---
+
+## Bagian E — Audit ketiga (total): sisa yang tertinggal
+
+Audit ulang total terhadap referensi segar BitChord HEAD `7709344` (2026-12-24) dan Aeri HEAD `b723294` (2026-12-31): inventaris ulang 21 berkas `.kt` di `com.example.music`, sweep wiring semua field `MusicLibrarySnapshot` (UI → ViewModel → Engine/Store), paritas string EN/ID dihitung ulang (1.195/1.195 kunci, nol hilang), model foreground-service di manifest diperiksa ulang, versi client dibandingkan dengan kedua referensi. Lima perbaikan diterapkan di `a15b366` (v1.0.7):
+
+| Temuan | Dampak | Perbaikan |
+|---|---|---|
+| Lirik YTM hanya plain | Provider "YouTube Music" tak pernah dapat lirik bertimed walau tab Lyrics aslinya punya (BitChord `browseMobile`, Aeri `timed_lyrics`) | `fetchLyricsTimed`: browse tab Lyrics anonim sebagai ANDROID_MUSIC (Aeri `9.50.51`, fallback versi BitChord `7.21.50` bila ditolak 400), parse `timedLyricsData` (timestamp string/numerik, baris kosong dibuang, `♪` → break, break ganda dibuang, fallback `endMs`); gagal/tanpa timed → fallback shelf plain lama, tanpa regresi |
+| Baca respons HTTP tanpa batas | `readText()` mentah di `getString`/`postJsonWithStatus` menampung body sebesar apa pun di heap (portal captive/MITM/server rusak) → OOM | `readBoundedText` dengan plafon 16 MiB; lewat batas → gagal bersih (`response too large`) |
+| Pagination basi | `loadMoreHome/Explore/Search/Detail` menempelkan respons ke feed yang sudah di-refresh atau query yang sudah diganti selama request berjalan | Setiap `loadMore*` menangkap token request (home/explore/search/detail; search juga query+filter) dan membuang respons basi, hanya me-reset flag loading |
+| Race foreground service | Service yang di-start via `startForegroundService()` lalu pause/stop sebelum `startForeground()` pertama sempat dipanggil → `ForegroundServiceDidNotStartInTimeException` di Android 12+ | Intent start membawa penanda started-as-FGS; `satisfyPendingForegroundStart()` memenuhi kewajiban start sebelum detach/stop di semua jalur keluar |
+| `delegate!!` di ChunkedDS | Satu-satunya `!!` di kode musik; aman hari ini tapi rapuh terhadap perubahan `openNextChunk` | Diganti `var` lokal + guard null kedua → `RESULT_END_OF_INPUT` |
+
+### Diperiksa ulang dan dinyatakan bersih (tanpa perubahan)
+
+- `runBlocking` di `onCleared`: flush save terakhir yang memang disengaja, dibatasi timeout 2 detik setelah `saveJob` dibatalkan; tidak ada pemanggilan lain.
+- Tiga `catch (_: Throwable)`: LyricsClient & SponsorBlockClient me-rethrow `CancellationException` lebih dulu; Bridge hanya membungkus `evaluateJavascript` sinkron.
+- `runCatching` pervasif: tidak ditemukan loop yang menelan cancellation secara berbahaya; pembaruan state pasca-cancel terbatas pada reset flag sesaat.
+- Manifest: `mediaPlayback` untuk `MusicPlaybackService`, `dataSync` untuk service transfer/streaming; `POST_NOTIFICATIONS` dan izin FGS lengkap.
+- WebView (sandbox cipher, harvest PO-token, auth): `allowFileAccess=false`, file-URL access mati, mixed-content `NEVER_ALLOW`, SSL error dibatalkan.
+- Versi client: WEB `2.20260708.00.00` sama dengan BitChord; fallback WEB_REMIX live `1.20260707.12.00` sama dengan `webmusic::VERSION` Aeri; ANDROID_MUSIC player `8.39.42` lebih baru dari BitChord `7.21.50`.
+- Audio focus ditangani Media3 lewat `setAudioAttributes(attrs, handleAudioFocus)` pada player utama; wake mode network terpasang.
+- URL lirik eksternal: semua parameter title/artist/album di-`URLEncoder`; cache lirik berkirim eviction berbatas dan cache artwork berbatas byte (audit kedua).
+- Kunci LazyColumn/Row: semua daftar utama ter-key (antrean, shelf, hasil search, riwayat, playlist; daftar trek detail memakai index) — tidak ditemukan kunci hilang.
+- Izin audio lokal: `READ_MEDIA_AUDIO` (API 33+) / `READ_EXTERNAL_STORAGE` (lama) ter-gate di ViewModel dan layar.
+
+### Unit test baru
+
+- `AuditThirdPassTest` (5 test) — parser lirik timed YTM (timestamp string + urutan + `endMs`, timestamp numerik + fallback end, baris kosong/tanda musik/break ganda, semua-tanda-musik → null, shelf plain → null) dan `readBoundedText` (di bawah batas, tepat batas, lewat batas → null, stream null → null).
+- Total test musik: **29** (13 audit kedua + 5 queue math + 6 SponsorBlock/loudness + 5 audit ketiga), semua `@Config(sdk = [36])`.
+
+### Verifikasi CI audit ketiga
+
+- Run `53011158211` (debug + semua unit test): **PASS** — 29 test musik hijau, modul `core:*:test` hijau, `:app:assembleDebug` + verifikasi tanda tangan hijau.
+- Run `53011841808` (release + semua unit test + `create_release=true`): **PASS** — `:app:assembleRelease` (R8) ditandatangani keystore dari GitHub Secrets (`signing_mode=secret`; catatan rilis tanpa peringatan kunci sementara), `apksigner` hijau, GitHub Release **v1.0.7** terbit publik menarget `a15b366`: `Vaultline-v1.0.7-release.apk` (10.991.231 byte) + file `.sha256` (checksum sidecar tidak dapat diunduh dari sandbox karena host aset di luar allowlist jaringan; ukuran & daftar aset terverifikasi via GitHub API).
+- Perilaku live di perangkat/live YouTube tetap belum terverifikasi (tidak ada emulator/perangkat di sandbox); CI memverifikasi compile, unit test, build APK debug+release R8, dan tanda tangan.
+
+
+---
+
+## Bagian F — Audit keempat (dari awal, total)
+
+Audit ulang dari nol terhadap clone segar BitChord HEAD `7709344` (2026-12-24) dan Aeri HEAD `b723294` (2026-12-31), menyapu per subsistem: UI/state Compose, jaringan & auth, persistence, lyrics, playback & download. Enam perbaikan diterapkan di `4126c3a` (v1.0.8):
+
+| Temuan | Dampak | Perbaikan |
+|---|---|---|
+| Params filter search beda generasi | SONGS memakai generasi lama `AWoKEAkQBRAK…`; empat filter lain padding ter-URL-encode — keduanya menyimpang dari BitChord segar | Kelima params disamakan persis dengan `SearchFilter` BitChord (`…AWoKEAkQChAFEAMQBA==`) |
+| `ANDROID_VR_LEGACY` versi 1.60.19 | Menyimpang dari fallback legacy BitChord yang teruji (1.43.32) | Versi + UA disamakan BitChord; excludeKey `ANDROID_VR_160` → `ANDROID_VR_143` |
+| Fallback IOS legacy tidak ada | Rotasi hanya punya IOS 21.29.1; BitChord juga membawa IOS 21.26.4 | Spec `IOS_LEGACY` 21.26.4 ditambahkan setelah IOS di rotasi signed-in maupun guest |
+| Range sempit tak pernah kena varian | `ResolvedStream.source` berisi **excludeKey** (`ANDROID_VR_160`, `TVHTML5_SIMPLY_EMBEDDED_PLAYER`), sedangkan Engine mencocokkan nama exact ke set `{ANDROID_VR, ANDROID_VR_LEGACY, TVHTML5_SIMPLY}` → dua klien itu selalu dapat window 1 MiB, padahal googlevideo hanya melayani 512 KiB untuk mereka (BitChord `rangeBytesFor` ber-prefix) | Helper `isNarrowRangeSourceClient` ber-prefix dipakai di ChunkedDS dan download chunked |
+| Download tak bisa dibatalkan | Loop blocking tanpa cek cancellation: job yang dibatalkan tetap selesai dan `.part` ter-rename jadi file final utuh | `downloadChunked`/`downloadSingleGet` kini suspend dan memanggil `ensureActive()` per chunk/buffer; `.part` terhapus bersih saat batal |
+| Sesi kedaluwarsa tak terdeteksi pada HTTP 200 | `account_menu` 200 tanpa `activeAccountHeaderRenderer` dilaporkan "signed-in" generik, menutupi expiry sampai mutasi gagal | Header absen / nama akun kosong → `SessionExpired`, paritas `parseAccount` BitChord yang null pada kondisi sama |
+
+### Sapuan bersih (diperiksa ulang, tanpa perubahan)
+
+- **Persistence (mekanis):** seluruh 68 field `MusicLibrarySnapshot` dan 12 field `MusicTrack` terverifikasi tertulis **dan** terbaca di `MusicLibraryStore` (kunci `liked` untuk likedTracks konsisten di kedua sisi; tak ada field hilang).
+- **Hygiene kode:** nol `!!` tersisa di kode musik; nol `Log.`/`println` (diagnostik hanya di memori sebagai teks stream-stats); nol URL `http://` (semua HTTPS ter-gate).
+- **Manifest:** `allowBackup=false` + data-extraction/backup rules terpasang; semua service `exported=false`; FGS type benar per service.
+- **Auth WebView:** `shouldOverrideUrlLoading` menolak non-HTTPS dan host di luar allowlist auth; SSL error di-cancel dan hanya dilaporkan untuk host resmi.
+- **Queue/shuffle:** semua mutator antrean (play-next, play-all-next, add, remove, move, clear) menginvalidasi shuffle order; reorder manual mempertahankan indeks lagu berjalan dengan benar.
+- **Lyrics UI:** follow-scroll di-key per `videoId` (ganti lagu me-reset), geseran manual mematikan follow sampai tap/ganti lagu.
+- **Sleep timer:** jalur akhir-lagu (`sleepAtEndOfTrack`) terhubung di `onTrackEnded`; preset terlacak dari audit kedua.
+- **Download integritas:** deteksi body-penuh-saat-range, verifikasi `Content-Range` start, caps per chunk, dan cek kelengkapan ≥95% sudah ada dan benar.
+- **Cipher/player config:** `isFresh()` mensyaratkan `signatureTimestamp` + URL base.js, jadi harvest gagal total tidak ter-cache sebagai "fresh".
+- **Account menu:** 401/403 → `SessionExpired`, kesalahan jaringan → `NetworkUnavailable` (status login tidak dihapus karena jaringan buruk).
+
+### Deviasi sadar yang dipertahankan (bukan bug)
+
+- `RadioMode.tunerSettingValue`: BitChord segar melepas seleksi mode radio dari body `next`, tetapi field ini field API asli (`AUTOMIX_SETTING_*`) dan satu-satunya jalur memilih mode; dipertahankan.
+- Klien fallback ekstra (MWEB, TVHTML5_SIMPLY_EMBEDDED_PLAYER, WEB_EMBEDDED_PLAYER, VISIONOS_LEGACY): hanya dicoba setelah klien utama gagal; dipertahankan sebagai jaring pengaman.
+- Params search Aeri generasi `AWoQ…` tidak diadopsi: referensi utama Android (BitChord) memakai generasi `AWoK…ChAFEAMQ` yang kini sudah sama persis.
+- Trik khusus Aeri (album queue ANDROID_VR `OLAK…`, get_queue, HLS audio) tidak diadopsi: paritas dengan BitChord terpenuhi lewat browse web + parser yang mengenal `OLAK`/`MPRE`; pemutaran per-lagu tidak terpengaruh.
+- Filter search `LIBRARY` (BitChord) dan `Community/Podcasts/Episodes` (Aeri) belum ada di UI: ini fitur yang belum ada, bukan kerusakan.
+
+### Unit test baru
+
+- `AuditFourthPassTest` (2 test) — kelima params `MusicSearchFilter` persis string BitChord; aturan prefix `isNarrowRangeSourceClient` (ANDROID_VR_143/160 dan TVHTML5_SIMPLY_EMBEDDED_PLAYER = sempit; TVHTML5 polos, IOS_LEGACY, ANDROID_MUSIC, WEB, kosong = lebar).
+- Total test musik: **31** (24 audit pertama–kedua + 5 audit ketiga + 2 audit keempat).
+
+### Verifikasi CI audit keempat
+
+- Run `53013187012` (debug + semua unit test): **PASS** — 31 test musik hijau, modul `core:*:test` hijau, `:app:assembleDebug` + verifikasi tanda tangan hijau.
+- Run `53013834580` (release + semua unit test + `create_release=true`): **PASS** — `:app:assembleRelease` (R8) ditandatangani keystore GitHub Secrets (`signing_mode=secret`; catatan rilis tanpa peringatan kunci sementara), `apksigner` hijau, GitHub Release **v1.0.8** terbit publik menarget `4126c3a`: `Vaultline-v1.0.8-release.apk` (10.991.235 byte) + file `.sha256` (checksum sidecar tetap tidak dapat diunduh dari sandbox — host aset di luar allowlist; ukuran & daftar aset terverifikasi via GitHub API).
+- Perilaku live di perangkat/live YouTube tetap belum terverifikasi (tidak ada emulator/perangkat di sandbox); CI memverifikasi compile, unit test, build debug+release R8, dan tanda tangan.
+
+
+---
+
+## Bagian G — Audit kelima: UI pemutaran & lirik (YTM Client dalam Vaultline)
+
+Audit khusus permukaan UI YTM Client — `MusicPlayerSheet.kt` (NowPlayingSheet, SongFullBleedPane, DockedMusicMiniPlayer, AppleMusicScrubber, SystemVolumeSlider, AddToPlaylistDialog) dan `MusicPlayerPanels.kt` (LyricsPane, QueuePane, More/Stats/Fx/Sleep sheets) — termasuk titik integrasinya ke shell Vaultline di `MainActivity` (miniplayer di Scaffold bottomBar untuk layout ponsel dan overlay rail untuk tablet/landscape, NowPlayingSheet di host root, padding SnackbarHost). UI Vaultline lain dan MTProto tidak disentuh. Tujuh perbaikan diterapkan di `48ac9ec` (v1.0.9):
+
+| Temuan | Dampak | Perbaikan |
+|---|---|---|
+| Kunci item antrean berbasis index (`"${idx}_$videoId"`) | Drag reorder putus di setiap langkah: item yang berpindah dapat kunci baru → komposisinya dibuang dan detector drag-nya ke-cancel di tengah gesture (gejala yang sempat dicatat di komentar kode; fix sebelumnya hanya mengunci pointerInput) | Helper `queueItemKeys`: kunci stabil per kemunculan videoId (`videoId#rank`) melewati reorder; baris yang di-drag kini juga mengikuti jari (`translationY = dragAccumPx` + `zIndex`) |
+| Antrean tak pernah scroll ke lagu berjalan | Membuka tab Queue pada playlist panjang selalu mulai dari atas; lagu berikutnya tak terlihat tanpa scroll manual | `LazyListState` dengan index awal = lagu berjalan + `LaunchedEffect(queueIndex)` yang scroll tiap lagu berganti (dijeda selama user drag reorder) |
+| State scroll lirik tak ter-key per lagu | `rememberLazyListState()`/`rememberScrollState()` polos membawa posisi scroll lagu sebelumnya ke lagu berikutnya (termasuk index di luar daftar lirik baru) | Di-key per `videoId` untuk daftar synced, lirik plain, dan visibilitas sync-bar; key `isFullscreen` ditambahkan ke effect auto-scroll supaya offset target ikut berubah |
+| `w.text.last()` di karaoke kata | Crash `NoSuchElementException` bila teks kata kosong dari parser mana pun | Guard `lastOrNull()/firstOrNull()` pada logika spasi antar-kata |
+| String Inggris hardcoded di UI pemutaran | `contentDescription` "Pause"/"Play" (miniplayer + player utama), badge "Local"/"Offline", label "ON"/"OFF" tak ikut locale EN/ID Vaultline | Semua dirutekan ke string resource (6 string baru EN+ID: `music_badge_local/offline`, `music_state_on/off`, `music_seek_back_10s/forward_10s`), play/pause memakai `action_pause/action_resume` yang sama dengan notifikasi |
+| Scrubber tanpa semantics | TalkBack tidak bisa membaca progres atau seek; kontrol sentuh murni tak terjangkau aksesibilitas | `progressBarRangeInfo` + custom actions "Back/Forward 10 seconds" (terlokalisasi) dengan clamp 0..durasi |
+| Preview lirik scan linear | Pemindaian `lastOrNull` per recomposition posisi, padahal binary search sudah ada | Memakai `activeLyricIndex` yang sama dengan LyricsPane (semantik fallback baris pertama identik) |
+
+### Terintegrasi & terverifikasi bersih (tanpa perubahan)
+
+- **Rantai Back**: fullscreen lirik → kembali ke tab Song → tutup sheet, semua lewat satu `BackHandler` di root sheet; dismiss drag 96dp dengan reset pada drag-end/cancel.
+- **Insets**: `statusBarsPadding`/`navigationBarsPadding` pada semua tab dan sheet; panel lirik fullscreen tetap menghormati inset sistem (tidak ada pengambilan alih-ke-immersive yang bocor ke layar Vaultline lain).
+- **Miniplayer**: tersembunyi saat sheet terbuka di kedua layout (bottomBar ponsel & rail), tersembunyi saat tak ada lagu; padding bawah SnackbarHost Vaultline (152dp saat miniplayer tampil) tetap selaras.
+- **Settings tampilan benar-benar dipakai**: sweep field — blur lirik nonaktif (gate SDK S+ + setting + `reduceDynamicBlur`), karaoke, skala font, rata tengah, romanisasi, sembunyikan preview, tema player, 4:3/fullscreen cover, `reduceAnimation` (animasi gradient/sheet/alpha lirik dimatikan total), durasi total vs sisa, offset lirik per lagu — semuanya terbaca di UI pemutaran/lirik; `lyricsProviderPref` terhubung lewat ViewModel ke sheet Settings sesuai desain (aksesnya dari caption "Lyrics by …").
+- **Tanpa literal UI**: grep `Text("` bersih di seluruh berkas UI musik; semua label dari resource EN/ID.
+- **SystemVolumeSlider**: receiver perubahan volume terdaftar `NOT_EXPORTED` dan di-unregister di `onDispose`; slider tidak melawan perubahan eksternal saat tidak di-drag.
+- **Palette**: dimuat ulang per `thumbnailUrl` di miniplayer dan sheet; mode tema DEFAULT/LEGACY/SIMPLE + `disableBlendEffects` dihormati tint kontrol.
+- **Seek lirik**: tap baris tak-aktif seek + follow nyala lagi; tap baris aktif toggle fullscreen; geseran manual mematikan follow (pola Aeri) tanpa melawan jari.
+
+### Unit test baru
+
+- `AuditFifthPassTest` (3 test) — `queueItemKeys` stabil melewati moveQueueItem(0→2) (kunci lagu yang dipindah identik, himpunan kunci sama), duplikat videoId terbedakan per kemunculan dan append tak mengubah kunci lama, antrean kosong & rank ulang setelah hapus.
+- Total test musik: **34** (31 audit sebelumnya + 3 audit UI ini).
+
+### Verifikasi CI audit kelima
+
+- Run `53016574023` (debug + semua unit test): **PASS** — 34 test musik hijau, modul `core:*:test` hijau, `:app:assembleDebug` + verifikasi tanda tangan hijau.
+- Run `53017099016` (release + semua unit test + `create_release=true`): **PASS** — `:app:assembleRelease` (R8) ditandatangani keystore GitHub Secrets (`signing_mode=secret`; catatan rilis tanpa peringatan kunci sementara), `apksigner` hijau, GitHub Release **v1.0.9** terbit publik menarget `48ac9ec`: `Vaultline-v1.0.9-release.apk` (10.993.783 byte) + file `.sha256` (checksum sidecar tetap tak dapat diunduh dari sandbox — host aset di luar allowlist; ukuran & daftar aset terverifikasi via GitHub API).
+- Rasa gesture drag antrean dan perilaku TalkBack tetap butuh perangkat fisik untuk verifikasi akhir; CI memverifikasi compile, seluruh unit test, build debug+release R8, dan tanda tangan.
