@@ -31,7 +31,11 @@ banyak hal yang terlihat mencurigakan pada bacaan pertama. Masalah nyata
 bukan di kripto, melainkan di sekitarnya:
 
 1. **Tidak ada satu pun test di modul inti**, sementara dokumen proyek
-   mengklaim sebaliknya dan CI hijau secara semu (HIGH).
+   mengklaim sebaliknya dan CI hijau secara semu (HIGH). Menurut
+   klarifikasi penulis, pengembangan sebelumnya dilakukan total di sandbox
+   AI penulis di luar GitHub Actions — test kemungkinan memang pernah
+   berjalan di sana; yang hilang dari repo adalah artefaknya, sehingga
+   klaimnya tidak dapat direproduksi dari isi repo saat ini.
 2. Codegen TL (BAB 7.4) tidak terhubung ke build dan tidak menghasilkan
    apa pun yang dipakai (MEDIUM).
 3. 17 method/tipe wajib BAB 7.2 belum diimplementasikan (MEDIUM).
@@ -58,8 +62,19 @@ atau salah serialisasi field pada jalur yang diimplementasikan.
   lalu "74/74 passed". Tidak ada artefak yang mendukung angka tersebut.
 - `docs/MTPROTO-AUDIT-REPORT.md` (putaran 5) menandai belasan perbaikan
   `FIXED & TESTED`. Mayoritas perbaikan *kode* memang terverifikasi ada
-  (lihat "Terverifikasi benar"), tetapi label `TESTED` tidak berdasar:
-  tidak ada test yang bisa menjalankannya.
+  (lihat "Terverifikasi benar"), tetapi label `TESTED` tidak dapat
+  diverifikasi dari repo: tidak ada test yang ter-commit untuk
+  menjalankannya.
+- **Klarifikasi penulis (2026-12-31):** seluruh proses penulisan aplikasi
+  sebelumnya dilakukan total di sandbox AI penulis, bukan melalui GitHub
+  Actions. Sangat mungkin test dan verifikasi tersebut memang pernah
+  dijalankan di sandbox itu, tetapi file test-nya tidak pernah di-commit.
+  Temuan ini karena itu dibaca sebagai *"klaim tidak dapat direproduksi
+  dari repo"*, bukan otomatis klaim palsu. Risikonya tidak berubah:
+  siapa pun yang mengklona repo hari ini tidak bisa menjalankan ulang
+  test tersebut, dan CI tidak akan menangkap regresi protokol. Bila file
+  test sandbox itu masih ada, meng-commit-nya adalah cara tercepat
+  menutup temuan ini; bila sudah tidak ada, test perlu ditulis ulang.
 - CI `.github/workflows/release-apk.yml:220` menjalankan
   `:core:model:test :core:db:test :core:importer:test :core:engine:test
   :core:client:test` — semuanya NO-SOURCE dan lolos tanpa assertion;
