@@ -17,7 +17,7 @@ class DriveTlTest {
     // Konstanta private di DriveTl.kt tidak terjangkau dari file test; pakai literal skema.
     private val photoSizeCtor = 0x75c78e60
     private val photoCachedSizeCtor = 0x021e1ad6
-    private val videoSizeCtor = 0xde33b094
+    private val videoSizeCtor = 0xde33b094.toInt()
     private val docAttrImageSizeCtor = 0x6c37c15c
     private val docAttrVideoCtor = 0x43c57c48
     private val docAttrAudioCtor = 0x9852f9c6.toInt()

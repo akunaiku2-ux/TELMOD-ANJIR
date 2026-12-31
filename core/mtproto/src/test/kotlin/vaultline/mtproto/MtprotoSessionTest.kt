@@ -27,7 +27,7 @@ import vaultline.tl.TL_DH_GEN_OK
 import vaultline.tl.TL_FUTURE_SALTS
 import vaultline.tl.TL_GET_FUTURE_SALTS
 import vaultline.tl.TL_GZIP_PACKED
-import vaultline.tl.TL_MESSAGE_CONTAINER
+import vaultline.tl.TL_MSG_CONTAINER
 import vaultline.tl.TL_MSGS_ACK
 import vaultline.tl.TL_PQ_INNER_DATA_DC
 import vaultline.tl.TL_REQ_DH_PARAMS
