@@ -47,14 +47,14 @@ di JVM unit test); `core/engine` diuji lewat fungsi murni pada Stage 4/5/7.
 
 ## Stage 2 — M-1/M-2: Codegen terhubung ke build + required_symbols benar
 
-- [ ] `schemas/required_symbols.txt` dikoreksi ke layer 237
+- [x] `schemas/required_symbols.txt` dikoreksi ke layer 237
       (`chatAdminRights`, `dcOption`; `channels.editAbout` tidak ada di skema 237)
-- [ ] Task Gradle di `:core:tl` menghasilkan `TlSchemaIndex` ke `build/generated`
+- [x] Task Gradle di `:core:tl` menghasilkan `TlSchemaIndex` ke `build/generated`
       secara deterministik dan terhubung sebagai source set
-- [ ] Gate kelengkapan BAB 7.3 ditegakkan: build **gagal** bila simbol wajib tidak ada
+- [x] Gate kelengkapan BAB 7.3 ditegakkan: build **gagal** bila simbol wajib tidak ada
       di skema, atau ID-nya tidak ditemukan di kode TL hand-written
-- [ ] CRC32 normalization terverifikasi terhadap ID resmi (test tl-codegen)
-- [ ] Keputusan arsitektur ditulis di DECISIONS.md: decoder hand-written tetap sumber
+- [x] CRC32 normalization terverifikasi terhadap ID resmi (test tl-codegen)
+- [x] Keputusan arsitektur ditulis di DECISIONS.md: decoder hand-written tetap sumber
       kebenaran (terbukti akurat via Stage 1), emitter kelas penuh BAB 7.4.3 tidak
       menggantikannya; risiko drift ditutup gate di atas
 
