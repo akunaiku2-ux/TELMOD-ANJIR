@@ -47,7 +47,7 @@ dependencies {
 
 val generateTlSchemaIndex by tasks.registering(JavaExec::class) {
     dependsOn(project(":core:tl-codegen").tasks.named("jar"))
-    classpath = codegenRuntime
+    classpath = codegenRuntime.get()
     mainClass.set("vaultline.tl.codegen.MainKt")
     val outFile = generatedTlDir.get().file("vaultline/tl/generated/TlSchemaIndex.kt").asFile
     args = listOf(
