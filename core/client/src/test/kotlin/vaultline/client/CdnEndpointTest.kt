@@ -10,6 +10,7 @@ import kotlinx.coroutines.SupervisorJob
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import vaultline.mtproto.AuthKeyRecord
 import vaultline.tl.TgDcConfig
 import vaultline.tl.TgDcOption
 
