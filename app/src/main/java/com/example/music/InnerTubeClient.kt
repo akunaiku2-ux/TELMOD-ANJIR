@@ -19,6 +19,7 @@ import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLEncoder
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 import java.util.TimeZone
 
 data class HomeFeedResult(
@@ -38,12 +39,35 @@ data class SearchPageResult(
 )
 
 data class AccountLibrarySyncResult(
-    val likedTracks: List<MusicTrack> = emptyList(),
-    val playlists: List<MusicBrowseItem> = emptyList(),
-    val albums: List<MusicBrowseItem> = emptyList(),
-    val artists: List<MusicBrowseItem> = emptyList(),
-    val history: List<MusicTrack> = emptyList(),
-)
+    val likedTracks: List<MusicTrack>? = null,
+    val playlists: List<MusicBrowseItem>? = null,
+    val albums: List<MusicBrowseItem>? = null,
+    val artists: List<MusicBrowseItem>? = null,
+    val history: List<MusicTrack>? = null,
+) {
+    val isComplete: Boolean
+        get() = likedTracks != null &&
+            playlists != null &&
+            albums != null &&
+            artists != null &&
+            history != null
+}
+
+internal fun mergeAccountLibrary(
+    current: MusicLibrarySnapshot,
+    synced: AccountLibrarySyncResult,
+): MusicLibrarySnapshot {
+    val localLikes = current.likedTracks.filter { it.localUri != null }
+    return current.copy(
+        likedTracks = synced.likedTracks
+            ?.let { (it + localLikes).distinctBy { track -> track.videoId } }
+            ?: current.likedTracks,
+        syncedAccountPlaylists = synced.playlists ?: current.syncedAccountPlaylists,
+        syncedAlbums = synced.albums ?: current.syncedAlbums,
+        syncedArtists = synced.artists ?: current.syncedArtists,
+        syncedHistory = synced.history ?: current.syncedHistory,
+    )
+}
 
 data class ResolvedStream(
     val url: String,
@@ -85,10 +109,20 @@ class InnerTubeClient {
 
     @Volatile var visitorData: String? = null
     @Volatile var authSession: MusicAuthSession? = null
+        set(value) {
+            synchronized(streamCacheLock) {
+                if (field != value) {
+                    field = value
+                    authSessionGeneration.incrementAndGet()
+                    streamCache.clear()
+                }
+            }
+        }
     @Volatile private var liveWebRemixVersion: String = "1.20250401.01.00"
     @Volatile private var liveWebVersion: String = "2.20250401.01.00"
     @Volatile private var preferredClientKey: String? = null
     private val streamCacheLock = Any()
+    private val authSessionGeneration = AtomicLong()
     private val streamCache = object : LinkedHashMap<String, Pair<Long, ResolvedStream>>(24, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, ResolvedStream>>?): Boolean =
             size > 24
@@ -427,22 +461,34 @@ class InnerTubeClient {
     }
 
     suspend fun fetchAccountLibrary(): AccountLibrarySyncResult = withContext(Dispatchers.IO) {
-        authSession ?: return@withContext AccountLibrarySyncResult()
-        val likedPrimary = runCatching { fetchBrowseTracks("FEmusic_liked_videos", maxPages = 8) }.getOrDefault(emptyList())
-        val liked = if (likedPrimary.isNotEmpty()) {
+        checkNotNull(authSession) { "YouTube Music session unavailable" }
+        val likedPrimary = runCatching { fetchBrowseTracks("FEmusic_liked_videos", maxPages = 8) }.getOrNull()
+        val liked = if (!likedPrimary.isNullOrEmpty()) {
             likedPrimary
         } else {
-            runCatching { fetchBrowseTracks("VLLM", maxPages = 8) }.getOrDefault(emptyList())
+            runCatching { fetchBrowseTracks("VLLM", maxPages = 8) }.getOrNull()
         }
-        val playlistsMain = runCatching { fetchBrowseCollectionItems("FEmusic_liked_playlists", maxPages = 6) }.getOrDefault(emptyList())
-        val playlistsPrivate = runCatching { fetchBrowseCollectionItems("FEmusic_library_privately_owned_releases", maxPages = 3) }.getOrDefault(emptyList())
-        val playlists = (playlistsMain + playlistsPrivate)
-            .filter { it.kind == MusicItemKind.PLAYLIST && !isPseudoLibraryPlaylistId(it.id) }
-            .distinctBy { normalizePlaylistId(it.id) }
-            .map { it.copy(id = ensureBrowsePlaylistId(it.id)) }
-        val albums = runCatching { fetchBrowseCollectionItems("FEmusic_liked_albums", maxPages = 4) }.getOrDefault(emptyList())
-        val artists = runCatching { fetchBrowseCollectionItems("FEmusic_library_corpus_track_artists", maxPages = 4) }.getOrDefault(emptyList())
-        val history = runCatching { fetchBrowseTracks("FEmusic_history", maxPages = 4) }.getOrDefault(emptyList())
+        val playlistsMain = runCatching {
+            fetchBrowseCollectionItems("FEmusic_liked_playlists", maxPages = 6)
+        }.getOrNull()
+        val playlistsPrivate = runCatching {
+            fetchBrowseCollectionItems("FEmusic_library_privately_owned_releases", maxPages = 3)
+        }.getOrNull()
+        val playlists = if (playlistsMain != null && playlistsPrivate != null) {
+            (playlistsMain + playlistsPrivate)
+                .filter { it.kind == MusicItemKind.PLAYLIST && !isPseudoLibraryPlaylistId(it.id) }
+                .distinctBy { normalizePlaylistId(it.id) }
+                .map { it.copy(id = ensureBrowsePlaylistId(it.id)) }
+        } else {
+            null
+        }
+        val albums = runCatching {
+            fetchBrowseCollectionItems("FEmusic_liked_albums", maxPages = 4)
+        }.getOrNull()
+        val artists = runCatching {
+            fetchBrowseCollectionItems("FEmusic_library_corpus_track_artists", maxPages = 4)
+        }.getOrNull()
+        val history = runCatching { fetchBrowseTracks("FEmusic_history", maxPages = 4) }.getOrNull()
         AccountLibrarySyncResult(
             likedTracks = liked,
             playlists = playlists,
@@ -452,8 +498,8 @@ class InnerTubeClient {
         )
     }
 
-    private fun fetchBrowseTracks(browseId: String, maxPages: Int = 6): List<MusicTrack> {
-        val sess = authSession ?: return emptyList()
+    private fun fetchBrowseTracks(browseId: String, maxPages: Int = 6): List<MusicTrack>? {
+        val sess = authSession ?: return null
         val headers = sess.toAuthHeaders()
         val out = mutableListOf<MusicTrack>()
         val seenTokens = mutableSetOf<String>()
@@ -473,7 +519,7 @@ class InnerTubeClient {
                     put("continuation", continuation)
                 }
             }
-            val json = postJson(url, body, webUserAgent, headers) ?: break
+            val json = postJson(url, body, webUserAgent, headers) ?: return null
             extractVisitorData(json)
             collectTracksFromResponsiveItems(json, out)
             val next = findContinuationToken(json)
@@ -484,8 +530,8 @@ class InnerTubeClient {
         return out.distinctBy { it.videoId }
     }
 
-    private fun fetchBrowseCollectionItems(browseId: String, maxPages: Int = 5): List<MusicBrowseItem> {
-        val sess = authSession ?: return emptyList()
+    private fun fetchBrowseCollectionItems(browseId: String, maxPages: Int = 5): List<MusicBrowseItem>? {
+        val sess = authSession ?: return null
         val headers = sess.toAuthHeaders()
         val out = mutableListOf<MusicBrowseItem>()
         val seenTokens = mutableSetOf<String>()
@@ -505,7 +551,7 @@ class InnerTubeClient {
                     put("continuation", continuation)
                 }
             }
-            val json = postJson(url, body, webUserAgent, headers) ?: break
+            val json = postJson(url, body, webUserAgent, headers) ?: return null
             extractVisitorData(json)
             collectCollectionItems(json, out)
             val next = findContinuationToken(json)
@@ -722,12 +768,13 @@ class InnerTubeClient {
         quality: StreamingQuality = StreamingQuality.MEDIUM,
         excludeClients: Set<String> = emptySet(),
     ): ResolvedStream = withContext(Dispatchers.IO) {
-        val cacheKey = "$videoId:${quality.name}"
+        val sessionGeneration = authSessionGeneration.get()
+        val cacheKey = "$sessionGeneration:$videoId:${quality.name}"
         if (excludeClients.isEmpty()) {
             val cached = synchronized(streamCacheLock) {
                 streamCache[cacheKey]?.takeIf { System.currentTimeMillis() - it.first < 15L * 60L * 1000L }?.second
             }
-            if (cached != null) return@withContext cached
+            if (cached != null && authSessionGeneration.get() == sessionGeneration) return@withContext cached
         } else {
             synchronized(streamCacheLock) { streamCache.remove(cacheKey) }
         }
@@ -1041,8 +1088,12 @@ class InnerTubeClient {
 
         fun recordSuccess(stream: ResolvedStream): ResolvedStream {
             preferredClientKey = stream.source
-            synchronized(streamCacheLock) {
-                streamCache[cacheKey] = System.currentTimeMillis() to stream
+            if (authSessionGeneration.get() == sessionGeneration) {
+                synchronized(streamCacheLock) {
+                    if (authSessionGeneration.get() == sessionGeneration) {
+                        streamCache[cacheKey] = System.currentTimeMillis() to stream
+                    }
+                }
             }
             return stream
         }

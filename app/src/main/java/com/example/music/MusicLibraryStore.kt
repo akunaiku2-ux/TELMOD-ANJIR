@@ -9,21 +9,33 @@ package com.example.music
  * Penyimpanan atomik JSON lokal (filesDir/music_library.json) buat lagu disukai/dislike, playlist kustom, ekspor/impor JSON & M3U, riwayat pencarian, offset lirik, kualitas streaming, crossfade, preferensi layout pemutar, koleksi akun tersinkron, memori FX/EQ per lagu, serta verifikasi batas folder kanonik buat file audio offline.
  */
 
+import android.util.AtomicFile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.atomic.AtomicLong
 import java.util.UUID
 
 class MusicLibraryStore(private val filesDir: File) {
     private val libraryFile = File(filesDir, "music_library.json")
+    private val atomicLibraryFile = AtomicFile(libraryFile)
+    private val saveMutex = Mutex()
+    private val highestRequestedSaveRevision = AtomicLong()
+    private var lastSavedRevision = 0L
     val offlineDir = File(filesDir, "music_offline").apply { mkdirs() }
 
     suspend fun load(): MusicLibrarySnapshot = withContext(Dispatchers.IO) {
-        if (!libraryFile.exists()) return@withContext MusicLibrarySnapshot()
+        val backupFile = File(libraryFile.path + ".bak")
+        if (!libraryFile.exists() && !backupFile.exists()) return@withContext MusicLibrarySnapshot()
         runCatching {
-            val root = JSONObject(libraryFile.readText())
+            val root = atomicLibraryFile.openRead().bufferedReader(StandardCharsets.UTF_8).use {
+                JSONObject(it.readText())
+            }
             parseSnapshotJson(root, validateOfflineFiles = true)
         }.getOrDefault(MusicLibrarySnapshot())
     }
@@ -406,15 +418,21 @@ class MusicLibraryStore(private val filesDir: File) {
             parsed.copy(offlinePaths = current.offlinePaths)
         }.getOrNull()
 
-    suspend fun save(snapshot: MusicLibrarySnapshot) = withContext(Dispatchers.IO) {
-        runCatching {
-            val root = serializeSnapshotJson(snapshot, includeOfflinePaths = true)
-            val tmp = File(filesDir, "music_library.json.tmp")
-            tmp.writeText(root.toString())
-            if (libraryFile.exists()) libraryFile.delete()
-            if (!tmp.renameTo(libraryFile)) {
-                tmp.copyTo(libraryFile, overwrite = true)
-                tmp.delete()
+    suspend fun save(snapshot: MusicLibrarySnapshot, revision: Long) = withContext(Dispatchers.IO) {
+        highestRequestedSaveRevision.updateAndGet { maxOf(it, revision) }
+        saveMutex.withLock {
+            if (revision < highestRequestedSaveRevision.get() || revision <= lastSavedRevision) {
+                return@withLock
+            }
+            val output = atomicLibraryFile.startWrite()
+            try {
+                val json = serializeSnapshotJson(snapshot, includeOfflinePaths = true).toString()
+                output.write(json.toByteArray(StandardCharsets.UTF_8))
+                atomicLibraryFile.finishWrite(output)
+                lastSavedRevision = revision
+            } catch (error: Throwable) {
+                atomicLibraryFile.failWrite(output)
+                throw error
             }
         }
     }

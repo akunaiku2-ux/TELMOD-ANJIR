@@ -120,6 +120,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -564,6 +566,13 @@ fun NowPlayingSheet(
                         Spacer(Modifier.height(10.dp))
 
                         // HUGE bare white transport icons (ZERO circular play button halo!)
+                        val playPauseLabel = stringResource(
+                            if (state.isPlaying || state.isBuffering) {
+                                R.string.music_action_pause
+                            } else {
+                                R.string.music_action_play
+                            },
+                        )
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -594,7 +603,8 @@ fun NowPlayingSheet(
                                 },
                                 modifier = Modifier
                                     .size(72.dp)
-                                    .testTag("music_player_play_pause"),
+                                    .testTag("music_player_play_pause")
+                                    .semantics { contentDescription = playPauseLabel },
                             ) {
                                 if (state.isBuffering) {
                                     CircularProgressIndicator(
@@ -605,7 +615,7 @@ fun NowPlayingSheet(
                                 } else {
                                     Icon(
                                         imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                        contentDescription = if (state.isPlaying) "Pause" else "Play",
+                                        contentDescription = playPauseLabel,
                                         tint = controlTint,
                                         modifier = Modifier.size(58.dp),
                                     )

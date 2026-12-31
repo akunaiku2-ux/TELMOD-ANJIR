@@ -873,6 +873,8 @@
     <string name="music_action_dislike">Tidak suka</string>
     <string name="music_action_disliked">Tidak disukai</string>
     <string name="music_action_share">Bagikan Lagu</string>
+    <string name="music_action_play">Putar</string>
+    <string name="music_action_pause">Jeda</string>
     <string name="music_action_next">Berikutnya</string>
     <string name="music_action_previous">Sebelumnya</string>
     <string name="music_action_repeat">Ulangi</string>
@@ -904,6 +906,7 @@
     <string name="music_error_search">Pencarian gagal</string>
     <string name="music_error_detail">Gagal memuat detail</string>
     <string name="music_error_playback">Galat pemutaran</string>
+    <string name="music_error_library_save">Pustaka musik gagal disimpan. Periksa ruang penyimpanan lalu coba lagi.</string>
     <string name="music_search_history">Pencarian terakhir</string>
     <string name="music_search_clear_history">Hapus riwayat</string>
     <string name="music_search_empty">Tidak ada hasil yang cocok.</string>

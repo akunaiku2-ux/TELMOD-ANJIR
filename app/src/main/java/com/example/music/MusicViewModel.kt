@@ -23,6 +23,7 @@ import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -40,6 +41,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 
 class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     private val innerTube = InnerTubeClient()
@@ -47,6 +49,9 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     private val lyricsClient = LyricsClient()
     private val store = MusicLibraryStore(app.filesDir)
     val authManager = MusicAuthManager(app.applicationContext)
+    private val accountSyncRequests = MusicRequestGeneration()
+    private val searchRequests = MusicRequestGeneration()
+    private val librarySaveRevision = AtomicLong()
 
     private val _state = MutableStateFlow(MusicUiState())
     val state: StateFlow<MusicUiState> = _state.asStateFlow()
@@ -57,6 +62,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     private var positionJob: Job? = null
     private var sleepJob: Job? = null
     private var suggestionsJob: Job? = null
+    private var searchJob: Job? = null
+    private var searchMoreJob: Job? = null
     private var playJob: Job? = null
     private var lyricsJob: Job? = null
     private var sponsorJob: Job? = null
@@ -72,18 +79,16 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     private val transportDelegate = object : MusicTransportDelegate {
         override fun onRemotePlayPause() = togglePlayPause()
         override fun onRemotePlay() {
-            if (!_state.value.isPlaying) togglePlayPause()
+            if (!_state.value.isPlaying && !_state.value.isBuffering) togglePlayPause()
         }
         override fun onRemotePause() {
-            if (_state.value.isPlaying) togglePlayPause()
+            if (_state.value.isPlaying || _state.value.isBuffering) pausePlayback()
         }
         override fun onRemoteNext() = skipNext()
         override fun onRemotePrevious() = skipPrevious()
         override fun onRemoteSeekTo(posMs: Long) = seekTo(posMs)
         override fun onRemoteStop() {
-            engine.pause()
-            _state.update { it.copy(isPlaying = false) }
-            pushMediaServiceSnapshot(force = true)
+            pausePlayback()
         }
         override fun onRemoteDuckVolume(volume: Float) {
             engine.setVolumeScale(volume)
@@ -102,11 +107,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             }
         }
         override fun onRemoteSystemPause() {
-            if (_state.value.isPlaying) {
-                engine.pause()
-                _state.update { it.copy(isPlaying = false) }
-                pushMediaServiceSnapshot(force = true)
-            }
+            if (_state.value.isPlaying || _state.value.isBuffering) pausePlayback()
         }
         override fun onRemoteAudioDevicesChanged() {
             refreshAudioOutputStatus()
@@ -118,6 +119,12 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     private val connectivityManager = app.getSystemService(ConnectivityManager::class.java)
     private val audioManager = app.getSystemService(AudioManager::class.java)
     private var networkCallbackRegistered = false
+
+    private fun setAuthSession(session: MusicAuthSession?) {
+        accountSyncRequests.invalidate()
+        setAuthSession(session)
+        _state.update { it.copy(isSyncingAccount = false) }
+    }
     private var audioDeviceCallbackRegistered = false
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
@@ -369,7 +376,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 )
                 val updatedId = updatedRaw.canonicalIdentityKey() ?: oldId
                 val updated = updatedRaw.copy(id = updatedId)
-                innerTube.authSession = updated
+                setAuthSession(updated)
                 val (_, nextStore) = authManager.upsertSession(
                     session = updated,
                     setActive = true,
@@ -399,7 +406,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     MusicAccountStoreState()
                 }
                 val fallback = nextStore.activeSession
-                innerTube.authSession = fallback
+                setAuthSession(fallback)
                 innerTube.syncVisitorData(fallback?.visitorData)
                 failedClientsByTrack.clear()
                 activeStreamSource = null
@@ -510,7 +517,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 replaceAccountId = if (wasAddFlow) null else prevActiveId,
             )
             val activeSession = nextStore.activeSession ?: session
-            innerTube.authSession = activeSession
+            setAuthSession(activeSession)
             innerTube.syncVisitorData(activeSession.visitorData)
             failedClientsByTrack.clear()
             activeStreamSource = null
@@ -560,7 +567,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             val nextStore = authManager.switchToAccount(accountId)
             val target = nextStore.activeSession ?: return@launch
             lastSessionCapturedAtMs = System.currentTimeMillis()
-            innerTube.authSession = target
+            setAuthSession(target)
             innerTube.syncVisitorData(target.visitorData)
             authManager.restoreCookiesToWebViewForce(target)
             failedClientsByTrack.clear()
@@ -604,7 +611,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             val nextActive = nextStore.activeSession
             if (wasActive) {
                 lastSessionCapturedAtMs = 0L
-                innerTube.authSession = nextActive
+                setAuthSession(nextActive)
                 innerTube.syncVisitorData(nextActive?.visitorData)
                 failedClientsByTrack.clear()
                 activeStreamSource = null
@@ -669,7 +676,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun signOutAllAccounts() {
         viewModelScope.launch {
             lastSessionCapturedAtMs = 0L
-            innerTube.authSession = null
+            setAuthSession(null)
             webViewBridge.clearSessionState()
             authManager.clearSession()
             failedClientsByTrack.clear()
@@ -699,27 +706,37 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun syncAccountLibrary(silent: Boolean = false, force: Boolean = false) {
-        if (!_state.value.account.isSignedIn) return
-        if (!force && _state.value.isSyncingAccount) return
+        val stateAtStart = _state.value
+        if (!stateAtStart.account.isSignedIn) return
+        if (!force && stateAtStart.isSyncingAccount) return
+        val requestGeneration = accountSyncRequests.next()
+        val requestedAccountId = stateAtStart.activeAccountId
+        val requestedSessionId = innerTube.authSession?.resolvedId()
         viewModelScope.launch {
+            if (!accountSyncRequests.isCurrent(requestGeneration)) return@launch
             _state.update { it.copy(isSyncingAccount = true) }
-            runCatching { innerTube.fetchAccountLibrary() }
+            val result = runCatching { innerTube.fetchAccountLibrary() }
+            if (
+                !accountSyncRequests.isCurrent(requestGeneration) ||
+                !_state.value.account.isSignedIn ||
+                _state.value.activeAccountId != requestedAccountId ||
+                innerTube.authSession?.resolvedId() != requestedSessionId
+            ) {
+                return@launch
+            }
+            result
                 .onSuccess { synced ->
-                    updateLibrary { lib ->
-                        val localLikes = lib.likedTracks.filter { it.localUri != null }
-                        val mergedLikes = (synced.likedTracks + localLikes).distinctBy { it.videoId }
-                        lib.copy(
-                            likedTracks = mergedLikes,
-                            syncedAccountPlaylists = synced.playlists,
-                            syncedAlbums = synced.albums,
-                            syncedArtists = synced.artists,
-                            syncedHistory = synced.history,
-                        )
-                    }
+                    updateLibrary { lib -> mergeAccountLibrary(lib, synced) }
                     _state.update {
                         it.copy(
                             isSyncingAccount = false,
-                            snackMessage = if (silent) it.snackMessage else app.getString(R.string.music_sync_done),
+                            snackMessage = if (silent) {
+                                it.snackMessage
+                            } else {
+                                app.getString(
+                                    if (synced.isComplete) R.string.music_sync_done else R.string.music_sync_failed,
+                                )
+                            },
                         )
                     }
                 }
@@ -1077,7 +1094,18 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun onSearchQueryChanged(query: String) {
-        _state.update { it.copy(searchQuery = query) }
+        _state.update {
+            it.copy(
+                searchQuery = query,
+                isSearching = false,
+                isLoadingMoreSearch = false,
+                searchContinuation = null,
+                searchError = null,
+            )
+        }
+        searchRequests.invalidate()
+        searchJob?.cancel()
+        searchMoreJob?.cancel()
         suggestionsJob?.cancel()
         if (query.isBlank()) {
             _state.update {
@@ -1086,20 +1114,29 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     searchResults = emptyList(),
                     searchContinuation = null,
                     searchError = null,
+                    isSearching = false,
+                    isLoadingMoreSearch = false,
                 )
             }
             return
         }
+        val requestGeneration = searchRequests.next()
         suggestionsJob = viewModelScope.launch {
             delay(280L)
             val sug = runCatching { innerTube.fetchSearchSuggestions(query) }.getOrDefault(emptyList())
-            _state.update { it.copy(searchSuggestions = sug) }
+            if (searchRequests.isCurrent(requestGeneration) && _state.value.searchQuery == query) {
+                _state.update { it.copy(searchSuggestions = sug) }
+            }
         }
     }
 
     fun submitSearch(query: String = _state.value.searchQuery, filter: MusicSearchFilter = _state.value.searchFilter) {
         val q = query.trim()
         if (q.isEmpty()) return
+        suggestionsJob?.cancel()
+        searchJob?.cancel()
+        searchMoreJob?.cancel()
+        val requestGeneration = searchRequests.next()
         updateLibrary { lib ->
             lib.copy(searchHistory = (listOf(q) + lib.searchHistory.filterNot { it.equals(q, ignoreCase = true) }).take(20))
         }
@@ -1109,12 +1146,15 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 searchFilter = filter,
                 searchSuggestions = emptyList(),
                 isSearching = true,
+                isLoadingMoreSearch = false,
                 searchContinuation = null,
                 searchError = null,
             )
         }
-        viewModelScope.launch {
-            runCatching { innerTube.search(q, filter) }
+        searchJob = viewModelScope.launch {
+            val result = runCatching { innerTube.search(q, filter) }
+            if (!searchRequests.isCurrent(requestGeneration)) return@launch
+            result
                 .onSuccess { res ->
                     _state.update {
                         it.copy(
@@ -1139,9 +1179,15 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun loadMoreSearch() {
         val token = _state.value.searchContinuation ?: return
         if (_state.value.isLoadingMoreSearch) return
-        viewModelScope.launch {
+        val requestGeneration = searchRequests.current()
+        val query = _state.value.searchQuery
+        val filter = _state.value.searchFilter
+        searchMoreJob?.cancel()
+        searchMoreJob = viewModelScope.launch {
             _state.update { it.copy(isLoadingMoreSearch = true) }
-            runCatching { innerTube.search(_state.value.searchQuery, _state.value.searchFilter, continuation = token) }
+            val result = runCatching { innerTube.search(query, filter, continuation = token) }
+            if (!searchRequests.isCurrent(requestGeneration)) return@launch
+            result
                 .onSuccess { res ->
                     _state.update {
                         it.copy(
@@ -1263,6 +1309,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun playTrack(track: MusicTrack, queueContext: List<MusicTrack>? = null, startRadio: Boolean = queueContext == null) {
+        userManuallyPaused = false
         val nextQueue = when {
             !queueContext.isNullOrEmpty() -> queueContext
             else -> listOf(track)
@@ -1283,6 +1330,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun playQueueAt(index: Int, allowCrossfadeOnSkip: Boolean = false) {
         val q = _state.value.queue
         val track = q.getOrNull(index) ?: return
+        userManuallyPaused = false
         _state.update { it.copy(queueIndex = index, playbackError = null, isBotCheckError = false) }
         playTrackInternal(track, fetchRadioIfNeeded = false, allowCrossfadeOnSkip = allowCrossfadeOnSkip)
     }
@@ -1610,6 +1658,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun retryCurrentTrack() {
         val cur = _state.value.currentTrack ?: return
+        userManuallyPaused = false
         failedClientsByTrack.remove(cur.videoId)
         activeStreamSource = null
         playTrackInternal(cur, fetchRadioIfNeeded = false)
@@ -1715,20 +1764,35 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun togglePlayPause() {
-        if (_state.value.currentTrack == null) return
-        if (_state.value.playbackError != null || !engine.hasPlayableMedia()) {
+        val current = _state.value
+        if (current.currentTrack == null) return
+        if (current.isBuffering) {
+            pausePlayback()
+            return
+        }
+        if (current.playbackError != null || !engine.hasPlayableMedia()) {
             retryCurrentTrack()
             return
         }
-        if (_state.value.isPlaying) {
-            userManuallyPaused = true
-            engine.pause()
+        if (current.isPlaying) {
+            pausePlayback()
         } else {
             userManuallyPaused = false
             if (!engine.play()) {
                 retryCurrentTrack()
             }
         }
+    }
+
+    private fun pausePlayback() {
+        userManuallyPaused = true
+        if (_state.value.isBuffering && !engine.hasPlayableMedia()) {
+            playJob?.cancel()
+        } else {
+            engine.pause()
+        }
+        _state.update { it.copy(isPlaying = false, isBuffering = false) }
+        pushMediaServiceSnapshot(force = true)
     }
 
     fun seekTo(positionMs: Long) {
@@ -2257,7 +2321,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 snackMessage = app.getString(R.string.music_backup_restore_done),
             )
         }
-        viewModelScope.launch { store.save(restored) }
+        val revision = librarySaveRevision.incrementAndGet()
+        persistLibrarySnapshot(restored, revision)
         pushMediaServiceSnapshot(force = true)
     }
 
@@ -2839,9 +2904,32 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     private fun updateLibrary(transform: (MusicLibrarySnapshot) -> MusicLibrarySnapshot) {
-        val next = transform(_state.value.library)
-        _state.update { it.copy(library = next) }
-        viewModelScope.launch { store.save(next) }
+        var next: MusicLibrarySnapshot? = null
+        _state.update { current ->
+            val updated = transform(current.library)
+            next = updated
+            current.copy(library = updated)
+        }
+        val snapshot = checkNotNull(next)
+        val revision = librarySaveRevision.incrementAndGet()
+        persistLibrarySnapshot(snapshot, revision)
+    }
+
+    private fun persistLibrarySnapshot(snapshot: MusicLibrarySnapshot, revision: Long) {
+        viewModelScope.launch {
+            try {
+                store.save(snapshot, revision)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.e("MusicViewModel", "Failed to persist music library revision $revision", error)
+                if (librarySaveRevision.get() == revision && _state.value.library == snapshot) {
+                    _state.update {
+                        it.copy(snackMessage = app.getString(R.string.music_error_library_save))
+                    }
+                }
+            }
+        }
     }
 
     fun stopAndClearPlayback() {

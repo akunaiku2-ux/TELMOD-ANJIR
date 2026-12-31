@@ -72,6 +72,9 @@ interface MusicPlayerCallback {
     fun onAudioSessionReady(bandFreqsHz: List<Int>)
 }
 
+internal fun isDownloadLengthComplete(actualBytes: Long, expectedBytes: Long): Boolean =
+    expectedBytes <= 0L || actualBytes == expectedBytes
+
 class MusicPlaybackEngine(
     private val context: Context,
     private val callback: MusicPlayerCallback,
@@ -180,7 +183,7 @@ class MusicPlaybackEngine(
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (target !== player) return
             when (playbackState) {
-                Player.STATE_BUFFERING -> callback.onStateChanged(target.isPlaying, true)
+                Player.STATE_BUFFERING -> callback.onStateChanged(target.isPlaying, target.playWhenReady)
                 Player.STATE_READY -> {
                     attachAudioFxIfNeeded(target.audioSessionId)
                     callback.onStateChanged(target.isPlaying, false)
@@ -197,19 +200,28 @@ class MusicPlaybackEngine(
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (target !== player) return
-            callback.onStateChanged(isPlaying, target.playbackState == Player.STATE_BUFFERING)
+            callback.onStateChanged(
+                isPlaying,
+                target.playWhenReady && target.playbackState == Player.STATE_BUFFERING,
+            )
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (target !== player) return
             if (target.mediaItemCount == 0 && lastLoadedSource == null) return
-            callback.onStateChanged(target.isPlaying, target.playbackState == Player.STATE_BUFFERING)
+            callback.onStateChanged(
+                target.isPlaying,
+                target.playWhenReady && target.playbackState == Player.STATE_BUFFERING,
+            )
         }
 
         override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
             if (target !== player) return
             if (target.mediaItemCount == 0 && lastLoadedSource == null) return
-            callback.onStateChanged(target.isPlaying, target.playbackState == Player.STATE_BUFFERING)
+            callback.onStateChanged(
+                target.isPlaying,
+                target.playWhenReady && target.playbackState == Player.STATE_BUFFERING,
+            )
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -679,6 +691,16 @@ class MusicPlaybackEngine(
 
     fun pause() {
         val p = player ?: return
+        if (isCrossfading) {
+            crossfadeJob?.cancel()
+            crossfadeJob = null
+            isCrossfading = false
+            fadePauseJob?.cancel()
+            fadePauseJob = null
+            p.volume = masterVolumeScale
+            p.pause()
+            return
+        }
         if (pendingFadeOutBeforePause && p.isPlaying && !isCrossfading) {
             fadePauseJob?.cancel()
             val startVol = p.volume.coerceIn(0f, 1f)
@@ -840,7 +862,7 @@ class MusicPlaybackEngine(
             conn.inputStream.use { input ->
                 tmp.outputStream().use { output -> input.copyTo(output, bufferSize = 32 * 1024) }
             }
-            if (expectedLen > 0L && tmp.length() < (expectedLen * 95L) / 100L) {
+            if (!isDownloadLengthComplete(tmp.length(), expectedLen)) {
                 error("Incomplete download (${tmp.length()}/$expectedLen bytes)")
             }
         } finally {
@@ -894,7 +916,10 @@ class MusicPlaybackEngine(
                 }
                 try {
                     val code = conn.responseCode
-                    if (code == 416) break
+                    if (code == 416) {
+                        if (total > 0L && offset >= total) break
+                        error("Unexpected HTTP 416 before the expected download length")
+                    }
                     if (code == 403 && offset == 0L) {
                         if (!queryMode) {
                             queryMode = true
@@ -938,7 +963,7 @@ class MusicPlaybackEngine(
                 }
             }
         }
-        if (total > 0L && tmp.length() < (total * 95L) / 100L) {
+        if (!isDownloadLengthComplete(tmp.length(), total)) {
             error("Incomplete download (${tmp.length()}/$total bytes)")
         }
     }
