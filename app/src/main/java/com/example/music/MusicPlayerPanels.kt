@@ -6,12 +6,13 @@
 package com.example.music
 
 /**
- * Kumpulan panel pendukung pemutar musik gaya Apple Music: lirik sinkron per kata lengkap dengan terjemahan opsional, skala huruf & rata tengah, romanisasi, tombol salin lirik + shortcut pilih provider, antrean radio drag-to-reorder, sheet Opsi Lainnya (`•••`), Stats for Nerds berisi log diagnostik, efek audio/EQ 5-band (resolusi streaming sekarang diatur di tab Alat Vaultline biar nggak dobel), dan sleep timer fade-out.
+ * Kumpulan panel pendukung pemutar musik gaya Apple Music: lirik sinkron karaoke murni bahasa utama (tanpa terjemahan) dengan sapuan kata halus mengikuti tempo, skala huruf & rata tengah, romanisasi, tombol salin lirik + chip Karaoke + shortcut pilih provider, antrean radio drag-to-reorder, sheet Opsi Lainnya (`•••`), Stats for Nerds berisi log diagnostik, efek audio/EQ 5-band, dan sleep timer fade-out.
  */
 
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -71,7 +72,6 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.ThumbDown
-import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -108,10 +108,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -330,23 +332,115 @@ internal fun LyricsPane(
                                 .testTag("music_lyric_line_$index"),
                             horizontalAlignment = columnAlign,
                         ) {
+                            val karaokeOn = state.library.karaokeLyricsEnabled
                             if (isActive && line.words.isNotEmpty()) {
                                 val wordAnnotated = buildAnnotatedString {
                                     line.words.forEachIndexed { wi, w ->
-                                        val isSung = effectivePosMs >= w.startMs
+                                        val wDur = (w.endMs - w.startMs).coerceAtLeast(80L).toFloat()
+                                        val wProg = ((effectivePosMs - w.startMs).toFloat() / wDur).coerceIn(0f, 1f)
+                                        val wordColor = if (karaokeOn) {
+                                            when {
+                                                effectivePosMs >= w.endMs -> Color.White
+                                                effectivePosMs < w.startMs -> Color.White.copy(alpha = 0.36f)
+                                                else -> lerp(Color.White.copy(alpha = 0.44f), Color.White, wProg)
+                                            }
+                                        } else {
+                                            if (effectivePosMs >= w.startMs) Color.White else Color.White.copy(alpha = 0.42f)
+                                        }
+                                        val activeGlow = if (karaokeOn && effectivePosMs in w.startMs until w.endMs) {
+                                            Shadow(
+                                                color = Color.White.copy(alpha = 0.38f + 0.25f * wProg),
+                                                offset = Offset.Zero,
+                                                blurRadius = 10f,
+                                            )
+                                        } else {
+                                            null
+                                        }
                                         withStyle(
                                             SpanStyle(
-                                                color = if (isSung) Color.White else Color.White.copy(alpha = 0.42f),
+                                                color = wordColor,
                                                 fontWeight = FontWeight.ExtraBold,
+                                                shadow = activeGlow,
                                             ),
                                         ) {
                                             append(w.text)
                                         }
-                                        if (wi < line.words.lastIndex) append(" ")
+                                        val nextWord = line.words.getOrNull(wi + 1)
+                                        if (nextWord != null &&
+                                            !w.text.last().isWhitespace() &&
+                                            !nextWord.text.first().isWhitespace()
+                                        ) {
+                                            append(" ")
+                                        }
                                     }
                                 }
                                 Text(
                                     text = wordAnnotated,
+                                    fontFamily = lyricFontFamily,
+                                    fontSize = lyricFontSp,
+                                    lineHeight = lyricLineHeightSp,
+                                    letterSpacing = (-0.4).sp,
+                                    textAlign = textAlign,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            } else if (isActive && karaokeOn) {
+                                val nextLineTimeMs = state.lyrics.getOrNull(index + 1)?.timeMs
+                                val lineEndMs = when {
+                                    line.endMs > line.timeMs + 250L && nextLineTimeMs != null ->
+                                        minOf(line.endMs, nextLineTimeMs + 250L)
+                                    line.endMs > line.timeMs + 250L -> line.endMs
+                                    nextLineTimeMs != null && nextLineTimeMs > line.timeMs + 300L -> nextLineTimeMs
+                                    else -> line.timeMs + 3_600L
+                                }
+                                val rawLineProgress = ((effectivePosMs - line.timeMs).toFloat() /
+                                    (lineEndMs - line.timeMs).coerceAtLeast(600L).toFloat()).coerceIn(0f, 1f)
+                                val smoothProgress by animateFloatAsState(
+                                    targetValue = rawLineProgress,
+                                    animationSpec = tween(
+                                        durationMillis = if (state.library.reduceAnimation) 0 else 110,
+                                        easing = LinearEasing,
+                                    ),
+                                    label = "karaoke_line_sweep",
+                                )
+                                val karaokeLineText = remember(line.text, smoothProgress) {
+                                    val tokens = Regex("""(\S+|\s+)""").findAll(line.text).map { it.value }.toList()
+                                    val totalLen = line.text.length.coerceAtLeast(1).toFloat()
+                                    var cursor = 0
+                                    buildAnnotatedString {
+                                        for (tok in tokens) {
+                                            val startF = cursor / totalLen
+                                            val endF = (cursor + tok.length) / totalLen
+                                            cursor += tok.length
+                                            if (tok.isBlank()) {
+                                                append(tok)
+                                                continue
+                                            }
+                                            val tokProg = ((smoothProgress - startF) / (endF - startF).coerceAtLeast(0.01f))
+                                                .coerceIn(0f, 1f)
+                                            val col = lerp(Color.White.copy(alpha = 0.38f), Color.White, tokProg)
+                                            val glow = if (tokProg > 0.05f && tokProg < 0.98f) {
+                                                Shadow(
+                                                    color = Color.White.copy(alpha = 0.42f),
+                                                    offset = Offset.Zero,
+                                                    blurRadius = 10f,
+                                                )
+                                            } else {
+                                                null
+                                            }
+                                            withStyle(
+                                                SpanStyle(
+                                                    color = col,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    shadow = glow,
+                                                ),
+                                            ) {
+                                                append(tok)
+                                            }
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = karaokeLineText,
                                     fontFamily = lyricFontFamily,
                                     fontSize = lyricFontSp,
                                     lineHeight = lyricLineHeightSp,
@@ -375,18 +469,6 @@ internal fun LyricsPane(
                                     lineHeight = (18f * fontScale).sp,
                                     fontWeight = FontWeight.Medium,
                                     color = Color.White.copy(alpha = if (isActive) 0.72f else 0.48f),
-                                    textAlign = textAlign,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            if (state.library.showLyricsTranslation && !line.translation.isNullOrBlank()) {
-                                Spacer(Modifier.height(3.dp))
-                                Text(
-                                    text = line.translation,
-                                    fontSize = (14.5f * fontScale).sp,
-                                    lineHeight = (19f * fontScale).sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFFB3E5FC).copy(alpha = if (isActive) 0.90f else 0.56f),
                                     textAlign = textAlign,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -508,14 +590,12 @@ internal fun LyricsPane(
                         onClick = vm::toggleBlurInactiveLyrics,
                         testTag = "music_lyrics_blur_toggle",
                     )
-                    if (state.hasTranslations) {
-                        TonalPillChip(
-                            label = stringResource(R.string.music_settings_lyrics_translation),
-                            active = state.library.showLyricsTranslation,
-                            onClick = vm::toggleShowLyricsTranslation,
-                            testTag = "music_lyrics_translation_toggle",
-                        )
-                    }
+                    TonalPillChip(
+                        label = stringResource(R.string.music_lyrics_karaoke_chip),
+                        active = state.library.karaokeLyricsEnabled,
+                        onClick = vm::toggleKaraokeLyrics,
+                        testTag = "music_lyrics_karaoke_toggle",
+                    )
                     TonalPillChip(
                         label = stringResource(R.string.music_settings_lyrics_center),
                         active = state.library.lyricsCenterAlign,
@@ -530,13 +610,7 @@ internal fun LyricsPane(
                             active = copiedLyrics,
                             onClick = {
                                 val textToCopy = if (state.lyrics.isNotEmpty()) {
-                                    state.lyrics.joinToString("\n") { line ->
-                                        if (state.library.showLyricsTranslation && !line.translation.isNullOrBlank()) {
-                                            "${line.text}\n${line.translation}"
-                                        } else {
-                                            line.text
-                                        }
-                                    }
+                                    state.lyrics.joinToString("\n") { it.text }
                                 } else {
                                     state.plainLyrics.orEmpty()
                                 }
@@ -633,7 +707,7 @@ internal fun LyricsPane(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Translate,
+                            imageVector = Icons.Outlined.Tune,
                             contentDescription = stringResource(R.string.music_lyrics_sync_panel),
                             tint = if (showSyncBar) Color(0xFF141418) else Color.White,
                             modifier = Modifier.size(20.dp),

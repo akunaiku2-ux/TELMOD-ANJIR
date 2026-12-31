@@ -125,7 +125,7 @@ class MusicLibraryStore(private val filesDir: File) {
         val gapless = root.optBoolean("gaplessEnabled", true)
         val romanize = root.optBoolean("romanizeLyrics", false)
         val blur = root.optBoolean("blurInactiveLyrics", true)
-        val showTranslation = root.optBoolean("showLyricsTranslation", true)
+        val karaokeLyrics = root.optBoolean("karaokeLyricsEnabled", true)
         val lyricsFontScale = root.optDouble("lyricsFontScale", 1.0).toFloat().coerceIn(0.85f, 1.35f)
         val lyricsCenterAlign = root.optBoolean("lyricsCenterAlign", false)
         val lyricsProviderPref = runCatching {
@@ -213,7 +213,7 @@ class MusicLibraryStore(private val filesDir: File) {
             gaplessEnabled = gapless,
             romanizeLyrics = romanize,
             blurInactiveLyrics = blur,
-            showLyricsTranslation = showTranslation,
+            karaokeLyricsEnabled = karaokeLyrics,
             lyricsFontScale = lyricsFontScale,
             lyricsCenterAlign = lyricsCenterAlign,
             lyricsProviderPref = lyricsProviderPref,
@@ -335,7 +335,7 @@ class MusicLibraryStore(private val filesDir: File) {
             put("gaplessEnabled", snapshot.gaplessEnabled)
             put("romanizeLyrics", snapshot.romanizeLyrics)
             put("blurInactiveLyrics", snapshot.blurInactiveLyrics)
-            put("showLyricsTranslation", snapshot.showLyricsTranslation)
+            put("karaokeLyricsEnabled", snapshot.karaokeLyricsEnabled)
             put("lyricsFontScale", snapshot.lyricsFontScale.toDouble())
             put("lyricsCenterAlign", snapshot.lyricsCenterAlign)
             put("lyricsProviderPref", snapshot.lyricsProviderPref.name)

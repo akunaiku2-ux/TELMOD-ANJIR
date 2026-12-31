@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Klien pemutaran & katalog YouTube Music Kotlin murni adaptasi Aeri × BitChord: rotasi klien native & web, validasi skema HTTPS ketat termasuk di probe/thumbnail/stream, encoding videoId aman, deteksi sesi kedaluwarsa lewat AccountMenuResult, pembeda timeout vs offline/SSL, proteksi parameter bertanda tangan googlevideo.com, plus fallback YtWebViewBridge.
+ * Klien pemutaran & katalog YouTube Music Kotlin murni adaptasi Aeri × BitChord: rotasi klien native dulu baru web dengan lazy playerCfg, cache stream singkat + preferredClientKey biar play ngebut, validasi skema HTTPS ketat, deteksi sesi kedaluwarsa lewat AccountMenuResult, sinkronisasi penuh multi-halaman untuk liked songs & playlist akun, plus mutasi dua arah (like/dislike, buat/ganti nama/hapus playlist, tambah/hapus lagu dengan setVideoId).
  */
 
 import kotlinx.coroutines.Dispatchers
@@ -87,6 +87,12 @@ class InnerTubeClient {
     @Volatile var authSession: MusicAuthSession? = null
     @Volatile private var liveWebRemixVersion: String = "1.20250401.01.00"
     @Volatile private var liveWebVersion: String = "2.20250401.01.00"
+    @Volatile private var preferredClientKey: String? = null
+    private val streamCacheLock = Any()
+    private val streamCache = object : LinkedHashMap<String, Pair<Long, ResolvedStream>>(24, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, ResolvedStream>>?): Boolean =
+            size > 24
+    }
     @Volatile var adBlockEnabled: Boolean = true
     @Volatile var stripTrackingEnabled: Boolean = true
     @Volatile var preferAudioOnly: Boolean = true
@@ -255,31 +261,188 @@ class InnerTubeClient {
         )
     }
 
-    suspend fun setLikeStatus(videoId: String, liked: Boolean) = withContext(Dispatchers.IO) {
-        val sess = authSession ?: return@withContext
+    private fun isOkApiResponse(res: HttpJsonResult): Boolean {
+        if (res.code !in 200..299 || res.json == null) return false
+        if (res.json.has("error")) return false
+        val status = res.json.optString("status")
+        return !status.equals("ERROR", ignoreCase = true) && !status.equals("FAILED", ignoreCase = true)
+    }
+
+    fun normalizePlaylistId(rawId: String): String = rawId.trim().removePrefix("VL")
+
+    fun ensureBrowsePlaylistId(rawId: String): String {
+        val clean = rawId.trim()
+        return when {
+            clean.isEmpty() -> clean
+            clean.startsWith("VL") || clean.startsWith("FE") || clean.startsWith("MPRE") || clean.startsWith("UC") -> clean
+            else -> "VL$clean"
+        }
+    }
+
+    private fun isPseudoLibraryPlaylistId(rawId: String): Boolean {
+        val norm = normalizePlaylistId(rawId)
+        return norm == "LM" || norm == "SE" || norm == "SS" || norm == "WL" || norm.startsWith("FEmusic_")
+    }
+
+    suspend fun setLikeStatus(videoId: String, liked: Boolean): Boolean = withContext(Dispatchers.IO) {
+        val sess = authSession ?: return@withContext false
         val endpoint = if (liked) "$baseUrl/like/like" else "$baseUrl/like/removelike"
         val body = webRemixContextBody().apply {
             put("target", JSONObject().apply { put("videoId", videoId) })
         }
-        runCatching { postJson(endpoint, body, webUserAgent, sess.toAuthHeaders()) }
+        runCatching {
+            val res = postJsonWithStatus(endpoint, body, webUserAgent, sess.toAuthHeaders())
+            isOkApiResponse(res)
+        }.getOrDefault(false)
     }
 
-    suspend fun setDislikeStatus(videoId: String, disliked: Boolean) = withContext(Dispatchers.IO) {
-        val sess = authSession ?: return@withContext
+    suspend fun setDislikeStatus(videoId: String, disliked: Boolean): Boolean = withContext(Dispatchers.IO) {
+        val sess = authSession ?: return@withContext false
         val endpoint = if (disliked) "$baseUrl/like/dislike" else "$baseUrl/like/removelike"
         val body = webRemixContextBody().apply {
             put("target", JSONObject().apply { put("videoId", videoId) })
         }
-        runCatching { postJson(endpoint, body, webUserAgent, sess.toAuthHeaders()) }
+        runCatching {
+            val res = postJsonWithStatus(endpoint, body, webUserAgent, sess.toAuthHeaders())
+            isOkApiResponse(res)
+        }.getOrDefault(false)
+    }
+
+    suspend fun createAccountPlaylist(
+        title: String,
+        description: String = "",
+        privacyStatus: String = "PRIVATE",
+        videoIds: List<String> = emptyList(),
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val sess = authSession ?: return@withContext Result.failure(IllegalStateException("Not signed in"))
+        val body = webRemixContextBody().apply {
+            put("title", title.trim())
+            put("description", description)
+            put("privacyStatus", privacyStatus)
+            if (videoIds.isNotEmpty()) {
+                val arr = JSONArray()
+                videoIds.distinct().forEach { vid -> arr.put(vid) }
+                put("videoIds", arr)
+            }
+        }
+        runCatching {
+            val res = postJsonWithStatus("$baseUrl/playlist/create", body, webUserAgent, sess.toAuthHeaders())
+            if (!isOkApiResponse(res)) {
+                error("Failed to create playlist (HTTP ${res.code})")
+            }
+            val pid = res.json?.optString("playlistId")?.takeIf { it.isNotBlank() }
+                ?: error("Missing playlistId in response")
+            normalizePlaylistId(pid)
+        }
+    }
+
+    suspend fun renameAccountPlaylist(playlistId: String, newTitle: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            val sess = authSession ?: return@withContext Result.failure(IllegalStateException("Not signed in"))
+            val body = webRemixContextBody().apply {
+                put("playlistId", normalizePlaylistId(playlistId))
+                put(
+                    "actions",
+                    JSONArray().put(
+                        JSONObject().apply {
+                            put("action", "ACTION_SET_PLAYLIST_NAME")
+                            put("playlistName", newTitle.trim())
+                        },
+                    ),
+                )
+            }
+            runCatching {
+                val res = postJsonWithStatus("$baseUrl/browse/edit_playlist", body, webUserAgent, sess.toAuthHeaders())
+                if (!isOkApiResponse(res)) error("Failed to rename playlist (HTTP ${res.code})")
+            }
+        }
+
+    suspend fun deleteAccountPlaylist(playlistId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        val sess = authSession ?: return@withContext Result.failure(IllegalStateException("Not signed in"))
+        val body = webRemixContextBody().apply {
+            put("playlistId", normalizePlaylistId(playlistId))
+        }
+        runCatching {
+            val res = postJsonWithStatus("$baseUrl/playlist/delete", body, webUserAgent, sess.toAuthHeaders())
+            if (!isOkApiResponse(res)) error("Failed to delete playlist (HTTP ${res.code})")
+        }
+    }
+
+    suspend fun addTracksToAccountPlaylist(playlistId: String, videoIds: List<String>): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            val sess = authSession ?: return@withContext Result.failure(IllegalStateException("Not signed in"))
+            val cleanIds = videoIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            if (cleanIds.isEmpty()) return@withContext Result.success(Unit)
+            val normPid = normalizePlaylistId(playlistId)
+            runCatching {
+                cleanIds.chunked(25).forEach { chunk ->
+                    val actions = JSONArray()
+                    chunk.forEach { vid ->
+                        actions.put(
+                            JSONObject().apply {
+                                put("action", "ACTION_ADD_VIDEO")
+                                put("addedVideoId", vid)
+                                put("dedupeOption", "DEDUPE_OPTION_CHECK")
+                            },
+                        )
+                    }
+                    val body = webRemixContextBody().apply {
+                        put("playlistId", normPid)
+                        put("actions", actions)
+                    }
+                    val res = postJsonWithStatus("$baseUrl/browse/edit_playlist", body, webUserAgent, sess.toAuthHeaders())
+                    if (!isOkApiResponse(res)) error("Failed to add tracks to playlist (HTTP ${res.code})")
+                }
+            }
+        }
+
+    suspend fun removeTrackFromAccountPlaylist(
+        playlistId: String,
+        videoId: String,
+        setVideoId: String? = null,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val sess = authSession ?: return@withContext Result.failure(IllegalStateException("Not signed in"))
+        val normPid = normalizePlaylistId(playlistId)
+        val resolvedSetVideoId = setVideoId?.takeIf { it.isNotBlank() } ?: runCatching {
+            fetchBrowseDetail(ensureBrowsePlaylistId(normPid), MusicItemKind.PLAYLIST)
+                .tracks
+                .firstOrNull { it.videoId == videoId }
+                ?.setVideoId
+        }.getOrNull()
+        val actionObj = JSONObject().apply {
+            put("action", "ACTION_REMOVE_VIDEO")
+            put("removedVideoId", videoId)
+            if (!resolvedSetVideoId.isNullOrBlank()) {
+                put("setVideoId", resolvedSetVideoId)
+            }
+        }
+        val body = webRemixContextBody().apply {
+            put("playlistId", normPid)
+            put("actions", JSONArray().put(actionObj))
+        }
+        runCatching {
+            val res = postJsonWithStatus("$baseUrl/browse/edit_playlist", body, webUserAgent, sess.toAuthHeaders())
+            if (!isOkApiResponse(res)) error("Failed to remove track from playlist (HTTP ${res.code})")
+        }
     }
 
     suspend fun fetchAccountLibrary(): AccountLibrarySyncResult = withContext(Dispatchers.IO) {
-        val sess = authSession ?: return@withContext AccountLibrarySyncResult()
-        val liked = runCatching { fetchBrowseTracks("FEmusic_liked_videos") }.getOrDefault(emptyList())
-        val playlists = runCatching { fetchBrowseCollectionItems("FEmusic_liked_playlists") }.getOrDefault(emptyList())
-        val albums = runCatching { fetchBrowseCollectionItems("FEmusic_liked_albums") }.getOrDefault(emptyList())
-        val artists = runCatching { fetchBrowseCollectionItems("FEmusic_library_corpus_track_artists") }.getOrDefault(emptyList())
-        val history = runCatching { fetchBrowseTracks("FEmusic_history") }.getOrDefault(emptyList())
+        authSession ?: return@withContext AccountLibrarySyncResult()
+        val likedPrimary = runCatching { fetchBrowseTracks("FEmusic_liked_videos", maxPages = 8) }.getOrDefault(emptyList())
+        val liked = if (likedPrimary.isNotEmpty()) {
+            likedPrimary
+        } else {
+            runCatching { fetchBrowseTracks("VLLM", maxPages = 8) }.getOrDefault(emptyList())
+        }
+        val playlistsMain = runCatching { fetchBrowseCollectionItems("FEmusic_liked_playlists", maxPages = 6) }.getOrDefault(emptyList())
+        val playlistsPrivate = runCatching { fetchBrowseCollectionItems("FEmusic_library_privately_owned_releases", maxPages = 3) }.getOrDefault(emptyList())
+        val playlists = (playlistsMain + playlistsPrivate)
+            .filter { it.kind == MusicItemKind.PLAYLIST && !isPseudoLibraryPlaylistId(it.id) }
+            .distinctBy { normalizePlaylistId(it.id) }
+            .map { it.copy(id = ensureBrowsePlaylistId(it.id)) }
+        val albums = runCatching { fetchBrowseCollectionItems("FEmusic_liked_albums", maxPages = 4) }.getOrDefault(emptyList())
+        val artists = runCatching { fetchBrowseCollectionItems("FEmusic_library_corpus_track_artists", maxPages = 4) }.getOrDefault(emptyList())
+        val history = runCatching { fetchBrowseTracks("FEmusic_history", maxPages = 4) }.getOrDefault(emptyList())
         AccountLibrarySyncResult(
             likedTracks = liked,
             playlists = playlists,
@@ -289,23 +452,67 @@ class InnerTubeClient {
         )
     }
 
-    private fun fetchBrowseTracks(browseId: String): List<MusicTrack> {
+    private fun fetchBrowseTracks(browseId: String, maxPages: Int = 6): List<MusicTrack> {
         val sess = authSession ?: return emptyList()
-        val body = webRemixContextBody().apply { put("browseId", browseId) }
-        val json = postJson("$baseUrl/browse", body, webUserAgent, sess.toAuthHeaders()) ?: return emptyList()
-        extractVisitorData(json)
+        val headers = sess.toAuthHeaders()
         val out = mutableListOf<MusicTrack>()
-        collectTracksFromResponsiveItems(json, out)
+        val seenTokens = mutableSetOf<String>()
+        var continuation: String? = null
+        var page = 0
+        while (page < maxPages) {
+            val url = if (!continuation.isNullOrBlank()) {
+                val enc = URLEncoder.encode(continuation, "UTF-8")
+                "$baseUrl/browse?ctoken=$enc&continuation=$enc&type=next"
+            } else {
+                "$baseUrl/browse"
+            }
+            val body = webRemixContextBody().apply {
+                if (continuation.isNullOrBlank()) {
+                    put("browseId", browseId)
+                } else {
+                    put("continuation", continuation)
+                }
+            }
+            val json = postJson(url, body, webUserAgent, headers) ?: break
+            extractVisitorData(json)
+            collectTracksFromResponsiveItems(json, out)
+            val next = findContinuationToken(json)
+            if (next.isNullOrBlank() || !seenTokens.add(next)) break
+            continuation = next
+            page++
+        }
         return out.distinctBy { it.videoId }
     }
 
-    private fun fetchBrowseCollectionItems(browseId: String): List<MusicBrowseItem> {
+    private fun fetchBrowseCollectionItems(browseId: String, maxPages: Int = 5): List<MusicBrowseItem> {
         val sess = authSession ?: return emptyList()
-        val body = webRemixContextBody().apply { put("browseId", browseId) }
-        val json = postJson("$baseUrl/browse", body, webUserAgent, sess.toAuthHeaders()) ?: return emptyList()
-        extractVisitorData(json)
+        val headers = sess.toAuthHeaders()
         val out = mutableListOf<MusicBrowseItem>()
-        collectCollectionItems(json, out)
+        val seenTokens = mutableSetOf<String>()
+        var continuation: String? = null
+        var page = 0
+        while (page < maxPages) {
+            val url = if (!continuation.isNullOrBlank()) {
+                val enc = URLEncoder.encode(continuation, "UTF-8")
+                "$baseUrl/browse?ctoken=$enc&continuation=$enc&type=next"
+            } else {
+                "$baseUrl/browse"
+            }
+            val body = webRemixContextBody().apply {
+                if (continuation.isNullOrBlank()) {
+                    put("browseId", browseId)
+                } else {
+                    put("continuation", continuation)
+                }
+            }
+            val json = postJson(url, body, webUserAgent, headers) ?: break
+            extractVisitorData(json)
+            collectCollectionItems(json, out)
+            val next = findContinuationToken(json)
+            if (next.isNullOrBlank() || !seenTokens.add(next)) break
+            continuation = next
+            page++
+        }
         return out.filter { it.kind != MusicItemKind.SONG && it.kind != MusicItemKind.VIDEO }
             .distinctBy { "${it.kind}_${it.id}" }
     }
@@ -410,6 +617,7 @@ class InnerTubeClient {
 
     suspend fun fetchBrowseDetail(browseId: String, kind: MusicItemKind, continuation: String? = null): MusicBrowseDetail =
         withContext(Dispatchers.IO) {
+            val normalizedBrowseId = if (kind == MusicItemKind.PLAYLIST) ensureBrowsePlaylistId(browseId) else browseId
             val url = if (!continuation.isNullOrBlank()) {
                 "$baseUrl/browse?ctoken=${URLEncoder.encode(continuation, "UTF-8")}&continuation=${URLEncoder.encode(continuation, "UTF-8")}&type=next"
             } else {
@@ -417,7 +625,7 @@ class InnerTubeClient {
             }
             val body = webRemixContextBody().apply {
                 if (continuation.isNullOrBlank()) {
-                    put("browseId", browseId)
+                    put("browseId", normalizedBrowseId)
                 } else {
                     put("continuation", continuation)
                 }
@@ -425,13 +633,18 @@ class InnerTubeClient {
             val json = postJson(url, body, webUserAgent, authSession?.toAuthHeaders().orEmpty())
                 ?: error("Unable to open item")
             extractVisitorData(json)
-            val headerObj = json.optJSONObject("header")
-                ?.let { h ->
-                    h.optJSONObject("musicResponsiveHeaderRenderer")
-                        ?: h.optJSONObject("musicDetailHeaderRenderer")
-                        ?: h.optJSONObject("musicImmersiveHeaderRenderer")
-                        ?: h.optJSONObject("musicVisualHeaderRenderer")
-                }
+            val rawHeader = json.optJSONObject("header")
+            val editableWrapper = rawHeader?.optJSONObject("musicEditablePlaylistDetailHeaderRenderer")
+            val headerObj = editableWrapper?.optJSONObject("header")?.let { h ->
+                h.optJSONObject("musicResponsiveHeaderRenderer")
+                    ?: h.optJSONObject("musicDetailHeaderRenderer")
+            } ?: rawHeader?.let { h ->
+                h.optJSONObject("musicResponsiveHeaderRenderer")
+                    ?: h.optJSONObject("musicDetailHeaderRenderer")
+                    ?: h.optJSONObject("musicImmersiveHeaderRenderer")
+                    ?: h.optJSONObject("musicVisualHeaderRenderer")
+            }
+            val isOwnedEditable = editableWrapper != null && !isPseudoLibraryPlaylistId(normalizedBrowseId)
             val title = headerObj?.optJSONObject("title")?.runsText().orEmpty().ifBlank { "Collection" }
             val subtitle = headerObj?.optJSONObject("subtitle")?.runsText().orEmpty()
             val description = headerObj?.optJSONObject("description")
@@ -457,7 +670,7 @@ class InnerTubeClient {
                 }
             }
             MusicBrowseDetail(
-                browseId = browseId,
+                browseId = normalizedBrowseId,
                 title = title,
                 subtitle = subtitle,
                 description = description,
@@ -466,6 +679,7 @@ class InnerTubeClient {
                 tracks = deduped,
                 shelves = parsedShelves,
                 continuation = findContinuationToken(json),
+                isOwnedAccountPlaylist = isOwnedEditable,
             )
         }
 
@@ -508,15 +722,30 @@ class InnerTubeClient {
         quality: StreamingQuality = StreamingQuality.MEDIUM,
         excludeClients: Set<String> = emptySet(),
     ): ResolvedStream = withContext(Dispatchers.IO) {
-        val sess = authSession
-        val playerCfg = runCatching { playerCipher.ensurePlayerConfig() }.getOrDefault(YtPlayerConfig())
-        if (visitorData.isNullOrBlank()) {
-            syncVisitorData(playerCfg.browseVisitorData)
+        val cacheKey = "$videoId:${quality.name}"
+        if (excludeClients.isEmpty()) {
+            val cached = synchronized(streamCacheLock) {
+                streamCache[cacheKey]?.takeIf { System.currentTimeMillis() - it.first < 15L * 60L * 1000L }?.second
+            }
+            if (cached != null) return@withContext cached
+        } else {
+            synchronized(streamCacheLock) { streamCache.remove(cacheKey) }
         }
-        val liveWebRemixVer = playerCfg.webRemixVersion?.takeIf { it.isNotBlank() }?.also {
-            liveWebRemixVersion = it
-        } ?: liveWebRemixVersion
-        val apiKeyQuery = playerCfg.apiKey?.takeIf { it.isNotBlank() }?.let { "&key=${URLEncoder.encode(it, "UTF-8")}" }.orEmpty()
+
+        val sess = authSession
+        var playerCfg: YtPlayerConfig? = null
+        suspend fun ensureCfgLoaded(): YtPlayerConfig {
+            playerCfg?.let { return it }
+            val loaded = runCatching { playerCipher.ensurePlayerConfig() }.getOrDefault(YtPlayerConfig())
+            if (visitorData.isNullOrBlank()) {
+                syncVisitorData(loaded.browseVisitorData)
+            }
+            loaded.webRemixVersion?.takeIf { it.isNotBlank() }?.let { liveWebRemixVersion = it }
+            playerCfg = loaded
+            return loaded
+        }
+        fun currentApiKeyQuery(): String =
+            playerCfg?.apiKey?.takeIf { it.isNotBlank() }?.let { "&key=${URLEncoder.encode(it, "UTF-8")}" }.orEmpty()
         val initialPoToken = webViewBridge?.getFreshPoToken()
         val tz = TimeZone.getDefault()
         val tzId = tz.id.ifBlank { "UTC" }
@@ -536,9 +765,9 @@ class InnerTubeClient {
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36"
 
         fun webRemixSpec(auth: Boolean) = PlayerClientSpec(
-            endpoint = "$baseUrl/player?prettyPrint=false$apiKeyQuery",
+            endpoint = "$baseUrl/player?prettyPrint=false${currentApiKeyQuery()}",
             clientName = "WEB_REMIX",
-            clientVersion = liveWebRemixVer,
+            clientVersion = liveWebRemixVersion,
             androidSdkVersion = null,
             userAgent = webUserAgent,
             clientIdHeader = "67",
@@ -551,7 +780,7 @@ class InnerTubeClient {
         )
 
         fun mwebSpec(auth: Boolean) = PlayerClientSpec(
-            endpoint = "https://m.youtube.com/youtubei/v1/player?prettyPrint=false$apiKeyQuery",
+            endpoint = "https://m.youtube.com/youtubei/v1/player?prettyPrint=false${currentApiKeyQuery()}",
             clientName = "MWEB",
             clientVersion = "2.20250401.01.00",
             androidSdkVersion = null,
@@ -566,7 +795,7 @@ class InnerTubeClient {
         )
 
         fun webSpec(auth: Boolean) = PlayerClientSpec(
-            endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false$apiKeyQuery",
+            endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false${currentApiKeyQuery()}",
             clientName = "WEB",
             clientVersion = liveWebVersion,
             androidSdkVersion = null,
@@ -580,8 +809,8 @@ class InnerTubeClient {
             isWebClient = true,
         )
 
-        val tvSpec = PlayerClientSpec(
-            endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false$apiKeyQuery",
+        fun tvSpec() = PlayerClientSpec(
+            endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false${currentApiKeyQuery()}",
             clientName = "TVHTML5",
             clientVersion = "7.20250923.13.00",
             androidSdkVersion = null,
@@ -598,8 +827,8 @@ class InnerTubeClient {
             isWebClient = true,
         )
 
-        val tvEmbeddedSpec = PlayerClientSpec(
-            endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false$apiKeyQuery",
+        fun tvEmbeddedSpec() = PlayerClientSpec(
+            endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false${currentApiKeyQuery()}",
             clientName = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
             clientVersion = "2.0",
             androidSdkVersion = null,
@@ -616,8 +845,8 @@ class InnerTubeClient {
             isWebClient = true,
         )
 
-        val webEmbeddedSpec = PlayerClientSpec(
-            endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false$apiKeyQuery",
+        fun webEmbeddedSpec() = PlayerClientSpec(
+            endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false${currentApiKeyQuery()}",
             clientName = "WEB_EMBEDDED_PLAYER",
             clientVersion = "1.20250401.01.00",
             androidSdkVersion = null,
@@ -756,50 +985,82 @@ class InnerTubeClient {
             includeClientUaInBody = false,
         )
 
-        // Signed-in users try authenticated web clients first (with real cookie + poToken when cached),
-        // then uncorrupted native guest clients. Guest users try mobile/VR clients first.
-        val clients = if (sess != null) {
-            listOf(
-                webRemixSpec(auth = true),
-                mwebSpec(auth = true),
-                webSpec(auth = true),
-                iosSpec,
-                androidSpec,
-                visionOsSpec,
-                androidVrSpec,
-                tvSpec,
-                tvEmbeddedSpec,
-                webEmbeddedSpec,
-                androidVrLegacySpec,
-                androidMusicSpec,
-                visionOsLegacySpec,
-            )
+        // Try fast native progressive clients first (no player.js/HTML fetch needed!) so playback starts
+        // in ~1s instead of stalling ~30s on SABR/cipher web clients. Promote last working client to front.
+        val baseClients = if (sess != null) {
+            buildList {
+                if (!initialPoToken.isNullOrBlank()) {
+                    add(webRemixSpec(auth = true))
+                }
+                add(iosSpec)
+                add(visionOsSpec)
+                add(androidVrSpec)
+                add(androidSpec)
+                if (initialPoToken.isNullOrBlank()) {
+                    add(webRemixSpec(auth = true))
+                }
+                add(mwebSpec(auth = true))
+                add(webSpec(auth = true))
+                add(tvSpec())
+                add(tvEmbeddedSpec())
+                add(webEmbeddedSpec())
+                add(androidVrLegacySpec)
+                add(androidMusicSpec)
+                add(visionOsLegacySpec)
+            }
         } else {
             listOf(
                 iosSpec,
-                androidSpec,
                 visionOsSpec,
                 androidVrSpec,
-                tvEmbeddedSpec,
-                tvSpec,
+                androidSpec,
+                tvEmbeddedSpec(),
+                tvSpec(),
                 androidVrLegacySpec,
                 androidMusicSpec,
                 visionOsLegacySpec,
-                webEmbeddedSpec,
+                webEmbeddedSpec(),
                 mwebSpec(auth = false),
                 webSpec(auth = false),
                 webRemixSpec(auth = false),
             )
         }
+        val prefKey = preferredClientKey
+        val clients = if (!prefKey.isNullOrBlank() && prefKey !in excludeClients) {
+            val preferred = baseClients.filter { it.excludeKey == prefKey }
+            if (preferred.isNotEmpty()) preferred + baseClients.filter { it.excludeKey != prefKey } else baseClients
+        } else {
+            baseClients
+        }
 
         val authFlag = if (sess != null) "signed-in (cookie=${sess.cookie.length}B, vd=${if (!sess.visitorData.isNullOrBlank()) "yes" else "no"})" else "guest"
-        val cfgFlag = "sts=${playerCfg.signatureTimestamp ?: "none"}, key=${if (!playerCfg.apiKey.isNullOrBlank()) "yes" else "no"}, pot=${if (!initialPoToken.isNullOrBlank()) "yes" else "no"}"
-        val attemptLog = mutableListOf("Auth: $authFlag | Cfg: $cfgFlag")
+        val attemptLog = mutableListOf("Auth: $authFlag | pref=${prefKey ?: "none"} | pot=${if (!initialPoToken.isNullOrBlank()) "yes" else "no"}")
         var lastError = "No playable audio stream found"
         var sawBotCheck = false
         var timeoutFallback: ResolvedStream? = null
 
-        suspend fun attemptClient(spec: PlayerClientSpec, poToken: String?): ResolvedStream? {
+        fun recordSuccess(stream: ResolvedStream): ResolvedStream {
+            preferredClientKey = stream.source
+            synchronized(streamCacheLock) {
+                streamCache[cacheKey] = System.currentTimeMillis() to stream
+            }
+            return stream
+        }
+
+        suspend fun attemptClient(rawSpec: PlayerClientSpec, poToken: String?): ResolvedStream? {
+            val cfg = if (rawSpec.isWebClient) ensureCfgLoaded() else playerCfg
+            val spec = if (rawSpec.isWebClient) {
+                val liveKey = currentApiKeyQuery()
+                val updatedEndpoint = if (liveKey.isNotEmpty() && !rawSpec.endpoint.contains("&key=")) {
+                    rawSpec.endpoint + liveKey
+                } else {
+                    rawSpec.endpoint
+                }
+                val updatedVer = if (rawSpec.clientName == "WEB_REMIX") liveWebRemixVersion else rawSpec.clientVersion
+                rawSpec.copy(endpoint = updatedEndpoint, clientVersion = updatedVer)
+            } else {
+                rawSpec
+            }
             val resolvedVisitorData = if (spec.sendVisitorData) {
                 webViewBridge?.getCachedPoTokenVisitorData()
                     ?: sess?.visitorData?.takeIf { it.isNotBlank() }
@@ -843,7 +1104,7 @@ class InnerTubeClient {
                 put("videoId", videoId)
                 put("contentCheckOk", true)
                 put("racyCheckOk", true)
-                if (spec.sendSts && playerCfg.signatureTimestamp != null) {
+                if (spec.sendSts && cfg?.signatureTimestamp != null) {
                     put(
                         "playbackContext",
                         JSONObject().apply {
@@ -851,7 +1112,7 @@ class InnerTubeClient {
                                 "contentPlaybackContext",
                                 JSONObject().apply {
                                     put("html5Preference", "HTML5_PREF_WANTS")
-                                    put("signatureTimestamp", playerCfg.signatureTimestamp)
+                                    put("signatureTimestamp", cfg.signatureTimestamp)
                                 },
                             )
                         },
@@ -951,7 +1212,7 @@ class InnerTubeClient {
             if (picked.verified != null) {
                 val modeTag = if (picked.verified.useQueryRange) "qrange" else "hrange"
                 attemptLog.add("${spec.excludeKey}$authModeTag$potTag: OK (${picked.verified.audioCodec ?: "audio"} ${picked.verified.bitrate / 1000}kbps $modeTag)")
-                return picked.verified.copy(diagnostics = attemptLog.joinToString("\n"))
+                return recordSuccess(picked.verified.copy(diagnostics = attemptLog.joinToString("\n")))
             }
             if (timeoutFallback == null && picked.timeoutFallback != null) {
                 timeoutFallback = picked.timeoutFallback
@@ -1006,15 +1267,17 @@ class InnerTubeClient {
                         itag = cap.itag,
                     )
                 }
-                for (candidate in orderByQuality(mapped, quality).take(4)) {
+                for (candidate in orderByQuality(mapped, quality).take(2)) {
                     val probe = probeStreamReadable(candidate.url, candidate.userAgent, candidate.headers)
                     if (probe.status == ProbeStatus.OK) {
                         val modeTag = if (probe.usedQueryRange) "qrange" else "hrange"
                         attemptLog.add("WEBVIEW_POT: OK (${candidate.audioCodec ?: "audio"} ${candidate.bitrate / 1000}kbps $modeTag)")
-                        return@withContext candidate.copy(
-                            useQueryRange = probe.usedQueryRange,
-                            headers = probe.effectiveHeaders ?: candidate.headers,
-                            diagnostics = attemptLog.joinToString("\n"),
+                        return@withContext recordSuccess(
+                            candidate.copy(
+                                useQueryRange = probe.usedQueryRange,
+                                headers = probe.effectiveHeaders ?: candidate.headers,
+                                diagnostics = attemptLog.joinToString("\n"),
+                            ),
                         )
                     }
                     if (timeoutFallback == null && probe.status == ProbeStatus.NETWORK_TIMEOUT) {
@@ -1036,7 +1299,7 @@ class InnerTubeClient {
                 if (picked.verified != null) {
                     val modeTag = if (picked.verified.useQueryRange) "qrange" else "hrange"
                     attemptLog.add("WEBVIEW_POT[json]: OK (${picked.verified.audioCodec ?: "audio"} ${picked.verified.bitrate / 1000}kbps $modeTag)")
-                    return@withContext picked.verified.copy(diagnostics = attemptLog.joinToString("\n"))
+                    return@withContext recordSuccess(picked.verified.copy(diagnostics = attemptLog.joinToString("\n")))
                 }
                 if (timeoutFallback == null && picked.timeoutFallback != null) {
                     timeoutFallback = picked.timeoutFallback
@@ -1202,7 +1465,7 @@ class InnerTubeClient {
         var timeoutCandidate: ResolvedStream? = null
 
         val orderedAudio = orderByQuality(audioOnly, quality)
-        for (candidate in orderedAudio.take(4)) {
+        for (candidate in orderedAudio.take(2)) {
             val probe = probeStreamReadable(candidate.url, candidate.userAgent, candidate.headers)
             when (probe.status) {
                 ProbeStatus.OK -> return PickResult(
@@ -1216,7 +1479,10 @@ class InnerTubeClient {
                     if (timeoutCandidate == null) timeoutCandidate = candidate
                     lastNote = "probe timeout (${probe.detail})"
                 }
-                ProbeStatus.HTTP_REJECTED -> lastNote = "stream HTTP ${probe.httpCode}"
+                ProbeStatus.HTTP_REJECTED -> {
+                    lastNote = "stream HTTP ${probe.httpCode}"
+                    if (probe.httpCode == 403 && orderedAudio.size > 1) break
+                }
                 ProbeStatus.INVALID_CONTENT_TYPE -> lastNote = "invalid content-type (${probe.detail})"
                 ProbeStatus.NETWORK_ERROR -> lastNote = "network error (${probe.detail})"
             }
@@ -1228,7 +1494,7 @@ class InnerTubeClient {
             compareByDescending<ResolvedStream> { it.itag == 18 }
                 .thenByDescending { it.bitrate },
         )
-        for (candidate in orderedCombined.take(3)) {
+        for (candidate in orderedCombined.take(1)) {
             val probe = probeStreamReadable(candidate.url, candidate.userAgent, candidate.headers)
             when (probe.status) {
                 ProbeStatus.OK -> return PickResult(
@@ -1382,8 +1648,8 @@ class InnerTubeClient {
             }
             conn = (URL(finalUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 5_000
-                readTimeout = 5_000
+                connectTimeout = 3_500
+                readTimeout = 3_500
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", userAgent)
                 setRequestProperty("Accept", "*/*")
@@ -2019,6 +2285,33 @@ class InnerTubeClient {
                     ?.trim()
                     .orEmpty()
             }
+            val setVideoId = r.optJSONObject("playlistItemData")
+                ?.optString("setVideoId")
+                ?.takeIf { it.isNotBlank() }
+                ?: run {
+                    val menuItems = r.optJSONObject("menu")
+                        ?.optJSONObject("menuRenderer")
+                        ?.optJSONArray("items")
+                    var found: String? = null
+                    if (menuItems != null) {
+                        for (i in 0 until menuItems.length()) {
+                            val actions = menuItems.optJSONObject(i)
+                                ?.optJSONObject("menuServiceItemRenderer")
+                                ?.optJSONObject("serviceEndpoint")
+                                ?.optJSONObject("playlistEditEndpoint")
+                                ?.optJSONArray("actions") ?: continue
+                            for (j in 0 until actions.length()) {
+                                val sv = actions.optJSONObject(j)?.optString("setVideoId")
+                                if (!sv.isNullOrBlank()) {
+                                    found = sv
+                                    break
+                                }
+                            }
+                            if (found != null) break
+                        }
+                    }
+                    found
+                }
             val track = MusicTrack(
                 videoId = videoId,
                 title = title,
@@ -2030,6 +2323,7 @@ class InnerTubeClient {
                 durationMs = parseDurationMs(durationText),
                 thumbnailUrl = thumb,
                 isVideo = subtitle.startsWith("Video", ignoreCase = true),
+                setVideoId = setVideoId,
             )
             return MusicBrowseItem(
                 id = videoId,

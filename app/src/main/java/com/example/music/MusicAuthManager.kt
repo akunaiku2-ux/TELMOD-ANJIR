@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Pengelola sesi login YouTube Music lokal berbasis AndroidKeystoreSealer: validasi pasangan cookie (SAPISID + SID/PSID), cek host ketat biar cookie accounts.google.com nggak pernah bocor pas redirect, tulis atomik ke filesDir/music_auth.enc, hapus file korup, bersihin CookieManager & WebStorage pas logout, plus restore cookie pakai Secure+SameSite=None biar nggak ditolak Chromium.
+ * Pengelola multi-akun YouTube Music terenkripsi berbasis AndroidKeystoreSealer: simpan banyak sesi Google dalam filesDir/music_accounts.enc (auto-migrasi dari music_auth.enc lama), validasi pasangan cookie ketat anti-bocor accounts.google.com, dukung switch/hapus akun satu per satu maupun tambah akun baru tanpa ngehapus sesi lama, plus restore & bersihin CookieManager/WebStorage Chromium dengan aman.
  */
 
 import android.content.Context
@@ -17,12 +17,14 @@ import com.example.platform.AndroidKeystoreSealer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 import kotlin.coroutines.resume
 
 data class MusicAuthSession(
+    val id: String = "",
     val cookie: String,
     val sapisid: String,
     val authUser: String = "0",
@@ -35,6 +37,26 @@ data class MusicAuthSession(
     private fun sha1Hex(input: String): String {
         val digest = MessageDigest.getInstance("SHA-1").digest(input.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    fun resolvedId(): String {
+        if (id.isNotBlank()) return id
+        val identity = dataSyncId?.takeIf { it.isNotBlank() }
+            ?: accountHandle?.takeIf { it.isNotBlank() }
+            ?: accountName?.takeIf { it.isNotBlank() }
+            ?: sapisid.takeIf { it.isNotBlank() }
+            ?: "authuser_$authUser"
+        return sha1Hex(identity).take(16)
+    }
+
+    /**
+     * Returns a stable identity key once profile/dataSyncId is known, used to deduplicate
+     * accounts when refreshing or re-adding the same Google account.
+     */
+    fun canonicalIdentityKey(): String? {
+        val raw = dataSyncId?.takeIf { it.isNotBlank() && it != "null" }
+            ?: accountHandle?.takeIf { it.isNotBlank() && it != "null" }?.lowercase()
+        return raw?.let { sha1Hex(it).take(16) }
     }
 
     private fun findCookieVal(name: String): String? {
@@ -98,112 +120,287 @@ data class MusicAuthSession(
             put("X-Goog-Visitor-Id", visitorData)
         }
     }
+
+    fun toSavedAccountSummary(isActive: Boolean): MusicSavedAccount = MusicSavedAccount(
+        id = resolvedId(),
+        displayName = accountName?.takeIf { it.isNotBlank() }
+            ?: accountHandle?.takeIf { it.isNotBlank() }
+            ?: "YouTube Music",
+        handle = accountHandle?.takeIf { it.isNotBlank() },
+        avatarUrl = avatarUrl?.takeIf { it.isNotBlank() },
+        isActive = isActive,
+    )
+}
+
+data class MusicAccountStoreState(
+    val accounts: List<MusicAuthSession> = emptyList(),
+    val activeAccountId: String? = null,
+) {
+    val activeSession: MusicAuthSession?
+        get() = accounts.firstOrNull { it.resolvedId() == activeAccountId } ?: accounts.firstOrNull()
+
+    fun toSavedSummaries(): List<MusicSavedAccount> {
+        val activeId = activeSession?.resolvedId()
+        return accounts.map { it.toSavedAccountSummary(isActive = it.resolvedId() == activeId) }
+    }
 }
 
 class MusicAuthManager(private val context: Context) {
-    private val authFile = File(context.filesDir, "music_auth.enc")
-    private val aad = "vaultline_music_auth_v1".toByteArray(Charsets.UTF_8)
+    private val legacyAuthFile = File(context.filesDir, "music_auth.enc")
+    private val legacyAad = "vaultline_music_auth_v1".toByteArray(Charsets.UTF_8)
+    private val accountsFile = File(context.filesDir, "music_accounts.enc")
+    private val accountsAad = "vaultline_music_accounts_v2".toByteArray(Charsets.UTF_8)
     private val sealer by lazy { AndroidKeystoreSealer(context.applicationContext) }
+    private val storeLock = Any()
 
-    suspend fun loadSession(): MusicAuthSession? = withContext(Dispatchers.IO) {
-        if (!authFile.exists()) return@withContext null
-        try {
-            val sealed = authFile.readBytes()
-            val plain = sealer.unseal(sealed, aad)
-            val json = JSONObject(String(plain, Charsets.UTF_8))
-            val cookie = json.optString("cookie")
-            val sapisid = json.optString("sapisid")
-            if (cookie.isBlank() || sapisid.isBlank()) {
-                runCatching { authFile.delete() }
-                return@withContext null
-            }
-            val session = MusicAuthSession(
-                cookie = cookie,
-                sapisid = sapisid,
-                authUser = json.optString("authUser", "0"),
-                accountName = json.optString("accountName").takeIf { it.isNotBlank() && it != "null" },
-                accountHandle = json.optString("accountHandle").takeIf { it.isNotBlank() && it != "null" },
-                avatarUrl = json.optString("avatarUrl").takeIf { it.isNotBlank() && it != "null" },
-                dataSyncId = json.optString("dataSyncId").takeIf { it.isNotBlank() && it != "null" },
-                visitorData = json.optString("visitorData").takeIf { it.isNotBlank() && it != "null" },
-            )
-            if (!session.hasCoreAuthCookies()) {
-                runCatching { authFile.delete() }
-                null
-            } else {
-                session
-            }
-        } catch (_: Throwable) {
-            // Keystore key invalidated or file corrupted: delete dead blob so next login starts clean
-            runCatching { authFile.delete() }
-            null
+    suspend fun loadAccountStore(): MusicAccountStoreState = withContext(Dispatchers.IO) {
+        synchronized(storeLock) {
+            loadAccountStoreLocked()
         }
     }
 
-    suspend fun saveSession(session: MusicAuthSession): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            val json = JSONObject().apply {
-                put("cookie", session.cookie)
-                put("sapisid", session.sapisid)
-                put("authUser", session.authUser)
-                put("accountName", session.accountName ?: JSONObject.NULL)
-                put("accountHandle", session.accountHandle ?: JSONObject.NULL)
-                put("avatarUrl", session.avatarUrl ?: JSONObject.NULL)
-                put("dataSyncId", session.dataSyncId ?: JSONObject.NULL)
-                put("visitorData", session.visitorData ?: JSONObject.NULL)
+    private fun loadAccountStoreLocked(): MusicAccountStoreState {
+        if (accountsFile.exists()) {
+            val loaded = runCatching {
+                val sealed = accountsFile.readBytes()
+                val plain = sealer.unseal(sealed, accountsAad)
+                val root = JSONObject(String(plain, Charsets.UTF_8))
+                val activeId = root.optString("activeAccountId").takeIf { it.isNotBlank() && it != "null" }
+                val arr = root.optJSONArray("accounts") ?: JSONArray()
+                val list = mutableListOf<MusicAuthSession>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    parseSessionJson(obj)?.let { sess ->
+                        if (sess.hasCoreAuthCookies()) list.add(sess)
+                    }
+                }
+                val deduped = list.distinctBy { it.resolvedId() }
+                val resolvedActive = deduped.firstOrNull { it.resolvedId() == activeId }?.resolvedId()
+                    ?: deduped.firstOrNull()?.resolvedId()
+                MusicAccountStoreState(accounts = deduped, activeAccountId = resolvedActive)
+            }.getOrNull()
+            if (loaded != null) return loaded
+            // Keystore invalidated or blob corrupted: wipe dead blob cleanly
+            runCatching { accountsFile.delete() }
+        }
+
+        // Auto-migrate legacy single-account encrypted session if present
+        if (legacyAuthFile.exists()) {
+            val migrated = runCatching {
+                val sealed = legacyAuthFile.readBytes()
+                val plain = sealer.unseal(sealed, legacyAad)
+                val json = JSONObject(String(plain, Charsets.UTF_8))
+                parseSessionJson(json)?.takeIf { it.hasCoreAuthCookies() }
+            }.getOrNull()
+            if (migrated != null) {
+                val normalized = migrated.copy(id = migrated.resolvedId())
+                val store = MusicAccountStoreState(
+                    accounts = listOf(normalized),
+                    activeAccountId = normalized.resolvedId(),
+                )
+                if (writeAccountStoreLocked(store)) {
+                    runCatching { legacyAuthFile.delete() }
+                }
+                return store
+            } else {
+                runCatching { legacyAuthFile.delete() }
             }
-            val sealed = sealer.seal(json.toString().toByteArray(Charsets.UTF_8), aad)
-            val tmp = File(context.filesDir, "music_auth.enc.tmp")
-            val backup = File(context.filesDir, "music_auth.enc.bak")
+        }
+        return MusicAccountStoreState()
+    }
+
+    private fun writeAccountStoreLocked(store: MusicAccountStoreState): Boolean {
+        return runCatching {
+            if (store.accounts.isEmpty()) {
+                runCatching { accountsFile.delete() }
+                runCatching { legacyAuthFile.delete() }
+                return@runCatching true
+            }
+            val arr = JSONArray()
+            store.accounts.forEach { sess ->
+                arr.put(sessionToJson(sess))
+            }
+            val root = JSONObject().apply {
+                put("activeAccountId", store.activeAccountId ?: store.accounts.first().resolvedId())
+                put("accounts", arr)
+            }
+            val sealed = sealer.seal(root.toString().toByteArray(Charsets.UTF_8), accountsAad)
+            val tmp = File(context.filesDir, "music_accounts.enc.tmp")
+            val backup = File(context.filesDir, "music_accounts.enc.bak")
             tmp.writeBytes(sealed)
             if (tmp.length() != sealed.size.toLong()) {
                 tmp.delete()
-                error("Failed to write complete session file")
+                error("Failed to write complete accounts file")
             }
-            // POSIX atomic overwrite when supported; otherwise keep backup until replacement finishes
-            if (!tmp.renameTo(authFile)) {
-                if (authFile.exists()) {
-                    authFile.copyTo(backup, overwrite = true)
+            if (!tmp.renameTo(accountsFile)) {
+                if (accountsFile.exists()) {
+                    accountsFile.copyTo(backup, overwrite = true)
                 }
                 runCatching {
-                    tmp.copyTo(authFile, overwrite = true)
+                    tmp.copyTo(accountsFile, overwrite = true)
                     tmp.delete()
                     backup.delete()
                 }.onFailure { err ->
                     if (backup.exists()) {
-                        runCatching { backup.copyTo(authFile, overwrite = true) }
+                        runCatching { backup.copyTo(accountsFile, overwrite = true) }
                         backup.delete()
                     }
                     tmp.delete()
                     throw err
                 }
             }
-            authFile.exists() && authFile.length() == sealed.size.toLong()
+            accountsFile.exists() && accountsFile.length() == sealed.size.toLong()
         }.getOrDefault(false)
     }
 
+    private fun parseSessionJson(json: JSONObject): MusicAuthSession? {
+        val cookie = json.optString("cookie")
+        val sapisid = json.optString("sapisid")
+        if (cookie.isBlank() || sapisid.isBlank()) return null
+        val sess = MusicAuthSession(
+            id = json.optString("id").takeIf { it.isNotBlank() && it != "null" }.orEmpty(),
+            cookie = cookie,
+            sapisid = sapisid,
+            authUser = json.optString("authUser", "0"),
+            accountName = json.optString("accountName").takeIf { it.isNotBlank() && it != "null" },
+            accountHandle = json.optString("accountHandle").takeIf { it.isNotBlank() && it != "null" },
+            avatarUrl = json.optString("avatarUrl").takeIf { it.isNotBlank() && it != "null" },
+            dataSyncId = json.optString("dataSyncId").takeIf { it.isNotBlank() && it != "null" },
+            visitorData = json.optString("visitorData").takeIf { it.isNotBlank() && it != "null" },
+        )
+        return sess.copy(id = sess.resolvedId())
+    }
+
+    private fun sessionToJson(session: MusicAuthSession): JSONObject = JSONObject().apply {
+        put("id", session.resolvedId())
+        put("cookie", session.cookie)
+        put("sapisid", session.sapisid)
+        put("authUser", session.authUser)
+        put("accountName", session.accountName ?: JSONObject.NULL)
+        put("accountHandle", session.accountHandle ?: JSONObject.NULL)
+        put("avatarUrl", session.avatarUrl ?: JSONObject.NULL)
+        put("dataSyncId", session.dataSyncId ?: JSONObject.NULL)
+        put("visitorData", session.visitorData ?: JSONObject.NULL)
+    }
+
+    suspend fun loadSession(): MusicAuthSession? = loadAccountStore().activeSession
+
+    suspend fun saveSession(session: MusicAuthSession): Boolean = withContext(Dispatchers.IO) {
+        synchronized(storeLock) {
+            val current = loadAccountStoreLocked()
+            val normalized = session.copy(id = session.canonicalIdentityKey() ?: session.resolvedId())
+            val updatedList = mergeSessionIntoList(current.accounts, normalized, replaceId = null)
+            val next = MusicAccountStoreState(
+                accounts = updatedList,
+                activeAccountId = normalized.resolvedId(),
+            )
+            writeAccountStoreLocked(next)
+        }
+    }
+
+    suspend fun upsertSession(
+        session: MusicAuthSession,
+        setActive: Boolean = true,
+        replaceAccountId: String? = null,
+    ): Pair<Boolean, MusicAccountStoreState> = withContext(Dispatchers.IO) {
+        synchronized(storeLock) {
+            val current = loadAccountStoreLocked()
+            val normalizedId = session.canonicalIdentityKey() ?: session.resolvedId()
+            val normalized = session.copy(id = normalizedId)
+            val updatedList = mergeSessionIntoList(current.accounts, normalized, replaceId = replaceAccountId)
+            val nextActive = if (setActive) {
+                normalizedId
+            } else {
+                val prevActive = current.activeAccountId
+                if (prevActive == replaceAccountId) normalizedId else prevActive
+            }
+            val next = MusicAccountStoreState(
+                accounts = updatedList,
+                activeAccountId = updatedList.firstOrNull { it.resolvedId() == nextActive }?.resolvedId()
+                    ?: updatedList.firstOrNull()?.resolvedId(),
+            )
+            val ok = writeAccountStoreLocked(next)
+            ok to next
+        }
+    }
+
+    private fun mergeSessionIntoList(
+        existing: List<MusicAuthSession>,
+        incoming: MusicAuthSession,
+        replaceId: String?,
+    ): List<MusicAuthSession> {
+        val incomingId = incoming.resolvedId()
+        val incomingCanonical = incoming.canonicalIdentityKey()
+        val filtered = existing.filterNot { item ->
+            val itemId = item.resolvedId()
+            itemId == incomingId ||
+                (replaceId != null && itemId == replaceId) ||
+                (incomingCanonical != null && item.canonicalIdentityKey() == incomingCanonical)
+        }
+        return listOf(incoming) + filtered
+    }
+
+    suspend fun switchToAccount(accountId: String): MusicAccountStoreState = withContext(Dispatchers.IO) {
+        synchronized(storeLock) {
+            val current = loadAccountStoreLocked()
+            val target = current.accounts.firstOrNull { it.resolvedId() == accountId } ?: return@withContext current
+            val next = current.copy(activeAccountId = target.resolvedId())
+            writeAccountStoreLocked(next)
+            next
+        }
+    }
+
+    suspend fun removeAccount(accountId: String): MusicAccountStoreState = withContext(Dispatchers.IO) {
+        val next = synchronized(storeLock) {
+            val current = loadAccountStoreLocked()
+            val remaining = current.accounts.filterNot { it.resolvedId() == accountId }
+            val nextActive = if (current.activeAccountId == accountId) {
+                remaining.firstOrNull()?.resolvedId()
+            } else {
+                remaining.firstOrNull { it.resolvedId() == current.activeAccountId }?.resolvedId()
+                    ?: remaining.firstOrNull()?.resolvedId()
+            }
+            val updated = MusicAccountStoreState(accounts = remaining, activeAccountId = nextActive)
+            writeAccountStoreLocked(updated)
+            updated
+        }
+        if (next.accounts.isEmpty()) {
+            clearWebViewCookiesOnly()
+        } else {
+            next.activeSession?.let { restoreCookiesToWebViewForce(it) }
+        }
+        next
+    }
+
     suspend fun clearSession() = withContext(Dispatchers.IO) {
-        runCatching { authFile.delete() }
-        runCatching { File(context.filesDir, "music_auth.enc.tmp").delete() }
-        runCatching { File(context.filesDir, "music_auth.enc.bak").delete() }
-        withContext(Dispatchers.Main) {
-            runCatching { WebStorage.getInstance().deleteAllData() }
-            runCatching {
-                val cm = CookieManager.getInstance()
-                suspendCancellableCoroutine<Unit> { cont ->
-                    cm.removeAllCookies {
-                        runCatching { cm.flush() }
-                        if (cont.isActive) cont.resume(Unit)
-                    }
+        synchronized(storeLock) {
+            runCatching { accountsFile.delete() }
+            runCatching { File(context.filesDir, "music_accounts.enc.tmp").delete() }
+            runCatching { File(context.filesDir, "music_accounts.enc.bak").delete() }
+            runCatching { legacyAuthFile.delete() }
+            runCatching { File(context.filesDir, "music_auth.enc.tmp").delete() }
+            runCatching { File(context.filesDir, "music_auth.enc.bak").delete() }
+        }
+        clearWebViewCookiesOnly()
+    }
+
+    /**
+     * Clears Chromium WebView cookies/storage without deleting encrypted saved accounts.
+     * Used when launching "Add another account" so Google presents a clean login prompt.
+     */
+    suspend fun clearWebViewCookiesOnly() = withContext(Dispatchers.Main) {
+        runCatching { WebStorage.getInstance().deleteAllData() }
+        runCatching {
+            val cm = CookieManager.getInstance()
+            suspendCancellableCoroutine<Unit> { cont ->
+                cm.removeAllCookies {
+                    runCatching { cm.flush() }
+                    if (cont.isActive) cont.resume(Unit)
                 }
             }
         }
     }
 
-    /**
-     * Re-hydrates encrypted session cookies into Android WebView CookieManager only if WebView
-     * lost its YouTube cookies (e.g. after system cache clearing). Never writes non-YouTube domains.
-     */
     private fun isYoutubeHttpsUrl(rawUrl: String?): Boolean {
         if (rawUrl.isNullOrBlank()) return false
         val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return false
@@ -219,22 +416,36 @@ class MusicAuthManager(private val context: Context) {
             val hasExistingSap = existing.contains("SAPISID=") || existing.contains("__Secure-3PAPISID=") || existing.contains("__Secure-1PAPISID=")
             val hasExistingSid = existing.contains("SID=") || existing.contains("__Secure-3PSID=") || existing.contains("__Secure-1PSID=")
             if (hasExistingSap && hasExistingSid) return@runCatching
-            cm.setAcceptCookie(true)
-            val domains = listOf("https://music.youtube.com", "https://www.youtube.com", "https://m.youtube.com")
-            for (part in session.cookie.split(";")) {
-                val trimmed = part.trim()
-                if (trimmed.contains('\r') || trimmed.contains('\n')) continue
-                val idx = trimmed.indexOf('=')
-                if (idx <= 0) continue
-                val key = trimmed.substring(0, idx).trim()
-                if (key.isEmpty()) continue
-                val domainAttr = if (key.startsWith("__Host-")) "" else "; Domain=.youtube.com"
-                // Chromium requires Secure whenever SameSite=None is specified
-                val cookieLine = "$trimmed; Path=/$domainAttr; Secure; SameSite=None"
-                domains.forEach { domain -> cm.setCookie(domain, cookieLine) }
-            }
-            cm.flush()
+            writeSessionCookiesToWebView(cm, session)
         }
+    }
+
+    suspend fun restoreCookiesToWebViewForce(session: MusicAuthSession) {
+        clearWebViewCookiesOnly()
+        withContext(Dispatchers.Main) {
+            runCatching {
+                val cm = CookieManager.getInstance()
+                writeSessionCookiesToWebView(cm, session)
+            }
+        }
+    }
+
+    private fun writeSessionCookiesToWebView(cm: CookieManager, session: MusicAuthSession) {
+        cm.setAcceptCookie(true)
+        val domains = listOf("https://music.youtube.com", "https://www.youtube.com", "https://m.youtube.com")
+        for (part in session.cookie.split(";")) {
+            val trimmed = part.trim()
+            if (trimmed.contains('\r') || trimmed.contains('\n')) continue
+            val idx = trimmed.indexOf('=')
+            if (idx <= 0) continue
+            val key = trimmed.substring(0, idx).trim()
+            if (key.isEmpty()) continue
+            val domainAttr = if (key.startsWith("__Host-")) "" else "; Domain=.youtube.com"
+            // Chromium requires Secure whenever SameSite=None is specified
+            val cookieLine = "$trimmed; Path=/$domainAttr; Secure; SameSite=None"
+            domains.forEach { domain -> cm.setCookie(domain, cookieLine) }
+        }
+        cm.flush()
     }
 
     fun extractSessionFromWebView(
@@ -264,13 +475,14 @@ class MusicAuthManager(private val context: Context) {
         val authUser = url
             ?.let { Regex("[?&]authuser=(\\d+)").find(it)?.groupValues?.getOrNull(1) }
             ?: "0"
-        return MusicAuthSession(
+        val session = MusicAuthSession(
             cookie = merged,
             sapisid = sapisid,
             authUser = authUser,
             dataSyncId = dataSyncId?.takeIf { it.isNotBlank() && it != "null" },
             visitorData = visitorData?.takeIf { it.isNotBlank() && it != "null" },
         )
+        return session.copy(id = session.canonicalIdentityKey() ?: session.resolvedId())
     }
 
     private fun mergeCookies(vararg headers: String): String {

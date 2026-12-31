@@ -6,15 +6,15 @@
 package com.example.music
 
 /**
- * Sheet login WebView bawaan Android khusus akun Google YouTube Music: bersihin token "; wv" & "Version/x.x" buat 2FA lancar, batasi navigasi cuma ke host resmi Google/YouTube HTTPS, dukung AccountChooser buat ganti akun, evaluasi ytcfg JS cuma di music.youtube.com, batal SSL error, plus flush CookieManager pas ditutup.
+ * Sheet login WebView & pengelola multi-akun Google YouTube Music: bersihin token "; wv" & "Version/x.x" biar 2FA lancar, batasi navigasi cuma ke host resmi Google/YouTube HTTPS, dukung mode Tambah Akun baru (bersihin cookie WebView sementara tanpa ngehapus akun tersimpan!), daftar ganti akun satu ketukan, hapus akun per item, maupun keluar semua akun.
  */
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
+import android.net.http.SslError
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
-import android.net.http.SslError
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -23,6 +23,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,16 +38,21 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.outlined.PersonAddAlt
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -56,8 +63,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -82,6 +91,9 @@ private const val YTM_LOGIN_URL =
 
 private const val YTM_SWITCH_ACCOUNT_URL =
     "https://accounts.google.com/AccountChooser?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F"
+
+private const val YTM_ADD_ACCOUNT_URL =
+    "https://accounts.google.com/ServiceLogin?service=youtube&passive=false&prompt=select_account&continue=https%3A%2F%2Fmusic.youtube.com%2F"
 
 private const val EXTRACT_YTCFG_JS =
     """(function(){try{var c=(window.ytcfg&&window.ytcfg.data_)||{};return JSON.stringify({ds:c.DATASYNC_ID||c.DELEGATED_SESSION_ID||'',vd:c.VISITOR_DATA||''});}catch(e){return '{}';}})();"""
@@ -126,16 +138,27 @@ fun MusicLoginWebViewSheet(
     onCapturedSession: (MusicAuthSession) -> Unit,
     authManager: MusicAuthManager,
     isAccountSwitch: Boolean = false,
+    isAddAccount: Boolean = false,
 ) {
     var progress by remember { mutableIntStateOf(0) }
     var captured by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var disposed by remember { mutableStateOf(false) }
-    var chooserDisplayed by remember(isAccountSwitch) { mutableStateOf(!isAccountSwitch) }
+    var chooserDisplayed by remember(isAccountSwitch, isAddAccount) { mutableStateOf(!isAccountSwitch && !isAddAccount) }
+    var cookiesReady by remember(isAddAccount) { mutableStateOf(!isAddAccount) }
     var manualError by remember { mutableStateOf<String?>(null) }
     val missingMsg = stringResource(R.string.music_auth_manual_missing)
     val sslErrorMsg = stringResource(R.string.music_auth_ssl_error)
     val loadErrorMsg = stringResource(R.string.music_auth_load_error)
+
+    LaunchedEffect(isAddAccount) {
+        if (isAddAccount) {
+            // Wipe only Chromium cookies so Google prompts for a brand-new account
+            // while keeping all previously saved encrypted accounts intact.
+            authManager.clearWebViewCookiesOnly()
+            cookiesReady = true
+        }
+    }
 
     fun tryCaptureFromWebView(
         wv: WebView?,
@@ -211,7 +234,9 @@ fun MusicLoginWebViewSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.music_sign_in_ytm),
+                        text = stringResource(
+                            if (isAddAccount) R.string.music_add_account_title else R.string.music_sign_in_ytm,
+                        ),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
@@ -233,151 +258,162 @@ fun MusicLoginWebViewSheet(
                 }
                 IconButton(
                     onClick = {
-                        val wv = webViewRef ?: return@IconButton
                         manualError = null
-                        val currentUrl = wv.url
-                        if (currentUrl.isNullOrBlank() || currentUrl == "about:blank") {
-                            wv.loadUrl(if (isAccountSwitch) YTM_SWITCH_ACCOUNT_URL else YTM_LOGIN_URL)
-                        } else {
-                            wv.reload()
-                        }
+                        webViewRef?.reload()
                     },
+                    modifier = Modifier.testTag("music_login_refresh_button"),
                 ) {
                     Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.action_refresh))
                 }
-                IconButton(onClick = onDismiss) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("music_login_close_button"),
+                ) {
                     Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.action_close))
                 }
             }
-
-            if (progress in 1..99) {
+            if (progress in 1..99 || !cookiesReady) {
                 LinearProgressIndicator(
-                    progress = { progress / 100f },
+                    progress = { if (!cookiesReady) 0.1f else progress / 100f },
                     modifier = Modifier.fillMaxWidth().height(2.dp),
                 )
             }
-
-            manualError?.let { msg ->
+            if (manualError != null) {
                 Surface(
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                    color = MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                     shape = RoundedCornerShape(10.dp),
                 ) {
                     Text(
-                        text = msg,
-                        style = MaterialTheme.typography.labelMedium,
+                        text = manualError.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
             }
 
-            AndroidView(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        val cm = CookieManager.getInstance()
-                        cm.setAcceptCookie(true)
-                        cm.setAcceptThirdPartyCookies(this, true)
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.databaseEnabled = true
-                        settings.allowFileAccess = false
-                        settings.allowContentAccess = false
-                        @Suppress("DEPRECATION")
-                        settings.allowFileAccessFromFileURLs = false
-                        @Suppress("DEPRECATION")
-                        settings.allowUniversalAccessFromFileURLs = false
-                        @Suppress("DEPRECATION")
-                        settings.saveFormData = false
-                        settings.javaScriptCanOpenWindowsAutomatically = false
-                        settings.setSupportMultipleWindows(false)
-                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                        // Keep the device's real Chromium version while stripping WebView tokens so Google login/2FA behaves like mobile Chrome
-                        settings.userAgentString = settings.userAgentString
-                            .replace("; wv", "")
-                            .replace(WEBVIEW_VERSION_TOKEN, "")
-                        webChromeClient = object : WebChromeClient() {
-                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                progress = newProgress
+            if (!cookiesReady) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                val startUrl = when {
+                    isAddAccount -> YTM_ADD_ACCOUNT_URL
+                    isAccountSwitch -> YTM_SWITCH_ACCOUNT_URL
+                    else -> YTM_LOGIN_URL
+                }
+                AndroidView(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            val cm = CookieManager.getInstance()
+                            cm.setAcceptCookie(true)
+                            cm.setAcceptThirdPartyCookies(this, true)
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.useWideViewPort = true
+                            settings.loadWithOverviewMode = true
+                            settings.allowFileAccess = false
+                            settings.allowContentAccess = false
+                            @Suppress("DEPRECATION")
+                            settings.allowFileAccessFromFileURLs = false
+                            @Suppress("DEPRECATION")
+                            settings.allowUniversalAccessFromFileURLs = false
+                            @Suppress("DEPRECATION")
+                            settings.saveFormData = false
+                            settings.javaScriptCanOpenWindowsAutomatically = false
+                            settings.setSupportMultipleWindows(false)
+                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                            // Keep the device's real Chromium version while stripping WebView tokens so Google login/2FA behaves like mobile Chrome
+                            settings.userAgentString = settings.userAgentString
+                                .replace("; wv", "")
+                                .replace(WEBVIEW_VERSION_TOKEN, "")
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                    progress = newProgress
+                                }
                             }
-                        }
-                        webViewClient = object : WebViewClient() {
-                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                                val u = request?.url ?: return true
-                                if (!u.scheme.equals("https", ignoreCase = true)) return true
-                                return !isAllowedAuthHost(u.host)
-                            }
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                                    val u = request?.url ?: return true
+                                    if (!u.scheme.equals("https", ignoreCase = true)) return true
+                                    return !isAllowedAuthHost(u.host)
+                                }
 
-                            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                super.onPageStarted(view, url, favicon)
-                                if (!captured && !disposed && isYtmHost(url)) {
-                                    CookieManager.getInstance().flush()
-                                    if (chooserDisplayed && url != null && authManager.extractSessionFromWebView(url) != null) {
-                                        manualError = null
+                                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                    super.onPageStarted(view, url, favicon)
+                                    if (!captured && !disposed && isYtmHost(url)) {
+                                        CookieManager.getInstance().flush()
+                                        if (chooserDisplayed && url != null && authManager.extractSessionFromWebView(url) != null) {
+                                            manualError = null
+                                        }
                                     }
                                 }
-                            }
 
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                super.onPageFinished(view, url)
-                                if (captured || disposed || url == null) return
-                                if (!chooserDisplayed && isGoogleAccountHost(url)) {
-                                    chooserDisplayed = true
-                                    return
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    super.onPageFinished(view, url)
+                                    if (captured || disposed || url == null) return
+                                    if (!chooserDisplayed && isGoogleAccountHost(url)) {
+                                        chooserDisplayed = true
+                                        return
+                                    }
+                                    if (chooserDisplayed && isYtmHost(url)) {
+                                        tryCaptureFromWebView(view, url, showMissingIfAbsent = false, allowRetry = true)
+                                    }
                                 }
-                                if (chooserDisplayed && isYtmHost(url)) {
-                                    tryCaptureFromWebView(view, url, showMissingIfAbsent = false, allowRetry = true)
-                                }
-                            }
 
-                            override fun onReceivedError(
-                                view: WebView?,
-                                request: WebResourceRequest?,
-                                error: WebResourceError?,
-                            ) {
-                                super.onReceivedError(view, request, error)
-                                if (request?.isForMainFrame == true && !disposed) {
-                                    manualError = loadErrorMsg
+                                override fun onReceivedError(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                    error: WebResourceError?,
+                                ) {
+                                    super.onReceivedError(view, request, error)
+                                    if (request?.isForMainFrame == true && !disposed) {
+                                        manualError = loadErrorMsg
+                                    }
                                 }
-                            }
 
-                            override fun onReceivedSslError(
-                                view: WebView?,
-                                handler: SslErrorHandler?,
-                                error: SslError?,
-                            ) {
-                                handler?.cancel()
-                                if (!disposed) {
-                                    manualError = sslErrorMsg
+                                override fun onReceivedSslError(
+                                    view: WebView?,
+                                    handler: SslErrorHandler?,
+                                    error: SslError?,
+                                ) {
+                                    handler?.cancel()
+                                    if (!disposed) {
+                                        manualError = sslErrorMsg
+                                    }
                                 }
-                            }
 
-                            override fun onRenderProcessGone(
-                                view: WebView?,
-                                detail: RenderProcessGoneDetail?,
-                            ): Boolean {
-                                webViewRef = null
-                                if (!disposed) {
-                                    manualError = loadErrorMsg
+                                override fun onRenderProcessGone(
+                                    view: WebView?,
+                                    detail: RenderProcessGoneDetail?,
+                                ): Boolean {
+                                    webViewRef = null
+                                    if (!disposed) {
+                                        manualError = loadErrorMsg
+                                    }
+                                    return true
                                 }
-                                return true
                             }
+                            loadUrl(startUrl)
+                            webViewRef = this
                         }
-                        loadUrl(if (isAccountSwitch) YTM_SWITCH_ACCOUNT_URL else YTM_LOGIN_URL)
-                        webViewRef = this
-                    }
-                },
-                onRelease = { wv ->
-                    disposed = true
-                    webViewRef = null
-                    runCatching { CookieManager.getInstance().flush() }
-                    runCatching {
-                        wv.stopLoading()
-                        wv.destroy()
-                    }
-                },
-            )
+                    },
+                    onRelease = { wv ->
+                        disposed = true
+                        webViewRef = null
+                        runCatching { CookieManager.getInstance().flush() }
+                        runCatching {
+                            wv.stopLoading()
+                            wv.destroy()
+                        }
+                    },
+                )
+            }
 
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -396,6 +432,7 @@ fun MusicLoginWebViewSheet(
                     }
                     Button(
                         onClick = { tryCaptureFromWebView(webViewRef, webViewRef?.url, showMissingIfAbsent = true) },
+                        enabled = cookiesReady,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("music_login_done_manual_button"),
                     ) {
                         Icon(Icons.Outlined.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -408,13 +445,85 @@ fun MusicLoginWebViewSheet(
     }
 }
 
+@Composable
+private fun AccountAvatarBadge(
+    avatarUrl: String?,
+    displayName: String?,
+    isSignedIn: Boolean,
+    sizeDp: Dp = 44.dp,
+    highlightBorder: Boolean = false,
+) {
+    val borderMod = if (highlightBorder) {
+        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+    } else {
+        Modifier
+    }
+    if (isSignedIn && !avatarUrl.isNullOrBlank()) {
+        MusicArtwork(
+            url = avatarUrl,
+            contentDescription = displayName ?: stringResource(R.string.music_account_avatar_cd),
+            modifier = Modifier
+                .size(sizeDp)
+                .clip(CircleShape)
+                .then(borderMod),
+            iconSize = sizeDp * 0.5f,
+        )
+    } else if (isSignedIn) {
+        val initial = displayName?.trim()?.firstOrNull()?.uppercaseChar()?.toString()
+        Box(
+            modifier = Modifier
+                .size(sizeDp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer)
+                .then(borderMod),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!initial.isNullOrBlank()) {
+                Text(
+                    text = initial,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            } else {
+                Icon(
+                    Icons.Outlined.AccountCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(sizeDp * 0.6f),
+                )
+            }
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .size(sizeDp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Outlined.AccountCircle,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(sizeDp * 0.62f),
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MusicAccountSheet(
     account: MusicAccountState,
+    savedAccounts: List<MusicSavedAccount> = emptyList(),
     onDismiss: () -> Unit,
     onOpenLogin: () -> Unit,
+    onAddAccount: () -> Unit = onOpenLogin,
+    onSwitchAccount: (String) -> Unit = {},
+    onRemoveAccount: (String) -> Unit = {},
     onSignOut: () -> Unit,
+    onSignOutAll: () -> Unit = onSignOut,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -425,10 +534,11 @@ fun MusicAccountSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 text = stringResource(R.string.music_account_title),
@@ -436,6 +546,7 @@ fun MusicAccountSheet(
                 fontWeight = FontWeight.Bold,
             )
 
+            // Active Account Hero Card
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -446,29 +557,13 @@ fun MusicAccountSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (!account.avatarUrl.isNullOrBlank()) {
-                        MusicArtwork(
-                            url = account.avatarUrl,
-                            contentDescription = account.displayName,
-                            modifier = Modifier.size(48.dp).clip(CircleShape),
-                            iconSize = 24.dp,
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Outlined.AccountCircle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(28.dp),
-                            )
-                        }
-                    }
+                    AccountAvatarBadge(
+                        avatarUrl = account.avatarUrl,
+                        displayName = account.displayName ?: account.handle,
+                        isSignedIn = account.isSignedIn,
+                        sizeDp = 50.dp,
+                        highlightBorder = account.isSignedIn,
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
@@ -485,7 +580,7 @@ fun MusicAccountSheet(
                             if (account.isSignedIn) {
                                 Icon(
                                     Icons.Outlined.CheckCircle,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.music_active_account),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -499,13 +594,112 @@ fun MusicAccountSheet(
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                }
+            }
+
+            // Multi-account saved list
+            if (savedAccounts.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.music_saved_accounts),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp, start = 2.dp),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    savedAccounts.forEach { saved ->
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (saved.isActive) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    if (!saved.isActive) {
+                                        onSwitchAccount(saved.id)
+                                        onDismiss()
+                                    }
+                                }
+                                .testTag("music_saved_account_${saved.id}"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                AccountAvatarBadge(
+                                    avatarUrl = saved.avatarUrl,
+                                    displayName = saved.displayName,
+                                    isSignedIn = true,
+                                    sizeDp = 38.dp,
+                                    highlightBorder = saved.isActive,
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = saved.displayName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (saved.isActive) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = saved.handle ?: if (saved.isActive) {
+                                            stringResource(R.string.music_active_account)
+                                        } else {
+                                            stringResource(R.string.music_account_title)
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (saved.isActive) {
+                                    Icon(
+                                        Icons.Outlined.CheckCircle,
+                                        contentDescription = stringResource(R.string.music_active_account),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onRemoveAccount(saved.id) },
+                                    modifier = Modifier.testTag("music_remove_account_${saved.id}"),
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.DeleteOutline,
+                                        contentDescription = stringResource(R.string.music_remove_account),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
 
             if (account.isSignedIn) {
                 FilledTonalButton(
+                    onClick = {
+                        onDismiss()
+                        onAddAccount()
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("music_add_account_button"),
+                ) {
+                    Icon(Icons.Outlined.PersonAddAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.music_add_account))
+                }
+                OutlinedButton(
                     onClick = {
                         onDismiss()
                         onOpenLogin()
@@ -526,6 +720,20 @@ fun MusicAccountSheet(
                     Icon(Icons.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(stringResource(R.string.music_sign_out))
+                }
+                if (savedAccounts.size > 1) {
+                    TextButton(
+                        onClick = {
+                            onSignOutAll()
+                            onDismiss()
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("music_sign_out_all_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.music_sign_out_all),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             } else {
                 Button(

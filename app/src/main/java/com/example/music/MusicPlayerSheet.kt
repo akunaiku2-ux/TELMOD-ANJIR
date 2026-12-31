@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Antarmuka pemutar musik penuh adaptasi gaya Apple Music × BitChord: sampul full-bleed memudar ke gradien gelap album, info codec inline ke Stats for Nerds, badge sumber lirik yang bisa diketuk buat buka pengaturan provider, penanda segmen SponsorBlock halus di scrubber, transport besar polos, slider volume hardware STREAM_MUSIC real-time, pembeda mode ganti akun login WebView, plus mode lirik & layar penuh.
+ * Antarmuka pemutar musik penuh adaptasi gaya Apple Music × BitChord: sampul full-bleed memudar ke gradien gelap album, info codec inline ke Stats for Nerds, badge sumber lirik yang bisa diketuk buat buka pengaturan provider, penanda segmen SponsorBlock halus di scrubber, transport besar polos, slider volume hardware STREAM_MUSIC real-time, sheet multi-akun & tambah akun Google, dialog tambah ke playlist akun/lokal, plus mode lirik & layar penuh.
  */
 
 import android.content.BroadcastReceiver
@@ -64,6 +64,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeMute
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.rounded.Add
@@ -99,6 +100,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -283,17 +285,23 @@ fun NowPlayingSheet(
             onCapturedSession = vm::onWebViewSessionCaptured,
             authManager = vm.authManager,
             isAccountSwitch = state.loginForAccountSwitch,
+            isAddAccount = state.loginForAddAccount,
         )
     }
 
     if (state.showAccountSheet) {
         MusicAccountSheet(
             account = state.account,
+            savedAccounts = state.savedAccounts,
             onDismiss = vm::closeAccountSheet,
             onOpenLogin = {
                 if (state.account.isSignedIn) vm.openAccountSwitchSheet() else vm.openLoginSheet()
             },
+            onAddAccount = vm::openAddAccountLogin,
+            onSwitchAccount = vm::switchAccount,
+            onRemoveAccount = vm::removeAccount,
             onSignOut = vm::signOutYouTubeMusic,
+            onSignOutAll = vm::signOutAllAccounts,
         )
     }
 
@@ -739,6 +747,8 @@ fun NowPlayingSheet(
         AddToPlaylistDialog(
             tracks = listOf(track),
             playlists = state.library.playlists,
+            accountPlaylists = state.library.syncedAccountPlaylists,
+            isSignedIn = state.account.isSignedIn,
             onDismiss = { showAddPlaylistDialog = false },
             onAdd = { pid ->
                 vm.addTrackToPlaylist(pid, track)
@@ -1339,36 +1349,44 @@ private fun AppleMusicScrubber(
     val shownMs = if (isDragging && durationMs > 0L) (dragFraction * durationMs).toLong() else positionMs
     val remainingMs = (durationMs - shownMs).coerceAtLeast(0L)
 
+    val currentDurationMs by rememberUpdatedState(durationMs)
+    val currentOnSeekTo by rememberUpdatedState(onSeekTo)
+
     Column(modifier = Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(26.dp)
-                .pointerInput(durationMs) {
+                .pointerInput(Unit) {
                     detectTapGestures { offset ->
-                        if (durationMs > 0L && size.width > 0) {
+                        val dur = currentDurationMs
+                        if (dur > 0L && size.width > 0) {
                             val f = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                            onSeekTo((f * durationMs).toLong())
+                            currentOnSeekTo((f * dur).toLong())
                         }
                     }
                 }
-                .pointerInput(durationMs) {
+                .pointerInput(Unit) {
                     detectHorizontalDragGestures(
                         onDragStart = { offset ->
-                            if (durationMs > 0L && size.width > 0) {
+                            val dur = currentDurationMs
+                            if (dur > 0L && size.width > 0) {
                                 isDragging = true
                                 dragFraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
                             }
                         },
                         onDragEnd = {
-                            if (isDragging && durationMs > 0L) {
-                                onSeekTo((dragFraction * durationMs).toLong())
+                            val dur = currentDurationMs
+                            if (isDragging && dur > 0L) {
+                                currentOnSeekTo((dragFraction * dur).toLong())
                             }
                             isDragging = false
                         },
                         onDragCancel = { isDragging = false },
                         onHorizontalDrag = { change, _ ->
-                            if (durationMs > 0L && size.width > 0) {
+                            val dur = currentDurationMs
+                            if (dur > 0L && size.width > 0) {
+                                change.consume()
                                 dragFraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
                             }
                         },
@@ -1643,6 +1661,8 @@ private fun shareMusicTrack(context: Context, track: MusicTrack) {
 fun AddToPlaylistDialog(
     tracks: List<MusicTrack>,
     playlists: List<MusicPlaylist>,
+    accountPlaylists: List<MusicBrowseItem> = emptyList(),
+    isSignedIn: Boolean = false,
     onDismiss: () -> Unit,
     onAdd: (String) -> Unit,
     onCreateAndAdd: (String) -> Unit,
@@ -1729,40 +1749,114 @@ fun AddToPlaylistDialog(
                         )
                     }
                 }
-                if (playlists.isNotEmpty()) {
+                if (isSignedIn) {
+                    Text(
+                        text = stringResource(R.string.music_playlist_create_account_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = subColor,
+                    )
+                }
+                if (accountPlaylists.isNotEmpty() || playlists.isNotEmpty()) {
                     LazyColumn(
-                        modifier = Modifier.heightIn(max = 260.dp),
+                        modifier = Modifier.heightIn(max = 280.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        items(playlists, key = { it.id }) { pl ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 52.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(rowColor)
-                                    .clickable { onAdd(pl.id) }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp)
-                                    .testTag("music_add_playlist_row_${pl.id}"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = pl.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = fgColor,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.music_tracks_count, pl.tracks.size),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = subColor,
-                                    )
+                        if (accountPlaylists.isNotEmpty()) {
+                            item(key = "hdr_account_pl") {
+                                Text(
+                                    text = stringResource(R.string.music_account_playlists),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = subColor,
+                                    modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+                                )
+                            }
+                            items(accountPlaylists, key = { "acct_${it.id}" }) { pl ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 52.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(rowColor)
+                                        .clickable { onAdd(pl.id) }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                                        .testTag("music_add_account_playlist_row_${pl.id}"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.CloudQueue,
+                                            contentDescription = null,
+                                            tint = btnColor,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = pl.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = fgColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = pl.subtitle.ifBlank { stringResource(R.string.music_playlist_account_badge) },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = subColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    Icon(Icons.Rounded.Add, contentDescription = null, tint = btnColor, modifier = Modifier.size(20.dp))
                                 }
-                                Icon(Icons.Rounded.Add, contentDescription = null, tint = btnColor, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                        if (playlists.isNotEmpty()) {
+                            item(key = "hdr_local_pl") {
+                                Text(
+                                    text = stringResource(R.string.music_local_playlists),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = subColor,
+                                    modifier = Modifier.padding(top = if (accountPlaylists.isNotEmpty()) 8.dp else 4.dp, bottom = 2.dp),
+                                )
+                            }
+                            items(playlists, key = { it.id }) { pl ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 52.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(rowColor)
+                                        .clickable { onAdd(pl.id) }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                                        .testTag("music_add_playlist_row_${pl.id}"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = pl.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = fgColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.music_tracks_count, pl.tracks.size),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = subColor,
+                                        )
+                                    }
+                                    Icon(Icons.Rounded.Add, contentDescription = null, tint = btnColor, modifier = Modifier.size(20.dp))
+                                }
                             }
                         }
                     }

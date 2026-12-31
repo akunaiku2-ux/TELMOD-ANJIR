@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Komponen sheet & kartu pendukung tab Musik: MusicDetailBottomSheet ber-tema warna cover tanpa batas tinggi 420dp (lengkap deskripsi, batch tambah playlist, antrean play-all-next, serta reorder/hapus untuk playlist lokal), MusicStatsSheet recap pemutaran, HeroFeaturedCard 3-warna, shimmer loading, dan baris item ber-menu.
+ * Komponen sheet & kartu pendukung tab Musik: MusicDetailBottomSheet ber-tema warna cover (lengkap deskripsi, batch tambah playlist, antrean play-all-next, rename/hapus untuk playlist akun YouTube Music maupun reorder/hapus untuk playlist lokal), MusicStatsSheet recap pemutaran, HeroFeaturedCard 3-warna, shimmer loading, dan baris item ber-menu.
  */
 
 import androidx.compose.animation.core.LinearEasing
@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -485,6 +486,9 @@ internal fun MusicDetailBottomSheet(
     onItemClick: ((MusicBrowseItem) -> Unit)? = null,
     onRemoveFromLocalPlaylist: ((playlistId: String, videoId: String) -> Unit)? = null,
     onMoveLocalTrack: ((playlistId: String, from: Int, to: Int) -> Unit)? = null,
+    onRenameAccountPlaylist: ((playlistId: String, currentTitle: String) -> Unit)? = null,
+    onDeleteAccountPlaylist: ((playlistId: String) -> Unit)? = null,
+    onRemoveFromAccountPlaylist: ((playlistId: String, videoId: String, setVideoId: String?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val thumbUrl = detail.thumbnailUrl ?: detail.tracks.firstOrNull()?.thumbnailUrl
@@ -700,6 +704,60 @@ internal fun MusicDetailBottomSheet(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(R.string.music_detail_add_all_playlist), color = Color.White.copy(alpha = 0.88f))
                     }
+                    if (detail.isOwnedAccountPlaylist && onRenameAccountPlaylist != null) {
+                        TextButton(
+                            onClick = { onRenameAccountPlaylist(detail.browseId, detail.title) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("music_detail_rename_account_playlist"),
+                        ) {
+                            Icon(Icons.Outlined.Edit, contentDescription = null, tint = Color.White.copy(alpha = 0.88f), modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.music_action_rename), color = Color.White.copy(alpha = 0.88f))
+                        }
+                    }
+                    if (detail.isOwnedAccountPlaylist && onDeleteAccountPlaylist != null) {
+                        TextButton(
+                            onClick = { onDeleteAccountPlaylist(detail.browseId) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("music_detail_delete_account_playlist"),
+                        ) {
+                            Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = Color(0xFFFFB4AB), modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.action_delete), color = Color(0xFFFFB4AB))
+                        }
+                    }
+                }
+            } else if (detail.isOwnedAccountPlaylist) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (onRenameAccountPlaylist != null) {
+                        TextButton(
+                            onClick = { onRenameAccountPlaylist(detail.browseId, detail.title) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("music_detail_rename_account_playlist"),
+                        ) {
+                            Icon(Icons.Outlined.Edit, contentDescription = null, tint = Color.White.copy(alpha = 0.88f), modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.music_action_rename), color = Color.White.copy(alpha = 0.88f))
+                        }
+                    }
+                    if (onDeleteAccountPlaylist != null) {
+                        TextButton(
+                            onClick = { onDeleteAccountPlaylist(detail.browseId) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("music_detail_delete_account_playlist"),
+                        ) {
+                            Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = Color(0xFFFFB4AB), modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.action_delete), color = Color(0xFFFFB4AB))
+                        }
+                    }
                 }
             }
 
@@ -770,6 +828,21 @@ internal fun MusicDetailBottomSheet(
                                                 )
                                             }
                                         }
+                                    }
+                                }
+                            } else if (detail.isOwnedAccountPlaylist && onRemoveFromAccountPlaylist != null) {
+                                {
+                                    IconButton(
+                                        onClick = {
+                                            onRemoveFromAccountPlaylist(detail.browseId, track.videoId, track.setVideoId)
+                                        },
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.DeleteOutline,
+                                            contentDescription = stringResource(R.string.music_action_remove),
+                                            tint = Color.White.copy(alpha = 0.72f),
+                                            modifier = Modifier.size(18.dp),
+                                        )
                                     }
                                 }
                             } else {

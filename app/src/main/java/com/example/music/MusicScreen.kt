@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Layar tab Musik ala Aeri × BitChord: header bersih dengan tombol pengaturan rinci YTM di kanan atas, tab atas Beranda/Jelajah/Cari/Koleksi berikon Vaultline + label aktif, pull-to-refresh + shimmer loading, pagination otomatis, riwayat pencarian lokal, sinkronisasi akun, manajemen playlist, recap statistik, dan pemindai audio lokal MediaStore.
+ * Layar tab Musik ala Aeri × BitChord: header bersih dengan tombol pengaturan YTM dan avatar akun Google multi-akun di kanan atas (tanpa tumpang tindih dengan Alat), tab atas Beranda/Jelajah/Cari/Koleksi berikon Vaultline + label aktif, pull-to-refresh di feed & Koleksi buat sinkronisasi akun, manajemen playlist akun/lokal, recap statistik, dan pemindai audio lokal MediaStore.
  */
 
 import android.Manifest
@@ -15,6 +15,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +49,6 @@ import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.UploadFile
@@ -113,7 +113,7 @@ fun MusicScreen(
 
     var playlistBatchTarget by remember { mutableStateOf<List<MusicTrack>?>(null) }
     var showNewPlaylistDialog by remember { mutableStateOf(false) }
-    var renameTarget by remember { mutableStateOf<MusicPlaylist?>(null) }
+    var renameTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var localCollectionView by remember { mutableStateOf<Pair<String, List<MusicTrack>>?>(null) }
     var openLocalPlaylistId by remember { mutableStateOf<String?>(null) }
     var pendingExport by remember { mutableStateOf<Pair<MusicPlaylist, String>?>(null) }
@@ -196,7 +196,7 @@ fun MusicScreen(
                 .fillMaxSize()
                 .widthIn(max = 1000.dp),
         ) {
-            // Clean Header: Title + YTM Client Settings Button + Search/Refresh
+            // Clean Header: Title + YTM Client Settings Button + Google Account Avatar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -226,24 +226,63 @@ fun MusicScreen(
                 }
                 IconButton(
                     onClick = {
-                        when (state.activeSubTab) {
-                            MusicSubTab.HOME -> vm.loadHome(state.selectedMoodParams)
-                            MusicSubTab.EXPLORE -> vm.loadExplore()
-                            else -> vm.selectSubTab(MusicSubTab.SEARCH)
+                        if (state.account.isSignedIn || state.savedAccounts.isNotEmpty()) {
+                            vm.openAccountSheet()
+                        } else {
+                            vm.openLoginSheet()
                         }
                     },
-                    modifier = Modifier.testTag("music_refresh_button"),
+                    modifier = Modifier.testTag("music_account_button"),
                 ) {
-                    Icon(
-                        imageVector = if (state.activeSubTab == MusicSubTab.SEARCH) {
-                            VaultIcons.MusicSearch
-                        } else {
-                            VaultIcons.Refresh
-                        },
-                        contentDescription = stringResource(R.string.action_refresh),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(22.dp),
-                    )
+                    if (state.account.isSignedIn && !state.account.avatarUrl.isNullOrBlank()) {
+                        MusicArtwork(
+                            url = state.account.avatarUrl,
+                            contentDescription = state.account.displayName
+                                ?: stringResource(R.string.music_account_avatar_cd),
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape),
+                            iconSize = 18.dp,
+                        )
+                    } else if (state.account.isSignedIn) {
+                        val initial = (state.account.displayName ?: state.account.handle)
+                            ?.trim()
+                            ?.firstOrNull()
+                            ?.uppercaseChar()
+                            ?.toString()
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (!initial.isNullOrBlank()) {
+                                Text(
+                                    text = initial,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.AccountCircle,
+                                    contentDescription = stringResource(R.string.music_account_avatar_cd),
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.AccountCircle,
+                            contentDescription = stringResource(R.string.music_account_avatar_cd),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
                 }
             }
 
@@ -378,7 +417,7 @@ fun MusicScreen(
                     onSyncAccount = { vm.syncAccountLibrary(silent = false) },
                     onOpenCollection = { title, tracks -> localCollectionView = title to tracks },
                     onOpenLocalPlaylist = { pl -> openLocalPlaylistId = pl.id },
-                    onRenamePlaylist = { renameTarget = it },
+                    onRenamePlaylist = { pl -> renameTarget = pl.id to pl.name },
                     onExportPlaylist = { pl, fmt ->
                         pendingExport = pl to fmt
                         val safeName = pl.name.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "playlist" }
@@ -433,6 +472,9 @@ fun MusicScreen(
             onAddPlaylist = { playlistBatchTarget = listOf(it) },
             onDownloadOffline = vm::downloadTrackOffline,
             onItemClick = vm::openBrowseItem,
+            onRenameAccountPlaylist = { pid, currentTitle -> renameTarget = pid to currentTitle },
+            onDeleteAccountPlaylist = { pid -> vm.deletePlaylist(pid) },
+            onRemoveFromAccountPlaylist = { pid, vid, setVid -> vm.removeTrackFromPlaylist(pid, vid, setVid) },
         )
     }
 
@@ -479,7 +521,7 @@ fun MusicScreen(
                 onAddQueue = vm::addToQueue,
                 onAddPlaylist = { playlistBatchTarget = listOf(it) },
                 onDownloadOffline = vm::downloadTrackOffline,
-                onRemoveFromLocalPlaylist = vm::removeTrackFromPlaylist,
+                onRemoveFromLocalPlaylist = { pid, vid -> vm.removeTrackFromPlaylist(pid, vid) },
                 onMoveLocalTrack = vm::moveTrackInPlaylist,
             )
         }
@@ -545,13 +587,22 @@ fun MusicScreen(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.music_new_playlist)) },
             text = {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    placeholder = { Text(stringResource(R.string.music_playlist_name_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        placeholder = { Text(stringResource(R.string.music_playlist_name_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (state.account.isSignedIn) {
+                        Text(
+                            text = stringResource(R.string.music_playlist_create_account_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             },
             confirmButton = {
                 Button(
@@ -573,8 +624,8 @@ fun MusicScreen(
         )
     }
 
-    renameTarget?.let { target ->
-        var newName by remember(target.id) { mutableStateOf(target.name) }
+    renameTarget?.let { (targetId, targetName) ->
+        var newName by remember(targetId) { mutableStateOf(targetName) }
         AlertDialog(
             onDismissRequest = { renameTarget = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -596,7 +647,7 @@ fun MusicScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        vm.renamePlaylist(target.id, newName)
+                        vm.renamePlaylist(targetId, newName)
                         renameTarget = null
                     },
                     enabled = newName.isNotBlank(),
@@ -617,6 +668,8 @@ fun MusicScreen(
         AddToPlaylistDialog(
             tracks = targets,
             playlists = state.library.playlists,
+            accountPlaylists = state.library.syncedAccountPlaylists,
+            isSignedIn = state.account.isSignedIn,
             onDismiss = { playlistBatchTarget = null },
             onAdd = { pid ->
                 vm.addTracksToPlaylist(pid, targets)
@@ -1067,6 +1120,7 @@ private fun SearchTabContent(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LibraryTabContent(
     state: MusicUiState,
@@ -1097,6 +1151,11 @@ private fun LibraryTabContent(
     val offlineLabel = stringResource(R.string.music_offline_tracks)
     val totalPlays = remember(lib.playCounts) { lib.playCounts.values.sum() }
 
+    PullToRefreshBox(
+        isRefreshing = state.isSyncingAccount,
+        onRefresh = onSyncAccount,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
@@ -1544,6 +1603,7 @@ private fun LibraryTabContent(
             }
         }
         item { Spacer(modifier = Modifier.height(80.dp)) }
+    }
     }
 }
 

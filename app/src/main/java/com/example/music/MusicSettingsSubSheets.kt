@@ -81,7 +81,6 @@ import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material.icons.outlined.Vibration
@@ -574,12 +573,12 @@ internal fun AppearanceSettingsPage(
         }
         VaultlineSegmentedItem(index = 3, count = 7) {
             SettingsSwitchContent(
-                icon = Icons.Outlined.Translate,
-                title = stringResource(R.string.music_settings_lyrics_translation),
-                subtitle = stringResource(R.string.music_settings_lyrics_translation_desc),
-                checked = lib.showLyricsTranslation,
-                onCheckedChange = { vm.toggleShowLyricsTranslation() },
-                testTag = "music_switch_lyrics_translation",
+                icon = Icons.Outlined.GraphicEq,
+                title = stringResource(R.string.music_settings_lyrics_karaoke),
+                subtitle = stringResource(R.string.music_settings_lyrics_karaoke_desc),
+                checked = lib.karaokeLyricsEnabled,
+                onCheckedChange = { vm.toggleKaraokeLyrics() },
+                testTag = "music_switch_lyrics_karaoke",
             )
         }
         VaultlineSegmentedItem(index = 4, count = 7) {

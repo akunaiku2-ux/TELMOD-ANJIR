@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Hub pengaturan utama YTM Client bergaya BitChord di atas komponen Vaultline M3 Expressive: scroll antijegag-jedug karena nested gesture ModalBottomSheet dimatiin biar nggak rebutan sama verticalScroll, pencarian real-time di-memoize biar nggak rebuild tiap tick lagu, navigasi kategori ber-BackHandler tanpa SizeTransform yang bikin lompat-lompat, serta penguncian locale agar sheet selalu sinkron bahasa aplikasi.
+ * Hub pengaturan utama YTM Client bergaya BitChord di atas komponen Vaultline M3 Expressive: dibungkus Dialog penuh ber-scrim dengan tumpukan pageBackStack biar gestur swipe back kiri/kanan balik mulus ke sub-menu sebelumnya, ScrollState per halaman di-hoist di luar AnimatedContent biar posisi scroll ROOT nggak reset pas balik dari sub-menu, plus pencarian real-time yang di-memoize.
  */
 
 import androidx.activity.compose.BackHandler
@@ -20,12 +20,12 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,14 +59,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -72,6 +73,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -85,6 +87,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.VaultlineSegmentedColumn
@@ -118,65 +122,56 @@ fun MusicSettingsSheet(
     onOpenAudioFx: () -> Unit,
 ) {
     var activePage by remember { mutableStateOf(MusicSettingsPage.ROOT) }
+    val pageBackStack = remember { mutableStateListOf<MusicSettingsPage>() }
+    var navigatingForward by remember { mutableStateOf(true) }
     var searchQuery by remember { mutableStateOf("") }
     var showWifiQualityDialog by remember { mutableStateOf(false) }
     var showCellularQualityDialog by remember { mutableStateOf(false) }
 
+    fun navigateToPage(dest: MusicSettingsPage) {
+        if (dest == activePage) return
+        pageBackStack.add(activePage)
+        navigatingForward = true
+        activePage = dest
+    }
+
+    fun popOrDismiss() {
+        when {
+            showWifiQualityDialog -> showWifiQualityDialog = false
+            showCellularQualityDialog -> showCellularQualityDialog = false
+            pageBackStack.isNotEmpty() -> {
+                navigatingForward = false
+                activePage = pageBackStack.removeAt(pageBackStack.lastIndex)
+            }
+            activePage != MusicSettingsPage.ROOT -> {
+                navigatingForward = false
+                activePage = MusicSettingsPage.ROOT
+            }
+            else -> onDismiss()
+        }
+    }
+
     val hostContext = LocalContext.current
     val hostConfig = LocalConfiguration.current
     val hostResources = LocalResources.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val dismissThresholdPx = with(LocalDensity.current) { 56.dp.toPx() }
     var handleDragPx by remember { mutableFloatStateOf(0f) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        sheetMaxWidth = 600.dp,
-        sheetGesturesEnabled = false,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-        containerColor = MaterialTheme.colorScheme.background,
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onDismiss)
-                    .pointerInput(dismissThresholdPx) {
-                        detectVerticalDragGestures(
-                            onDragStart = { handleDragPx = 0f },
-                            onDragCancel = { handleDragPx = 0f },
-                            onDragEnd = { handleDragPx = 0f },
-                            onVerticalDrag = { _, dragAmount ->
-                                if (dragAmount > 0f) {
-                                    handleDragPx += dragAmount
-                                    if (handleDragPx >= dismissThresholdPx) {
-                                        handleDragPx = 0f
-                                        onDismiss()
-                                    }
-                                }
-                            },
-                        )
-                    }
-                    .padding(top = 12.dp, bottom = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 36.dp, height = 4.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                )
-            }
-        },
+    Dialog(
+        onDismissRequest = ::popOrDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+        ),
     ) {
         CompositionLocalProvider(
             LocalContext provides hostContext,
             LocalConfiguration provides hostConfig,
             LocalResources provides hostResources,
         ) {
-            BackHandler(enabled = activePage != MusicSettingsPage.ROOT) {
-                activePage = MusicSettingsPage.ROOT
-            }
+            BackHandler(enabled = true) { popOrDismiss() }
 
             val qualityLowLabel = stringResource(R.string.music_settings_quality_low)
             val qualityMedLabel = stringResource(R.string.music_settings_quality_medium)
@@ -188,6 +183,69 @@ fun MusicSettingsSheet(
                     PickerChoice(StreamingQuality.HIGH, qualityHighLabel, testTag = "music_quality_high"),
                 )
             }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.56f))
+                    .statusBarsPadding()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss,
+                    ),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    color = MaterialTheme.colorScheme.background,
+                    tonalElevation = 2.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 600.dp)
+                        .fillMaxHeight(0.94f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        ),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .navigationBarsPadding()
+                            .imePadding(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onDismiss)
+                                .pointerInput(dismissThresholdPx) {
+                                    detectVerticalDragGestures(
+                                        onDragStart = { handleDragPx = 0f },
+                                        onDragCancel = { handleDragPx = 0f },
+                                        onDragEnd = { handleDragPx = 0f },
+                                        onVerticalDrag = { _, dragAmount ->
+                                            if (dragAmount > 0f) {
+                                                handleDragPx += dragAmount
+                                                if (handleDragPx >= dismissThresholdPx) {
+                                                    handleDragPx = 0f
+                                                    onDismiss()
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
+                                .padding(top = 12.dp, bottom = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 36.dp, height = 4.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                            )
+                        }
 
             val audioQualityLabel = hostResources.getString(R.string.music_settings_sec_audio_quality)
             val playbackLabel = hostResources.getString(R.string.music_settings_cat_playback)
@@ -373,7 +431,7 @@ fun MusicSettingsSheet(
                         MusicSettingsPage.APPEARANCE,
                     ),
                     SettingsSearchEntry(
-                        hostResources.getString(R.string.music_settings_lyrics_translation),
+                        hostResources.getString(R.string.music_settings_lyrics_karaoke),
                         appearanceLabel,
                         Icons.Outlined.Palette,
                         MusicSettingsPage.APPEARANCE,
@@ -545,25 +603,16 @@ fun MusicSettingsSheet(
                 MusicSettingsPage.BACKUP -> backupLabel
             }
 
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.92f)
-                    .navigationBarsPadding()
-                    .imePadding(),
+                    .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                IconButton(
+                    onClick = ::popOrDismiss,
+                    modifier = Modifier.testTag("music_settings_back_button"),
                 ) {
-                    IconButton(
-                        onClick = {
-                            if (activePage != MusicSettingsPage.ROOT) activePage = MusicSettingsPage.ROOT else onDismiss()
-                        },
-                        modifier = Modifier.testTag("music_settings_back_button"),
-                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                             contentDescription = stringResource(R.string.music_settings_back),
@@ -588,18 +637,34 @@ fun MusicSettingsSheet(
                     }
                 }
 
+                val rootScrollState = rememberScrollState()
+                val playbackScrollState = rememberScrollState()
+                val appearanceScrollState = rememberScrollState()
+                val lockScreenScrollState = rememberScrollState()
+                val contentScrollState = rememberScrollState()
+                val localScrollState = rememberScrollState()
+                val networkScrollState = rememberScrollState()
+                val backupScrollState = rememberScrollState()
+                val pageScrollStates = mapOf(
+                    MusicSettingsPage.ROOT to rootScrollState,
+                    MusicSettingsPage.PLAYBACK to playbackScrollState,
+                    MusicSettingsPage.APPEARANCE to appearanceScrollState,
+                    MusicSettingsPage.LOCK_SCREEN to lockScreenScrollState,
+                    MusicSettingsPage.CONTENT to contentScrollState,
+                    MusicSettingsPage.LOCAL to localScrollState,
+                    MusicSettingsPage.NETWORK to networkScrollState,
+                    MusicSettingsPage.BACKUP to backupScrollState,
+                )
+
                 AnimatedContent(
                     targetState = activePage,
                     transitionSpec = {
                         val spec = if (state.library.reduceAnimation) {
                             fadeIn(animationSpec = tween(0)) togetherWith fadeOut(animationSpec = tween(0))
+                        } else if (navigatingForward) {
+                            (slideInHorizontally { it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut())
                         } else {
-                            val forward = targetState != MusicSettingsPage.ROOT
-                            if (forward) {
-                                (slideInHorizontally { it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut())
-                            } else {
-                                (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { it / 4 } + fadeOut())
-                            }
+                            (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { it / 4 } + fadeOut())
                         }
                         spec using null
                     },
@@ -609,7 +674,7 @@ fun MusicSettingsSheet(
                         .weight(1f)
                         .clipToBounds(),
                 ) { page ->
-                    val pageScrollState = rememberScrollState()
+                    val pageScrollState = pageScrollStates.getValue(page)
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -703,9 +768,11 @@ fun MusicSettingsSheet(
                                                                 onOpenAudioFx()
                                                             } else if (entry.targetPage == MusicSettingsPage.ROOT) {
                                                                 searchQuery = ""
+                                                                pageBackStack.clear()
+                                                                navigatingForward = false
                                                                 activePage = MusicSettingsPage.ROOT
                                                             } else if (entry.targetPage != null) {
-                                                                activePage = entry.targetPage
+                                                                navigateToPage(entry.targetPage)
                                                             }
                                                         },
                                                     )
@@ -773,7 +840,7 @@ fun MusicSettingsSheet(
                                                     icon = icon,
                                                     title = stringResource(labels.first),
                                                     subtitle = stringResource(labels.second),
-                                                    onClick = { activePage = dest },
+                                                    onClick = { navigateToPage(dest) },
                                                     testTag = "music_settings_cat_${dest.name.lowercase()}",
                                                 )
                                             }
@@ -854,6 +921,8 @@ fun MusicSettingsSheet(
                     onDismiss = { showCellularQualityDialog = false },
                 )
             }
+        }
+        }
         }
     }
 }

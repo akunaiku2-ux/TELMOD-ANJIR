@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * ViewModel pusat klien Musik Vaultline 100% native Kotlin adaptasi Aeri × BitChord: nyambungin InnerTubeClient, auto-cache stream aktif buat unduhan offline lebih gesit, bersihin player lama biar durasi nggak nyasar pas loading, pemulihan otomatis tombol Play, deteksi sesi kedaluwarsa, LyricsClient (ELRC/TTML), ExoPlayer chunked Range/crossfade/gapless, dan pemindai audio lokal MediaStore.
+ * ViewModel pusat klien Musik Vaultline 100% native Kotlin adaptasi Aeri × BitChord: nyambungin InnerTubeClient, manajemen multi-akun (tambah/switch/hapus/keluar semua), sinkronisasi dua arah playlist & lagu disukai langsung ke akun YouTube Music, auto-cache stream aktif buat unduhan offline, pemulihan otomatis tombol Play, LyricsClient (ELRC/TTML karaoke), ExoPlayer chunked Range/crossfade/gapless, dan pemindai audio lokal MediaStore.
  */
 
 import android.Manifest
@@ -27,6 +27,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -113,6 +114,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     private var userManuallyPaused = false
+    private var lastRequestedSeekMs: Long? = null
     private val connectivityManager = app.getSystemService(ConnectivityManager::class.java)
     private val audioManager = app.getSystemService(AudioManager::class.java)
     private var networkCallbackRegistered = false
@@ -208,7 +210,9 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     val failed = failedClientsByTrack.getOrPut(cur.videoId) { linkedSetOf() }
                     activeStreamSource?.takeIf { it.isNotBlank() }?.let { failed.add(it) }
                     if (failed.size < 16) {
-                        val resumeAt = engine.currentPositionMs().takeIf { it > 0L } ?: _state.value.positionMs
+                        val resumeAt = engine.currentPositionMs().takeIf { it > 0L }
+                            ?: lastRequestedSeekMs
+                            ?: _state.value.positionMs
                         playTrackInternal(
                             track = cur,
                             fetchRadioIfNeeded = false,
@@ -312,7 +316,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             if (loadedLib.autoLoadLocalAudio && hasLocalAudioPermission()) {
                 scanLocalDeviceAudio()
             }
-            val session = authManager.loadSession()
+            val accountStore = authManager.loadAccountStore()
+            val session = accountStore.activeSession
             if (session != null) {
                 innerTube.authSession = session
                 innerTube.syncVisitorData(session.visitorData)
@@ -325,9 +330,12 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                             handle = session.accountHandle,
                             avatarUrl = session.avatarUrl,
                         ),
+                        savedAccounts = accountStore.toSavedSummaries(),
+                        activeAccountId = session.resolvedId(),
                     )
                 }
                 refreshAccountProfile()
+                syncAccountLibrary(silent = true, force = true)
             } else {
                 // Non-blocking cold-start browseVisitorData bootstrap (Aeri × BitChord pattern)
                 launch { innerTube.ensureVisitorData() }
@@ -347,16 +355,33 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         when (val res = runCatching { innerTube.fetchAccountInfoResult() }.getOrElse { AccountMenuResult.NetworkUnavailable() }) {
             is AccountMenuResult.Valid -> {
                 val profile = res.account
-                _state.update { it.copy(account = profile) }
-                val current = innerTube.authSession ?: return
-                val updated = current.copy(
+                val current = innerTube.authSession
+                if (current == null) {
+                    _state.update { it.copy(account = profile) }
+                    return
+                }
+                val oldId = current.resolvedId()
+                val updatedRaw = current.copy(
                     accountName = profile.displayName ?: current.accountName,
                     accountHandle = profile.handle ?: current.accountHandle,
                     avatarUrl = profile.avatarUrl ?: current.avatarUrl,
                     visitorData = innerTube.visitorData ?: current.visitorData,
                 )
+                val updatedId = updatedRaw.canonicalIdentityKey() ?: oldId
+                val updated = updatedRaw.copy(id = updatedId)
                 innerTube.authSession = updated
-                authManager.saveSession(updated)
+                val (_, nextStore) = authManager.upsertSession(
+                    session = updated,
+                    setActive = true,
+                    replaceAccountId = oldId,
+                )
+                _state.update {
+                    it.copy(
+                        account = profile,
+                        savedAccounts = nextStore.toSavedSummaries(),
+                        activeAccountId = nextStore.activeAccountId,
+                    )
+                }
             }
             AccountMenuResult.SessionExpired -> {
                 val capturedRecently = lastSessionCapturedAtMs > 0L &&
@@ -366,17 +391,47 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     return
                 }
                 lastSessionCapturedAtMs = 0L
-                innerTube.authSession = null
-                webViewBridge.clearSessionState()
-                authManager.clearSession()
+                val expiredId = innerTube.authSession?.resolvedId()
+                val nextStore = if (expiredId != null) {
+                    authManager.removeAccount(expiredId)
+                } else {
+                    authManager.clearSession()
+                    MusicAccountStoreState()
+                }
+                val fallback = nextStore.activeSession
+                innerTube.authSession = fallback
+                innerTube.syncVisitorData(fallback?.visitorData)
                 failedClientsByTrack.clear()
                 activeStreamSource = null
                 lastResolvedStream = null
+                updateLibrary { lib ->
+                    lib.copy(
+                        likedTracks = lib.likedTracks.filter { it.localUri != null },
+                        syncedAccountPlaylists = emptyList(),
+                        syncedAlbums = emptyList(),
+                        syncedArtists = emptyList(),
+                        syncedHistory = emptyList(),
+                    )
+                }
                 _state.update {
                     it.copy(
-                        account = MusicAccountState(),
+                        account = if (fallback != null) {
+                            MusicAccountState(
+                                isSignedIn = true,
+                                displayName = fallback.accountName,
+                                handle = fallback.accountHandle,
+                                avatarUrl = fallback.avatarUrl,
+                            )
+                        } else {
+                            MusicAccountState()
+                        },
+                        savedAccounts = nextStore.toSavedSummaries(),
+                        activeAccountId = nextStore.activeAccountId,
                         snackMessage = app.getString(R.string.music_session_expired),
                     )
+                }
+                if (fallback != null) {
+                    syncAccountLibrary(silent = true, force = true)
                 }
             }
             is AccountMenuResult.NetworkUnavailable -> {
@@ -387,18 +442,45 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun openLoginSheet() {
         _state.update {
-            it.copy(showLoginSheet = true, loginForAccountSwitch = false, showAccountSheet = false)
+            it.copy(
+                showLoginSheet = true,
+                loginForAccountSwitch = false,
+                loginForAddAccount = false,
+                showAccountSheet = false,
+            )
         }
     }
 
     fun openAccountSwitchSheet() {
         _state.update {
-            it.copy(showLoginSheet = true, loginForAccountSwitch = true, showAccountSheet = false)
+            it.copy(
+                showLoginSheet = true,
+                loginForAccountSwitch = true,
+                loginForAddAccount = false,
+                showAccountSheet = false,
+            )
+        }
+    }
+
+    fun openAddAccountLogin() {
+        _state.update {
+            it.copy(
+                showLoginSheet = true,
+                loginForAccountSwitch = false,
+                loginForAddAccount = true,
+                showAccountSheet = false,
+            )
         }
     }
 
     fun closeLoginSheet() {
-        _state.update { it.copy(showLoginSheet = false, loginForAccountSwitch = false) }
+        _state.update {
+            it.copy(
+                showLoginSheet = false,
+                loginForAccountSwitch = false,
+                loginForAddAccount = false,
+            )
+        }
     }
 
     fun openAccountSheet() {
@@ -419,23 +501,45 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun onWebViewSessionCaptured(session: MusicAuthSession) {
         viewModelScope.launch {
+            val wasAddFlow = _state.value.loginForAddAccount
+            val prevActiveId = innerTube.authSession?.resolvedId()
             lastSessionCapturedAtMs = System.currentTimeMillis()
-            innerTube.authSession = session
-            innerTube.syncVisitorData(session.visitorData)
-            val saved = authManager.saveSession(session)
+            val (saved, nextStore) = authManager.upsertSession(
+                session = session,
+                setActive = true,
+                replaceAccountId = if (wasAddFlow) null else prevActiveId,
+            )
+            val activeSession = nextStore.activeSession ?: session
+            innerTube.authSession = activeSession
+            innerTube.syncVisitorData(activeSession.visitorData)
             failedClientsByTrack.clear()
             activeStreamSource = null
             lastResolvedStream = null
+            val switchedAccount = wasAddFlow || (prevActiveId != null && prevActiveId != activeSession.resolvedId())
+            if (switchedAccount) {
+                updateLibrary { lib ->
+                    lib.copy(
+                        likedTracks = lib.likedTracks.filter { it.localUri != null },
+                        syncedAccountPlaylists = emptyList(),
+                        syncedAlbums = emptyList(),
+                        syncedArtists = emptyList(),
+                        syncedHistory = emptyList(),
+                    )
+                }
+            }
             _state.update {
                 it.copy(
                     showLoginSheet = false,
                     loginForAccountSwitch = false,
+                    loginForAddAccount = false,
                     account = MusicAccountState(
                         isSignedIn = true,
-                        displayName = session.accountName ?: "YouTube Music",
-                        handle = session.accountHandle,
-                        avatarUrl = session.avatarUrl,
+                        displayName = activeSession.accountName ?: "YouTube Music",
+                        handle = activeSession.accountHandle,
+                        avatarUrl = activeSession.avatarUrl,
                     ),
+                    savedAccounts = nextStore.toSavedSummaries(),
+                    activeAccountId = nextStore.activeAccountId,
                     snackMessage = app.getString(
                         if (saved) R.string.music_sign_in_done else R.string.music_sign_in_save_failed,
                     ),
@@ -443,7 +547,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             }
             // Hydrate account profile/visitorData/dataSyncId before syncing library and home
             refreshAccountProfileNow()
-            syncAccountLibrary(silent = true)
+            syncAccountLibrary(silent = true, force = true)
             loadHome(_state.value.selectedMoodParams)
             if (_state.value.playbackError != null || _state.value.isBotCheckError) {
                 retryCurrentTrack()
@@ -451,7 +555,118 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun switchAccount(accountId: String) {
+        viewModelScope.launch {
+            val nextStore = authManager.switchToAccount(accountId)
+            val target = nextStore.activeSession ?: return@launch
+            lastSessionCapturedAtMs = System.currentTimeMillis()
+            innerTube.authSession = target
+            innerTube.syncVisitorData(target.visitorData)
+            authManager.restoreCookiesToWebViewForce(target)
+            failedClientsByTrack.clear()
+            activeStreamSource = null
+            lastResolvedStream = null
+            updateLibrary { lib ->
+                lib.copy(
+                    likedTracks = lib.likedTracks.filter { it.localUri != null },
+                    syncedAccountPlaylists = emptyList(),
+                    syncedAlbums = emptyList(),
+                    syncedArtists = emptyList(),
+                    syncedHistory = emptyList(),
+                )
+            }
+            val label = target.accountName ?: target.accountHandle ?: "YouTube Music"
+            _state.update {
+                it.copy(
+                    showAccountSheet = false,
+                    activeDetail = null,
+                    account = MusicAccountState(
+                        isSignedIn = true,
+                        displayName = target.accountName ?: "YouTube Music",
+                        handle = target.accountHandle,
+                        avatarUrl = target.avatarUrl,
+                    ),
+                    savedAccounts = nextStore.toSavedSummaries(),
+                    activeAccountId = nextStore.activeAccountId,
+                    snackMessage = app.getString(R.string.music_switch_account_done, label),
+                )
+            }
+            refreshAccountProfileNow()
+            syncAccountLibrary(silent = true, force = true)
+            loadHome(null)
+        }
+    }
+
+    fun removeAccount(accountId: String) {
+        viewModelScope.launch {
+            val wasActive = _state.value.activeAccountId == accountId
+            val nextStore = authManager.removeAccount(accountId)
+            val nextActive = nextStore.activeSession
+            if (wasActive) {
+                lastSessionCapturedAtMs = 0L
+                innerTube.authSession = nextActive
+                innerTube.syncVisitorData(nextActive?.visitorData)
+                failedClientsByTrack.clear()
+                activeStreamSource = null
+                lastResolvedStream = null
+                updateLibrary { lib ->
+                    lib.copy(
+                        likedTracks = lib.likedTracks.filter { it.localUri != null },
+                        syncedAccountPlaylists = emptyList(),
+                        syncedAlbums = emptyList(),
+                        syncedArtists = emptyList(),
+                        syncedHistory = emptyList(),
+                    )
+                }
+            }
+            _state.update {
+                it.copy(
+                    account = if (nextActive != null) {
+                        MusicAccountState(
+                            isSignedIn = true,
+                            displayName = nextActive.accountName ?: "YouTube Music",
+                            handle = nextActive.accountHandle,
+                            avatarUrl = nextActive.avatarUrl,
+                        )
+                    } else {
+                        MusicAccountState()
+                    },
+                    savedAccounts = nextStore.toSavedSummaries(),
+                    activeAccountId = nextStore.activeAccountId,
+                    showAccountSheet = if (nextActive == null) false else it.showAccountSheet,
+                    activeDetail = if (wasActive) null else it.activeDetail,
+                    snackMessage = if (nextActive == null) {
+                        app.getString(R.string.music_signed_out_done)
+                    } else if (wasActive) {
+                        app.getString(
+                            R.string.music_switch_account_done,
+                            nextActive.accountName ?: nextActive.accountHandle ?: "YouTube Music",
+                        )
+                    } else {
+                        it.snackMessage
+                    },
+                )
+            }
+            if (wasActive) {
+                if (nextActive != null) {
+                    refreshAccountProfileNow()
+                    syncAccountLibrary(silent = true, force = true)
+                }
+                loadHome(null)
+            }
+        }
+    }
+
     fun signOutYouTubeMusic() {
+        val activeId = _state.value.activeAccountId ?: innerTube.authSession?.resolvedId()
+        if (activeId != null && _state.value.savedAccounts.size > 1) {
+            removeAccount(activeId)
+            return
+        }
+        signOutAllAccounts()
+    }
+
+    fun signOutAllAccounts() {
         viewModelScope.launch {
             lastSessionCapturedAtMs = 0L
             innerTube.authSession = null
@@ -460,10 +675,22 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             failedClientsByTrack.clear()
             activeStreamSource = null
             lastResolvedStream = null
+            updateLibrary { lib ->
+                lib.copy(
+                    likedTracks = lib.likedTracks.filter { it.localUri != null },
+                    syncedAccountPlaylists = emptyList(),
+                    syncedAlbums = emptyList(),
+                    syncedArtists = emptyList(),
+                    syncedHistory = emptyList(),
+                )
+            }
             _state.update {
                 it.copy(
                     account = MusicAccountState(),
+                    savedAccounts = emptyList(),
+                    activeAccountId = null,
                     showAccountSheet = false,
+                    activeDetail = null,
                     snackMessage = app.getString(R.string.music_signed_out_done),
                 )
             }
@@ -471,14 +698,16 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun syncAccountLibrary(silent: Boolean = false) {
-        if (!_state.value.account.isSignedIn || _state.value.isSyncingAccount) return
+    fun syncAccountLibrary(silent: Boolean = false, force: Boolean = false) {
+        if (!_state.value.account.isSignedIn) return
+        if (!force && _state.value.isSyncingAccount) return
         viewModelScope.launch {
             _state.update { it.copy(isSyncingAccount = true) }
             runCatching { innerTube.fetchAccountLibrary() }
                 .onSuccess { synced ->
                     updateLibrary { lib ->
-                        val mergedLikes = (synced.likedTracks + lib.likedTracks).distinctBy { it.videoId }
+                        val localLikes = lib.likedTracks.filter { it.localUri != null }
+                        val mergedLikes = (synced.likedTracks + localLikes).distinctBy { it.videoId }
                         lib.copy(
                             likedTracks = mergedLikes,
                             syncedAccountPlaylists = synced.playlists,
@@ -539,7 +768,13 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     }
                     pushMediaServiceSnapshot(force = false)
                 }
-                delay(350L)
+                val st = _state.value
+                val fastKaraoke = st.isPlaying &&
+                    st.isNowPlayingOpen &&
+                    st.nowPlayingTab == NowPlayingTab.LYRICS &&
+                    st.library.karaokeLyricsEnabled &&
+                    st.lyrics.isNotEmpty()
+                delay(if (fastKaraoke) 80L else 350L)
             }
         }
     }
@@ -642,7 +877,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             if (_state.value.library.streamWifiOnly && !isOnWifi()) return@launch
             val resolved = runCatching {
                 innerTube.resolveAudioStream(nextTrack.videoId, effectiveStreamingQuality())
-            }.getOrNull() ?: return@launch
+            }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return@launch
             preloadedStreamStats = nextTrack.videoId to StreamStats(
                 sourceClient = resolved.source,
                 audioCodec = resolved.audioCodec,
@@ -1123,6 +1358,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     ) {
         playJob?.cancel()
         if (!isFailover) {
+            lastRequestedSeekMs = startPositionMs.takeIf { it > 0L }
             failedClientsByTrack.remove(track.videoId)
             activeStreamSource = null
             lastResolvedStream = null
@@ -1342,6 +1578,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     }
                 }
                 .onFailure { err ->
+                    if (err is CancellationException) throw err
                     if (_state.value.currentTrack?.videoId != track.videoId) return@onFailure
                     val rawMsg = err.message.orEmpty()
                     val firstLine = rawMsg.substringBefore("\n\n").trim()
@@ -1493,8 +1730,10 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun seekTo(positionMs: Long) {
-        engine.seekTo(positionMs)
-        _state.update { it.copy(positionMs = positionMs) }
+        val clamped = positionMs.coerceAtLeast(0L)
+        lastRequestedSeekMs = clamped
+        engine.seekTo(clamped)
+        _state.update { it.copy(positionMs = clamped) }
         pushMediaServiceSnapshot(force = true)
     }
 
@@ -1582,8 +1821,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         _state.value.currentTrack?.let { loadLyricsFor(it, forceRefresh = true) }
     }
 
-    fun toggleShowLyricsTranslation() {
-        updateLibrary { lib -> lib.copy(showLyricsTranslation = !lib.showLyricsTranslation) }
+    fun toggleKaraokeLyrics() {
+        updateLibrary { lib -> lib.copy(karaokeLyricsEnabled = !lib.karaokeLyricsEnabled) }
     }
 
     fun setLyricsFontScale(scale: Float) {
@@ -2075,8 +2314,16 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(sleepTimerRemainingMs = 0L, sleepAtEndOfTrack = true) }
     }
 
+    fun isAccountPlaylistId(playlistId: String): Boolean {
+        val norm = innerTube.normalizePlaylistId(playlistId)
+        return norm.startsWith("PL") ||
+            _state.value.library.syncedAccountPlaylists.any { innerTube.normalizePlaylistId(it.id) == norm }
+    }
+
     fun toggleLike(track: MusicTrack) {
-        val willLike = _state.value.library.likedTracks.none { it.videoId == track.videoId }
+        val prevLiked = _state.value.library.likedTracks
+        val prevDisliked = _state.value.library.dislikedIds
+        val willLike = prevLiked.none { it.videoId == track.videoId }
         updateLibrary { lib ->
             val next = if (!willLike) lib.likedTracks.filterNot { it.videoId == track.videoId } else listOf(track) + lib.likedTracks
             lib.copy(
@@ -2085,13 +2332,22 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             )
         }
         if (_state.value.account.isSignedIn && track.localUri == null) {
-            viewModelScope.launch { innerTube.setLikeStatus(track.videoId, willLike) }
+            viewModelScope.launch {
+                val ok = innerTube.setLikeStatus(track.videoId, willLike)
+                if (!ok) {
+                    updateLibrary { lib -> lib.copy(likedTracks = prevLiked, dislikedIds = prevDisliked) }
+                    _state.update { it.copy(snackMessage = app.getString(R.string.music_like_sync_failed)) }
+                    pushMediaServiceSnapshot(force = true)
+                }
+            }
         }
         pushMediaServiceSnapshot(force = true)
     }
 
     fun toggleDislike(track: MusicTrack) {
-        val willDislike = track.videoId !in _state.value.library.dislikedIds
+        val prevLiked = _state.value.library.likedTracks
+        val prevDisliked = _state.value.library.dislikedIds
+        val willDislike = track.videoId !in prevDisliked
         updateLibrary { lib ->
             lib.copy(
                 dislikedIds = if (willDislike) lib.dislikedIds + track.videoId else lib.dislikedIds - track.videoId,
@@ -2099,13 +2355,51 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             )
         }
         if (_state.value.account.isSignedIn && track.localUri == null) {
-            viewModelScope.launch { innerTube.setDislikeStatus(track.videoId, willDislike) }
+            viewModelScope.launch {
+                val ok = innerTube.setDislikeStatus(track.videoId, willDislike)
+                if (!ok) {
+                    updateLibrary { lib -> lib.copy(likedTracks = prevLiked, dislikedIds = prevDisliked) }
+                    _state.update { it.copy(snackMessage = app.getString(R.string.music_like_sync_failed)) }
+                }
+            }
         }
     }
 
     fun createPlaylist(name: String) {
         val clean = name.trim()
         if (clean.isEmpty()) return
+        if (_state.value.account.isSignedIn) {
+            viewModelScope.launch {
+                innerTube.createAccountPlaylist(title = clean)
+                    .onSuccess { rawPid ->
+                        val browseId = innerTube.ensureBrowsePlaylistId(rawPid)
+                        val newItem = MusicBrowseItem(
+                            id = browseId,
+                            title = clean,
+                            subtitle = app.getString(R.string.music_playlist_account_badge),
+                            kind = MusicItemKind.PLAYLIST,
+                        )
+                        updateLibrary { lib ->
+                            val filtered = lib.syncedAccountPlaylists.filterNot {
+                                innerTube.normalizePlaylistId(it.id) == innerTube.normalizePlaylistId(browseId)
+                            }
+                            lib.copy(syncedAccountPlaylists = listOf(newItem) + filtered)
+                        }
+                        _state.update {
+                            it.copy(snackMessage = app.getString(R.string.music_playlist_created_account, clean))
+                        }
+                        syncAccountLibrary(silent = true, force = true)
+                    }
+                    .onFailure {
+                        val playlist = MusicPlaylist(id = UUID.randomUUID().toString(), name = clean)
+                        updateLibrary { lib -> lib.copy(playlists = listOf(playlist) + lib.playlists) }
+                        _state.update {
+                            it.copy(snackMessage = app.getString(R.string.music_playlist_create_account_failed))
+                        }
+                    }
+            }
+            return
+        }
         val playlist = MusicPlaylist(id = UUID.randomUUID().toString(), name = clean)
         updateLibrary { lib -> lib.copy(playlists = listOf(playlist) + lib.playlists) }
     }
@@ -2114,6 +2408,44 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         val clean = name.trim()
         if (clean.isEmpty() || tracks.isEmpty()) return
         val deduped = tracks.distinctBy { it.videoId }
+        val remoteIds = deduped.filter { it.localUri == null }.map { it.videoId }
+        if (_state.value.account.isSignedIn && remoteIds.isNotEmpty()) {
+            viewModelScope.launch {
+                innerTube.createAccountPlaylist(title = clean, videoIds = remoteIds)
+                    .onSuccess { rawPid ->
+                        val browseId = innerTube.ensureBrowsePlaylistId(rawPid)
+                        val newItem = MusicBrowseItem(
+                            id = browseId,
+                            title = clean,
+                            subtitle = app.getString(R.string.music_tracks_count, remoteIds.size),
+                            thumbnailUrl = deduped.firstOrNull()?.thumbnailUrl,
+                            kind = MusicItemKind.PLAYLIST,
+                        )
+                        updateLibrary { lib ->
+                            val filtered = lib.syncedAccountPlaylists.filterNot {
+                                innerTube.normalizePlaylistId(it.id) == innerTube.normalizePlaylistId(browseId)
+                            }
+                            lib.copy(syncedAccountPlaylists = listOf(newItem) + filtered)
+                        }
+                        _state.update {
+                            it.copy(snackMessage = app.getString(R.string.music_playlist_created_account, clean))
+                        }
+                        syncAccountLibrary(silent = true, force = true)
+                    }
+                    .onFailure {
+                        val playlist = MusicPlaylist(
+                            id = UUID.randomUUID().toString(),
+                            name = clean,
+                            tracks = deduped,
+                        )
+                        updateLibrary { lib -> lib.copy(playlists = listOf(playlist) + lib.playlists) }
+                        _state.update {
+                            it.copy(snackMessage = app.getString(R.string.music_playlist_create_account_failed))
+                        }
+                    }
+            }
+            return
+        }
         val playlist = MusicPlaylist(
             id = UUID.randomUUID().toString(),
             name = clean,
@@ -2138,6 +2470,33 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun renamePlaylist(playlistId: String, newName: String) {
         val clean = newName.trim()
         if (clean.isEmpty()) return
+        if (isAccountPlaylistId(playlistId) && _state.value.account.isSignedIn) {
+            val norm = innerTube.normalizePlaylistId(playlistId)
+            viewModelScope.launch {
+                innerTube.renameAccountPlaylist(playlistId, clean)
+                    .onSuccess {
+                        updateLibrary { lib ->
+                            lib.copy(
+                                syncedAccountPlaylists = lib.syncedAccountPlaylists.map { item ->
+                                    if (innerTube.normalizePlaylistId(item.id) == norm) item.copy(title = clean) else item
+                                },
+                            )
+                        }
+                        _state.update { st ->
+                            st.copy(
+                                activeDetail = st.activeDetail?.let { d ->
+                                    if (innerTube.normalizePlaylistId(d.browseId) == norm) d.copy(title = clean) else d
+                                },
+                                snackMessage = app.getString(R.string.music_playlist_renamed),
+                            )
+                        }
+                    }
+                    .onFailure {
+                        _state.update { it.copy(snackMessage = app.getString(R.string.music_playlist_sync_failed)) }
+                    }
+            }
+            return
+        }
         updateLibrary { lib ->
             lib.copy(playlists = lib.playlists.map { if (it.id == playlistId) it.copy(name = clean) else it })
         }
@@ -2145,6 +2504,33 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun deletePlaylist(playlistId: String) {
+        if (isAccountPlaylistId(playlistId) && _state.value.account.isSignedIn) {
+            val norm = innerTube.normalizePlaylistId(playlistId)
+            viewModelScope.launch {
+                innerTube.deleteAccountPlaylist(playlistId)
+                    .onSuccess {
+                        updateLibrary { lib ->
+                            lib.copy(
+                                syncedAccountPlaylists = lib.syncedAccountPlaylists.filterNot {
+                                    innerTube.normalizePlaylistId(it.id) == norm
+                                },
+                            )
+                        }
+                        _state.update { st ->
+                            st.copy(
+                                activeDetail = st.activeDetail?.takeUnless {
+                                    innerTube.normalizePlaylistId(it.browseId) == norm
+                                },
+                                snackMessage = app.getString(R.string.music_playlist_deleted),
+                            )
+                        }
+                    }
+                    .onFailure {
+                        _state.update { it.copy(snackMessage = app.getString(R.string.music_playlist_sync_failed)) }
+                    }
+            }
+            return
+        }
         updateLibrary { lib -> lib.copy(playlists = lib.playlists.filterNot { it.id == playlistId }) }
     }
 
@@ -2154,6 +2540,44 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun addTracksToPlaylist(playlistId: String, tracks: List<MusicTrack>) {
         if (tracks.isEmpty()) return
+        if (isAccountPlaylistId(playlistId) && _state.value.account.isSignedIn) {
+            val remoteIds = tracks.filter { it.localUri == null }.map { it.videoId }.distinct()
+            if (remoteIds.isEmpty()) {
+                _state.update { it.copy(snackMessage = app.getString(R.string.music_playlist_sync_failed)) }
+                return
+            }
+            val norm = innerTube.normalizePlaylistId(playlistId)
+            viewModelScope.launch {
+                innerTube.addTracksToAccountPlaylist(playlistId, remoteIds)
+                    .onSuccess {
+                        _state.update { st ->
+                            st.copy(
+                                snackMessage = if (remoteIds.size == 1) {
+                                    app.getString(R.string.music_added_playlist)
+                                } else {
+                                    app.getString(R.string.music_all_added_playlist, remoteIds.size)
+                                },
+                            )
+                        }
+                        val detail = _state.value.activeDetail
+                        if (detail != null && innerTube.normalizePlaylistId(detail.browseId) == norm) {
+                            openBrowseItem(
+                                MusicBrowseItem(
+                                    id = detail.browseId,
+                                    title = detail.title,
+                                    subtitle = detail.subtitle,
+                                    thumbnailUrl = detail.thumbnailUrl,
+                                    kind = MusicItemKind.PLAYLIST,
+                                ),
+                            )
+                        }
+                    }
+                    .onFailure {
+                        _state.update { it.copy(snackMessage = app.getString(R.string.music_playlist_sync_failed)) }
+                    }
+            }
+            return
+        }
         updateLibrary { lib ->
             val updated = lib.playlists.map { p ->
                 if (p.id == playlistId) {
@@ -2177,7 +2601,31 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun removeTrackFromPlaylist(playlistId: String, videoId: String) {
+    fun removeTrackFromPlaylist(playlistId: String, videoId: String, setVideoId: String? = null) {
+        if (isAccountPlaylistId(playlistId) && _state.value.account.isSignedIn) {
+            val norm = innerTube.normalizePlaylistId(playlistId)
+            viewModelScope.launch {
+                innerTube.removeTrackFromAccountPlaylist(playlistId, videoId, setVideoId)
+                    .onSuccess {
+                        _state.update { st ->
+                            st.copy(
+                                activeDetail = st.activeDetail?.let { d ->
+                                    if (innerTube.normalizePlaylistId(d.browseId) == norm) {
+                                        d.copy(tracks = d.tracks.filterNot { it.videoId == videoId })
+                                    } else {
+                                        d
+                                    }
+                                },
+                                snackMessage = app.getString(R.string.music_removed_from_playlist),
+                            )
+                        }
+                    }
+                    .onFailure {
+                        _state.update { it.copy(snackMessage = app.getString(R.string.music_playlist_sync_failed)) }
+                    }
+            }
+            return
+        }
         updateLibrary { lib ->
             val updated = lib.playlists.map { p ->
                 if (p.id == playlistId) p.copy(tracks = p.tracks.filterNot { it.videoId == videoId }) else p
@@ -2265,6 +2713,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                                 excludeClients = excluded,
                             )
                         }.getOrElse { err ->
+                            if (err is CancellationException) throw err
                             lastErr = err
                             break
                         }

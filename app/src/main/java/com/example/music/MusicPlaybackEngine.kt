@@ -145,8 +145,8 @@ class MusicPlaybackEngine(
             .setBufferDurationsMs(
                 minBuf,
                 maxBuf,
-                1_500,
-                3_000,
+                1_000,
+                2_000,
             )
             .build()
         val renderersFactory = object : DefaultRenderersFactory(context) {
@@ -1041,7 +1041,9 @@ private class ChunkedGoogleVideoDataSource(
     private var delegate: HttpDataSource? = null
     private var baseDataSpec: DataSpec? = null
     private var chunkedMode = false
+    private var stickyQueryRangeMode = initialQueryRange
     private var useQueryRangeMode = initialQueryRange
+    private var eofReachedFromServer = false
     private var currentUri: Uri? = null
     private var currentPosition = 0L
     private var requestedEndExclusive = C.LENGTH_UNSET.toLong()
@@ -1060,7 +1062,8 @@ private class ChunkedGoogleVideoDataSource(
         val uri = dataSpec.uri
         currentUri = uri
         baseDataSpec = dataSpec
-        useQueryRangeMode = initialQueryRange
+        useQueryRangeMode = stickyQueryRangeMode
+        eofReachedFromServer = false
         val host = uri.host.orEmpty()
         val hasExplicitRange = uri.getQueryParameter("range") != null
         chunkedMode = host.endsWith("googlevideo.com", ignoreCase = true) && !hasExplicitRange
@@ -1085,20 +1088,22 @@ private class ChunkedGoogleVideoDataSource(
         try {
             openNextChunk(retryOnce = true)
         } catch (e: HttpDataSource.InvalidResponseCodeException) {
-            if (currentPosition == 0L && e.responseCode in listOf(403, 416)) {
-                // Tier 2: retry via &range= query param if header Range was rejected
+            if (e.responseCode in listOf(403, 416)) {
+                // Tier 2: retry via &range= query param at ANY offset (initial open or seek)
                 if (!useQueryRangeMode) {
                     useQueryRangeMode = true
+                    stickyQueryRangeMode = true
                     try {
                         openNextChunk(retryOnce = false)
                     } catch (err: Throwable) {
-                        if (err is java.io.InterruptedIOException ||
+                        if (currentPosition > 0L ||
+                            err is java.io.InterruptedIOException ||
                             Thread.currentThread().isInterrupted ||
                             (err is HttpDataSource.InvalidResponseCodeException && err.responseCode in listOf(401, 404, 410))
                         ) {
                             throw err
                         }
-                        // Tier 3: plain direct GET without any range restriction
+                        // Tier 3: plain direct GET only safe from offset 0
                         chunkedMode = false
                         closeDelegateOnly()
                         val d = httpFactory.createDataSource().apply {
@@ -1107,7 +1112,7 @@ private class ChunkedGoogleVideoDataSource(
                         delegate = d
                         return d.open(dataSpec)
                     }
-                } else {
+                } else if (currentPosition == 0L) {
                     chunkedMode = false
                     closeDelegateOnly()
                     val d = httpFactory.createDataSource().apply {
@@ -1115,6 +1120,8 @@ private class ChunkedGoogleVideoDataSource(
                     }
                     delegate = d
                     return d.open(dataSpec)
+                } else {
+                    throw e
                 }
             } else {
                 throw e
@@ -1181,21 +1188,26 @@ private class ChunkedGoogleVideoDataSource(
                     return true
                 }
                 if (!useQueryRangeMode && d.responseCode == 200 && !hasContentRange && currentPosition > 0L) {
-                    // Never corrupt a seek by reading from byte 0; fall back to &range= chunking.
+                    // Never corrupt a seek by reading from byte 0; fall back to &range= chunking and remember it.
                     useQueryRangeMode = true
+                    stickyQueryRangeMode = true
                     d.close()
                     if (attempts > 0) continue
                     throw java.io.IOException("Server ignored Range header at offset $currentPosition")
                 }
                 parseTotalLengthFromHeaders(d.responseHeaders)
-                if (knownTotalLength == C.LENGTH_UNSET.toLong() && openedLen != C.LENGTH_UNSET.toLong() && openedLen < targetLen) {
-                    knownTotalLength = currentPosition + openedLen
+                if (openedLen != C.LENGTH_UNSET.toLong() && openedLen < targetLen) {
+                    if (knownTotalLength == C.LENGTH_UNSET.toLong()) {
+                        knownTotalLength = currentPosition + openedLen
+                    }
+                    eofReachedFromServer = true
                 }
                 return true
             } catch (e: HttpDataSource.InvalidResponseCodeException) {
                 d.close()
                 if (e.responseCode == 416) {
                     knownTotalLength = currentPosition
+                    eofReachedFromServer = true
                     return false
                 }
                 lastError = e
@@ -1273,9 +1285,9 @@ private class ChunkedGoogleVideoDataSource(
                     throw java.io.IOException("Stream closed prematurely at byte $currentPosition")
                 }
             }
-            val reachedEnd = (knownTotalLength != C.LENGTH_UNSET.toLong() && currentPosition >= knownTotalLength) ||
-                (requestedEndExclusive != C.LENGTH_UNSET.toLong() && currentPosition >= requestedEndExclusive) ||
-                (knownTotalLength == C.LENGTH_UNSET.toLong() && currentChunkBytesRead < currentChunkRequested)
+            val reachedEnd = eofReachedFromServer ||
+                (knownTotalLength != C.LENGTH_UNSET.toLong() && currentPosition >= knownTotalLength) ||
+                (requestedEndExclusive != C.LENGTH_UNSET.toLong() && currentPosition >= requestedEndExclusive)
             if (reachedEnd) return C.RESULT_END_OF_INPUT
             if (!openNextChunk(retryOnce = true)) return C.RESULT_END_OF_INPUT
         }

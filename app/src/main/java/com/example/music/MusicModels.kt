@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Kumpulan model data klien musik bergaya BitChord × Aeri di tab Musik Vaultline: lagu, shelf beranda/jelajah, detail album/artis/playlist, lirik per kata, gaya layout pemutar Classic/Centered, telemetry Stats for Nerds, memori FX/EQ kustom per lagu, kualitas streaming, penanda ganti akun login WebView, dan state lengkap MusicUiState.
+ * Kumpulan model data klien musik bergaya BitChord × Aeri di tab Musik Vaultline: lagu (termasuk setVideoId buat hapus trek dari playlist akun), shelf beranda/jelajah, detail album/artis/playlist (beserta penanda playlist milik akun), lirik karaoke per kata tanpa terjemahan, gaya layout pemutar Classic/Centered, telemetry Stats for Nerds, memori FX/EQ kustom per lagu, kualitas streaming, daftar multi-akun tersimpan, dan state lengkap MusicUiState.
  */
 
 import androidx.compose.runtime.Immutable
@@ -24,6 +24,7 @@ data class MusicTrack(
     val thumbnailUrl: String? = null,
     val isVideo: Boolean = false,
     val localUri: String? = null,
+    val setVideoId: String? = null,
 )
 
 @Immutable
@@ -71,6 +72,7 @@ data class MusicBrowseDetail(
     val continuation: String? = null,
     val isLocalPlaylist: Boolean = false,
     val localPlaylistId: String? = null,
+    val isOwnedAccountPlaylist: Boolean = false,
 )
 
 @Immutable
@@ -94,7 +96,6 @@ data class LyricLine(
     val text: String,
     val endMs: Long = 0L,
     val words: List<LyricWord> = emptyList(),
-    val translation: String? = null,
 )
 
 @Immutable
@@ -121,6 +122,15 @@ data class MusicAccountState(
     val displayName: String? = null,
     val handle: String? = null,
     val avatarUrl: String? = null,
+)
+
+@Immutable
+data class MusicSavedAccount(
+    val id: String,
+    val displayName: String,
+    val handle: String? = null,
+    val avatarUrl: String? = null,
+    val isActive: Boolean = false,
 )
 
 enum class MusicSubTab {
@@ -260,7 +270,7 @@ data class MusicLibrarySnapshot(
     // Lyrics & Appearance
     val romanizeLyrics: Boolean = false,
     val blurInactiveLyrics: Boolean = true,
-    val showLyricsTranslation: Boolean = true,
+    val karaokeLyricsEnabled: Boolean = true,
     val lyricsFontScale: Float = 1.0f,
     val lyricsCenterAlign: Boolean = false,
     val lyricsProviderPref: LyricsProviderPref = LyricsProviderPref.AUTO,
@@ -301,8 +311,11 @@ data class MusicLibrarySnapshot(
 data class MusicUiState(
     val activeSubTab: MusicSubTab = MusicSubTab.HOME,
     val account: MusicAccountState = MusicAccountState(),
+    val savedAccounts: List<MusicSavedAccount> = emptyList(),
+    val activeAccountId: String? = null,
     val showLoginSheet: Boolean = false,
     val loginForAccountSwitch: Boolean = false,
+    val loginForAddAccount: Boolean = false,
     val showAccountSheet: Boolean = false,
     val showMusicSettingsSheet: Boolean = false,
     val showStatsSheet: Boolean = false,
@@ -389,7 +402,6 @@ data class MusicUiState(
     val snackMessage: String? = null,
 ) {
     val totalCacheBytes: Long get() = artworkCacheBytes + lyricsCacheBytes + tempCacheBytes
-    val hasTranslations: Boolean get() = lyrics.any { !it.translation.isNullOrBlank() }
     val hasWordSyncedLyrics: Boolean get() = lyrics.any { it.words.isNotEmpty() }
 }
 
