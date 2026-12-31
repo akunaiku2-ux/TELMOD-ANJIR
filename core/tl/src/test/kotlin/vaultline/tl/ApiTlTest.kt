@@ -539,4 +539,125 @@ class ApiTlTest {
         assertTrue(!TlUpdateInspector.containsUpdatesTooLong(byteArrayOf(1, 2, 3)))
         assertTrue(!TlUpdateInspector.containsUpdatesTooLong(TlUpdatesState(1, 2, 3, 4, 5).ser()))
     }
+
+    // ---- Stage 4 (M-4): CDN redirect consumption ----
+
+    @Test
+    fun stage4FileCdnRedirectDecodeFull() {
+        val token = byteArrayOf(1, 2, 3)
+        val key = ByteArray(32) { it.toByte() }
+        val iv = ByteArray(16) { (16 + it).toByte() }
+        val hash = ByteArray(32) { 42 }
+        val w = TlWriter(512)
+        w.writeInt(TL_UPLOAD_FILE_CDN_REDIRECT)
+        w.writeInt(4)
+        w.writeBytes(token); w.writeBytes(key); w.writeBytes(iv)
+        w.writeVector(listOf(TgFileHash(512L, 48, hash))) { wr, h ->
+            wr.writeInt(TL_FILE_HASH); wr.writeLong(h.offset); wr.writeInt(h.limit); wr.writeBytes(h.hash)
+        }
+        val fn = ApiFunctions.uploadGetFile(InputDocumentFileLocation(1L, 2L, byteArrayOf(3)), 0L, 48)
+        val res = fn.responseDecoder.decode(TlReader(w.toByteArray())) as UploadFileResult.CdnRedirect
+        assertEquals(4, res.dcId)
+        assertArrayEquals(token, res.fileToken)
+        assertArrayEquals(key, res.encryptionKey)
+        assertArrayEquals(iv, res.encryptionIv)
+        assertEquals(listOf(TgFileHash(512L, 48, hash)), res.fileHashes)
+
+        // getFile advertises CDN support with flags bit1
+        val flagged = TlReader(
+            ApiFunctions.uploadGetFile(
+                InputDocumentFileLocation(1L, 2L, byteArrayOf(3)), 0L, 1024, cdnSupported = true,
+            ).bytes(),
+        )
+        assertEquals(TL_UPLOAD_GET_FILE, flagged.readInt())
+        assertEquals(2, flagged.readInt())
+    }
+
+    @Test
+    fun stage4GetCdnFileBuilderAndDecode() {
+        val fn = ApiFunctions.uploadGetCdnFile(byteArrayOf(9, 9), 512L, 48)
+        val r = TlReader(fn.bytes())
+        assertEquals(TL_UPLOAD_GET_CDN_FILE, r.readInt())
+        assertArrayEquals(byteArrayOf(9, 9), r.readBytes())
+        assertEquals(512L, r.readLong())
+        assertEquals(48, r.readInt())
+        r.ensureConsumed()
+
+        val w = TlWriter(128); w.writeInt(TL_UPLOAD_CDN_FILE); w.writeBytes(byteArrayOf(5, 6, 7))
+        val data = fn.responseDecoder.decode(TlReader(w.toByteArray())) as CdnFileResult.Data
+        assertArrayEquals(byteArrayOf(5, 6, 7), data.bytes)
+
+        val w2 = TlWriter(128); w2.writeInt(TL_UPLOAD_CDN_FILE_REUPLOAD_NEEDED); w2.writeBytes(byteArrayOf(8))
+        val needed = fn.responseDecoder.decode(TlReader(w2.toByteArray())) as CdnFileResult.ReuploadNeeded
+        assertArrayEquals(byteArrayOf(8), needed.requestToken)
+    }
+
+    @Test
+    fun stage4ReuploadCdnFileBuilderAndDecode() {
+        val fn = ApiFunctions.uploadReuploadCdnFile(byteArrayOf(1), byteArrayOf(2))
+        val r = TlReader(fn.bytes())
+        assertEquals(TL_UPLOAD_REUPLOAD_CDN_FILE, r.readInt())
+        assertArrayEquals(byteArrayOf(1), r.readBytes())
+        assertArrayEquals(byteArrayOf(2), r.readBytes())
+        r.ensureConsumed()
+
+        val hash = ByteArray(32) { 7 }
+        val w = TlWriter(128)
+        w.writeVector(listOf(TgFileHash(0L, 1048576, hash))) { wr, h ->
+            wr.writeInt(TL_FILE_HASH); wr.writeLong(h.offset); wr.writeInt(h.limit); wr.writeBytes(h.hash)
+        }
+        assertEquals(
+            listOf(TgFileHash(0L, 1048576, hash)),
+            fn.responseDecoder.decode(TlReader(w.toByteArray())),
+        )
+    }
+
+    @Test
+    fun stage4CdnCtrDecryptFixture() {
+        // openssl enc -aes-256-ctr KAT: key 00..1f, iv 0000...0020, plaintext 0..47.
+        // Covers 3 counter blocks, so the big-endian counter increment is exercised.
+        val key = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f".hexToBytes()
+        val cipher = "e2d1392a88c6b2dbbb4691e20f61ac1d43e8322423197df975d172ae75e679aea4c9bee83c89c846a71f9a683a3e609c".hexToBytes()
+        val plain = CdnParts.decrypt(key, "00000000000000000000000000000020".hexToBytes(), cipher)
+        assertArrayEquals(ByteArray(48) { it.toByte() }, plain)
+    }
+
+    @Test
+    fun stage4CdnIvForOffsetTrimVerifyRetryBound() {
+        assertArrayEquals(
+            "00000000000000000000000000000020".hexToBytes(),
+            CdnParts.ivForOffset(ByteArray(16), 512L),
+        )
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            CdnParts.ivForOffset(ByteArray(16), 513L)
+        }
+
+        val key = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f".hexToBytes()
+        val cipher = "e2d1392a88c6b2dbbb4691e20f61ac1d43e8322423197df975d172ae75e679aea4c9bee83c89c846a71f9a683a3e609c".hexToBytes()
+        val plain48 = ByteArray(48) { it.toByte() }
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(plain48)
+        val hashes = listOf(TgFileHash(512L, 48, digest))
+
+        val full = CdnParts.decryptAndTrim(key, ByteArray(16), 512L, cipher, hashes, null)
+        assertArrayEquals(plain48, full)
+
+        val trimmed = CdnParts.decryptAndTrim(key, ByteArray(16), 512L, cipher, hashes, 10)
+        assertEquals(10, trimmed.size)
+
+        val digest40 = java.security.MessageDigest.getInstance("SHA-256").digest(plain48.copyOf(40))
+        val seg = CdnParts.decryptAndTrim(
+            key, ByteArray(16), 512L, cipher, listOf(TgFileHash(512L, 40, digest40)), null,
+        )
+        assertEquals(40, seg.size)
+
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            CdnParts.decryptAndTrim(
+                key, ByteArray(16), 512L, cipher, listOf(TgFileHash(512L, 48, ByteArray(32))), null,
+            )
+        }
+
+        assertTrue(CdnParts.shouldReupload(0))
+        assertTrue(CdnParts.shouldReupload(1))
+        assertTrue(!CdnParts.shouldReupload(2))
+    }
 }

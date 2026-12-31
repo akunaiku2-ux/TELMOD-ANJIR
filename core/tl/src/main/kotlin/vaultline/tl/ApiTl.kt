@@ -47,6 +47,11 @@ const val TL_UPLOAD_GET_FILE: Int = 0xbe5335beL.toInt()
 const val TL_UPLOAD_GET_FILE_HASHES: Int = 0x9156982aL.toInt()
 const val TL_UPLOAD_FILE: Int = 0x096a18d5
 const val TL_UPLOAD_FILE_CDN_REDIRECT: Int = 0xf18cda44L.toInt()
+const val TL_UPLOAD_GET_CDN_FILE: Int = 0x395f69da
+const val TL_UPLOAD_CDN_FILE: Int = 0xa99fca4fL.toInt()
+const val TL_UPLOAD_CDN_FILE_REUPLOAD_NEEDED: Int = 0xeea8e46eL.toInt()
+const val TL_UPLOAD_REUPLOAD_CDN_FILE: Int = 0x9b2754a8L.toInt()
+const val TL_FILE_HASH: Int = 0xf39b035cL.toInt()
 const val TL_CHANNELS_CREATE_CHANNEL: Int = 0x91006707L.toInt()
 const val TL_CHANNELS_EDIT_ADMIN: Int = 0x9a98ad68L.toInt()
 const val TL_CHANNELS_GET_CHANNELS: Int = 0x0a7f6bbb
@@ -644,6 +649,7 @@ object ApiFunctions {
         offset: Long,
         limit: Int,
         precise: Boolean = false,
+        cdnSupported: Boolean = false,
     ): TlFunction<UploadFileResult> = object : TlFunction<UploadFileResult> {
         override val constructorId: Int = TL_UPLOAD_GET_FILE
         override val responseDecoder: TlDecoder<UploadFileResult> = TlDecoder { r ->
@@ -656,7 +662,11 @@ object ApiFunctions {
                 }
                 TL_UPLOAD_FILE_CDN_REDIRECT -> {
                     val dcId = r.readInt()
-                    UploadFileResult.CdnRedirect(dcId)
+                    val fileToken = r.readBytes()
+                    val encryptionKey = r.readBytes()
+                    val encryptionIv = r.readBytes()
+                    val fileHashes = r.readVector { TgFileHash.decode(it) }
+                    UploadFileResult.CdnRedirect(dcId, fileToken, encryptionKey, encryptionIv, fileHashes)
                 }
                 else -> throw TlException.UnknownConstructor(id, "upload.File")
             }
@@ -664,10 +674,47 @@ object ApiFunctions {
 
         override fun serialize(writer: TlWriter) {
             writer.writeInt(constructorId)
-            writer.writeInt(if (precise) 1 else 0)
+            writer.writeInt((if (precise) 1 else 0) or (if (cdnSupported) 1 shl 1 else 0))
             location.serialize(writer)
             writer.writeLong(offset)
             writer.writeInt(limit)
+        }
+    }
+
+    fun uploadGetCdnFile(
+        fileToken: ByteArray,
+        offset: Long,
+        limit: Int,
+    ): TlFunction<CdnFileResult> = object : TlFunction<CdnFileResult> {
+        override val constructorId: Int = TL_UPLOAD_GET_CDN_FILE
+        override val responseDecoder: TlDecoder<CdnFileResult> = TlDecoder { r ->
+            when (val id = r.readInt()) {
+                TL_UPLOAD_CDN_FILE -> CdnFileResult.Data(r.readBytes())
+                TL_UPLOAD_CDN_FILE_REUPLOAD_NEEDED -> CdnFileResult.ReuploadNeeded(r.readBytes())
+                else -> throw TlException.UnknownConstructor(id, "upload.CdnFile")
+            }
+        }
+
+        override fun serialize(writer: TlWriter) {
+            writer.writeInt(constructorId)
+            writer.writeBytes(fileToken)
+            writer.writeLong(offset)
+            writer.writeInt(limit)
+        }
+    }
+
+    fun uploadReuploadCdnFile(
+        fileToken: ByteArray,
+        requestToken: ByteArray,
+    ): TlFunction<List<TgFileHash>> = object : TlFunction<List<TgFileHash>> {
+        override val constructorId: Int = TL_UPLOAD_REUPLOAD_CDN_FILE
+        override val responseDecoder: TlDecoder<List<TgFileHash>> =
+            TlDecoder { r -> r.readVector { TgFileHash.decode(it) } }
+
+        override fun serialize(writer: TlWriter) {
+            writer.writeInt(constructorId)
+            writer.writeBytes(fileToken)
+            writer.writeBytes(requestToken)
         }
     }
 
@@ -1049,7 +1096,57 @@ object ApiFunctions {
 
 sealed interface UploadFileResult {
     class Data(val fileTypeId: Int, val mtime: Int, val bytes: ByteArray) : UploadFileResult
-    class CdnRedirect(val dcId: Int) : UploadFileResult
+
+    /**
+     * upload.fileCdnRedirect#f18cda44: the file lives on a CDN DC; parts are fetched via
+     * upload.getCdnFile with [fileToken] and decrypted (AES-256-CTR) with
+     * [encryptionKey]/[encryptionIv]. [fileHashes] verify the plaintext segments.
+     */
+    class CdnRedirect(
+        val dcId: Int,
+        val fileToken: ByteArray,
+        val encryptionKey: ByteArray,
+        val encryptionIv: ByteArray,
+        val fileHashes: List<TgFileHash>,
+    ) : UploadFileResult {
+        override fun equals(other: Any?): Boolean =
+            other is CdnRedirect && dcId == other.dcId &&
+                fileToken.contentEquals(other.fileToken) &&
+                encryptionKey.contentEquals(other.encryptionKey) &&
+                encryptionIv.contentEquals(other.encryptionIv) &&
+                fileHashes == other.fileHashes
+
+        override fun hashCode(): Int {
+            var h = dcId
+            h = 31 * h + fileToken.contentHashCode()
+            h = 31 * h + encryptionKey.contentHashCode()
+            h = 31 * h + encryptionIv.contentHashCode()
+            h = 31 * h + fileHashes.hashCode()
+            return h
+        }
+    }
+}
+
+/** fileHash#f39b035c offset/limit of a plaintext segment and its SHA-256. */
+data class TgFileHash(val offset: Long, val limit: Int, val hash: ByteArray) {
+    override fun equals(other: Any?): Boolean =
+        other is TgFileHash && offset == other.offset && limit == other.limit && hash.contentEquals(other.hash)
+
+    override fun hashCode(): Int = 31 * (31 * offset.hashCode() + limit) + hash.contentHashCode()
+
+    companion object {
+        fun decode(r: TlReader): TgFileHash {
+            val ctor = r.readInt()
+            require(ctor == TL_FILE_HASH) { "expected fileHash, got 0x${ctor.toUInt().toString(16)}" }
+            return TgFileHash(r.readLong(), r.readInt(), r.readBytes())
+        }
+    }
+}
+
+/** Result of upload.getCdnFile: encrypted part bytes, or a reupload demand. */
+sealed interface CdnFileResult {
+    class Data(val bytes: ByteArray) : CdnFileResult
+    class ReuploadNeeded(val requestToken: ByteArray) : CdnFileResult
 }
 
 sealed interface TlJsonValue {

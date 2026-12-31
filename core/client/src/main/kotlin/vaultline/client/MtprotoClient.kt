@@ -752,6 +752,8 @@ class MtprotoClientPool(
     private val learnedTestDcs = ConcurrentHashMap<Int, DcEndpoint>()
     private val learnedProdMediaDcs = ConcurrentHashMap<Int, DcEndpoint>()
     private val learnedTestMediaDcs = ConcurrentHashMap<Int, DcEndpoint>()
+    private val learnedProdCdnDcs = ConcurrentHashMap<Int, DcEndpoint>()
+    private val learnedTestCdnDcs = ConcurrentHashMap<Int, DcEndpoint>()
 
     fun endpointFor(dcId: Int): DcEndpoint {
         val isTest = useTestDcProvider()
@@ -767,28 +769,44 @@ class MtprotoClientPool(
         return learnedMedia[dcId]
     }
 
-    private fun updateLearnedEndpoints(cfg: TgDcConfig) {
+    /** Learned CDN endpoint (dcOption cdn=true) for [dcId], or null when never learned. */
+    fun cdnEndpointFor(dcId: Int): DcEndpoint? {
+        val learnedCdn = if (useTestDcProvider()) learnedTestCdnDcs else learnedProdCdnDcs
+        return learnedCdn[dcId]
+    }
+
+    internal fun updateLearnedEndpoints(cfg: TgDcConfig) {
         val target = if (cfg.testMode) learnedTestDcs else learnedProdDcs
         val mediaTarget = if (cfg.testMode) learnedTestMediaDcs else learnedProdMediaDcs
+        val cdnTarget = if (cfg.testMode) learnedTestCdnDcs else learnedProdCdnDcs
         for (opt in cfg.dcOptions) {
-            if (!opt.ipv6 && !opt.cdn && !opt.tcpoOnly && opt.id in 1..5 && opt.port in 1..65535 && opt.ipAddress.isNotBlank()) {
-                val dest = if (opt.mediaOnly) mediaTarget else target
-                val ep = DcEndpoint(opt.id, opt.ipAddress, opt.port)
-                if (opt.isStatic) {
-                    dest[opt.id] = ep
-                } else {
-                    dest.putIfAbsent(opt.id, ep)
+            if (opt.id !in 1..5 || opt.port !in 1..65535 || opt.ipAddress.isBlank()) continue
+            val ep = DcEndpoint(opt.id, opt.ipAddress, opt.port)
+            when {
+                opt.cdn -> {
+                    // Stage 4 (M-4): CDN endpoints are learned separately (cdn=true options).
+                    if (opt.isStatic) cdnTarget[opt.id] = ep else cdnTarget.putIfAbsent(opt.id, ep)
+                }
+                !opt.ipv6 && !opt.tcpoOnly -> {
+                    val dest = if (opt.mediaOnly) mediaTarget else target
+                    if (opt.isStatic) dest[opt.id] = ep else dest.putIfAbsent(opt.id, ep)
                 }
             }
         }
     }
 
-    fun connection(ownerKind: String, ownerId: Long, dcId: Int, lane: String = "ctrl"): MtprotoDcConnection {
+    fun connection(
+        ownerKind: String,
+        ownerId: Long,
+        dcId: Int,
+        lane: String = "ctrl",
+        cdn: Boolean = false,
+    ): MtprotoDcConnection {
         val isTest = useTestDcProvider()
-        val key = "$ownerKind:$ownerId:$dcId:$lane:${if (isTest) "test" else "prod"}"
+        val key = "$ownerKind:$ownerId:$dcId:$lane:${if (isTest) "test" else "prod"}${if (cdn) ":cdn" else ""}"
         return connections.computeIfAbsent(key) {
             MtprotoDcConnection(
-                dcEndpoint = endpointFor(dcId),
+                dcEndpoint = if (cdn) cdnEndpointFor(dcId) ?: endpointFor(dcId) else endpointFor(dcId),
                 ownerKind = ownerKind,
                 ownerId = ownerId,
                 apiIdProvider = apiIdProvider,

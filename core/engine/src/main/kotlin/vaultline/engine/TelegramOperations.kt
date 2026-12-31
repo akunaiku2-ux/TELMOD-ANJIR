@@ -70,6 +70,8 @@ import vaultline.tl.TlReader
 import vaultline.tl.TlUpdatesDifference
 import vaultline.tl.TlUpdatesState
 import vaultline.tl.UpdatesRecovery
+import vaultline.tl.CdnFileResult
+import vaultline.tl.CdnParts
 import vaultline.tl.TgDocumentInfo
 import vaultline.tl.UploadFileResult
 import vaultline.transfer.ByteBudget
@@ -1065,6 +1067,64 @@ class TelegramDriveOps(
         }
     }
 
+    /**
+     * Stage 4 (M-4): downloads one part from a CDN DC after a fileCdnRedirect.
+     * Sends upload.getCdnFile on a dedicated CDN connection (endpoint learned from
+     * help.getConfig dcOptions with cdn=true), decrypts AES-256-CTR, verifies the
+     * redirect SHA-256 hashes, and answers cdnFileReuploadNeeded demands by asking
+     * the origin DC to reupload (bounded by [CdnParts.MAX_CDN_REUPLOADS]).
+     */
+    private suspend fun fetchCdnChunk(
+        userId: Long,
+        authHomeDc: Int,
+        originDc: Int,
+        redirect: UploadFileResult.CdnRedirect,
+        offset: Long,
+        limit: Int,
+        expectedRemaining: Int?,
+    ): ByteArray {
+        var reuploads = 0
+        while (true) {
+            val conn = clientPool.connection(
+                ownerKind = "cdn",
+                ownerId = userId,
+                dcId = redirect.dcId,
+                lane = "cdn",
+                cdn = true,
+            )
+            when (val res = conn.invoke(
+                function = ApiFunctions.uploadGetCdnFile(redirect.fileToken, offset, limit),
+                methodFamily = "upload",
+            )) {
+                is CdnFileResult.Data -> return CdnParts.decryptAndTrim(
+                    encryptionKey = redirect.encryptionKey,
+                    encryptionIv = redirect.encryptionIv,
+                    offset = offset,
+                    ciphertext = res.bytes,
+                    fileHashes = redirect.fileHashes,
+                    expectedPlainSize = expectedRemaining,
+                )
+                is CdnFileResult.ReuploadNeeded -> {
+                    if (!CdnParts.shouldReupload(reuploads)) {
+                        throw IllegalStateException(
+                            "CDN part at offset $offset still demands reupload after $reuploads attempts",
+                        )
+                    }
+                    reuploads++
+                    clientPool.invokeWithMigration(
+                        ownerKind = "user",
+                        ownerId = userId,
+                        homeDc = originDc,
+                        function = ApiFunctions.uploadReuploadCdnFile(redirect.fileToken, res.requestToken),
+                        methodFamily = "upload",
+                        lane = "dl",
+                        authHomeDc = authHomeDc,
+                    )
+                }
+            }
+        }
+    }
+
     private suspend fun fetchChunkWithRefresh(
         userId: Long,
         homeDc: Int,
@@ -1077,19 +1137,31 @@ class TelegramDriveOps(
         val accessHash = part.tgAccessHash ?: throw IllegalStateException("tg_access_hash kosong untuk part ${part.partNo}")
         val dcId = part.tgDcId ?: homeDc
         val loc = InputDocumentFileLocation(docId, accessHash, initialFileRef)
+        fun expectedRemaining(totalSize: Long?): Int? {
+            val remaining = totalSize?.minus(alignedOffset) ?: return null
+            return if (remaining in 0..limit.toLong()) remaining.toInt() else null
+        }
         return try {
             val res = clientPool.invokeWithMigration(
                 ownerKind = "user",
                 ownerId = userId,
                 homeDc = dcId,
-                function = ApiFunctions.uploadGetFile(loc, alignedOffset, limit, precise = false),
+                function = ApiFunctions.uploadGetFile(loc, alignedOffset, limit, precise = false, cdnSupported = true),
                 methodFamily = "upload",
                 lane = "dl",
                 authHomeDc = homeDc,
             )
             when (res) {
                 is UploadFileResult.Data -> res.bytes to initialFileRef
-                is UploadFileResult.CdnRedirect -> throw IllegalStateException("File dialihkan ke Telegram CDN (DC${res.dcId}) yang belum didukung.")
+                is UploadFileResult.CdnRedirect -> fetchCdnChunk(
+                    userId = userId,
+                    authHomeDc = homeDc,
+                    originDc = dcId,
+                    redirect = res,
+                    offset = alignedOffset,
+                    limit = limit,
+                    expectedRemaining = expectedRemaining(part.plainSize),
+                ) to initialFileRef
             }
         } catch (e: MtprotoRpcException) {
             if (e.rpcMessage.contains("FILE_REFERENCE_", ignoreCase = true)) {
@@ -1100,14 +1172,22 @@ class TelegramDriveOps(
                     ownerKind = "user",
                     ownerId = userId,
                     homeDc = refreshedDoc.dcId,
-                    function = ApiFunctions.uploadGetFile(retryLoc, alignedOffset, limit, precise = false),
+                    function = ApiFunctions.uploadGetFile(retryLoc, alignedOffset, limit, precise = false, cdnSupported = true),
                     methodFamily = "upload",
                     lane = "dl",
                     authHomeDc = homeDc,
                 )
                 when (retryRes) {
                     is UploadFileResult.Data -> retryRes.bytes to refreshedDoc.fileReference
-                    is UploadFileResult.CdnRedirect -> throw IllegalStateException("File dialihkan ke CDN (DC${retryRes.dcId}).")
+                    is UploadFileResult.CdnRedirect -> fetchCdnChunk(
+                        userId = userId,
+                        authHomeDc = homeDc,
+                        originDc = refreshedDoc.dcId,
+                        redirect = retryRes,
+                        offset = alignedOffset,
+                        limit = limit,
+                        expectedRemaining = expectedRemaining(refreshedDoc.size),
+                    ) to refreshedDoc.fileReference
                 }
             } else {
                 throw e
@@ -1186,7 +1266,20 @@ class TelegramDriveOps(
                             if (res.bytes.size < chunkLimit) break
                             offset += res.bytes.size
                         }
-                        is UploadFileResult.CdnRedirect -> break
+                        is UploadFileResult.CdnRedirect -> {
+                            val cdnBytes = fetchCdnChunk(
+                                userId = userId,
+                                authHomeDc = homeDc,
+                                originDc = doc.dcId,
+                                redirect = res,
+                                offset = offset,
+                                limit = chunkLimit,
+                                expectedRemaining = null,
+                            )
+                            if (cdnBytes.isNotEmpty()) out.write(cdnBytes)
+                            if (cdnBytes.size < chunkLimit) break
+                            offset += cdnBytes.size
+                        }
                     }
                 }
                 out.toByteArray().takeIf { it.size >= 32 }

@@ -75,11 +75,11 @@ Setiap simbol: konstanta ID sesuai skema + builder/decoder + test serialize/deco
 
 ## Stage 4 — M-4: Konsumsi CDN redirect
 
-- [ ] Decoder `upload.fileCdnRedirect` menangkap `file_token` (sebelumnya terbuang)
-- [ ] Endpoint CDN dipelajari dari `help.getConfig` (`cdn=true`)
-- [ ] `fetchChunkWithRefresh` mengikuti redirect: koneksi ke CDN DC + `upload.getFile`
+- [x] Decoder `upload.fileCdnRedirect` menangkap `file_token` (sebelumnya terbuang)
+- [x] Endpoint CDN dipelajari dari `help.getConfig` (`cdn=true`)
+- [x] `fetchChunkWithRefresh` mengikuti redirect: koneksi ke CDN DC + `upload.getFile`
       dengan file_token; pesan error "belum didukung" hilang
-- [ ] Test decoder + endpoint learning + logika retry
+- [x] Test decoder + endpoint learning + logika retry
 
 ## Stage 5 — M-5: Pemulihan RANDOM_ID_DUPLICATE
 
