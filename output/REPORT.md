@@ -146,3 +146,43 @@ Full parity matrix recorded in `docs/GAP-AUDIT.md`. Temporary reference clones u
 - **Release APK (`:app:assembleRelease`):** Still **NOT BUILT / NOT VERIFIED** (no `my-upload-key.jks` or `KEYSTORE_PATH`/`STORE_PASSWORD`/`KEY_PASSWORD` env vars in container; prior R8 run timed out).
 - **Live DC / Physical Device:** `UNVERIFIED` in this cloud container (no emulator, ADB, or Telegram DC credentials).
 
+
+---
+
+## 3. Bagian C — Audit 100% YouTube Music Client (BitChord × Aeri)
+
+Audit mendalam seluruh client pemutaran YouTube Music (`app/src/main/java/com/example/music/`, 19 file) terhadap dua referensi utama: **BitChord** (`TeamBitChord/BitChord`, Kotlin/Android) dan **Aeri** (`grapedjuice/aeri`, Rust). MTProto 2.0 tidak disentuh. Semua perbaikan diverifikasi hanya melalui GitHub Actions (tanpa build lokal).
+
+### Bug kritis & perbaikan utama
+
+| Area | Bug lama | Perbaikan (referensi) |
+| :--- | :--- | :--- |
+| `MusicLibraryStore.save()` | Menghapus `music_library.json` **sebelum** rename; crash di celah itu / save bersamaan ke satu tmp menghapus liked, playlist, semua preferensi | Save terserialisasi `Mutex`, tmp unik + `fsync`, rotasi ke `.bak` sebelum replace; `load()` korup pulihkan dari `.bak` dan arsipkan file korup, tidak lagi diam-diam jadi snapshot kosong |
+| Shuffle | Stateless: `skipNext` lempar dadu tiap kali, `skipPrevious` tidak bisa balik ke lagu terakhir | File baru `MusicQueueMath`: permutasi persisten berjangkar lagu berjalan (BitChord-style), dipakai `skipNext`/`skipPrevious`/`peekNextIndex`/gapless; mutasi antrean me-reset permutasi |
+| Sleep timer | Mengurangi 1 dtk per tick `delay()` — jalan terus saat pause dan drift | Wall-clock `elapsedRealtime`, countdown hanya maju saat playing/buffering, update UI per detik |
+| SponsorBlock | Mengirim `videoID` plaintext ke server; segmen `mute` ikut di-seek; tanpa cek durasi | Endpoint hash-prefix SHA-256 4-hex + filter `videoID` balik + hanya `actionType=skip` (Aeri), tiap segmen bawa `videoDuration`, `fitsDuration()` < 3 dtk sebelum skip |
+| Client versions | iOS 20.10.4 / Android 20.10.38 / WEB_REMIX 2025 — pemicu 403/bot-check | Disamakan BitChord terkini: iOS 21.29.1, Android 21.26.364, ANDROID_MUSIC 8.39.42, WEB_REMIX `1.20260707.12.00`, WEB `2.20260708.00.00`, TVHTML5 `7.20260707.07.00`, UA Chrome/141 / Pixel 9 Pro |
+| Loudness | Hanya `audioConfig.loudnessDb`; sering kosong sehingga normalisasi mati; gain clamp ±6 dB simetris | Fallback LKFS `trackAbsoluteLoudnessLkfs/perceptualLoudnessDb − loudnessTargetLkfs` (Aeri); gain `−loudnessDb×100` clamp `[−1500,+300]` mb (BitChord) |
+| Download offline chunked | Server abaikan `Range` di offset > 0 → body penuh dari byte 0 ditempel ke file (korup permanen) | Verifikasi `Content-Range` start == offset; retry via `&range=`; tulisan per chunk dibatasi `requestedLen`; gagal bersih ketimbang korup |
+| Streaming chunked | Selalu window 1 MiB | 512 KiB khusus `ANDROID_VR`/`TVHTML5_SIMPLY` via `sourceClient` (BitChord `rangeBytesFor`) |
+| Race async ViewModel | Browse/home/search/detail tanpa token: respons lama menimpa layar baru; suggestions telat repopulate sehabis submit; rollback like/dislike wholesale menghapus toggle lain | Token request monotonik per surface, `suggestionsJob.cancel()` saat submit, guard query cocok, rollback bedah per-track |
+| Crossfade | Segmen SponsorBlock tidak dimuat ulang di jalur promosi crossfade (segmen lagu lama nyangkut); shuffle mematikan total gapless/crossfade; dua player rebut audio-focus | `loadSponsorSegmentsFor(next)` saat promosi, shuffle-aware `peekNextIndex`, pemain lama lepas `handleAudioFocus` selama fade |
+| Playlist detail | `distinctBy videoId` membuang entri duplikat sah (video sama dua kali di playlist user); hapus track menghapus semua salinan | Duplikat dipertahankan (browse + pagination + UI), hapus = satu occurrence (cocokkan `setVideoId` di akun) |
+| Lyrics | BetterLyrics mencoba `api.betterlyrics.org` (Turnstile-walled) lebih dulu tanpa `d`/`al`; Unison tanpa durasi | `lyrics-api.boidu.dev` utama + `api.betterlyrics.org` fallback, param `d`/`al` (BitChord), Unison `&duration=` (Aeri) |
+| HTTP dasar | `postJsonWithStatus`/`getString` melempar `IOException` mentah — crash di pemanggil tanpa `runCatching` (mis. like saat offline) | `IOException` → hasil gagal bersih `code=0` |
+| WebView harvest | Tanpa timeout di jok processor; probe 2 kandidat sekuensial | `withTimeoutOrNull` 20 dtk di `processorScope` (Cancellation parent diteruskan, timeout sendiri lanjut fallback), probe paralel `asyncio`-style |
+| Save ViewModel | `updateLibrary` launch IO tak terbatas per transform (slider EQ per tick) saling rebut file | Satu `saveJob` conflated membaca snapshot terakhir; flush sinkron terbatas di `onCleared()` |
+| Layanan playback | `AudioDeviceCallback` ganda (Service + VM) me-refresh status dua kali | Service hanya urus auto-play Bluetooth; refresh tunggal di VM |
+| UI lirik | Auto-scroll melawan geseran manual user | Follow-scroll mati saat user scroll, nyala lagi saat tap baris/ganti lagu (perilaku Aeri); state dialog login/save-name/new-playlist di-key agar tidak basi antar sesi |
+
+### Unit test baru (target yang tadinya nol test di seluruh repo untuk area ini)
+
+- `MusicQueueMathTest` — permutasi berjangkar, round-trip next/previous, wrap/no-repeat, deteksi permutasi basi.
+- `SponsorBlockAndLoudnessTest` — filter tabrakan hash-prefix, buang `actionType=mute`, `fitsDuration`, prioritas `loudnessDb` vs fallback LKFS.
+
+### Verifikasi CI (GitHub Actions, run `52976259832` debug + `52976892317` release)
+
+- `:core:model:test :core:db:test :core:importer:test :core:engine:test :core:client:test :app:testDebugUnitTest` — **PASS** (termasuk 11 test baru).
+- `:app:assembleDebug` — **PASS**.
+- `:app:assembleRelease` (R8 + signing kunci sementara CI) — **PASS**.
+- Workflow ditambah langkah diagnostik: ekor log gradle + hasil test XML dipublikasikan ke branch `ci-diagnostics` saat gagal (sudah dihapus setelah tidak diperlukan) karena log mentah tidak terjangkau dari sandbox.
