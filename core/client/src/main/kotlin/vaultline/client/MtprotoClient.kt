@@ -118,7 +118,8 @@ class MtprotoDcConnection(
     private val onUpdate: (ByteArray) -> Unit = {},
     private val onLog: (level: String, tag: String, message: String) -> Unit = { _, _, _ -> },
     private val initTimeoutMs: Long = INIT_TIMEOUT_MS,
-    private val isMediaDc: Boolean = false,
+    val isMediaDc: Boolean = false,
+    val laneTag: String = "ctrl",
 ) {
     private sealed interface ActorEvent {
         data class SessionInput(val gen: Int, val input: Input) : ActorEvent
@@ -155,6 +156,13 @@ class MtprotoDcConnection(
     @Volatile
     private var socket: Socket? = null
 
+    /** Last application activity (invoke entry); ping/tick traffic does not count. */
+    @Volatile
+    var lastActivityMs: Long = System.currentTimeMillis()
+        internal set
+
+    internal fun hasPendingRequests(): Boolean = pendingRpcs.isNotEmpty()
+
     private val serverFrameSeq = AtomicLong(0L)
     private val pingBaselineFrameSeq = AtomicLong(0L)
     private val pendingPingSentAtMs = AtomicLong(0L)
@@ -186,6 +194,7 @@ class MtprotoDcConnection(
         methodFamily: String = "rpc",
         timeoutMs: Long = 30_000L,
     ): R {
+        lastActivityMs = System.currentTimeMillis()
         val writer = TlWriter(256)
         function.serialize(writer)
         val payload = writer.toByteArray()
@@ -755,6 +764,37 @@ class MtprotoClientPool(
     private val learnedProdCdnDcs = ConcurrentHashMap<Int, DcEndpoint>()
     private val learnedTestCdnDcs = ConcurrentHashMap<Int, DcEndpoint>()
 
+    companion object {
+        /** Non-ctrl lanes idle longer than this are closed by the pool reaper (BAB 9.1). */
+        const val LANE_IDLE_CLOSE_MS: Long = 120_000L
+        const val LANE_REAP_INTERVAL_MS: Long = 30_000L
+
+        fun isIdleExpired(lastActivityMs: Long, nowMs: Long, idleLimitMs: Long = LANE_IDLE_CLOSE_MS): Boolean =
+            nowMs - lastActivityMs >= idleLimitMs
+    }
+
+    init {
+        scope.launch {
+            while (isActive) {
+                delay(LANE_REAP_INTERVAL_MS)
+                reapIdleConnections()
+            }
+        }
+    }
+
+    internal fun reapIdleConnections(nowMs: Long = System.currentTimeMillis()) {
+        for ((key, conn) in connections) {
+            if (conn.laneTag == "ctrl") continue
+            if (conn.hasPendingRequests()) continue
+            if (isIdleExpired(conn.lastActivityMs, nowMs)) {
+                if (connections.remove(key, conn)) {
+                    onLog("INFO", "MTProto", "Closing idle ${conn.laneTag} lane to DC${conn.dcEndpoint.id}")
+                    scope.launch { runCatching { conn.stop() } }
+                }
+            }
+        }
+    }
+
     fun endpointFor(dcId: Int): DcEndpoint {
         val isTest = useTestDcProvider()
         val learned = if (isTest) learnedTestDcs else learnedProdDcs
@@ -801,12 +841,28 @@ class MtprotoClientPool(
         dcId: Int,
         lane: String = "ctrl",
         cdn: Boolean = false,
+        media: Boolean = false,
     ): MtprotoDcConnection {
         val isTest = useTestDcProvider()
-        val key = "$ownerKind:$ownerId:$dcId:$lane:${if (isTest) "test" else "prod"}${if (cdn) ":cdn" else ""}"
+        // Stage 6 (M-6): media connections use the learned mediaOnly endpoint (when
+        // present) and carry isMediaDc=true so the obfuscated header uses the negative
+        // protocol dc id. Without a learned media endpoint, fall back to the regular
+        // endpoint and identity.
+        val mediaEndpoint = if (media && !cdn) mediaEndpointFor(dcId) else null
+        val useMedia = mediaEndpoint != null
+        val kindSuffix = when {
+            cdn -> ":cdn"
+            useMedia -> ":media"
+            else -> ""
+        }
+        val key = "$ownerKind:$ownerId:$dcId:$lane:${if (isTest) "test" else "prod"}$kindSuffix"
         return connections.computeIfAbsent(key) {
             MtprotoDcConnection(
-                dcEndpoint = if (cdn) cdnEndpointFor(dcId) ?: endpointFor(dcId) else endpointFor(dcId),
+                dcEndpoint = when {
+                    cdn -> cdnEndpointFor(dcId) ?: endpointFor(dcId)
+                    useMedia -> mediaEndpoint!!
+                    else -> endpointFor(dcId)
+                },
                 ownerKind = ownerKind,
                 ownerId = ownerId,
                 apiIdProvider = apiIdProvider,
@@ -822,6 +878,8 @@ class MtprotoClientPool(
                 onConfigReceived = { cfg -> updateLearnedEndpoints(cfg) },
                 onUpdate = onUpdate,
                 onLog = onLog,
+                isMediaDc = useMedia,
+                laneTag = lane,
             )
         }
     }
@@ -835,6 +893,7 @@ class MtprotoClientPool(
         lane: String = "ctrl",
         allowExportAuth: Boolean = true,
         authHomeDc: Int? = null,
+        mediaDc: Boolean = false,
     ): R = invokeWithMigrationDetailed(
         ownerKind = ownerKind,
         ownerId = ownerId,
@@ -844,6 +903,7 @@ class MtprotoClientPool(
         lane = lane,
         allowExportAuth = allowExportAuth,
         authHomeDc = authHomeDc,
+        mediaDc = mediaDc,
     ).value
 
     suspend fun <R> invokeWithMigrationDetailed(
@@ -856,13 +916,14 @@ class MtprotoClientPool(
         allowExportAuth: Boolean = true,
         maxHops: Int = 3,
         authHomeDc: Int? = null,
+        mediaDc: Boolean = false,
     ): MigratedResult<R> {
         var currentDc = homeDc
         val importedDcs = HashSet<Int>()
         val exportableMigrateKinds = setOf("FILE", "USER", "STATS")
         repeat(maxHops + 1) { hop ->
             try {
-                val res = connection(ownerKind, ownerId, currentDc, lane).invoke(function, methodFamily)
+                val res = connection(ownerKind, ownerId, currentDc, lane, media = mediaDc).invoke(function, methodFamily)
                 return MigratedResult(dcId = currentDc, value = res)
             } catch (e: MtprotoRpcException) {
                 val action = e.action

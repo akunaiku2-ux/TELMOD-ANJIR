@@ -92,10 +92,10 @@ Setiap simbol: konstanta ID sesuai skema + builder/decoder + test serialize/deco
 
 ## Stage 6 — M-6: Jalur media DC hidup
 
-- [ ] Pool meneruskan `isMediaDc` ke koneksi media; `endpointFor` memilih endpoint
+- [x] Pool meneruskan `isMediaDc` ke koneksi media; `endpointFor` memilih endpoint
       `mediaOnly` bila ada
-- [ ] Socket lane non-ctrl ditutup otomatis setelah idle 120 detik
-- [ ] Test `computeProtocolDcId` media + predikat idle
+- [x] Socket lane non-ctrl ditutup otomatis setelah idle 120 detik
+- [x] Test `computeProtocolDcId` media + predikat idle
 
 ## Stage 7 — M-7: Decode struktural TL (scan byte hanya fallback)
 

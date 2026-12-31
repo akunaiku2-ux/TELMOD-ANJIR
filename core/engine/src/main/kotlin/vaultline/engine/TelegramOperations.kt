@@ -917,7 +917,7 @@ class TelegramDriveOps(
                                                         ownerId = sliceOwnerId,
                                                         homeDc = homeDc,
                                                         function = fn,
-                                                        methodFamily = "upload",
+                                                        methodFamily = "upload", mediaDc = true,
                                                         lane = "up",
                                                         allowExportAuth = sliceOwnerKind == "user",
                                                     )
@@ -930,7 +930,7 @@ class TelegramDriveOps(
                                                             ownerId = userId,
                                                             homeDc = homeDc,
                                                             function = fn,
-                                                            methodFamily = "upload",
+                                                            methodFamily = "upload", mediaDc = true,
                                                             lane = "up",
                                                             allowExportAuth = true,
                                                         )
@@ -1277,7 +1277,7 @@ class TelegramDriveOps(
                         ownerId = userId,
                         homeDc = originDc,
                         function = ApiFunctions.uploadReuploadCdnFile(redirect.fileToken, res.requestToken),
-                        methodFamily = "upload",
+                        methodFamily = "upload", mediaDc = true,
                         lane = "dl",
                         authHomeDc = authHomeDc,
                     )
@@ -1308,7 +1308,7 @@ class TelegramDriveOps(
                 ownerId = userId,
                 homeDc = dcId,
                 function = ApiFunctions.uploadGetFile(loc, alignedOffset, limit, precise = false, cdnSupported = true),
-                methodFamily = "upload",
+                methodFamily = "upload", mediaDc = true,
                 lane = "dl",
                 authHomeDc = homeDc,
             )
@@ -1334,7 +1334,7 @@ class TelegramDriveOps(
                     ownerId = userId,
                     homeDc = refreshedDoc.dcId,
                     function = ApiFunctions.uploadGetFile(retryLoc, alignedOffset, limit, precise = false, cdnSupported = true),
-                    methodFamily = "upload",
+                    methodFamily = "upload", mediaDc = true,
                     lane = "dl",
                     authHomeDc = homeDc,
                 )
@@ -1417,7 +1417,7 @@ class TelegramDriveOps(
                         ownerId = userId,
                         homeDc = doc.dcId,
                         function = ApiFunctions.uploadGetFile(loc, offset, chunkLimit, precise = false),
-                        methodFamily = "upload",
+                        methodFamily = "upload", mediaDc = true,
                         lane = "dl",
                         authHomeDc = homeDc,
                     )
@@ -1595,7 +1595,7 @@ class TelegramDriveOps(
                         ownerId = userId,
                         homeDc = homeDc,
                         function = ApiFunctions.uploadSaveFilePart(tgFileId, i, chunk),
-                        methodFamily = "upload",
+                        methodFamily = "upload", mediaDc = true,
                     )
                 }
                 val md5Hex = md5.digest().joinToString("") { "%02x".format(it) }
@@ -1657,7 +1657,7 @@ class TelegramDriveOps(
                         ownerId = userId,
                         homeDc = doc.dcId,
                         function = ApiFunctions.uploadGetFile(loc, offset, UploadGetFileAlignment.ONE_MIB),
-                        methodFamily = "upload",
+                        methodFamily = "upload", mediaDc = true,
                         authHomeDc = homeDc,
                     )
                     val chunk = (res as? UploadFileResult.Data)?.bytes
