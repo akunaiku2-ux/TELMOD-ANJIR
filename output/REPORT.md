@@ -463,6 +463,6 @@ Audit total di `docs/MTPROTO-TOTAL-AUDIT.md` (M-1..M-7, H-1, L-1..L-7) ditindakl
 | 6 | M-6: traffic media ke DC kontrol | Lane koneksi `:media` terpisah + reaper idle 120 dtk | `53043161905` PASS |
 | 7 | M-7: decode utama byte-scan (rawan bait) | Decode TL struktural utama (tabel skip hasil generate codegen, fail-closed); scan hanya fallback tercatat | `53044804758` PASS |
 | 8 | L-2..L-7 | Seed SNTP sesi baru, korelasi pong `ping_id`, `apiId` jujur, `readStringStrict`, `lastPing`, `invoke` tahan stop | `53045802941` PASS |
-| 9 | Final & dokumentasi jujur | Docs sinkron (263 test), workflow + `:app:lintDebug`, release hijau | debug `FINAL_DEBUG_RUN`, release `FINAL_RELEASE_RUN` |
+| 9 | Final & dokumentasi jujur | Docs sinkron (263 test), workflow + `:app:lintDebug`, release hijau | debug `53048007898`, release `53048948264` |
 
 Keputusan arsitektur terkait dicatat di `docs/DECISIONS.md` #13–#19. Per stage: stage dinyatakan selesai hanya bila semua kriteria terpenuhi, test importer+app ikut dijalankan, dan CI hijau; perilaku `:core:importer` tidak berubah dan tidak ada migrasi skema DB baru selama program. Verifikasi perangkat hidup (handshake DC asli, OTP, unduhan CDN asli) tetap `UNVERIFIED` seperti tercatat di `docs/DECISIONS.md`.

@@ -117,6 +117,6 @@ Setiap simbol: konstanta ID sesuai skema + builder/decoder + test serialize/deco
 
 ## Stage 9 — Final & dokumentasi jujur
 
-- [ ] PROGRESS.md / DECISIONS.md / output/REPORT.md sinkron dengan kenyataan akhir
-- [ ] Seluruh test modul + lintDebug + assembleDebug hijau di CI; job release hijau
-- [ ] Semua kotak di dokumen ini tercentang [x]
+- [x] PROGRESS.md / DECISIONS.md / output/REPORT.md sinkron dengan kenyataan akhir
+- [x] Seluruh test modul + lintDebug + assembleDebug hijau di CI; job release hijau
+- [x] Semua kotak di dokumen ini tercentang [x]
