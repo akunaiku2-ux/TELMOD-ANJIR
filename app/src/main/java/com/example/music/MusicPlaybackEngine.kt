@@ -1340,7 +1340,11 @@ private class ChunkedGoogleVideoDataSource(
         }
 
         while (true) {
-            val d = delegate ?: if (!openNextChunk(retryOnce = true)) return C.RESULT_END_OF_INPUT else delegate!!
+            var d = delegate
+            if (d == null) {
+                if (!openNextChunk(retryOnce = true)) return C.RESULT_END_OF_INPUT
+                d = delegate ?: return C.RESULT_END_OF_INPUT
+            }
             val read = try {
                 d.read(buffer, offset, length)
             } catch (t: Throwable) {

@@ -134,8 +134,16 @@ class LyricsClient {
                     LyricsProviderPref.KUGOU -> queryKuGou(cleanTitle, cleanArtist, durationSec)
                     LyricsProviderPref.YTM -> {
                         if (hasVideoId) {
-                            val ytPlain = innerTubeClient?.fetchLyricsPlain(track.videoId)
-                            if (!ytPlain.isNullOrBlank()) LyricsResult(plain = ytPlain, source = SOURCE_YTM) else null
+                            // Tab Lyrics YTM aslinya punya lirik bertimed bila ditanya sebagai
+                            // client mobile (BitChord browseMobile / Aeri timed_lyrics) —
+                            // coba itu dulu, baru fallback ke shelf plain yang selama ini dipakai.
+                            val ytTimed = innerTubeClient?.fetchLyricsTimed(track.videoId)
+                            if (!ytTimed.isNullOrEmpty()) {
+                                LyricsResult(synced = ytTimed, source = SOURCE_YTM)
+                            } else {
+                                val ytPlain = innerTubeClient?.fetchLyricsPlain(track.videoId)
+                                if (!ytPlain.isNullOrBlank()) LyricsResult(plain = ytPlain, source = SOURCE_YTM) else null
+                            }
                         } else null
                     }
                     LyricsProviderPref.AUTO -> null

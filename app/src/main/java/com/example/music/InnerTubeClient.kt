@@ -20,6 +20,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.io.InterruptedIOException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
@@ -762,6 +764,64 @@ class InnerTubeClient {
         }
         val browseJson = postJson("$baseUrl/browse", browseBody, webUserAgent, headers) ?: return@withContext null
         findDescriptionShelfText(browseJson)
+    }
+
+    /**
+     * Lirik *bertimed* dari tab Lyrics YouTube Music buat video yang sedang diputar.
+     * Client web hanya pernah dapat musicDescriptionShelfRenderer polos, sedangkan
+     * client mobile Android Music dapat timedLyricsModel (BitChord `browseMobile`,
+     * Aeri `timed_lyrics`) — makanya browse kedua dilakukan anonim sebagai
+     * ANDROID_MUSIC tanpa cookie/visitor web. Versi pertama pakai punya Aeri
+     * (9.50.51); bila server menolaknya (400 -> json null), coba versi BitChord
+     * (7.21.50). Bila server menjawab tapi tanpa timedLyricsData, fungsi ini
+     * langsung selesai null supaya pemanggil fallback ke shelf plain.
+     */
+    suspend fun fetchLyricsTimed(videoId: String): List<LyricLine>? = withContext(Dispatchers.IO) {
+        if (!YT_TIMED_VIDEO_ID.matches(videoId)) return@withContext null
+        val headers = authSession?.toAuthHeaders().orEmpty()
+        val nextBody = webRemixContextBody().apply {
+            put("videoId", videoId)
+            put("isAudioOnly", true)
+        }
+        val nextJson = postJson("$baseUrl/next", nextBody, webUserAgent, headers) ?: return@withContext null
+        extractVisitorData(nextJson)
+        val (lyricsBrowseId, lyricsParams) = findLyricsEndpoint(nextJson) ?: return@withContext null
+        for (version in listOf("9.50.51", "7.21.50")) {
+            val mobileBody = JSONObject().apply {
+                put(
+                    "context",
+                    JSONObject().apply {
+                        put(
+                            "client",
+                            JSONObject().apply {
+                                put("clientName", "ANDROID_MUSIC")
+                                put("clientVersion", version)
+                                put("hl", deviceLang())
+                                put("gl", deviceCountry())
+                            },
+                        )
+                    },
+                )
+                put("browseId", lyricsBrowseId)
+                lyricsParams?.let { put("params", it) }
+            }
+            val mobileHeaders = mapOf(
+                "X-YouTube-Client-Name" to "21",
+                "X-YouTube-Client-Version" to version,
+            )
+            val mobileUserAgent =
+                "com.google.android.apps.youtube.music/$version (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002) gzip"
+            val mobileJson = postJsonWithStatus(
+                url = "$baseUrl/browse?prettyPrint=false",
+                body = mobileBody,
+                userAgent = mobileUserAgent,
+                extraHeaders = mobileHeaders,
+                sendOrigin = true,
+                includeVisitorHeader = false,
+            ).json ?: continue
+            return@withContext parseYtTimedLyrics(mobileJson)
+        }
+        null
     }
 
     suspend fun resolveAudioStream(
@@ -1941,7 +2001,7 @@ class InnerTubeClient {
         }
         return try {
             if (conn.responseCode in 200..299) {
-                conn.inputStream.bufferedReader().use { it.readText() }
+                readBoundedText(conn.inputStream, MAX_HTTP_RESPONSE_BYTES)
             } else {
                 null
             }
@@ -2012,7 +2072,15 @@ class InnerTubeClient {
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            // Batasi ukuran respons: readText() mentah bisa menghabiskan heap kalau
+            // portal captive/MITM/server mengembalikan body raksasa. Respon InnerTube
+            // yang sah jauh di bawah batas ini; lewat -> gagal bersih, bukan OOM.
+            val text = if (stream == null) {
+                ""
+            } else {
+                readBoundedText(stream, MAX_HTTP_RESPONSE_BYTES)
+                    ?: return HttpJsonResult(code = code, json = null, errorMessage = "response too large")
+            }
             val ct = conn.contentType.orEmpty().lowercase(Locale.US)
             if (code in 200..299 && text.isNotBlank()) {
                 val parsed = runCatching { JSONObject(text) }.getOrNull()
@@ -2457,7 +2525,10 @@ class InnerTubeClient {
         return null
     }
 
-    private fun findLyricsBrowseId(node: Any?, depth: Int = 0): String? {
+    private fun findLyricsBrowseId(node: Any?, depth: Int = 0): String? =
+        findLyricsEndpoint(node, depth)?.first
+
+    private fun findLyricsEndpoint(node: Any?, depth: Int = 0): Pair<String, String?>? {
         if (depth > 64) return null
         when (node) {
             is JSONObject -> {
@@ -2465,6 +2536,7 @@ class InnerTubeClient {
                 if (tab != null) {
                     val browseEndpoint = tab.optJSONObject("endpoint")?.optJSONObject("browseEndpoint")
                     val browseId = browseEndpoint?.optString("browseId")?.takeIf { it.isNotBlank() }
+                    val params = browseEndpoint?.optString("params")?.takeIf { it.isNotBlank() }
                     val pageType = browseEndpoint
                         ?.optJSONObject("browseEndpointContextSupportedConfigs")
                         ?.optJSONObject("browseEndpointContextMusicConfig")
@@ -2476,17 +2548,17 @@ class InnerTubeClient {
                         title.equals("Lyrics", ignoreCase = true) ||
                         title.equals("Lirik", ignoreCase = true)
                     if (isLyricsTab && browseId != null) {
-                        return browseId
+                        return browseId to params
                     }
                 }
                 val keys = node.keys()
                 while (keys.hasNext()) {
-                    findLyricsBrowseId(node.opt(keys.next()), depth + 1)?.let { return it }
+                    findLyricsEndpoint(node.opt(keys.next()), depth + 1)?.let { return it }
                 }
             }
             is JSONArray -> {
                 for (i in 0 until node.length()) {
-                    findLyricsBrowseId(node.opt(i), depth + 1)?.let { return it }
+                    findLyricsEndpoint(node.opt(i), depth + 1)?.let { return it }
                 }
             }
         }
@@ -2555,4 +2627,111 @@ class InnerTubeClient {
             else -> 0L
         }
     }
+}
+
+private const val MAX_HTTP_RESPONSE_BYTES = 16 * 1024 * 1024
+private val YT_TIMED_VIDEO_ID = Regex("""[A-Za-z0-9_-]{11}""")
+
+/**
+ * Baca stream teks dengan plafon ukuran. Mengembalikan null bila stream kosong
+ * (null) atau isinya melebihi [maxBytes] — pemanggil memperlakukannya sebagai
+ * respons gagal yang bersih. Sengaja berhenti membaca begitu batas lewat supaya
+ * body raksasa tidak pernah tertampung utuh di heap.
+ */
+fun readBoundedText(input: InputStream?, maxBytes: Int): String? {
+    if (input == null) return null
+    val out = ByteArrayOutputStream()
+    val buf = ByteArray(16 * 1024)
+    var total = 0
+    while (true) {
+        val n = input.read(buf)
+        if (n <= 0) break
+        total += n
+        if (total > maxBytes) return null
+        out.write(buf, 0, n)
+    }
+    return out.toString("UTF-8")
+}
+
+/**
+ * Parse `timedLyricsData` (model yang hanya dikirim YouTube ke client mobile)
+ * jadi [LyricLine]s terurut waktu. Baris kosong dibuang; baris yang isinya cuma
+ * tanda musik ("♪") diubah jadi baris break kosong; break ganda berurutan
+ * dibuang. Mengembalikan null bila tidak ada satu pun baris bernyanyi, supaya
+ * pemanggil bisa fallback ke lirik plain.
+ */
+fun parseYtTimedLyrics(root: JSONObject): List<LyricLine>? {
+    val data = findTimedLyricsArray(root, 0) ?: return null
+    val parsed = mutableListOf<LyricLine>()
+    for (i in 0 until data.length()) {
+        val line = data.optJSONObject(i) ?: continue
+        val rawText = line.optString("lyricLine").trim()
+        if (rawText.isEmpty()) continue
+        val cue = line.optJSONObject("cueRange") ?: continue
+        val start = optYtLong(cue, "startTimeMilliseconds") ?: continue
+        val end = optYtLong(cue, "endTimeMilliseconds") ?: 0L
+        parsed.add(
+            LyricLine(
+                timeMs = start,
+                text = if (isYtInstrumentalMark(rawText)) "" else rawText,
+                endMs = end,
+            ),
+        )
+    }
+    val sorted = parsed.sortedBy { it.timeMs }
+    val deduped = sorted.filterIndexed { index, line ->
+        line.text.isNotEmpty() || sorted.getOrNull(index - 1)?.text?.isEmpty() != true
+    }
+    val lines = deduped.mapIndexed { index, line ->
+        if (line.endMs > line.timeMs) {
+            line
+        } else {
+            val fallbackEnd = deduped.getOrNull(index + 1)?.timeMs ?: (line.timeMs + 4_000L)
+            line.copy(endMs = fallbackEnd.coerceAtLeast(line.timeMs + 500L))
+        }
+    }
+    return lines.takeIf { ls -> ls.any { it.text.isNotEmpty() } }
+}
+
+private fun findTimedLyricsArray(node: Any?, depth: Int): JSONArray? {
+    if (depth > 64) return null
+    when (node) {
+        is JSONObject -> {
+            node.optJSONArray("timedLyricsData")?.let { return it }
+            val keys = node.keys()
+            while (keys.hasNext()) {
+                findTimedLyricsArray(node.opt(keys.next()), depth + 1)?.let { return it }
+            }
+        }
+        is JSONArray -> {
+            for (i in 0 until node.length()) {
+                findTimedLyricsArray(node.opt(i), depth + 1)?.let { return it }
+            }
+        }
+    }
+    return null
+}
+
+private fun optYtLong(obj: JSONObject, name: String): Long? =
+    when (val v = obj.opt(name)) {
+        is Number -> v.toLong()
+        is String -> v.trim().toLongOrNull()
+        else -> null
+    }
+
+private val INSTRUMENTAL_MARK_CODEPOINTS = setOf(0x266A, 0x266B, 0x266C, 0x2669, 0x1F3B5, 0x1F3B6)
+
+/** True bila teks hanya berisi tanda musik ("♪", "♫", "🎶", ...) — penanda break instrumental YTM. */
+private fun isYtInstrumentalMark(text: String): Boolean {
+    var any = false
+    var i = 0
+    while (i < text.length) {
+        val cp = text.codePointAt(i)
+        when {
+            cp in INSTRUMENTAL_MARK_CODEPOINTS -> any = true
+            !Character.isWhitespace(cp) && cp != 0xFE0F && cp != 0xFE0E -> return false
+        }
+        i += Character.charCount(cp)
+    }
+    return any
 }

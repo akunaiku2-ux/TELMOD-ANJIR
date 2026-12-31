@@ -1061,10 +1061,17 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun loadMoreHome() {
         val token = _state.value.homeContinuation ?: return
         if (_state.value.isLoadingMoreHome) return
+        // Token request yang berlaku sekarang: bila user refresh Home selagi halaman
+        // ini dimuat, respons lama wajib dibuang, bukan ditempel ke feed baru.
+        val req = homeReqToken
         viewModelScope.launch {
             _state.update { it.copy(isLoadingMoreHome = true) }
             runCatching { innerTube.fetchHome(continuation = token) }
                 .onSuccess { res ->
+                    if (req != homeReqToken) {
+                        _state.update { it.copy(isLoadingMoreHome = false) }
+                        return@onSuccess
+                    }
                     _state.update {
                         it.copy(
                             isLoadingMoreHome = false,
@@ -1110,10 +1117,15 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun loadMoreExplore() {
         val token = _state.value.exploreContinuation ?: return
         if (_state.value.isLoadingMoreExplore) return
+        val req = exploreReqToken
         viewModelScope.launch {
             _state.update { it.copy(isLoadingMoreExplore = true) }
             runCatching { innerTube.fetchExplore(continuation = token) }
                 .onSuccess { res ->
+                    if (req != exploreReqToken) {
+                        _state.update { it.copy(isLoadingMoreExplore = false) }
+                        return@onSuccess
+                    }
                     _state.update {
                         it.copy(
                             isLoadingMoreExplore = false,
@@ -1210,10 +1222,17 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     fun loadMoreSearch() {
         val token = _state.value.searchContinuation ?: return
         if (_state.value.isLoadingMoreSearch) return
+        val req = searchReqToken
+        val query = _state.value.searchQuery
+        val filter = _state.value.searchFilter
         viewModelScope.launch {
             _state.update { it.copy(isLoadingMoreSearch = true) }
-            runCatching { innerTube.search(_state.value.searchQuery, _state.value.searchFilter, continuation = token) }
+            runCatching { innerTube.search(query, filter, continuation = token) }
                 .onSuccess { res ->
+                    if (req != searchReqToken || _state.value.searchQuery != query || _state.value.searchFilter != filter) {
+                        _state.update { it.copy(isLoadingMoreSearch = false) }
+                        return@onSuccess
+                    }
                     _state.update {
                         it.copy(
                             isLoadingMoreSearch = false,
@@ -1307,13 +1326,14 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         val detail = _state.value.activeDetail ?: return
         val token = detail.continuation ?: return
         if (_state.value.isLoadingMoreDetail) return
+        val req = detailReqToken
         viewModelScope.launch {
             _state.update { it.copy(isLoadingMoreDetail = true) }
             runCatching { innerTube.fetchBrowseDetail(detail.browseId, detail.kind, continuation = token) }
                 .onSuccess { nextPage ->
                     _state.update {
                         val cur = it.activeDetail
-                        if (cur != null && cur.browseId == detail.browseId) {
+                        if (cur != null && cur.browseId == detail.browseId && req == detailReqToken) {
                             it.copy(
                                 isLoadingMoreDetail = false,
                                 activeDetail = cur.copy(
