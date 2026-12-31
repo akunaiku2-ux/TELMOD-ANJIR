@@ -94,8 +94,9 @@ class ApiTlTest {
         assertTrue(data is UploadFileResult.Data)
         assertArrayEquals(byteArrayOf(1, 2, 3), (data as UploadFileResult.Data).bytes)
 
-        val cdnW = TlWriter(64)
+        val cdnW = TlWriter(256)
         cdnW.writeInt(TL_UPLOAD_FILE_CDN_REDIRECT); cdnW.writeInt(77); cdnW.writeBytes(byteArrayOf(5, 5, 5))
+        cdnW.writeBytes(ByteArray(32)); cdnW.writeBytes(ByteArray(16)); cdnW.writeVector(emptyList<Byte>()) { _, _ -> }
         val cdn = fn.responseDecoder.decode(TlReader(cdnW.toByteArray()))
         assertTrue(cdn is UploadFileResult.CdnRedirect)
         assertEquals(77, (cdn as UploadFileResult.CdnRedirect).dcId)
