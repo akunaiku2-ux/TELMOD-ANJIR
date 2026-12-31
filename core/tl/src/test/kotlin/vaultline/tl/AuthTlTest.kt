@@ -136,7 +136,7 @@ class AuthTlTest {
     fun sentCodeSuccessWrapsAuthorization() {
         val w = TlWriter(256)
         w.writeInt(TL_AUTH_SENT_CODE_SUCCESS)
-        w.writeRaw(authorizationBytes(flags = 0).copyOfRange(4, authorizationBytes(flags = 0).size))
+        w.writeRaw(authorizationBytes(flags = 0))
         val decoded = AuthSentCodeResult.decode(w.toByteArray())
         assertTrue(decoded is AuthSentCodeResult.Success)
     }

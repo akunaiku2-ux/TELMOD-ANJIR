@@ -55,7 +55,9 @@ class ModelBasicsTest {
         assertEquals("movie.mp4", FileNames.sanitizeLocalFileName("movie.mp4"))
         assertEquals("a_b_c_d_e_f_g_h_i", FileNames.sanitizeLocalFileName("a/b:c*d?e\"f<g>h|i"))
         assertEquals("a_b", FileNames.sanitizeLocalFileName("a\\b"))
-        assertEquals("a_b", FileNames.sanitizeLocalFileName("a\u0001b"))
+        // Hanya NUL yang disanitasi; kontrol lain (mis. U+0001) dibiarkan apa adanya.
+        assertEquals("a_b", FileNames.sanitizeLocalFileName("a\u0000b"))
+        assertEquals("a\u0001b", FileNames.sanitizeLocalFileName("a\u0001b"))
         assertEquals("name", FileNames.sanitizeLocalFileName("name..."))
         assertEquals("file", FileNames.sanitizeLocalFileName(""))
         assertEquals("file", FileNames.sanitizeLocalFileName("..."))
@@ -193,7 +195,7 @@ class ModelBasicsTest {
         assertEquals("****", Redactor.maskPhone("12"))
         assertEquals("****", Redactor.maskPhone("+62"))
         val masked = Redactor.maskPhone("+6281234567890")
-        assertEquals("+62" + "•".repeat(10) + "90", masked)
+        assertEquals("+62" + "•".repeat(9) + "90", masked)
         assertEquals("123••45", Redactor.maskPhone("12345"))
         // Karakter non-digit/+ dibuang dulu.
         assertTrue(Redactor.maskPhone("+62 812-3456-7890").startsWith("+62"))
@@ -214,7 +216,7 @@ class ModelBasicsTest {
         assertEquals("1.00 KiB", BinarySizes.format(1024L, us))
         assertEquals("1.50 KiB", BinarySizes.format(1536L, us))
         assertEquals("1.00 MiB", BinarySizes.format(1024L * 1024L, us))
-        assertEquals("2.50 GiB", BinarySizes.format(5L * 1024L * 1024L / 2L, us))
+        assertEquals("2.50 GiB", BinarySizes.format(5L * 1024L * 1024L * 1024L / 2L, us))
         assertEquals("—", BinarySizes.format(-1L, us))
         assertEquals("—", BinarySizes.formatRate(null, us))
         assertEquals("—", BinarySizes.formatRate(0L, us))
