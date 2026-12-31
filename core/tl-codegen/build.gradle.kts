@@ -6,6 +6,7 @@
  *
  * Build config CLI generator skema TL dengan plugin application yang ngarahin mainClass ke vaultline.tl.codegen.MainKt.
  */
+import org.gradle.api.tasks.bundled.Jar
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -30,4 +31,15 @@ application {
 
 dependencies {
   testImplementation(libs.junit)
+}
+
+// Fat jar untuk dijalankan sebagai JavaExec dari modul lain (mis. :core:tl
+// generateTlSchemaIndex) tanpa resolusi konfigurasi lintas proyek: cukup
+// satu file provider yang aman untuk configuration cache.
+val codegenFatJar by tasks.registering(Jar::class) {
+    archiveClassifier.set("codegen-fat")
+    duplicatesStrategy = org.gradle.api.file.DuplicatesStrategy.EXCLUDE
+    from(sourceSets.main.get().output)
+    dependsOn(configurations.runtimeClasspath)
+    from(configurations.runtimeClasspath.get().filter { it.name.startsWith("kotlin-stdlib") })
 }
