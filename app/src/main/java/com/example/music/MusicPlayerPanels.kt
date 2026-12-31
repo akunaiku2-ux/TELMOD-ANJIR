@@ -97,7 +97,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.foundation.interaction.DragInteraction
+import android.os.SystemClock
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -200,13 +204,54 @@ internal fun LyricsPane(
     val track = state.currentTrack
     val offsetMs = track?.let { state.library.lyricOffsets[it.videoId] } ?: 0L
     val effectivePosMs = (state.positionMs + offsetMs).coerceAtLeast(0L)
-    val listState = remember(track?.videoId) { LazyListState() }
-    // Aeri-style follow: geseran manual user mematikan auto-scroll supaya layar tidak
-    // melawan jari; follow nyala lagi saat user tap baris (seek) atau ganti lagu.
+    // Jam frame kontinu ala Aeri: ticker ViewModel hanya 80-350ms per update, jauh
+    // terlalu kasar untuk karaoke yang mulus. Di sini posisi diekstrapolasi per frame
+    // dari anchor tick terakhir (dengan kecepatan FX), sehingga progres kata/baris
+    // bergerak 60fps mengikuti lagu; tiap tick baru menyelaraskan ulang anchor.
+    // Disimpan sebagai posisi mentah tanpa offset: offsetMs ditambahkan sekali
+    // di tiap konsumen (activeIdx/karaoke) mengikuti effectivePosMs di atas.
+    val framePosState = remember(track?.videoId) { mutableLongStateOf(state.positionMs) }
+    val latestRawPos = rememberUpdatedState(state.positionMs)
+    val latestSpeed = rememberUpdatedState(state.fxPreset.speed)
+    // Saat pause, loop frame mati: seek manual (tap baris/scrubber) harus tetap
+    // memindahkan jam frame, kalau tidak highlight baris basi sampai di-play lagi.
+    LaunchedEffect(state.isPlaying, state.positionMs) {
+        if (!state.isPlaying) framePosState.longValue = state.positionMs
+    }
+    LaunchedEffect(track?.videoId, state.isPlaying) {
+        if (!state.isPlaying) {
+            framePosState.longValue = latestRawPos.value
+            return@LaunchedEffect
+        }
+        var anchorPosMs = latestRawPos.value
+        var anchorTimeMs = SystemClock.elapsedRealtime()
+        framePosState.longValue = anchorPosMs
+        while (true) {
+            withFrameMillis {
+                val latest = latestRawPos.value
+                if (latest != anchorPosMs) {
+                    anchorPosMs = latest
+                    anchorTimeMs = SystemClock.elapsedRealtime()
+                }
+                val elapsedMs = (SystemClock.elapsedRealtime() - anchorTimeMs).coerceAtLeast(0L)
+                framePosState.longValue = anchorPosMs + (elapsedMs * latestSpeed.value).toLong()
+            }
+        }
+    }
+    // listState mulai tepat di baris yang sedang dinyanyikan (buka panel di tengah
+    // lagu langsung pada posisi lagu); dibuat ulang saat set lirik berganti.
+    val initialIdx = activeLyricIndex(state.lyrics, effectivePosMs)
+    val listState = remember(track?.videoId, state.lyrics) {
+        LazyListState(initialFirstVisibleItemIndex = initialIdx)
+    }
+    // Aeri-style follow: HANYA drag manual user yang mematikan auto-scroll.
+    // Cara lama (isScrollInProgress) juga menangkap scroll terprogram, sehingga
+    // animateScrollToItem pertama langsung membatalkan dirinya sendiri dan follow
+    // mati permanen sampai user tap baris. DragInteraction hanya lahir dari jari user.
     var followActive by remember(track?.videoId) { mutableStateOf(true) }
     LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
-            if (scrolling) followActive = false
+        listState.interactionSource.collect { interaction ->
+            if (interaction is DragInteraction.Start) followActive = false
         }
     }
     val clipboard = LocalClipboardManager.current
@@ -218,14 +263,30 @@ internal fun LyricsPane(
     val lyricFontSp = (26f * fontScale).sp
     val lyricLineHeightSp = (33f * fontScale).sp
 
-    val activeIdx = remember(state.lyrics, effectivePosMs) {
-        activeLyricIndex(state.lyrics, effectivePosMs)
+    // derivedStateOf: pane hanya recompose saat nomor baris aktif berubah,
+    // bukan tiap frame jam karaoke berdetak.
+    val activeIdx by remember(state.lyrics, offsetMs) {
+        derivedStateOf { activeLyricIndex(state.lyrics, framePosState.longValue + offsetMs) }
     }
-
+    var lastScrolledTarget by remember(track?.videoId, state.lyrics) { mutableIntStateOf(-1) }
+    val density = LocalDensity.current
+    val scrollOffsetPx = -with(density) { (if (isFullscreen) 200.dp else 130.dp).toPx().toInt() }
     LaunchedEffect(activeIdx, state.lyrics.size, followActive, isFullscreen) {
-        if (followActive && !listState.isScrollInProgress && state.lyrics.isNotEmpty() && activeIdx in state.lyrics.indices) {
-            val targetOffset = if (isFullscreen) 200 else 130
-            runCatching { listState.animateScrollToItem(activeIdx, scrollOffset = -targetOffset) }
+        if (!followActive || listState.isScrollInProgress || state.lyrics.isEmpty() || activeIdx !in state.lyrics.indices) {
+            return@LaunchedEffect
+        }
+        val previousTarget = lastScrolledTarget
+        lastScrolledTarget = activeIdx
+        // Jauh dari posisi terlihat (pertama tampil / baru seek / baru tap saat follow
+        // nyala lagi): lompat langsung seperti Aeri — animate melewati puluhan baris
+        // terasa seperti lirik "tidak realtime". Tetangga dekat: animasikan halus.
+        val distance = abs(activeIdx - listState.firstVisibleItemIndex)
+        runCatching {
+            if (previousTarget == -1 || distance > 3) {
+                listState.scrollToItem(activeIdx, scrollOffsetPx)
+            } else if (activeIdx != previousTarget) {
+                listState.animateScrollToItem(activeIdx, scrollOffsetPx)
+            }
         }
     }
 
@@ -347,20 +408,24 @@ internal fun LyricsPane(
                         ) {
                             val karaokeOn = state.library.karaokeLyricsEnabled
                             if (isActive && line.words.isNotEmpty()) {
+                                // Lead 150ms untuk word-synced seperti Aeri/Better Lyrics:
+                                // highlight menyala tepat saat kata terdengar di telinga,
+                                // bukan tertinggal satu tick di belakang audio.
+                                val karaokePosMs = framePosState.longValue + offsetMs + if (karaokeOn) 150L else 0L
                                 val wordAnnotated = buildAnnotatedString {
                                     line.words.forEachIndexed { wi, w ->
                                         val wDur = (w.endMs - w.startMs).coerceAtLeast(80L).toFloat()
-                                        val wProg = ((effectivePosMs - w.startMs).toFloat() / wDur).coerceIn(0f, 1f)
+                                        val wProg = ((karaokePosMs - w.startMs).toFloat() / wDur).coerceIn(0f, 1f)
                                         val wordColor = if (karaokeOn) {
                                             when {
-                                                effectivePosMs >= w.endMs -> Color.White
-                                                effectivePosMs < w.startMs -> Color.White.copy(alpha = 0.36f)
+                                                karaokePosMs >= w.endMs -> Color.White
+                                                karaokePosMs < w.startMs -> Color.White.copy(alpha = 0.36f)
                                                 else -> lerp(Color.White.copy(alpha = 0.44f), Color.White, wProg)
                                             }
                                         } else {
-                                            if (effectivePosMs >= w.startMs) Color.White else Color.White.copy(alpha = 0.42f)
+                                            if (karaokePosMs >= w.startMs) Color.White else Color.White.copy(alpha = 0.42f)
                                         }
-                                        val activeGlow = if (karaokeOn && effectivePosMs in w.startMs until w.endMs) {
+                                        val activeGlow = if (karaokeOn && karaokePosMs in w.startMs until w.endMs) {
                                             Shadow(
                                                 color = Color.White.copy(alpha = 0.38f + 0.25f * wProg),
                                                 offset = Offset.Zero,
@@ -405,22 +470,20 @@ internal fun LyricsPane(
                                     nextLineTimeMs != null && nextLineTimeMs > line.timeMs + 300L -> nextLineTimeMs
                                     else -> line.timeMs + 3_600L
                                 }
-                                val rawLineProgress = ((effectivePosMs - line.timeMs).toFloat() /
+                                // Lead 115ms untuk line-synced ala Aeri. Progres diambil
+                                // langsung dari jam frame (60fps) — tween 110ms lama
+                                // selalu tertinggal sehingga sweep tersendat per tick.
+                                val karaokePosMs = framePosState.longValue + offsetMs + 115L
+                                val smoothProgress = ((karaokePosMs - line.timeMs).toFloat() /
                                     (lineEndMs - line.timeMs).coerceAtLeast(600L).toFloat()).coerceIn(0f, 1f)
-                                val smoothProgress by animateFloatAsState(
-                                    targetValue = rawLineProgress,
-                                    animationSpec = tween(
-                                        durationMillis = if (state.library.reduceAnimation) 0 else 110,
-                                        easing = LinearEasing,
-                                    ),
-                                    label = "karaoke_line_sweep",
-                                )
-                                val karaokeLineText = remember(line.text, smoothProgress) {
-                                    val tokens = Regex("""(\S+|\s+)""").findAll(line.text).map { it.value }.toList()
+                                val karaokeTokens = remember(line.text) {
+                                    Regex("""(\S+|\s+)""").findAll(line.text).map { it.value }.toList()
+                                }
+                                val karaokeLineText = remember(line.text, karaokeTokens, smoothProgress) {
                                     val totalLen = line.text.length.coerceAtLeast(1).toFloat()
                                     var cursor = 0
                                     buildAnnotatedString {
-                                        for (tok in tokens) {
+                                        for (tok in karaokeTokens) {
                                             val startF = cursor / totalLen
                                             val endF = (cursor + tok.length) / totalLen
                                             cursor += tok.length
