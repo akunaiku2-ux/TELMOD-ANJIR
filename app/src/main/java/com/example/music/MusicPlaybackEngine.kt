@@ -43,6 +43,8 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -829,7 +831,7 @@ class MusicPlaybackEngine(
             }
         }
 
-    private fun downloadSingleGet(
+    private suspend fun downloadSingleGet(
         url: String,
         userAgent: String,
         tmp: File,
@@ -853,7 +855,15 @@ class MusicPlaybackEngine(
             }
             val expectedLen = conn.contentLengthLong
             conn.inputStream.use { input ->
-                tmp.outputStream().use { output -> input.copyTo(output, bufferSize = 32 * 1024) }
+                tmp.outputStream().use { output ->
+                    val buf = ByteArray(32 * 1024)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        output.write(buf, 0, n)
+                    }
+                }
             }
             if (expectedLen > 0L && tmp.length() < (expectedLen * 95L) / 100L) {
                 error("Incomplete download (${tmp.length()}/$expectedLen bytes)")
@@ -863,7 +873,7 @@ class MusicPlaybackEngine(
         }
     }
 
-    private fun downloadChunked(
+    private suspend fun downloadChunked(
         url: String,
         userAgent: String,
         tmp: File,
@@ -875,7 +885,7 @@ class MusicPlaybackEngine(
         require(url.startsWith("https://", ignoreCase = true)) { "Only HTTPS downloads are allowed" }
         // Sama kayak playback (ChunkedGoogleVideoDataSource): jendela 512 KiB buat
         // klien VR/TV, 1 MiB buat lainnya — jangan hardcode 1 MiB buat semua unduhan.
-        val chunkSize = if (sourceClient in setOf("ANDROID_VR", "ANDROID_VR_LEGACY", "TVHTML5_SIMPLY")) {
+        val chunkSize = if (isNarrowRangeSourceClient(sourceClient)) {
             512L * 1024L
         } else {
             1024L * 1024L
@@ -887,6 +897,7 @@ class MusicPlaybackEngine(
         val buf = ByteArray(32 * 1024)
         tmp.outputStream().use { out ->
             while (true) {
+                currentCoroutineContext().ensureActive()
                 if (total > 0L && offset >= total) break
                 val end = if (total > 0L) minOf(offset + chunkSize - 1L, total - 1L) else offset + chunkSize - 1L
                 val requestedLen = end - offset + 1L
@@ -967,6 +978,7 @@ class MusicPlaybackEngine(
                     var readThisChunk = 0L
                     conn.inputStream.use { input ->
                         while (true) {
+                            currentCoroutineContext().ensureActive()
                             val remainingCap = chunkCap - readThisChunk
                             if (remainingCap <= 0L) break
                             val n = input.read(buf, 0, minOf(buf.size.toLong(), remainingCap).toInt())
@@ -1109,6 +1121,19 @@ private class StereoBalanceAudioProcessor : BaseAudioProcessor() {
 }
 
 /**
+ * Klien yang googlevideo-nya hanya melayani range sempit 512 KiB (BitChord
+ * `PlayerClient.rangeBytesFor`): ANDROID_VR termasuk legacy (excludeKey
+ * ANDROID_VR_143) dan semua varian TVHTML5_SIMPLY*
+ * (TVHTML5_SIMPLY_EMBEDDED_PLAYER). ResolvedStream.source berisi excludeKey
+ * spec, bukan clientName — pencocokan exact nama tak pernah kena keduanya,
+ * makanya di sini ber-prefix, sama seperti BitChord.
+ */
+internal fun isNarrowRangeSourceClient(sourceClient: String): Boolean =
+    sourceClient == "ANDROID_VR" ||
+        sourceClient.startsWith("ANDROID_VR_") ||
+        sourceClient.startsWith("TVHTML5_SIMPLY")
+
+/**
  * DataSource HTTP chunked 1 MiB khusus `*.googlevideo.com` biar stream audio
  * nggak ditolak HTTP 403 atau diputus di ~30 detik gara-gara request GET tanpa batas.
  */
@@ -1226,7 +1251,7 @@ private class ChunkedGoogleVideoDataSource(
         }
         // BitChord rangeBytesFor: 1 MiB umum, 512 KiB khusus ANDROID_VR/TVHTML5_SIMPLY —
         // server googlevideo buat klien TV/VR itu sensitif sama window range yang kegedean.
-        var targetLen = if (sourceClient in setOf("ANDROID_VR", "ANDROID_VR_LEGACY", "TVHTML5_SIMPLY")) {
+        var targetLen = if (isNarrowRangeSourceClient(sourceClient)) {
             SMALL_CHUNK_SIZE_BYTES
         } else {
             CHUNK_SIZE_BYTES

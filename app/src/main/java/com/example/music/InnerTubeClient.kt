@@ -260,9 +260,16 @@ class InnerTubeClient {
         } else if (!visitorData.isNullOrBlank() && visitorData != sess.visitorData) {
             authSession = sess.copy(visitorData = visitorData)
         }
+        // Header akun absen / nama kosong = tidak ada akun yang bisa dibaca server
+        // (paritas BitChord parseAccount yang null pada kondisi ini): sesi sudah
+        // tidak berlaku walau HTTP-nya 200, jadi laporkan kedaluwarsa, bukan
+        // "signed-in" generik yang menutupi kegagalan mutasi berikutnya.
         val header = findFirstObjectByKey(json, "activeAccountHeaderRenderer")
-            ?: return@withContext AccountMenuResult.Valid(MusicAccountState(isSignedIn = true))
+            ?: return@withContext AccountMenuResult.SessionExpired
         val name = header.optJSONObject("accountName")?.runsText()
+        if (name.isNullOrBlank()) {
+            return@withContext AccountMenuResult.SessionExpired
+        }
         val handle = header.optJSONObject("channelHandle")?.runsText()
             ?: header.optJSONObject("email")?.runsText()
         val avatar = header.optJSONObject("accountPhoto")?.bestThumbUrl()
@@ -865,7 +872,7 @@ class InnerTubeClient {
         val androidVrUa =
             "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
         val androidVrLegacyUa =
-            "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+            "com.google.android.apps.youtube.vr.oculus/1.43.32 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/107.0.5284.2) gzip"
         val tvCobaltUa =
             "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)"
         val mwebUa =
@@ -986,6 +993,12 @@ class InnerTubeClient {
             includeClientUaInBody = false,
         )
 
+        val iosLegacySpec = iosSpec.copy(
+            clientVersion = "21.26.4",
+            userAgent = "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            excludeKey = "IOS_LEGACY",
+        )
+
         val androidSpec = PlayerClientSpec(
             endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
             clientName = "ANDROID",
@@ -1041,8 +1054,8 @@ class InnerTubeClient {
         val androidVrLegacySpec = PlayerClientSpec(
             endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
             clientName = "ANDROID_VR",
-            excludeKey = "ANDROID_VR_160",
-            clientVersion = "1.60.19",
+            excludeKey = "ANDROID_VR_143",
+            clientVersion = "1.43.32",
             androidSdkVersion = 32,
             userAgent = androidVrLegacyUa,
             clientIdHeader = "28",
@@ -1100,6 +1113,7 @@ class InnerTubeClient {
                     add(webRemixSpec(auth = true))
                 }
                 add(iosSpec)
+                add(iosLegacySpec)
                 add(visionOsSpec)
                 add(androidVrSpec)
                 add(androidSpec)
@@ -1118,6 +1132,7 @@ class InnerTubeClient {
         } else {
             listOf(
                 iosSpec,
+                iosLegacySpec,
                 visionOsSpec,
                 androidVrSpec,
                 androidSpec,
