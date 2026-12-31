@@ -58,6 +58,20 @@ class TransportFramingTest {
         return cipher.doFinal(framedPlain)
     }
 
+
+    // Mirror sisi server untuk ekor header client: 8 byte terakhir header
+    // (tag protokol + dcId) terenkripsi AES-CTR mulai offset 56 dengan
+    // kunci/iv dari byte 8..56 (persis generate_keys Gramers/TDLib).
+    private fun decryptHeaderTail(header: ByteArray, secret16: ByteArray?): ByteArray {
+        var key = header.copyOfRange(8, 40)
+        val iv = header.copyOfRange(40, 56)
+        if (secret16 != null) key = MtprotoCrypto.sha256(key, secret16)
+        val cipher = Cipher.getInstance("AES/CTR/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(iv))
+        cipher.update(header.copyOfRange(0, 56))
+        return cipher.doFinal(header.copyOfRange(56, 64))
+    }
+
     private fun feedByteByByte(transport: ObfuscatedTransport, wire: ByteArray): List<TransportFrame> {
         val out = ArrayList<TransportFrame>()
         for (b in wire) out.addAll(transport.feed(byteArrayOf(b)))
@@ -108,9 +122,10 @@ class TransportFramingTest {
             assertFalse("seed=$seed byte0 tidak boleh 0xEF", header[0] == 0xEF.toByte())
             assertFalse("seed=$seed first4 terlarang", leInt(header, 0) in forbiddenFirst4)
             assertFalse("seed=$seed bytes[4..8] nol", (4..7).all { header[it] == 0.toByte() })
-            assertArrayEquals(byteArrayOf(0xEF.toByte(), 0xEF.toByte(), 0xEF.toByte(), 0xEF.toByte()), header.copyOfRange(56, 60))
-            assertEquals(3, header[60].toInt() and 0xFF)
-            assertEquals(0, header[61].toInt() and 0xFF)
+            val tail = decryptHeaderTail(header, null)
+            assertArrayEquals(byteArrayOf(0xEF.toByte(), 0xEF.toByte(), 0xEF.toByte(), 0xEF.toByte()), tail.copyOfRange(0, 4))
+            assertEquals(3, tail[4].toInt() and 0xFF)
+            assertEquals(0, tail[5].toInt() and 0xFF)
         }
     }
 
@@ -118,12 +133,14 @@ class TransportFramingTest {
     fun obfuscatedNegativeMediaDcIdAndPaddedTag() {
         val media = ObfuscatedTransport(dcId = -5, rng = SeqRandom(7))
         val mh = media.createInitHeader()
-        assertEquals(0xFB, mh[60].toInt() and 0xFF)
-        assertEquals(0xFF, mh[61].toInt() and 0xFF)
+        val mediaTail = decryptHeaderTail(mh, null)
+        assertEquals(0xFB, mediaTail[4].toInt() and 0xFF)
+        assertEquals(0xFF, mediaTail[5].toInt() and 0xFF)
 
         val padded = ObfuscatedTransport(dcId = 2, paddedIntermediate = true, rng = SeqRandom(9))
         val ph = padded.createInitHeader()
-        assertArrayEquals(byteArrayOf(0xDD.toByte(), 0xDD.toByte(), 0xDD.toByte(), 0xDD.toByte()), ph.copyOfRange(56, 60))
+        val paddedTail = decryptHeaderTail(ph, null)
+        assertArrayEquals(byteArrayOf(0xDD.toByte(), 0xDD.toByte(), 0xDD.toByte(), 0xDD.toByte()), paddedTail.copyOfRange(0, 4))
     }
 
     @Test
@@ -154,7 +171,8 @@ class TransportFramingTest {
         val ddSecret = byteArrayOf(0xDD.toByte()) + ByteArray(16) { it.toByte() }
         val transport = ObfuscatedTransport(dcId = 1, mtProxySecret = ddSecret, rng = SeqRandom(3))
         val header = transport.createInitHeader()
-        assertArrayEquals(byteArrayOf(0xDD.toByte(), 0xDD.toByte(), 0xDD.toByte(), 0xDD.toByte()), header.copyOfRange(56, 60))
+        val ddTail = decryptHeaderTail(header, ddSecret.copyOfRange(1, 17))
+        assertArrayEquals(byteArrayOf(0xDD.toByte(), 0xDD.toByte(), 0xDD.toByte(), 0xDD.toByte()), ddTail.copyOfRange(0, 4))
         // Mirror memakai 16 byte setelah prefix dd.
         val payload = ByteArray(40)
         val raw = ByteArray(4 + 40) { 0x55 }

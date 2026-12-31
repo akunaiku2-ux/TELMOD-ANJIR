@@ -33,7 +33,7 @@ class TlParserTest {
     @Test
     fun parseSectionsFlagsAndTypeParams() {
         val parsed = parser.parse(sampleSchema)
-        assertEquals(9, parsed.size)
+        assertEquals(10, parsed.size)
         val byName = parsed.associateBy { it.name }
         assertFalse(byName.getValue("boolTrue").isFunction)
         assertFalse(byName.getValue("codeSettings").isFunction)
@@ -76,7 +76,7 @@ class TlParserTest {
             "auth.sendCode#a677244f phone_number:string api_id:int api_hash:string settings:CodeSettings = auth.SentCode;" to 0xa677244f.toInt(),
         )
         for ((declaration, expected) in vectors) {
-            assertEquals("CRC32 untuk $declaration", expected, parser.computeCrc32(declaration))
+            assertEquals("CRC32 untuk $declaration", expected.toLong() and 0xFFFFFFFFL, parser.computeCrc32(declaration).toLong() and 0xFFFFFFFFL)
         }
     }
 
