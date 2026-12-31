@@ -104,7 +104,7 @@ class StructuralDecodeTest {
         w.writeInt(0) // unread_mentions_count
         w.writeInt(0) // unread_reactions_count
         w.writeInt(0) // unread_poll_votes_count
-        w.writeInt(0x99622c0c) // peerNotifySettings
+        w.writeInt(0x99622c0cL.toInt()) // peerNotifySettings
         w.writeInt(0) // notify flags: everything conditional absent
         return w.toByteArray()
     }
