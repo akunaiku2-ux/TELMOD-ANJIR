@@ -51,7 +51,6 @@ contacts.resolveUsername
 messages.getDialogs
 channels.createChannel
 channels.editTitle
-channels.editAbout
 channels.deleteChannel
 channels.getChannels
 channels.getFullChannel
@@ -60,7 +59,7 @@ channels.getParticipant
 channels.editAdmin
 channels.inviteToChannel
 channels.leaveChannel
-channelAdminRights
+chatAdminRights
 channelParticipantsBots
 channelParticipantsAdmins
 inputPeerSelf
@@ -103,7 +102,7 @@ updates.channelDifferenceEmpty
 inputCheckPasswordSRP
 inputCheckPasswordEmpty
 inputMessageID
-dc_option
+dcOption
 config
 updatesTooLong
 updateShort

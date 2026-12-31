@@ -26,3 +26,45 @@ kotlin {
 dependencies {
   testImplementation(libs.junit)
 }
+
+// --- BAB 7.3/7.4 (Stage 2): generate TlSchemaIndex lewat :core:tl-codegen
+// dan tegakkan gate kelengkapan simbol wajib. Output deterministik di
+// build/generated, terhubung sebagai source set lewat task JavaExec dengan
+// input/output terdeklarasi. Tidak disunting tangan.
+val generatedTlDir = layout.buildDirectory.dir("generated/tlSchema/kotlin")
+val tlSchemasDir = rootProject.file("schemas")
+val handWrittenTlDirs = listOf(
+    file("src/main/kotlin"),
+    file("../mtproto/src/main/kotlin"),
+    file("../client/src/main/kotlin"),
+)
+
+val generateTlSchemaIndex by tasks.registering(JavaExec::class) {
+    val codegenProject = project(":core:tl-codegen")
+    val codegenJar = codegenProject.tasks.named<org.gradle.api.tasks.bundled.Jar>("jar")
+    dependsOn(codegenJar)
+    classpath = files(codegenJar.flatMap { it.archiveFile }) +
+        codegenProject.configurations.named("runtimeClasspath").get()
+    mainClass.set("vaultline.tl.codegen.MainKt")
+    val outFile = generatedTlDir.get().file("vaultline/tl/generated/TlSchemaIndex.kt").asFile
+    args = listOf(
+        tlSchemasDir.absolutePath,
+        tlSchemasDir.resolve("required_symbols.txt").absolutePath,
+        outFile.absolutePath,
+        tlSchemasDir.resolve("required_pending.txt").absolutePath,
+        handWrittenTlDirs.joinToString(",") { it.absolutePath },
+    )
+    inputs.dir(tlSchemasDir)
+    handWrittenTlDirs.forEach { inputs.dir(it) }
+    outputs.file(outFile)
+}
+
+kotlin {
+    sourceSets.named("main") {
+        kotlin.srcDir(generatedTlDir)
+    }
+}
+
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    dependsOn(generateTlSchemaIndex)
+}

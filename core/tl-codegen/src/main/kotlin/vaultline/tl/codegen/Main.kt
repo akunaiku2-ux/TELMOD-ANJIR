@@ -164,20 +164,102 @@ object ClosureResolver {
     }
 }
 
+/**
+ * Gate kelengkapan BAB 7.3: setiap simbol wajib harus (a) ditemukan di skema
+ * layer 237 bundled atau tabel constructor implisit MTProto, dan (b) ID-nya
+ * ditemukan sebagai literal hex di kode TL hand-written. Simbol yang belum
+ * diimplementasikan (daftar pending per-stage) dikecualikan dari cek (b)
+ * saja; cek (a) selalu keras.
+ */
+object RequiredSymbolsGate {
+    /**
+     * Constructor implisit MTProto yang tidak dideklarasikan di berkas skema
+     * bundled (mtproto.tl mebawa dua di antaranya sebagai komentar
+     * "parsed manually"). ID dari spesifikasi MTProto, terverifikasi terhadap
+     * konstanta hand-written di core/tl (MtprotoTl.kt).
+     */
+    val implicitConstructors: Map<String, Int> = mapOf(
+        "msg_container" to 0x73f1f8dc,
+        "gzip_packed" to 0x3072cfa1,
+        "rpc_result" to 0xf35c6d01L.toInt(),
+    )
+
+    fun resolveIds(
+        combinators: List<TlCombinator>,
+        required: Set<String>,
+    ): Pair<Map<String, Int>, List<String>> {
+        val byName = combinators.associateBy { it.name }
+        val ids = LinkedHashMap<String, Int>()
+        val missing = ArrayList<String>()
+        for (name in required) {
+            val id = byName[name]?.id ?: implicitConstructors[name]
+            if (id != null) {
+                ids[name] = id
+            } else {
+                missing.add(name)
+            }
+        }
+        return ids to missing.sorted()
+    }
+
+    fun findMissingInCode(
+        ids: Map<String, Int>,
+        pending: Set<String>,
+        haystackLowercase: String,
+    ): List<String> {
+        val missing = ArrayList<String>()
+        for ((name, id) in ids) {
+            if (name in pending) continue
+            val padded = "0x" + id.toUInt().toString(16).padStart(8, '0')
+            val plain = "0x" + id.toUInt().toString(16)
+            if (padded !in haystackLowercase && plain !in haystackLowercase) {
+                missing.add(name)
+            }
+        }
+        return missing.sorted()
+    }
+}
+
 fun main(args: Array<String>) {
-    require(args.size >= 3) { "Usage: tl-codegen <schemasDir> <requiredSymbolsFile> <outFile>" }
+    require(args.size >= 3) {
+        "Usage: tl-codegen <schemasDir> <requiredSymbolsFile> <outFile> [pendingSymbolsFile] [handWrittenDirsCsv]"
+    }
     val schemasDir = File(args[0])
     val requiredFile = File(args[1])
     val outFile = File(args[2])
+    val pendingFile = args.getOrNull(3)?.takeIf { it.isNotBlank() }?.let(::File)
+    val handWrittenDirs = args.getOrNull(4)?.takeIf { it.isNotBlank() }
+        ?.split(',')?.map { File(it.trim()) }.orEmpty()
 
     val parser = TlParser()
     val mtproto = parser.parse(File(schemasDir, "mtproto.tl").readText())
     val api = parser.parse(File(schemasDir, "telegram.tl").readText())
     val all = mtproto + api
     val required = requiredFile.readLines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-    val missing = ClosureResolver.validateRequired(all, required)
-    if (missing.isNotEmpty()) {
-        error("Missing required TL symbols: $missing")
+    val pending = pendingFile?.takeIf { it.isFile }
+        ?.readLines()?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+
+    // Gate BAB 7.3 (keras): simbol wajib wajib ada di skema 237 / implisit,
+    // dan ID-nya wajib ditemukan di kode hand-written (kecuali pending).
+    val (resolvedIds, missingFromSchema) = RequiredSymbolsGate.resolveIds(all, required)
+    if (missingFromSchema.isNotEmpty()) {
+        error("Required TL symbols absent from bundled layer-237 schema: $missingFromSchema")
+    }
+    if (handWrittenDirs.isNotEmpty()) {
+        val haystack = StringBuilder()
+        for (dir in handWrittenDirs) {
+            dir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .forEach { haystack.append(it.readText().lowercase()).append('\n') }
+        }
+        val missingInCode = RequiredSymbolsGate.findMissingInCode(resolvedIds, pending, haystack.toString())
+        if (missingInCode.isNotEmpty()) {
+            error(
+                "Required TL constructor IDs not found in hand-written sources: $missingInCode " +
+                    "(implement the symbol, or list it in required_pending.txt for its stage)",
+            )
+        }
+        println("TlCodegen gate OK: ${resolvedIds.size} required symbols resolved; pending-exempt: ${pending.sorted()}")
     }
     val closure = ClosureResolver.resolveClosure(all, required)
     val builder = StringBuilder()

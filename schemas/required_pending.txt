@@ -1,0 +1,17 @@
+auth.cancelCode
+auth.acceptLoginToken
+users.getFullUser
+contacts.resolveUsername
+channels.editTitle
+channels.deleteChannel
+channels.getFullChannel
+channels.leaveChannel
+channelParticipantsBots
+messages.getMessages
+messages.search
+messages.editMessage
+messages.uploadMedia
+inputDocument
+updates.getState
+updates.getDifference
+updatesTooLong
