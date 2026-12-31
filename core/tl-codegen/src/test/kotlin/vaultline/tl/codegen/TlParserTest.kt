@@ -52,7 +52,8 @@ class TlParserTest {
         assertEquals("true", flash.typeRaw)
 
         val vector = byName.getValue("vector")
-        assertEquals(listOf("t"), vector.typeParams)
+        // Token {t:Type} dibuang kurungnya utuh oleh parser -> "t:Type".
+        assertEquals(listOf("t:Type"), vector.typeParams)
         assertEquals(0x1cb5c415, vector.id)
     }
 
