@@ -1253,4 +1253,10 @@
     <string name="music_eq_balance_right_short">R</string>
     <string name="music_settings_on">On</string>
     <string name="music_settings_off">Off</string>
+    <string name="music_badge_local">Local</string>
+    <string name="music_badge_offline">Offline</string>
+    <string name="music_state_on">ON</string>
+    <string name="music_state_off">OFF</string>
+    <string name="music_seek_back_10s">Back 10 seconds</string>
+    <string name="music_seek_forward_10s">Forward 10 seconds</string>
 </resources>

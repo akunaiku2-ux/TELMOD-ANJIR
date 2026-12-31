@@ -101,6 +101,11 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -239,7 +244,7 @@ fun DockedMusicMiniPlayer(
                     } else {
                         Icon(
                             imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (state.isPlaying) "Pause" else "Play",
+                            contentDescription = stringResource(if (state.isPlaying) R.string.action_pause else R.string.action_resume),
                             tint = Color.White,
                             modifier = Modifier.size(28.dp),
                         )
@@ -606,7 +611,7 @@ fun NowPlayingSheet(
                                 } else {
                                     Icon(
                                         imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                        contentDescription = if (state.isPlaying) "Pause" else "Play",
+                                        contentDescription = stringResource(if (state.isPlaying) R.string.action_pause else R.string.action_resume),
                                         tint = controlTint,
                                         modifier = Modifier.size(58.dp),
                                     )
@@ -789,10 +794,12 @@ private fun SongFullBleedPane(
     }
 
     val isOffline = state.library.offlinePaths.containsKey(track.videoId)
-    val contextBadge: String? = remember(isOffline, track.localUri, state.fxPreset, state.streamStats) {
+    val localBadgeLabel = stringResource(R.string.music_badge_local)
+    val offlineBadgeLabel = stringResource(R.string.music_badge_offline)
+    val contextBadge: String? = remember(isOffline, track.localUri, state.fxPreset, state.streamStats, localBadgeLabel, offlineBadgeLabel) {
         when {
-            track.localUri != null -> "Local"
-            isOffline -> "Offline"
+            track.localUri != null -> localBadgeLabel
+            isOffline -> offlineBadgeLabel
             state.fxPreset != AudioFxPreset.NORMAL -> state.fxPreset.name.lowercase().replaceFirstChar { it.titlecase() }
             !state.streamStats?.sourceClient.isNullOrBlank() && state.streamStats?.sourceClient != "FAILED" ->
                 state.streamStats?.sourceClient
@@ -804,8 +811,7 @@ private fun SongFullBleedPane(
     val effectivePos = (state.positionMs + offsetMs).coerceAtLeast(0L)
     val currentLyricPreview = remember(state.lyrics, effectivePos) {
         if (state.lyrics.isEmpty()) null
-        else state.lyrics.lastOrNull { it.timeMs <= effectivePos }?.text
-            ?: state.lyrics.firstOrNull()?.text
+        else state.lyrics[activeLyricIndex(state.lyrics, effectivePos)].text
     }
 
     val playingFromSource = remember(track.album, state.activeSubTab, state.account.isSignedIn) {
@@ -1352,7 +1358,10 @@ private fun AppleMusicScrubber(
     val remainingMs = (durationMs - shownMs).coerceAtLeast(0L)
 
     val currentDurationMs by rememberUpdatedState(durationMs)
+    val currentPositionMs by rememberUpdatedState(positionMs)
     val currentOnSeekTo by rememberUpdatedState(onSeekTo)
+    val seekBackLabel = stringResource(R.string.music_seek_back_10s)
+    val seekForwardLabel = stringResource(R.string.music_seek_forward_10s)
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Box(
@@ -1393,6 +1402,21 @@ private fun AppleMusicScrubber(
                             }
                         },
                     )
+                }
+                .semantics {
+                    progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                    if (currentDurationMs > 0L) {
+                        customActions = listOf(
+                            CustomAccessibilityAction(seekBackLabel) {
+                                currentOnSeekTo((currentPositionMs - 10_000L).coerceIn(0L, currentDurationMs))
+                                true
+                            },
+                            CustomAccessibilityAction(seekForwardLabel) {
+                                currentOnSeekTo((currentPositionMs + 10_000L).coerceIn(0L, currentDurationMs))
+                                true
+                            },
+                        )
+                    }
                 }
                 .testTag("music_player_scrubber"),
             contentAlignment = Alignment.Center,
