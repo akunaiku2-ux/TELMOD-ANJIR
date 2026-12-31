@@ -18,7 +18,7 @@ Mulai: 2026-12-31.
 ## Stage 0 — Baseline
 
 - [x] Working tree bersih @ `9fef9c4`
-- [ ] CI hijau sebelum perubahan (40 test app + assembleDebug)
+- [x] CI hijau sebelum perubahan (40 test app + assembleDebug)
 
 ## Stage 1 — H-1: Test modul inti + CI jujur
 
@@ -28,22 +28,22 @@ client, transfer, botpool, sync, importer, stream.
 Eksklusi beralasan: `core/db` membutuhkan native SQLite (tidak dapat berjalan
 di JVM unit test); `core/engine` diuji lewat fungsi murni pada Stage 4/5/7.
 
-- [ ] core/model — Redactor, NaturalNameComparator, Uuids, FileNames, BinarySizes
-- [ ] core/tl — TlRuntime, MtprotoTl, AuthTl, DriveTl, ApiTl
-- [ ] core/tl-codegen — parser, CRC32 vs ID resmi, closure resolver
-- [ ] core/mtproto — crypto (KAT), factor/Miller-Rabin/DH validate, transport split-feed,
+- [x] core/model — Redactor, NaturalNameComparator, Uuids, FileNames, BinarySizes
+- [x] core/tl — TlRuntime, MtprotoTl, AuthTl, DriveTl, ApiTl
+- [x] core/tl-codegen — parser, CRC32 vs ID resmi, closure resolver
+- [x] core/mtproto — crypto (KAT), factor/Miller-Rabin/DH validate, transport split-feed,
       sesi: loopback RPC result/error, ack batching, replay reject, bad_msg 16/48,
       future_salts rotation, handshake DH penuh melawan server palsu
-- [ ] core/client — RpcErrorClassifier, FloodWaitController, WriteGate, SntpClock.parse,
+- [x] core/client — RpcErrorClassifier, FloodWaitController, WriteGate, SntpClock.parse,
       computeProtocolDcId/backoff, proxy SOCKS5/HTTP loopback
-- [ ] core/transfer — TransferPlanner, SliceBitmask, ByteBudget, JobStateMachine
-- [ ] core/botpool — TokenBucket, eligibility/cooldown, batas admin
-- [ ] core/sync — SyncWireFormat (+zip-bomb guard), DeterministicMerger LWW/tombstone/cycle
-- [ ] core/importer — PgDumpCopyParser (COPY/INSERT/bytea/CSV/PGDMP reject),
+- [x] core/transfer — TransferPlanner, SliceBitmask, ByteBudget, JobStateMachine
+- [x] core/botpool — TokenBucket, eligibility/cooldown, batas admin
+- [x] core/sync — SyncWireFormat (+zip-bomb guard), DeterministicMerger LWW/tombstone/cycle
+- [x] core/importer — PgDumpCopyParser (COPY/INSERT/bytea/CSV/PGDMP reject),
       PgConnectionParams.parse, SCRAM-SHA-256 proof
-- [ ] core/stream — UploadGetFileAlignment, RangeReader multi-part, host-header guard, mime
-- [ ] CI menjalankan semua modul di atas
-- [ ] docs/PROGRESS.md dikoreksi sesuai jumlah test nyata
+- [x] core/stream — UploadGetFileAlignment, RangeReader multi-part, host-header guard, mime
+- [x] CI menjalankan semua modul di atas
+- [x] docs/PROGRESS.md dikoreksi sesuai jumlah test nyata
 
 ## Stage 2 — M-1/M-2: Codegen terhubung ke build + required_symbols benar
 
