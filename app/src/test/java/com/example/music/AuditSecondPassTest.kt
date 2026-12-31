@@ -19,10 +19,12 @@ import org.junit.Test
 import kotlinx.coroutines.runBlocking
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.file.Files
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36]) // Robolectric 4.16.1 maks SDK 36; app targetSdk 37 bikin init gagal total
 class AuditSecondPassTest {
 
     private val lyrics = LyricsClient()
