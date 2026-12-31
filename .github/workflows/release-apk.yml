@@ -218,6 +218,11 @@ jobs:
           set -o pipefail
           ./gradlew :core:model:test :core:tl:test :core:tl-codegen:test :core:mtproto:test :core:client:test :core:transfer:test :core:botpool:test :core:sync:test :core:importer:test :core:stream:test :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-test.log
 
+      - name: Lint (app)
+        run: |
+          set -o pipefail
+          ./gradlew :app:lintDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-lint.log
+
       - name: Build APK
         id: build
         env:

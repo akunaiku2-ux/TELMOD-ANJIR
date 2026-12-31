@@ -448,3 +448,21 @@ Pengguna melaporkan v1.0.10: playback sangat baik & stabil, tetapi lirik (1) kad
 - Run `53027757654` (debug + semua unit test): **PASS** — compile, 40 test musik hijau, `:app:assembleDebug` + verifikasi tanda tangan hijau.
 - Run `53028285729` (release + semua unit test + `create_release=true`): **PASS** — `:app:assembleRelease` (R8) ditandatangani keystore GitHub Secrets, GitHub Release **v1.0.11** terbit publik menarget `9c53a26`.
 - Kelulusan rasa gerak (60fps di layar, blur baris nonaktif) tetap verifikasi perangkat: Blur lirik nonaktif adalah render-effect per item yang paling berat di HP kelas bawah bila frame-time masih terasa patah pada perangkat pengguna.
+
+## Bagian K — Audit total MTProto: program perbaikan Stages 0–9 selesai
+
+Audit total di `docs/MTPROTO-TOTAL-AUDIT.md` (M-1..M-7, H-1, L-1..L-7) ditindaklanjuti lewat checklist `docs/MTPROTO-FIX-CHECKLIST.md` (Stages 0–9, semua tercentang). Ringkasan:
+
+| Stage | Temuan | Inti perbaikan | Verifikasi CI |
+|---|---|---|---|
+| 0–1 | H-1: angka test lama tak tereproduksi | Test JVM nyata untuk semua modul (216 test), baseline hijau | `53035215982` PASS |
+| 2 | Drift skema vs kode | Codegen sebagai gate kelengkapan BAB 7.3 (`required_symbols.txt` layer 237, 110 simbol) | `53036672207` PASS |
+| 3 | M-3: 17 simbol wajib belum terimplementasi | Builder + decoder jujur untuk 17 simbol, `UpdatesRecovery`, `required_pending.txt` kosong | `53037781862` PASS |
+| 4 | M-4: redirect CDN dibuang | Decode penuh `fileCdnRedirect`, part AES-256-CTR, pembelajaran endpoint CDN, retry engine | `53041752100` PASS |
+| 5 | M-5: `RANDOM_ID_DUPLICATE` = gagal permanen | Intent upload `prepared→sent→committed` + pemulihan lewat histori (tanpa migrasi skema baru) | `53042532453` PASS |
+| 6 | M-6: traffic media ke DC kontrol | Lane koneksi `:media` terpisah + reaper idle 120 dtk | `53043161905` PASS |
+| 7 | M-7: decode utama byte-scan (rawan bait) | Decode TL struktural utama (tabel skip hasil generate codegen, fail-closed); scan hanya fallback tercatat | `53044804758` PASS |
+| 8 | L-2..L-7 | Seed SNTP sesi baru, korelasi pong `ping_id`, `apiId` jujur, `readStringStrict`, `lastPing`, `invoke` tahan stop | `53045802941` PASS |
+| 9 | Final & dokumentasi jujur | Docs sinkron (263 test), workflow + `:app:lintDebug`, release hijau | debug `FINAL_DEBUG_RUN`, release `FINAL_RELEASE_RUN` |
+
+Keputusan arsitektur terkait dicatat di `docs/DECISIONS.md` #13–#19. Per stage: stage dinyatakan selesai hanya bila semua kriteria terpenuhi, test importer+app ikut dijalankan, dan CI hijau; perilaku `:core:importer` tidak berubah dan tidak ada migrasi skema DB baru selama program. Verifikasi perangkat hidup (handshake DC asli, OTP, unduhan CDN asli) tetap `UNVERIFIED` seperti tercatat di `docs/DECISIONS.md`.
