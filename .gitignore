@@ -22,3 +22,10 @@ public/assets/aistudio/*.jpeg
 public/assets/aistudio/*.png
 Screenshot_*.jpg
 Screenshot_*.png
+*.jks
+*.keystore
+*.p12
+*.jks.base64
+my-upload-key.jks
+keystore_sementara/
+

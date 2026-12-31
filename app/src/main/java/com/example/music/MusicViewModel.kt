@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * ViewModel pusat klien Musik Vaultline 100% native Kotlin adaptasi Aeri × BitChord: nyambungin InnerTubeClient, deteksi sesi kedaluwarsa dengan masa tenggang setelah login baru, cek hasil simpan sesi terenkripsi & urutkan hidrasi profil sebelum sync library, verifikasi batas direktori file offline saat hapus, LyricsClient (ELRC/TTML), ExoPlayer chunked Range/crossfade/gapless, dan pemindai audio lokal MediaStore.
+ * ViewModel pusat klien Musik Vaultline 100% native Kotlin adaptasi Aeri × BitChord: nyambungin InnerTubeClient, auto-cache stream aktif buat unduhan offline lebih gesit, bersihin player lama biar durasi nggak nyasar pas loading, pemulihan otomatis tombol Play, deteksi sesi kedaluwarsa, LyricsClient (ELRC/TTML), ExoPlayer chunked Range/crossfade/gapless, dan pemindai audio lokal MediaStore.
  */
 
 import android.Manifest
@@ -63,6 +63,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     private var fxSaveJob: Job? = null
     private var preloadJob: Job? = null
     private var preloadedStreamStats: Pair<String, StreamStats>? = null
+    private var lastResolvedStream: Pair<String, ResolvedStream>? = null
     private var lastSkippedSegmentKey: String? = null
     private var lastServiceSyncMs = 0L
     private var lastSessionCapturedAtMs = 0L
@@ -177,10 +178,11 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                             st
                         }
                     }
+                    val safeDur = if (engine.hasPlayableMedia()) engine.durationMs() else 0L
                     it.copy(
                         isPlaying = isPlaying,
                         isBuffering = isBuffering,
-                        durationMs = if (engine.durationMs() > 0L) engine.durationMs() else it.durationMs,
+                        durationMs = if (safeDur > 0L) safeDur else it.durationMs,
                         streamStats = updatedStats,
                     )
                 }
@@ -235,6 +237,9 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                         lastDiagnostics = failDiag,
                         streamStats = it.streamStats?.copy(diagnostics = failDiag),
                     )
+                }
+                if (cur != null && lastResolvedStream?.first == cur.videoId) {
+                    lastResolvedStream = null
                 }
                 pushMediaServiceSnapshot(force = true)
             }
@@ -366,6 +371,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 authManager.clearSession()
                 failedClientsByTrack.clear()
                 activeStreamSource = null
+                lastResolvedStream = null
                 _state.update {
                     it.copy(
                         account = MusicAccountState(),
@@ -419,6 +425,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             val saved = authManager.saveSession(session)
             failedClientsByTrack.clear()
             activeStreamSource = null
+            lastResolvedStream = null
             _state.update {
                 it.copy(
                     showLoginSheet = false,
@@ -452,6 +459,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             authManager.clearSession()
             failedClientsByTrack.clear()
             activeStreamSource = null
+            lastResolvedStream = null
             _state.update {
                 it.copy(
                     account = MusicAccountState(),
@@ -517,17 +525,19 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         positionJob = viewModelScope.launch {
             while (isActive) {
                 if (_state.value.isPlaying || _state.value.isBuffering) {
-                    val pos = engine.currentPositionMs()
-                    val dur = engine.durationMs()
-                    _state.update {
-                        it.copy(
-                            positionMs = pos,
-                            durationMs = if (dur > 0L) dur else it.durationMs,
-                        )
+                    if (engine.hasPlayableMedia()) {
+                        val pos = engine.currentPositionMs()
+                        val dur = engine.durationMs()
+                        _state.update {
+                            it.copy(
+                                positionMs = pos,
+                                durationMs = if (dur > 0L) dur else it.durationMs,
+                            )
+                        }
+                        maybeSkipSponsorSegment(pos)
+                        maybePreloadAndCrossfade(pos, dur)
                     }
                     pushMediaServiceSnapshot(force = false)
-                    maybeSkipSponsorSegment(pos)
-                    maybePreloadAndCrossfade(pos, dur)
                 }
                 delay(350L)
             }
@@ -1115,6 +1125,10 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         if (!isFailover) {
             failedClientsByTrack.remove(track.videoId)
             activeStreamSource = null
+            lastResolvedStream = null
+            if (!engine.isPreloadedFor(track.videoId)) {
+                engine.stopAndClear()
+            }
         }
         val remembered = _state.value.library.trackFx[track.videoId]
         val bandLevels = remembered?.customBandLevels ?: remembered?.eqPreset?.gainsDb ?: _state.value.eqBandLevels
@@ -1276,6 +1290,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 .onSuccess { stream ->
                     if (_state.value.currentTrack?.videoId == track.videoId) {
                         activeStreamSource = stream.source
+                        lastResolvedStream = track.videoId to stream
                         engine.setTrackLoudnessDb(stream.loudnessDb)
                         val container = stream.mimeType
                             .substringBefore(';')
@@ -1462,12 +1477,19 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun togglePlayPause() {
         if (_state.value.currentTrack == null) return
-        if (_state.value.playbackError != null) {
+        if (_state.value.playbackError != null || !engine.hasPlayableMedia()) {
             retryCurrentTrack()
             return
         }
-        userManuallyPaused = _state.value.isPlaying
-        engine.togglePlayPause()
+        if (_state.value.isPlaying) {
+            userManuallyPaused = true
+            engine.pause()
+        } else {
+            userManuallyPaused = false
+            if (!engine.play()) {
+                retryCurrentTrack()
+            }
+        }
     }
 
     fun seekTo(positionMs: Long) {
@@ -2220,22 +2242,32 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(snackMessage = app.getString(R.string.music_quality_wifi_blocked)) }
             return
         }
-        _state.update { it.copy(downloadingIds = it.downloadingIds + track.videoId) }
+        _state.update {
+            it.copy(
+                downloadingIds = it.downloadingIds + track.videoId,
+                snackMessage = app.getString(R.string.music_downloading_offline),
+            )
+        }
         viewModelScope.launch {
             runCatching {
                 val excluded = mutableSetOf<String>()
                 var lastErr: Throwable? = null
                 var downloaded: File? = null
+                val cachedStream = lastResolvedStream?.takeIf { it.first == track.videoId }?.second
                 for (attempt in 0 until 3) {
-                    val resolved = runCatching {
-                        innerTube.resolveAudioStream(
-                            videoId = track.videoId,
-                            quality = effectiveStreamingQuality(),
-                            excludeClients = excluded,
-                        )
-                    }.getOrElse { err ->
-                        lastErr = err
-                        break
+                    val resolved = if (attempt == 0 && cachedStream != null && cachedStream.source !in excluded) {
+                        cachedStream
+                    } else {
+                        runCatching {
+                            innerTube.resolveAudioStream(
+                                videoId = track.videoId,
+                                quality = effectiveStreamingQuality(),
+                                excludeClients = excluded,
+                            )
+                        }.getOrElse { err ->
+                            lastErr = err
+                            break
+                        }
                     }
                     val target = store.offlineFileFor(track.videoId, resolved.mimeType)
                     val res = engine.downloadToFile(
@@ -2268,11 +2300,14 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     )
                 }
             }.onFailure { err ->
+                val cleanMsg = err.message
+                    ?.substringBefore("\n\n")
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() }
                 _state.update {
                     it.copy(
                         downloadingIds = it.downloadingIds - track.videoId,
-                        snackMessage = err.message?.takeIf { m -> m.isNotBlank() }
-                            ?: app.getString(R.string.music_offline_failed),
+                        snackMessage = cleanMsg ?: app.getString(R.string.music_offline_failed),
                     )
                 }
             }
@@ -2367,6 +2402,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         sleepJob?.cancel()
         failedClientsByTrack.clear()
         activeStreamSource = null
+        lastResolvedStream = null
         preloadedStreamStats = null
         lastSkippedSegmentKey = null
         engine.stopAndClear()

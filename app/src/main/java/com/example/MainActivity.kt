@@ -6,7 +6,7 @@
 package com.example
 
 /**
- * Shell utama FragmentActivity berbasis Compose edge-to-edge yang ngurusin BiometricPrompt, share intent, FLAG_SECURE, locale override EN/ID, file picker SAF, sampai navigasi adaptif rail/docked bottom bar buat semua layar Vaultline. Lumayan padat di sini karena semua launcher dan routing ngumpul jadi satu, santuy aja bacanya.
+ * Shell utama FragmentActivity berbasis Compose edge-to-edge yang ngurusin BiometricPrompt, share intent, FLAG_SECURE, locale override EN/ID, file picker SAF, SnackbarHost root yang tetap nongol di atas NowPlayingSheet, sampai navigasi adaptif rail/docked bottom bar buat semua layar Vaultline.
  */
 
 import android.app.PictureInPictureParams
@@ -48,6 +48,8 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -759,6 +761,8 @@ private fun VaultlineRoot(
 
     val saveableStateHolder = rememberSaveableStateHolder()
 
+    var railLayoutActive by remember { mutableStateOf(false) }
+
     CompositionLocalProvider(LocalDriveEngine provides vm.engine) {
     BoxWithConstraints(
         modifier = Modifier
@@ -766,20 +770,11 @@ private fun VaultlineRoot(
             .background(MaterialTheme.colorScheme.background),
     ) {
         val useRail = maxWidth >= 600.dp || (maxWidth > maxHeight && maxHeight < 480.dp)
+        LaunchedEffect(useRail) { railLayoutActive = useRail }
 
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
             containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = {
-                SnackbarHost(hostState = snackbarHostState) { data ->
-                    Snackbar(
-                        snackbarData = data,
-                        shape = RoundedCornerShape(14.dp),
-                        containerColor = MaterialTheme.colorScheme.inverseSurface,
-                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                    )
-                }
-            },
             bottomBar = {
                 if (!useRail && isTopLevel) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1307,6 +1302,30 @@ private fun VaultlineRoot(
         state = musicState,
         vm = musicVm,
     )
+
+    val snackBottomPad = when {
+        musicState.isNowPlayingOpen -> 16.dp
+        !railLayoutActive && isTopLevel && musicState.currentTrack != null -> 152.dp
+        !railLayoutActive && isTopLevel -> 92.dp
+        else -> 16.dp
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 16.dp, vertical = snackBottomPad),
+        ) { data ->
+            Snackbar(
+                snackbarData = data,
+                shape = RoundedCornerShape(14.dp),
+                containerColor = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+            )
+        }
+    }
     }
 }
 

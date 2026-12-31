@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Mesin pemutar audio Media3 ExoPlayer 100% native adaptasi Aeri × BitChord: pembaca chunked HTTP Range 1 MiB khusus googlevideo.com tanpa downgrade HTTP lintas protokol & nggak nge-retry error fatal/interupsi, deteksi kode HTTP aman dari R8, validasi HTTPS & MIME pas download offline, auto-pause headset, EQ 5-band, crossfade equal-power, dan gapless preload.
+ * Mesin pemutar audio Media3 ExoPlayer 100% native adaptasi Aeri × BitChord: pembaca chunked HTTP Range 1 MiB khusus googlevideo.com yang nolak EOF kosong & loop stall, download offline anti-kepotong di mode ?range=, pemulihan otomatis tombol Play dari STATE_ENDED/STATE_IDLE, pelapor status suppression, EQ 5-band, crossfade equal-power, dan gapless preload.
  */
 
 import android.content.Context
@@ -188,13 +188,28 @@ class MusicPlaybackEngine(
                 Player.STATE_ENDED -> {
                     if (!isCrossfading) callback.onTrackEnded()
                 }
-                Player.STATE_IDLE -> callback.onStateChanged(false, false)
+                Player.STATE_IDLE -> {
+                    if (target.mediaItemCount == 0 && lastLoadedSource == null) return
+                    callback.onStateChanged(false, false)
+                }
             }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (target !== player) return
             callback.onStateChanged(isPlaying, target.playbackState == Player.STATE_BUFFERING)
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (target !== player) return
+            if (target.mediaItemCount == 0 && lastLoadedSource == null) return
+            callback.onStateChanged(target.isPlaying, target.playbackState == Player.STATE_BUFFERING)
+        }
+
+        override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+            if (target !== player) return
+            if (target.mediaItemCount == 0 && lastLoadedSource == null) return
+            callback.onStateChanged(target.isPlaying, target.playbackState == Player.STATE_BUFFERING)
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -633,18 +648,33 @@ class MusicPlaybackEngine(
         p.playWhenReady = true
     }
 
-    fun togglePlayPause() {
-        val p = player ?: return
-        if (p.isPlaying) pause() else play()
+    fun hasPlayableMedia(): Boolean = player?.let {
+        it.mediaItemCount > 0 && it.playerError == null
+    } == true
+
+    fun togglePlayPause(): Boolean {
+        val p = player ?: return false
+        return if (p.isPlaying) {
+            pause()
+            true
+        } else {
+            play()
+        }
     }
 
-    fun play() {
+    fun play(): Boolean {
         fadePauseJob?.cancel()
         fadePauseJob = null
-        player?.let { p ->
-            if (!isCrossfading) p.volume = masterVolumeScale
-            p.play()
+        val p = player ?: return false
+        if (p.mediaItemCount == 0 || p.playerError != null) return false
+        if (!isCrossfading) p.volume = masterVolumeScale
+        when (p.playbackState) {
+            Player.STATE_ENDED -> p.seekTo(0L)
+            Player.STATE_IDLE -> p.prepare()
+            else -> Unit
         }
+        p.play()
+        return true
     }
 
     fun pause() {
@@ -831,11 +861,13 @@ class MusicPlaybackEngine(
         var offset = 0L
         var total = contentLengthHint
         var queryMode = useQueryRange
+        var stripOriginReferer = false
         val buf = ByteArray(32 * 1024)
         tmp.outputStream().use { out ->
             while (true) {
                 if (total > 0L && offset >= total) break
                 val end = if (total > 0L) minOf(offset + chunkSize - 1L, total - 1L) else offset + chunkSize - 1L
+                val requestedLen = end - offset + 1L
                 val reqUrl = if (queryMode) {
                     val sep = if (url.contains('?')) "&" else "?"
                     "$url${sep}range=$offset-$end"
@@ -850,7 +882,11 @@ class MusicPlaybackEngine(
                     setRequestProperty("Accept", "*/*")
                     setRequestProperty("Accept-Encoding", "identity")
                     headers.forEach { (k, v) ->
-                        if (!k.equals("Range", ignoreCase = true)) setRequestProperty(k, v)
+                        if (k.equals("Range", ignoreCase = true)) return@forEach
+                        if (stripOriginReferer && (k.equals("Origin", ignoreCase = true) || k.equals("Referer", ignoreCase = true))) {
+                            return@forEach
+                        }
+                        setRequestProperty(k, v)
                     }
                     if (!queryMode) {
                         setRequestProperty("Range", "bytes=$offset-$end")
@@ -859,9 +895,18 @@ class MusicPlaybackEngine(
                 try {
                     val code = conn.responseCode
                     if (code == 416) break
-                    if (code == 403 && !queryMode && offset == 0L) {
-                        queryMode = true
-                        continue
+                    if (code == 403 && offset == 0L) {
+                        if (!queryMode) {
+                            queryMode = true
+                            continue
+                        }
+                        val hasOriginOrReferer = headers.keys.any {
+                            it.equals("Origin", ignoreCase = true) || it.equals("Referer", ignoreCase = true)
+                        }
+                        if (!stripOriginReferer && hasOriginOrReferer) {
+                            stripOriginReferer = true
+                            continue
+                        }
                     }
                     if (code !in listOf(200, 206)) error("HTTP $code")
                     val ct = conn.contentType.orEmpty().lowercase(java.util.Locale.US)
@@ -886,8 +931,8 @@ class MusicPlaybackEngine(
                     }
                     if (readThisChunk <= 0L) break
                     offset += readThisChunk
-                    if (code == 200 && cr == null) break
-                    if (readThisChunk < (end - (offset - readThisChunk) + 1L) && total <= 0L) break
+                    if (!queryMode && code == 200 && cr == null) break
+                    if (readThisChunk < requestedLen && total <= 0L) break
                 } finally {
                     conn.disconnect()
                 }
@@ -1003,6 +1048,7 @@ private class ChunkedGoogleVideoDataSource(
     private var knownTotalLength = C.LENGTH_UNSET.toLong()
     private var currentChunkRequested = 0L
     private var currentChunkBytesRead = 0L
+    private var consecutiveEmptyChunks = 0
 
     override fun addTransferListener(transferListener: TransferListener) {
         transferListeners.add(transferListener)
@@ -1028,6 +1074,7 @@ private class ChunkedGoogleVideoDataSource(
         }
 
         currentPosition = dataSpec.position.coerceAtLeast(0L)
+        consecutiveEmptyChunks = 0
         knownTotalLength = contentLengthHint.takeIf { it > 0L } ?: C.LENGTH_UNSET.toLong()
         requestedEndExclusive = if (dataSpec.length != C.LENGTH_UNSET.toLong() && dataSpec.length >= 0L) {
             currentPosition + dataSpec.length
@@ -1212,13 +1259,23 @@ private class ChunkedGoogleVideoDataSource(
             if (read > 0) {
                 currentPosition += read
                 currentChunkBytesRead += read
+                consecutiveEmptyChunks = 0
                 return read
             }
-            // End of current chunk window -> decide whether more bytes remain
+            // End of current chunk window -> fail loudly on empty offset-0 or repeated empty chunks
+            closeDelegateOnly()
+            if (currentChunkBytesRead == 0L) {
+                if (currentPosition == 0L) {
+                    throw java.io.IOException("Empty audio stream response")
+                }
+                consecutiveEmptyChunks++
+                if (consecutiveEmptyChunks >= 3) {
+                    throw java.io.IOException("Stream closed prematurely at byte $currentPosition")
+                }
+            }
             val reachedEnd = (knownTotalLength != C.LENGTH_UNSET.toLong() && currentPosition >= knownTotalLength) ||
                 (requestedEndExclusive != C.LENGTH_UNSET.toLong() && currentPosition >= requestedEndExclusive) ||
                 (knownTotalLength == C.LENGTH_UNSET.toLong() && currentChunkBytesRead < currentChunkRequested)
-            closeDelegateOnly()
             if (reachedEnd) return C.RESULT_END_OF_INPUT
             if (!openNextChunk(retryOnce = true)) return C.RESULT_END_OF_INPUT
         }
@@ -1239,6 +1296,7 @@ private class ChunkedGoogleVideoDataSource(
         currentUri = null
         currentChunkBytesRead = 0L
         currentChunkRequested = 0L
+        consecutiveEmptyChunks = 0
     }
 
     private companion object {

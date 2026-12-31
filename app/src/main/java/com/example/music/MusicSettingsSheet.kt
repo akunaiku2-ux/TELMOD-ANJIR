@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Hub pengaturan utama YTM Client bergaya BitChord di atas komponen Vaultline M3 Expressive: lengkap dengan kolom pencarian real-time yang mengindeks seluruh pengaturan di semua sub-halaman, kualitas Wi-Fi/seluler dengan badge IN USE, toggle Direct Source Stream, navigasi kategori ber-BackHandler tanpa duplikasi dengan Alat Vaultline, serta penguncian locale agar sheet selalu sinkron bahasa aplikasi.
+ * Hub pengaturan utama YTM Client bergaya BitChord di atas komponen Vaultline M3 Expressive: scroll antijegag-jedug karena nested gesture ModalBottomSheet dimatiin biar nggak rebutan sama verticalScroll, pencarian real-time di-memoize biar nggak rebuild tiap tick lagu, navigasi kategori ber-BackHandler tanpa SizeTransform yang bikin lompat-lompat, serta penguncian locale agar sheet selalu sinkron bahasa aplikasi.
  */
 
 import androidx.activity.compose.BackHandler
@@ -19,14 +19,18 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -60,16 +64,20 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -117,20 +125,48 @@ fun MusicSettingsSheet(
     val hostContext = LocalContext.current
     val hostConfig = LocalConfiguration.current
     val hostResources = LocalResources.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val dismissThresholdPx = with(LocalDensity.current) { 56.dp.toPx() }
+    var handleDragPx by remember { mutableFloatStateOf(0f) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = sheetState,
         sheetMaxWidth = 600.dp,
+        sheetGesturesEnabled = false,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         containerColor = MaterialTheme.colorScheme.background,
         dragHandle = {
             Box(
                 modifier = Modifier
-                    .padding(top = 12.dp, bottom = 6.dp)
-                    .size(width = 36.dp, height = 4.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-            )
+                    .fillMaxWidth()
+                    .clickable(onClick = onDismiss)
+                    .pointerInput(dismissThresholdPx) {
+                        detectVerticalDragGestures(
+                            onDragStart = { handleDragPx = 0f },
+                            onDragCancel = { handleDragPx = 0f },
+                            onDragEnd = { handleDragPx = 0f },
+                            onVerticalDrag = { _, dragAmount ->
+                                if (dragAmount > 0f) {
+                                    handleDragPx += dragAmount
+                                    if (handleDragPx >= dismissThresholdPx) {
+                                        handleDragPx = 0f
+                                        onDismiss()
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    .padding(top = 12.dp, bottom = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                )
+            }
         },
     ) {
         CompositionLocalProvider(
@@ -142,354 +178,361 @@ fun MusicSettingsSheet(
                 activePage = MusicSettingsPage.ROOT
             }
 
-            val qualityOptions = listOf(
-                PickerChoice(StreamingQuality.LOW, stringResource(R.string.music_settings_quality_low), testTag = "music_quality_low"),
-                PickerChoice(StreamingQuality.MEDIUM, stringResource(R.string.music_settings_quality_medium), testTag = "music_quality_medium"),
-                PickerChoice(StreamingQuality.HIGH, stringResource(R.string.music_settings_quality_high), testTag = "music_quality_high"),
-            )
+            val qualityLowLabel = stringResource(R.string.music_settings_quality_low)
+            val qualityMedLabel = stringResource(R.string.music_settings_quality_medium)
+            val qualityHighLabel = stringResource(R.string.music_settings_quality_high)
+            val qualityOptions = remember(qualityLowLabel, qualityMedLabel, qualityHighLabel) {
+                listOf(
+                    PickerChoice(StreamingQuality.LOW, qualityLowLabel, testTag = "music_quality_low"),
+                    PickerChoice(StreamingQuality.MEDIUM, qualityMedLabel, testTag = "music_quality_medium"),
+                    PickerChoice(StreamingQuality.HIGH, qualityHighLabel, testTag = "music_quality_high"),
+                )
+            }
 
-            val audioQualityLabel = stringResource(R.string.music_settings_sec_audio_quality)
-            val playbackLabel = stringResource(R.string.music_settings_cat_playback)
-            val appearanceLabel = stringResource(R.string.music_settings_cat_appearance)
-            val lockScreenLabel = stringResource(R.string.music_settings_cat_lockscreen)
-            val contentLabel = stringResource(R.string.music_settings_cat_content)
-            val localLabel = stringResource(R.string.music_settings_cat_local)
-            val networkLabel = stringResource(R.string.music_settings_cat_network)
-            val backupLabel = stringResource(R.string.music_settings_cat_backup)
-            val eqLabel = stringResource(R.string.music_settings_cat_eq)
+            val audioQualityLabel = hostResources.getString(R.string.music_settings_sec_audio_quality)
+            val playbackLabel = hostResources.getString(R.string.music_settings_cat_playback)
+            val appearanceLabel = hostResources.getString(R.string.music_settings_cat_appearance)
+            val lockScreenLabel = hostResources.getString(R.string.music_settings_cat_lockscreen)
+            val contentLabel = hostResources.getString(R.string.music_settings_cat_content)
+            val localLabel = hostResources.getString(R.string.music_settings_cat_local)
+            val networkLabel = hostResources.getString(R.string.music_settings_cat_network)
+            val backupLabel = hostResources.getString(R.string.music_settings_cat_backup)
+            val eqLabel = hostResources.getString(R.string.music_settings_cat_eq)
 
-            val searchEntries = listOf(
-                // Root: Audio Quality
-                SettingsSearchEntry(
-                    stringResource(R.string.music_settings_direct_source),
-                    audioQualityLabel,
-                    Icons.Outlined.Speed,
-                    MusicSettingsPage.ROOT,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_settings_quality_wifi),
-                    audioQualityLabel,
-                    Icons.Outlined.Wifi,
-                    MusicSettingsPage.ROOT,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_settings_quality_cellular),
-                    audioQualityLabel,
-                    Icons.Outlined.SignalCellularAlt,
-                    MusicSettingsPage.ROOT,
-                ),
-                // Playback
-                SettingsSearchEntry(
-                    stringResource(R.string.music_playback_output_precision),
-                    playbackLabel,
-                    Icons.Outlined.PlayCircleOutline,
-                    MusicSettingsPage.PLAYBACK,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_playback_prefer_usb_dac),
-                    playbackLabel,
-                    Icons.Outlined.PlayCircleOutline,
-                    MusicSettingsPage.PLAYBACK,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_playback_bit_perfect),
-                    playbackLabel,
-                    Icons.Outlined.PlayCircleOutline,
-                    MusicSettingsPage.PLAYBACK,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_normalize_volume),
-                    playbackLabel,
-                    Icons.Outlined.PlayCircleOutline,
-                    MusicSettingsPage.PLAYBACK,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_playback_disable_loudness_speaker),
-                    playbackLabel,
-                    Icons.Outlined.PlayCircleOutline,
-                    MusicSettingsPage.PLAYBACK,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_crossfade_title),
-                    playbackLabel,
-                    Icons.Outlined.PlayCircleOutline,
-                    MusicSettingsPage.PLAYBACK,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_gapless_label),
-                    playbackLabel,
-                    Icons.Outlined.PlayCircleOutline,
-                    MusicSettingsPage.PLAYBACK,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_skip_silence),
-                    playbackLabel,
-                    Icons.Outlined.PlayCircleOutline,
-                    MusicSettingsPage.PLAYBACK,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_playback_smart_buffer),
-                    playbackLabel,
-                    Icons.Outlined.PlayCircleOutline,
-                    MusicSettingsPage.PLAYBACK,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_playback_haptics),
-                    playbackLabel,
-                    Icons.Outlined.PlayCircleOutline,
-                    MusicSettingsPage.PLAYBACK,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_playback_fade_pause),
-                    playbackLabel,
-                    Icons.Outlined.PlayCircleOutline,
-                    MusicSettingsPage.PLAYBACK,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_playback_autoplay_bt),
-                    playbackLabel,
-                    Icons.Outlined.PlayCircleOutline,
-                    MusicSettingsPage.PLAYBACK,
-                ),
-                // Appearance & Lyrics
-                SettingsSearchEntry(
-                    stringResource(R.string.music_appearance_font),
-                    appearanceLabel,
-                    Icons.Outlined.Palette,
-                    MusicSettingsPage.APPEARANCE,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_appearance_reduce_anim),
-                    appearanceLabel,
-                    Icons.Outlined.Palette,
-                    MusicSettingsPage.APPEARANCE,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_appearance_reduce_blur),
-                    appearanceLabel,
-                    Icons.Outlined.Palette,
-                    MusicSettingsPage.APPEARANCE,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_appearance_disable_blend),
-                    appearanceLabel,
-                    Icons.Outlined.Palette,
-                    MusicSettingsPage.APPEARANCE,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_appearance_fullscreen_cover),
-                    appearanceLabel,
-                    Icons.Outlined.Palette,
-                    MusicSettingsPage.APPEARANCE,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_appearance_cover_43),
-                    appearanceLabel,
-                    Icons.Outlined.Palette,
-                    MusicSettingsPage.APPEARANCE,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_appearance_fullscreen_album),
-                    appearanceLabel,
-                    Icons.Outlined.Palette,
-                    MusicSettingsPage.APPEARANCE,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_appearance_show_total_dur),
-                    appearanceLabel,
-                    Icons.Outlined.Palette,
-                    MusicSettingsPage.APPEARANCE,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_appearance_player_theme),
-                    appearanceLabel,
-                    Icons.Outlined.Palette,
-                    MusicSettingsPage.APPEARANCE,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_layout_label),
-                    appearanceLabel,
-                    Icons.Outlined.Palette,
-                    MusicSettingsPage.APPEARANCE,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_appearance_hide_lyrics_preview),
-                    appearanceLabel,
-                    Icons.Outlined.Palette,
-                    MusicSettingsPage.APPEARANCE,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_lyrics_blur),
-                    appearanceLabel,
-                    Icons.Outlined.Palette,
-                    MusicSettingsPage.APPEARANCE,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_settings_lyrics_provider),
-                    appearanceLabel,
-                    Icons.Outlined.Palette,
-                    MusicSettingsPage.APPEARANCE,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_settings_lyrics_translation),
-                    appearanceLabel,
-                    Icons.Outlined.Palette,
-                    MusicSettingsPage.APPEARANCE,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_lyrics_romanize),
-                    appearanceLabel,
-                    Icons.Outlined.Palette,
-                    MusicSettingsPage.APPEARANCE,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_settings_lyrics_center),
-                    appearanceLabel,
-                    Icons.Outlined.Palette,
-                    MusicSettingsPage.APPEARANCE,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_settings_lyrics_size),
-                    appearanceLabel,
-                    Icons.Outlined.Palette,
-                    MusicSettingsPage.APPEARANCE,
-                ),
-                // Lock Screen & Notification
-                SettingsSearchEntry(
-                    stringResource(R.string.music_lockscreen_fav_btn),
-                    lockScreenLabel,
-                    Icons.Outlined.Lock,
-                    MusicSettingsPage.LOCK_SCREEN,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_lockscreen_shuffle_btn),
-                    lockScreenLabel,
-                    Icons.Outlined.Lock,
-                    MusicSettingsPage.LOCK_SCREEN,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_lockscreen_art),
-                    lockScreenLabel,
-                    Icons.Outlined.Lock,
-                    MusicSettingsPage.LOCK_SCREEN,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_lockscreen_seek),
-                    lockScreenLabel,
-                    Icons.Outlined.Lock,
-                    MusicSettingsPage.LOCK_SCREEN,
-                ),
-                // Content Preferences
-                SettingsSearchEntry(
-                    stringResource(R.string.music_settings_audio_only_title),
-                    contentLabel,
-                    Icons.Outlined.Tune,
-                    MusicSettingsPage.CONTENT,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_settings_autoplay_title),
-                    contentLabel,
-                    Icons.Outlined.Tune,
-                    MusicSettingsPage.CONTENT,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_settings_adblock_title),
-                    contentLabel,
-                    Icons.Outlined.Tune,
-                    MusicSettingsPage.CONTENT,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_settings_sponsorblock_title),
-                    contentLabel,
-                    Icons.Outlined.Tune,
-                    MusicSettingsPage.CONTENT,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_settings_region),
-                    contentLabel,
-                    Icons.Outlined.Tune,
-                    MusicSettingsPage.CONTENT,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_settings_language),
-                    contentLabel,
-                    Icons.Outlined.Tune,
-                    MusicSettingsPage.CONTENT,
-                ),
-                // Local Music
-                SettingsSearchEntry(
-                    stringResource(R.string.music_local_auto_load),
-                    localLabel,
-                    Icons.Outlined.FolderOpen,
-                    MusicSettingsPage.LOCAL,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_local_scan_now),
-                    localLabel,
-                    Icons.Outlined.FolderOpen,
-                    MusicSettingsPage.LOCAL,
-                ),
-                // Network
-                SettingsSearchEntry(
-                    stringResource(R.string.music_tools_wifi_only),
-                    networkLabel,
-                    Icons.Outlined.Wifi,
-                    MusicSettingsPage.NETWORK,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_settings_tracking_title),
-                    networkLabel,
-                    Icons.Outlined.Wifi,
-                    MusicSettingsPage.NETWORK,
-                ),
-                // Backup & Restore
-                SettingsSearchEntry(
-                    stringResource(R.string.music_backup_export),
-                    backupLabel,
-                    Icons.Outlined.Backup,
-                    MusicSettingsPage.BACKUP,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_backup_import),
-                    backupLabel,
-                    Icons.Outlined.Backup,
-                    MusicSettingsPage.BACKUP,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_backup_clear_search),
-                    backupLabel,
-                    Icons.Outlined.Backup,
-                    MusicSettingsPage.BACKUP,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_settings_reset_stats),
-                    backupLabel,
-                    Icons.Outlined.Backup,
-                    MusicSettingsPage.BACKUP,
-                ),
-                // Equalizer & FX
-                SettingsSearchEntry(
-                    eqLabel,
-                    stringResource(R.string.music_settings_cat_eq_desc),
-                    Icons.Outlined.Equalizer,
-                    null,
-                    openEq = true,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_playback_balance_title),
-                    eqLabel,
-                    Icons.Outlined.Equalizer,
-                    null,
-                    openEq = true,
-                ),
-                SettingsSearchEntry(
-                    stringResource(R.string.music_playback_spatial_audio),
-                    eqLabel,
-                    Icons.Outlined.Equalizer,
-                    null,
-                    openEq = true,
-                ),
-            )
+            val searchEntries = remember(hostResources, hostConfig) {
+                listOf(
+                    // Root: Audio Quality
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_settings_direct_source),
+                        audioQualityLabel,
+                        Icons.Outlined.Speed,
+                        MusicSettingsPage.ROOT,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_settings_quality_wifi),
+                        audioQualityLabel,
+                        Icons.Outlined.Wifi,
+                        MusicSettingsPage.ROOT,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_settings_quality_cellular),
+                        audioQualityLabel,
+                        Icons.Outlined.SignalCellularAlt,
+                        MusicSettingsPage.ROOT,
+                    ),
+                    // Playback
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_playback_output_precision),
+                        playbackLabel,
+                        Icons.Outlined.PlayCircleOutline,
+                        MusicSettingsPage.PLAYBACK,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_playback_prefer_usb_dac),
+                        playbackLabel,
+                        Icons.Outlined.PlayCircleOutline,
+                        MusicSettingsPage.PLAYBACK,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_playback_bit_perfect),
+                        playbackLabel,
+                        Icons.Outlined.PlayCircleOutline,
+                        MusicSettingsPage.PLAYBACK,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_normalize_volume),
+                        playbackLabel,
+                        Icons.Outlined.PlayCircleOutline,
+                        MusicSettingsPage.PLAYBACK,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_playback_disable_loudness_speaker),
+                        playbackLabel,
+                        Icons.Outlined.PlayCircleOutline,
+                        MusicSettingsPage.PLAYBACK,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_crossfade_title),
+                        playbackLabel,
+                        Icons.Outlined.PlayCircleOutline,
+                        MusicSettingsPage.PLAYBACK,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_gapless_label),
+                        playbackLabel,
+                        Icons.Outlined.PlayCircleOutline,
+                        MusicSettingsPage.PLAYBACK,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_skip_silence),
+                        playbackLabel,
+                        Icons.Outlined.PlayCircleOutline,
+                        MusicSettingsPage.PLAYBACK,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_playback_smart_buffer),
+                        playbackLabel,
+                        Icons.Outlined.PlayCircleOutline,
+                        MusicSettingsPage.PLAYBACK,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_playback_haptics),
+                        playbackLabel,
+                        Icons.Outlined.PlayCircleOutline,
+                        MusicSettingsPage.PLAYBACK,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_playback_fade_pause),
+                        playbackLabel,
+                        Icons.Outlined.PlayCircleOutline,
+                        MusicSettingsPage.PLAYBACK,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_playback_autoplay_bt),
+                        playbackLabel,
+                        Icons.Outlined.PlayCircleOutline,
+                        MusicSettingsPage.PLAYBACK,
+                    ),
+                    // Appearance & Lyrics
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_appearance_font),
+                        appearanceLabel,
+                        Icons.Outlined.Palette,
+                        MusicSettingsPage.APPEARANCE,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_appearance_reduce_anim),
+                        appearanceLabel,
+                        Icons.Outlined.Palette,
+                        MusicSettingsPage.APPEARANCE,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_appearance_reduce_blur),
+                        appearanceLabel,
+                        Icons.Outlined.Palette,
+                        MusicSettingsPage.APPEARANCE,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_appearance_disable_blend),
+                        appearanceLabel,
+                        Icons.Outlined.Palette,
+                        MusicSettingsPage.APPEARANCE,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_appearance_fullscreen_cover),
+                        appearanceLabel,
+                        Icons.Outlined.Palette,
+                        MusicSettingsPage.APPEARANCE,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_appearance_cover_43),
+                        appearanceLabel,
+                        Icons.Outlined.Palette,
+                        MusicSettingsPage.APPEARANCE,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_appearance_fullscreen_album),
+                        appearanceLabel,
+                        Icons.Outlined.Palette,
+                        MusicSettingsPage.APPEARANCE,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_appearance_show_total_dur),
+                        appearanceLabel,
+                        Icons.Outlined.Palette,
+                        MusicSettingsPage.APPEARANCE,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_appearance_player_theme),
+                        appearanceLabel,
+                        Icons.Outlined.Palette,
+                        MusicSettingsPage.APPEARANCE,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_layout_label),
+                        appearanceLabel,
+                        Icons.Outlined.Palette,
+                        MusicSettingsPage.APPEARANCE,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_appearance_hide_lyrics_preview),
+                        appearanceLabel,
+                        Icons.Outlined.Palette,
+                        MusicSettingsPage.APPEARANCE,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_lyrics_blur),
+                        appearanceLabel,
+                        Icons.Outlined.Palette,
+                        MusicSettingsPage.APPEARANCE,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_settings_lyrics_provider),
+                        appearanceLabel,
+                        Icons.Outlined.Palette,
+                        MusicSettingsPage.APPEARANCE,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_settings_lyrics_translation),
+                        appearanceLabel,
+                        Icons.Outlined.Palette,
+                        MusicSettingsPage.APPEARANCE,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_lyrics_romanize),
+                        appearanceLabel,
+                        Icons.Outlined.Palette,
+                        MusicSettingsPage.APPEARANCE,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_settings_lyrics_center),
+                        appearanceLabel,
+                        Icons.Outlined.Palette,
+                        MusicSettingsPage.APPEARANCE,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_settings_lyrics_size),
+                        appearanceLabel,
+                        Icons.Outlined.Palette,
+                        MusicSettingsPage.APPEARANCE,
+                    ),
+                    // Lock Screen & Notification
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_lockscreen_fav_btn),
+                        lockScreenLabel,
+                        Icons.Outlined.Lock,
+                        MusicSettingsPage.LOCK_SCREEN,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_lockscreen_shuffle_btn),
+                        lockScreenLabel,
+                        Icons.Outlined.Lock,
+                        MusicSettingsPage.LOCK_SCREEN,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_lockscreen_art),
+                        lockScreenLabel,
+                        Icons.Outlined.Lock,
+                        MusicSettingsPage.LOCK_SCREEN,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_lockscreen_seek),
+                        lockScreenLabel,
+                        Icons.Outlined.Lock,
+                        MusicSettingsPage.LOCK_SCREEN,
+                    ),
+                    // Content Preferences
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_settings_audio_only_title),
+                        contentLabel,
+                        Icons.Outlined.Tune,
+                        MusicSettingsPage.CONTENT,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_settings_autoplay_title),
+                        contentLabel,
+                        Icons.Outlined.Tune,
+                        MusicSettingsPage.CONTENT,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_settings_adblock_title),
+                        contentLabel,
+                        Icons.Outlined.Tune,
+                        MusicSettingsPage.CONTENT,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_settings_sponsorblock_title),
+                        contentLabel,
+                        Icons.Outlined.Tune,
+                        MusicSettingsPage.CONTENT,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_settings_region),
+                        contentLabel,
+                        Icons.Outlined.Tune,
+                        MusicSettingsPage.CONTENT,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_settings_language),
+                        contentLabel,
+                        Icons.Outlined.Tune,
+                        MusicSettingsPage.CONTENT,
+                    ),
+                    // Local Music
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_local_auto_load),
+                        localLabel,
+                        Icons.Outlined.FolderOpen,
+                        MusicSettingsPage.LOCAL,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_local_scan_now),
+                        localLabel,
+                        Icons.Outlined.FolderOpen,
+                        MusicSettingsPage.LOCAL,
+                    ),
+                    // Network
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_tools_wifi_only),
+                        networkLabel,
+                        Icons.Outlined.Wifi,
+                        MusicSettingsPage.NETWORK,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_settings_tracking_title),
+                        networkLabel,
+                        Icons.Outlined.Wifi,
+                        MusicSettingsPage.NETWORK,
+                    ),
+                    // Backup & Restore
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_backup_export),
+                        backupLabel,
+                        Icons.Outlined.Backup,
+                        MusicSettingsPage.BACKUP,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_backup_import),
+                        backupLabel,
+                        Icons.Outlined.Backup,
+                        MusicSettingsPage.BACKUP,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_backup_clear_search),
+                        backupLabel,
+                        Icons.Outlined.Backup,
+                        MusicSettingsPage.BACKUP,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_settings_reset_stats),
+                        backupLabel,
+                        Icons.Outlined.Backup,
+                        MusicSettingsPage.BACKUP,
+                    ),
+                    // Equalizer & FX
+                    SettingsSearchEntry(
+                        eqLabel,
+                        hostResources.getString(R.string.music_settings_cat_eq_desc),
+                        Icons.Outlined.Equalizer,
+                        null,
+                        openEq = true,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_playback_balance_title),
+                        eqLabel,
+                        Icons.Outlined.Equalizer,
+                        null,
+                        openEq = true,
+                    ),
+                    SettingsSearchEntry(
+                        hostResources.getString(R.string.music_playback_spatial_audio),
+                        eqLabel,
+                        Icons.Outlined.Equalizer,
+                        null,
+                        openEq = true,
+                    ),
+                )
+            }
 
             val pageTitle = when (activePage) {
                 MusicSettingsPage.ROOT -> stringResource(R.string.music_settings_title)
@@ -506,7 +549,8 @@ fun MusicSettingsSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(0.92f)
-                    .navigationBarsPadding(),
+                    .navigationBarsPadding()
+                    .imePadding(),
             ) {
                 Row(
                     modifier = Modifier
@@ -547,7 +591,7 @@ fun MusicSettingsSheet(
                 AnimatedContent(
                     targetState = activePage,
                     transitionSpec = {
-                        if (state.library.reduceAnimation) {
+                        val spec = if (state.library.reduceAnimation) {
                             fadeIn(animationSpec = tween(0)) togetherWith fadeOut(animationSpec = tween(0))
                         } else {
                             val forward = targetState != MusicSettingsPage.ROOT
@@ -557,14 +601,19 @@ fun MusicSettingsSheet(
                                 (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { it / 4 } + fadeOut())
                             }
                         }
+                        spec using null
                     },
                     label = "music_settings_page",
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clipToBounds(),
                 ) { page ->
+                    val pageScrollState = rememberScrollState()
                     Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
+                            .fillMaxSize()
+                            .verticalScroll(pageScrollState)
                             .padding(bottom = 28.dp),
                     ) {
                         when (page) {
@@ -707,15 +756,17 @@ fun MusicSettingsSheet(
                                     Spacer(Modifier.height(14.dp))
                                     SectionHeader(stringResource(R.string.music_settings_sec_categories))
                                     VaultlineSegmentedColumn(modifier = Modifier.padding(horizontal = 16.dp)) {
-                                        val categories = listOf(
-                                            Triple(MusicSettingsPage.PLAYBACK, Icons.Outlined.PlayCircleOutline, R.string.music_settings_cat_playback to R.string.music_settings_cat_playback_desc),
-                                            Triple(MusicSettingsPage.APPEARANCE, Icons.Outlined.Palette, R.string.music_settings_cat_appearance to R.string.music_settings_cat_appearance_desc),
-                                            Triple(MusicSettingsPage.LOCK_SCREEN, Icons.Outlined.Lock, R.string.music_settings_cat_lockscreen to R.string.music_settings_cat_lockscreen_desc),
-                                            Triple(MusicSettingsPage.CONTENT, Icons.Outlined.Tune, R.string.music_settings_cat_content to R.string.music_settings_cat_content_desc),
-                                            Triple(MusicSettingsPage.LOCAL, Icons.Outlined.FolderOpen, R.string.music_settings_cat_local to R.string.music_settings_cat_local_desc),
-                                            Triple(MusicSettingsPage.NETWORK, Icons.Outlined.Wifi, R.string.music_settings_cat_network to R.string.music_settings_cat_network_desc),
-                                            Triple(MusicSettingsPage.BACKUP, Icons.Outlined.Backup, R.string.music_settings_cat_backup to R.string.music_settings_cat_backup_desc),
-                                        )
+                                        val categories = remember {
+                                            listOf(
+                                                Triple(MusicSettingsPage.PLAYBACK, Icons.Outlined.PlayCircleOutline, R.string.music_settings_cat_playback to R.string.music_settings_cat_playback_desc),
+                                                Triple(MusicSettingsPage.APPEARANCE, Icons.Outlined.Palette, R.string.music_settings_cat_appearance to R.string.music_settings_cat_appearance_desc),
+                                                Triple(MusicSettingsPage.LOCK_SCREEN, Icons.Outlined.Lock, R.string.music_settings_cat_lockscreen to R.string.music_settings_cat_lockscreen_desc),
+                                                Triple(MusicSettingsPage.CONTENT, Icons.Outlined.Tune, R.string.music_settings_cat_content to R.string.music_settings_cat_content_desc),
+                                                Triple(MusicSettingsPage.LOCAL, Icons.Outlined.FolderOpen, R.string.music_settings_cat_local to R.string.music_settings_cat_local_desc),
+                                                Triple(MusicSettingsPage.NETWORK, Icons.Outlined.Wifi, R.string.music_settings_cat_network to R.string.music_settings_cat_network_desc),
+                                                Triple(MusicSettingsPage.BACKUP, Icons.Outlined.Backup, R.string.music_settings_cat_backup to R.string.music_settings_cat_backup_desc),
+                                            )
+                                        }
                                         categories.forEachIndexed { idx, (dest, icon, labels) ->
                                             VaultlineSegmentedItem(index = idx, count = categories.size + 1) {
                                                 SettingsActionContent(

@@ -6,7 +6,7 @@
 package com.example.music
 
 /**
- * Layanan foreground media native berbasis Android MediaSession + Notification.MediaStyle gaya BitChord (5 slot: Bintang Favorit, Prev, Play/Pause, Next, Shuffle) lengkap dengan custom action PlaybackState buat Android 13–16, opsi artwork/seekbar layar kunci, handler audio focus, becoming noisy, dan auto-play Bluetooth via AudioDeviceCallback tanpa butuh izin ekstra.
+ * Layanan foreground media native berbasis Android MediaSession + Notification.MediaStyle gaya BitChord (5 slot: Bintang Favorit, Prev, Play/Pause, Next, Shuffle) lengkap dengan custom action PlaybackState buat Android 13–16, opsi artwork/seekbar layar kunci, becoming noisy, dan auto-play Bluetooth via AudioDeviceCallback tanpa bentrok audio focus sama ExoPlayer.
  */
 
 import android.app.Notification
@@ -20,10 +20,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
-import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
@@ -91,7 +89,7 @@ object MusicPlaybackBridge {
             return
         }
         val running = activeServiceInstance
-        if (running != null && !snapshot.isPlaying && !snapshot.isBuffering) {
+        if (running != null && (running.isForegroundActive || (!snapshot.isPlaying && !snapshot.isBuffering))) {
             running.updateFromBridge(snapshot)
             return
         }
@@ -126,11 +124,11 @@ class MusicPlaybackService : Service() {
 
     private var mediaSession: MediaSession? = null
     private var audioManager: AudioManager? = null
-    private var focusRequest: AudioFocusRequest? = null
     private var cachedArtUrl: String? = null
     private var cachedArtBitmap: Bitmap? = null
     private var noisyReceiverRegistered = false
     private var audioDeviceCallbackRegistered = false
+    @Volatile internal var isForegroundActive = false
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val becomingNoisyReceiver = object : BroadcastReceiver() {
@@ -156,30 +154,12 @@ class MusicPlaybackService : Service() {
                     )
             }
             if (hasBt) {
-                requestAudioFocus()
                 MusicPlaybackBridge.delegate?.onRemoteBluetoothConnected()
             }
         }
 
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
             MusicPlaybackBridge.delegate?.onRemoteAudioDevicesChanged()
-        }
-    }
-
-    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
-        when (change) {
-            AudioManager.AUDIOFOCUS_LOSS,
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
-            -> {
-                MusicPlaybackBridge.delegate?.onRemoteDuckVolume(1.0f)
-                MusicPlaybackBridge.delegate?.onRemoteSystemPause()
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                MusicPlaybackBridge.delegate?.onRemoteDuckVolume(0.25f)
-            }
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                MusicPlaybackBridge.delegate?.onRemoteDuckVolume(1.0f)
-            }
         }
     }
 
@@ -191,7 +171,6 @@ class MusicPlaybackService : Service() {
         mediaSession = MediaSession(this, "VaultlineMusicSession").apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() {
-                    requestAudioFocus()
                     MusicPlaybackBridge.delegate?.onRemotePlay()
                 }
 
@@ -221,7 +200,6 @@ class MusicPlaybackService : Service() {
                 }
 
                 override fun onStop() {
-                    abandonAudioFocus()
                     MusicPlaybackBridge.delegate?.onRemoteStop()
                     stopForegroundCompat()
                     stopSelf()
@@ -252,7 +230,6 @@ class MusicPlaybackService : Service() {
             ACTION_TOGGLE_LIKE -> MusicPlaybackBridge.delegate?.onRemoteToggleLike()
             ACTION_TOGGLE_SHUFFLE -> MusicPlaybackBridge.delegate?.onRemoteToggleShuffle()
             ACTION_STOP -> {
-                abandonAudioFocus()
                 MusicPlaybackBridge.delegate?.onRemoteStop()
                 stopForegroundCompat()
                 stopSelf()
@@ -267,13 +244,19 @@ class MusicPlaybackService : Service() {
             return START_NOT_STICKY
         }
 
-        if (snap.isPlaying) {
-            requestAudioFocus()
-        }
-
         pushToSessionAndNotification(snap, cachedArtBitmap.takeIf { cachedArtUrl == snap.thumbnailUrl })
+        maybeLoadArtwork(snap.thumbnailUrl)
+        return START_NOT_STICKY
+    }
 
-        val artUrl = snap.thumbnailUrl
+    internal fun updateFromBridge(snapshot: MusicMediaSnapshot) {
+        serviceScope.launch {
+            pushToSessionAndNotification(snapshot, cachedArtBitmap.takeIf { cachedArtUrl == snapshot.thumbnailUrl })
+            maybeLoadArtwork(snapshot.thumbnailUrl)
+        }
+    }
+
+    private fun maybeLoadArtwork(artUrl: String?) {
         if (!artUrl.isNullOrBlank() && artUrl != cachedArtUrl) {
             cachedArtUrl = artUrl
             serviceScope.launch {
@@ -287,13 +270,6 @@ class MusicPlaybackService : Service() {
                     }
                 }
             }
-        }
-        return START_NOT_STICKY
-    }
-
-    internal fun updateFromBridge(snapshot: MusicMediaSnapshot) {
-        serviceScope.launch {
-            pushToSessionAndNotification(snapshot, cachedArtBitmap.takeIf { cachedArtUrl == snapshot.thumbnailUrl })
         }
     }
 
@@ -370,10 +346,13 @@ class MusicPlaybackService : Service() {
                 } else {
                     startForeground(NOTIF_ID, notif)
                 }
+                isForegroundActive = true
             }.onFailure {
+                isForegroundActive = false
                 runCatching { nm.notify(NOTIF_ID, notif) }
             }
         } else {
+            isForegroundActive = false
             runCatching {
                 stopForeground(STOP_FOREGROUND_DETACH)
                 nm.notify(NOTIF_ID, notif)
@@ -491,36 +470,6 @@ class MusicPlaybackService : Service() {
         )
     }
 
-    private fun requestAudioFocus() {
-        val am = audioManager ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val req = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build(),
-                )
-                .setOnAudioFocusChangeListener(audioFocusListener)
-                .build()
-                .also { focusRequest = it }
-            runCatching { am.requestAudioFocus(req) }
-        } else {
-            @Suppress("DEPRECATION")
-            runCatching { am.requestAudioFocus(audioFocusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN) }
-        }
-    }
-
-    private fun abandonAudioFocus() {
-        val am = audioManager ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            focusRequest?.let { runCatching { am.abandonAudioFocusRequest(it) } }
-        } else {
-            @Suppress("DEPRECATION")
-            runCatching { am.abandonAudioFocus(audioFocusListener) }
-        }
-    }
-
     private fun ensureChannel() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
@@ -537,17 +486,18 @@ class MusicPlaybackService : Service() {
     }
 
     private fun stopForegroundCompat() {
+        isForegroundActive = false
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        isForegroundActive = false
         if (MusicPlaybackBridge.activeServiceInstance === this) {
             MusicPlaybackBridge.activeServiceInstance = null
         }
         serviceScope.cancel()
-        abandonAudioFocus()
         if (noisyReceiverRegistered) {
             runCatching { unregisterReceiver(becomingNoisyReceiver) }
             noisyReceiverRegistered = false
