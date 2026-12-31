@@ -1206,9 +1206,11 @@ private class ChunkedGoogleVideoDataSource(
             } catch (e: HttpDataSource.InvalidResponseCodeException) {
                 d.close()
                 if (e.responseCode == 416) {
-                    knownTotalLength = currentPosition
-                    eofReachedFromServer = true
-                    return false
+                    if (knownTotalLength != C.LENGTH_UNSET.toLong() && currentPosition >= knownTotalLength) {
+                        eofReachedFromServer = true
+                        return false
+                    }
+                    throw e
                 }
                 lastError = e
                 if (attempts == 0 || e.responseCode in listOf(401, 403, 404, 410)) {

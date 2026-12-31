@@ -810,10 +810,12 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private fun maybePreloadAndCrossfade(posMs: Long, durMs: Long) {
         if (durMs <= 8000L) return
+        val state = _state.value
+        if (state.shuffleEnabled || state.repeatMode == RepeatMode.ONE) return
         val remaining = durMs - posMs
-        val lib = _state.value.library
+        val lib = state.library
         val nextIdx = peekNextIndex() ?: return
-        val nextTrack = _state.value.queue.getOrNull(nextIdx) ?: return
+        val nextTrack = state.queue.getOrNull(nextIdx) ?: return
         if (lib.gaplessEnabled && remaining in 8_000L..20_000L && !engine.isPreloadedFor(nextTrack.videoId)) {
             preloadNextTrack(nextTrack)
         }
