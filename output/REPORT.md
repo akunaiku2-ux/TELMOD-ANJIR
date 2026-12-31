@@ -244,3 +244,42 @@ Audit kedua membaca ulang seluruh `app/src/main/java/com/example/music/*` dari n
 - Run `52980265080`: 23/24 test musik jalan; 1 gagal — `videoDuration` SponsorBlock selalu 0 (bug parser di atas). Diperbaiki di `23b187d`.
 - Run `52980691477` (debug + semua unit test): **PASS** — `:app:testDebugUnitTest` 24 test musik (13 baru + 5 queue math + 6 SponsorBlock/loudness) hijau, modul `core:*:test` hijau, `:app:assembleDebug` + verifikasi tanda tangan hijau.
 - Run `52981441035` (release + semua unit test + `create_release=true`): **PASS** — `:app:assembleRelease` (R8) ditandatangani **keystore dari GitHub Secrets** (`signing_mode=secret`; catatan rilis tanpa peringatan kunci sementara membuktikannya), verifikasi `apksigner` hijau, GitHub Release **v1.0.6** terbit: `Vaultline-v1.0.6-release.apk` (10.991.231 byte, SHA-256 `e992301d75e883c91366567095147018c721c0cdbbb20955f58f145ed11d7726`) + file `.sha256`. Branch `ci-diagnostics` dihapus setelah hijau.
+
+
+---
+
+## Bagian E — Audit ketiga (total): sisa yang tertinggal
+
+Audit ulang total terhadap referensi segar BitChord HEAD `7709344` (2026-12-24) dan Aeri HEAD `b723294` (2026-12-31): inventaris ulang 21 berkas `.kt` di `com.example.music`, sweep wiring semua field `MusicLibrarySnapshot` (UI → ViewModel → Engine/Store), paritas string EN/ID dihitung ulang (1.195/1.195 kunci, nol hilang), model foreground-service di manifest diperiksa ulang, versi client dibandingkan dengan kedua referensi. Lima perbaikan diterapkan di `a15b366` (v1.0.7):
+
+| Temuan | Dampak | Perbaikan |
+|---|---|---|
+| Lirik YTM hanya plain | Provider "YouTube Music" tak pernah dapat lirik bertimed walau tab Lyrics aslinya punya (BitChord `browseMobile`, Aeri `timed_lyrics`) | `fetchLyricsTimed`: browse tab Lyrics anonim sebagai ANDROID_MUSIC (Aeri `9.50.51`, fallback versi BitChord `7.21.50` bila ditolak 400), parse `timedLyricsData` (timestamp string/numerik, baris kosong dibuang, `♪` → break, break ganda dibuang, fallback `endMs`); gagal/tanpa timed → fallback shelf plain lama, tanpa regresi |
+| Baca respons HTTP tanpa batas | `readText()` mentah di `getString`/`postJsonWithStatus` menampung body sebesar apa pun di heap (portal captive/MITM/server rusak) → OOM | `readBoundedText` dengan plafon 16 MiB; lewat batas → gagal bersih (`response too large`) |
+| Pagination basi | `loadMoreHome/Explore/Search/Detail` menempelkan respons ke feed yang sudah di-refresh atau query yang sudah diganti selama request berjalan | Setiap `loadMore*` menangkap token request (home/explore/search/detail; search juga query+filter) dan membuang respons basi, hanya me-reset flag loading |
+| Race foreground service | Service yang di-start via `startForegroundService()` lalu pause/stop sebelum `startForeground()` pertama sempat dipanggil → `ForegroundServiceDidNotStartInTimeException` di Android 12+ | Intent start membawa penanda started-as-FGS; `satisfyPendingForegroundStart()` memenuhi kewajiban start sebelum detach/stop di semua jalur keluar |
+| `delegate!!` di ChunkedDS | Satu-satunya `!!` di kode musik; aman hari ini tapi rapuh terhadap perubahan `openNextChunk` | Diganti `var` lokal + guard null kedua → `RESULT_END_OF_INPUT` |
+
+### Diperiksa ulang dan dinyatakan bersih (tanpa perubahan)
+
+- `runBlocking` di `onCleared`: flush save terakhir yang memang disengaja, dibatasi timeout 2 detik setelah `saveJob` dibatalkan; tidak ada pemanggilan lain.
+- Tiga `catch (_: Throwable)`: LyricsClient & SponsorBlockClient me-rethrow `CancellationException` lebih dulu; Bridge hanya membungkus `evaluateJavascript` sinkron.
+- `runCatching` pervasif: tidak ditemukan loop yang menelan cancellation secara berbahaya; pembaruan state pasca-cancel terbatas pada reset flag sesaat.
+- Manifest: `mediaPlayback` untuk `MusicPlaybackService`, `dataSync` untuk service transfer/streaming; `POST_NOTIFICATIONS` dan izin FGS lengkap.
+- WebView (sandbox cipher, harvest PO-token, auth): `allowFileAccess=false`, file-URL access mati, mixed-content `NEVER_ALLOW`, SSL error dibatalkan.
+- Versi client: WEB `2.20260708.00.00` sama dengan BitChord; fallback WEB_REMIX live `1.20260707.12.00` sama dengan `webmusic::VERSION` Aeri; ANDROID_MUSIC player `8.39.42` lebih baru dari BitChord `7.21.50`.
+- Audio focus ditangani Media3 lewat `setAudioAttributes(attrs, handleAudioFocus)` pada player utama; wake mode network terpasang.
+- URL lirik eksternal: semua parameter title/artist/album di-`URLEncoder`; cache lirik berkirim eviction berbatas dan cache artwork berbatas byte (audit kedua).
+- Kunci LazyColumn/Row: semua daftar utama ter-key (antrean, shelf, hasil search, riwayat, playlist; daftar trek detail memakai index) — tidak ditemukan kunci hilang.
+- Izin audio lokal: `READ_MEDIA_AUDIO` (API 33+) / `READ_EXTERNAL_STORAGE` (lama) ter-gate di ViewModel dan layar.
+
+### Unit test baru
+
+- `AuditThirdPassTest` (5 test) — parser lirik timed YTM (timestamp string + urutan + `endMs`, timestamp numerik + fallback end, baris kosong/tanda musik/break ganda, semua-tanda-musik → null, shelf plain → null) dan `readBoundedText` (di bawah batas, tepat batas, lewat batas → null, stream null → null).
+- Total test musik: **29** (13 audit kedua + 5 queue math + 6 SponsorBlock/loudness + 5 audit ketiga), semua `@Config(sdk = [36])`.
+
+### Verifikasi CI audit ketiga
+
+- Run `53011158211` (debug + semua unit test): **PASS** — 29 test musik hijau, modul `core:*:test` hijau, `:app:assembleDebug` + verifikasi tanda tangan hijau.
+- Run `53011841808` (release + semua unit test + `create_release=true`): **PASS** — `:app:assembleRelease` (R8) ditandatangani keystore dari GitHub Secrets (`signing_mode=secret`; catatan rilis tanpa peringatan kunci sementara), `apksigner` hijau, GitHub Release **v1.0.7** terbit publik menarget `a15b366`: `Vaultline-v1.0.7-release.apk` (10.991.231 byte) + file `.sha256` (checksum sidecar tidak dapat diunduh dari sandbox karena host aset di luar allowlist jaringan; ukuran & daftar aset terverifikasi via GitHub API).
+- Perilaku live di perangkat/live YouTube tetap belum terverifikasi (tidak ada emulator/perangkat di sandbox); CI memverifikasi compile, unit test, build APK debug+release R8, dan tanda tangan.
