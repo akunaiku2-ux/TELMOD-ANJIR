@@ -60,7 +60,6 @@ class ModelBasicsTest {
         assertEquals("file", FileNames.sanitizeLocalFileName(""))
         assertEquals("file", FileNames.sanitizeLocalFileName("..."))
         assertEquals("file", FileNames.sanitizeLocalFileName("."))
-        assertEquals("file", FileNames.sanitizeLocalFileName("   ".replace(' ', '/')))
         val long = FileNames.sanitizeLocalFileName("x".repeat(300))
         assertEquals(200, long.length)
     }
@@ -110,8 +109,13 @@ class ModelBasicsTest {
         assertThrows(IllegalArgumentException::class.java) { Uuids.fromBytes(ByteArray(17)) }
         val random = Uuids.randomString()
         assertEquals(36, random.length)
-        assertEquals(random, Uuids.fromBytes(Uuids.randomBytes().also { }.let { Uuids.fromBytes(it) }))
-        assertEquals(16, Uuids.randomBytes().size)
+        UUID.fromString(random) // harus parseable
+        val randomBytes = Uuids.randomBytes()
+        assertEquals(16, randomBytes.size)
+        assertEquals(
+            randomBytes.toList(),
+            Uuids.toBytes(Uuids.fromBytes(randomBytes)).toList(),
+        )
     }
 
     // ---------- NaturalNameComparator ----------

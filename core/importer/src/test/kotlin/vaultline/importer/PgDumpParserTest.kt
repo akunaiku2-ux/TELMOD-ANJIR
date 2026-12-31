@@ -99,8 +99,8 @@ class PgDumpParserTest {
             append("-- dump contoh teldrive\n")
             append("\n")
             append("COPY public.files (id, name, mime, data) FROM stdin;\n")
-            append("1\tmovie.mp4\tvideo/mp4\t\\xdeadbeef\n")
-            append("2\tcatatan\\titem\t\\N\t\\x00ff\n")
+            append("1\tmovie.mp4\tvideo/mp4\t\\\\xdeadbeef\n")
+            append("2\tcatatan\\titem\t\\N\t\\\\x00ff\n")
             append("\\.\n")
             append("COPY users (id, telegram_id) FROM stdin;\n")
             append("9\t555001\n")
@@ -285,10 +285,6 @@ class PgDumpParserTest {
         assertTrue("proof SCRAM harus memverifikasi: storedKey cocok", recoveredStored.contentEquals(storedKey))
     }
 
-    // Nonce tambahan tetap untuk server-first di atas (non-deterministik tapi konsisten).
-    private var extraNoncePart = ""
-
-    private fun saltPart(): String = extraNoncePart
 
     @Test
     fun scramRejectsNonceMismatchAndLowIterations() {
