@@ -1,0 +1,151 @@
+---
+name: vaultline-chat
+description: "Vaultline Telegram Chat skill. Load whenever creating, modifying, refactoring, or reviewing anything under the Chat tab, the unified Berkas tab, the five-tab dock/rail, the scoped write gates (DriveWriteGate/ChatWriteGate), or any chat-adjacent navigation, string, or test in app/ and core/client. Mandates fail-closed gate isolation, the exact 5-tab order and back-stack policy, Telegram API Terms §1.4 compliance (no ghost mode, no read-receipt tampering, no anti-delete), GPL clean-room study rules, and honest-shell discipline until sync lands."
+allowed-tools: Read, Write, Edit, Glob, Grep
+---
+
+# vaultline-chat — Telegram Chat & Gerbang Tulis Terpisah
+
+> Skill permanen proyek Vaultline untuk pekerjaan Chat. Berlaku untuk tab
+> `Chat`, tab terpadu `Berkas`, urutan dock/rail lima tab, kedua gerbang tulis,
+> serta titik integrasi host-nya (routing MainActivity, ViewModel state,
+> Keamanan di `CleanerSettingsDiagnosticsScreens.kt`).
+> Kontrak misi: `docs/chat-stages/STAGE-TRACKER.md` (satu-satunya tracker
+> progres), arsip prompt per tahap di `docs/chat-stages/…`,
+> `docs/chat-stages/STAGE-01-EVALUATION.md` (ledger PASS/FAIL per tahap).
+> Aturan UI umum tetap `docs/DESIGN.md` + skill `vaultline-ui`.
+
+## Wajib sebelum menulis kode Chat
+
+1. **Baca tracker dulu.** `git status` + `git log --oneline -10`, lalu baca
+   `docs/chat-stages/STAGE-TRACKER.md`, arsip prompt tahap aktif, dan ledger
+   evaluasi tahap itu. Kerjakan hanya item FAIL/BLOCKED yang tersisa pada
+   tahap aktif; jangan melompat tahap.
+2. **Satu tahap dibuka sekali.** Dilarang mengimplementasikan, memprototipe,
+   me-scaffold, atau mendesain tahap berikutnya sebelum tahap aktif COMPLETE
+   (merged + build hijau). Tahap yang belum dibuka berstatus `NOT_STARTED`
+   di tracker dan tidak boleh disentuh sama sekali — termasuk data palsu,
+   engine parsial, tabel DB chat, sender, atau subsistem media.
+3. **Cek lisensi referensi** sebelum membuka klon apa pun (lihat §Clean-room).
+
+## Invarian gerbang tulis (S1-R08..R10)
+
+- **Dua scope, dua kunci, nol kompromi.** `WriteScope.DRIVE` dijaga
+  `DriveWriteGate` (`AppSettingsSnapshot.readOnlyMode`), `WriteScope.CHAT`
+  dijaga `ChatWriteGate` (`AppSettingsSnapshot.chatWriteLocked`). Kunci
+  disimpan di key persisten terpisah (`ScopedWriteGateState`) dan tidak
+  pernah saling membuka: membuka satu scope tidak pernah membuka scope lain.
+- **Fail-closed total.** Instalasi baru, akun baru, impor DB teldrive,
+  key hilang, atau state korup selalu menghasilkan kedua scope `LOCKED`.
+  Default snapshot wajib `true` untuk keduanya. Tidak ada jalur default
+  terbuka yang boleh lahir dari JSON lama tanpa key.
+- **Satu titik penegakan.** Pemeriksaan hidup hanya di transport
+  (`MtprotoClient` → `ScopedWriteGate.isAllowed`); provider state mengalir
+  `DriveEngine` → pool → client. Dilarang menambah pemeriksaan ad-hoc di
+  layar atau ViewModel sebagai pengganti gerbang transport.
+- **Routing scope deterministik.** Keluarga TL `messages.sendMedia`,
+  `messages.forwardMessages`, `messages.deleteMessages` adalah scope CHAT;
+  semua panggilan tulis lain adalah scope DRIVE. Body kosong/rusak tetap
+  terklasifikasi aman (DRIVE) dan ditolak fail-closed.
+- **Batas lintas scope.** Operasi yang menyimpan/meneruskan hasil Chat ke
+  Drive (channel penyimpanan, hasil unduhan, ekspor) wajib scope DRIVE.
+  Unlock Chat-only ditolak di batas ini (`canWriteToDrive`) — tidak ada
+  pengecualian diam-diam.
+- **Membuka kunci selalu eksplisit.** UI hanya boleh membuka kunci lewat
+  dialog konfirmasi bertuliskan scope name + status live scope sebelah
+  (`WriteGateConfirmDialog`, dipakai identik di Keamanan dan tab Chat).
+  Mengunci lagi adalah instan + haptic, tanpa dialog. Status live dibaca
+  dari sumber settings yang sama di semua layar; badge Beranda/Berkas/
+  Transfers hanya mencerminkan `DriveWriteGate`.
+- **Kompatibilitas mundur 100%.** Semua pemanggil Drive lama harus tetap
+  berperilaku sama tanpa perubahan API publik selain penamaan provider.
+  Test DriveEngine read-only yang sudah ada wajib tetap hijau.
+
+## Navigasi lima tab & Berkas terpadu (S1-R11..R14)
+
+- **Urutan mutlak** dock melayang dan rail: `Beranda · Chat · Berkas · Musik ·
+  Alat`. Chat selalu di kanan Beranda, tak pernah bergeser. Sumber tunggal
+  urutan ada di `ROOT_TAB_DESTINATIONS` (ViewModel) dan daftar
+  `TopTabSpec` di MainActivity — ubah keduanya hanya bersama test-nya.
+- **Tab Berkas terpadu** menampung `[ Folder | Galeri ]` sebagai segmented
+  pill TeleDrive-calibrated (visual 36–40dp, sentuh ≥48dp) di dalam
+  `SaveableStateHolder` per mode (`BerkasScreen`). Scroll, filter, sort,
+  tumpukan subfolder, dan mode Grid/List tiap pane bertahan melewati
+  pergantian mode DAN pergantian tab root. Dilarang mereset pane secara
+  mekanis saat switch.
+- **Satu top bar, nol bentrok FAB.** Pane Folder/Galeri dipanggil dengan
+  `showHeaderTitle = false` di dalam Berkas; segmented switcher adalah
+  satu-satunya konteks di atas pane. Jangan pernah menumpuk dua header.
+- **Semua rute Galeri lama adalah alias.** `AppDestination.GALLERY` selalu
+  dialihkan ViewModel ke Berkas `mode = GALERI` (termasuk deep-link dan
+  saved state); layar Galeri tidak lagi menjadi destinasi mandiri.
+  Cabang routing defensif tetap ada di MainActivity demi exhaustiveness,
+  tetapi state destination tidak pernah benar-benar `GALLERY`.
+- **Kebijakan back Berkas** (fungsi murni `berkasBackAction`, teruji):
+  Dialog/Sheet → Viewer → Multi-select → Search → Subfolder (pop 1) →
+  bila Galeri dibuka via shortcut dari tab asal: kembali ke tab asal;
+  bila Galeri biasa: turun ke pane Folder; baru setelah itu perilaku
+  default. Search/subfolder hanya berlaku di pane Folder. Jangan pernah
+  membajak edge-swipe prediktif Android.
+- **Back Chat**: Dialog/Sheet → sub-tab kembali ke `Semua` → tab Beranda →
+  keluar aplikasi. Filter aktif mengonsumsi satu tekanan back
+  (`chatBackConsumes`); `Semua` tidak mengonsumsi apa pun.
+- **Shell Chat jujur.** Selama sinkron belum dibuka tahapnya, tab Chat hanya
+  boleh menampilkan fakta live (nama akun dari `AuthState` yang sama dengan
+  Beranda/Pusat Kontrol, status live kedua gerbang, hitungan channel
+  penyimpanan terindeks) + strip sub-tab
+  `Semua·DM·Grup·Supergrup·Channel·Bot·Belum dibaca·Favorit` berstatus
+  tersimpan + kartu gerbang live + CTA nyata. Nol thread palsu, nol tombol
+  mati, nol angka karangan. Setiap tombol di shell wajib berfungsi penuh
+  atau tidak boleh tampil.
+
+## Telegram API Terms §1.4 & kerahasiaan (S1-R05)
+
+- **Dilarang keras**: Ghost Mode, menyembunyikan/memalsukan status dibaca
+  (`messages.readHistory` bukan bahan mainan), menyembunyikan online/
+  last-seen/typing, Anti-Delete, menahan konten self-destruct agar tidak
+  hilang, atau fitur apa pun yang mengganggu fungsi dasar Telegram.
+  Larangan ini berlaku untuk kode, copy UI, nama string, test, dan skill —
+  jangan pernah menulisnya seolah-olah fitur sah.
+- **Dilarang men-log mentah**: cookie, auth key, `access_hash`, token,
+  password proxy, URL bertanda tangan. Semua log/diag wajib termasker
+  mengikuti pola `core/` existing.
+- **Penamaan**: Vaultline adalah klien tidak resmi. Copy boleh menyebut
+  "Masuk ke Telegram" sebagai aksi layar masuk, tetapi tidak boleh
+  mengklaim status resmi, memakai logo resmi, atau memakai kata "Telegram"
+  seolah produk resmi di judul aplikasi.
+- **Sponsored messages**: bila tahap sinkron dibuka kelak, dukungan pesan
+  sponsor resmi di channel adalah syarat §3.3 dan harus direncanakan
+  eksplisit — jangan pernah memblokirnya diam-diam.
+
+## Clean-room (S1-R04)
+
+- Referensi yang boleh dipelajari konseptual: Monogram (GPL-3.0), Forkgram/
+  TelegramAndroid (GPL-2.0), TeleDrive (Apache-2.0). Periksa LICENSE/NOTICE
+  di baris pertama setiap klon baru; klon hanya hidup di
+  `/tmp/vaultline-chat-s1-refs/` (`--depth 1`), dihapus total saat tahap
+  ditutup, dan **tidak pernah** masuk git.
+- Yang boleh dipelajari: UX, proporsi, ergonomi, arsitektur, dan urutan
+  interaksi. Yang ditulis ulang 100% orisinal dalam Kotlin/Compose
+  idiomatik Vaultline. **Nol** verbatim GPL-2.0/3.0 (kode, aset, logo,
+  nama dagang), **nol** screenshot pihak ketiga di git dengan alasan apa pun.
+- Bila ragu apakah sesuatu verbatim, anggap verbatim dan tulis ulang dari
+  spesifikasi perilaku.
+
+## Disiplin tahap & bukti (S1-R15..R21)
+
+- Setiap tahap menutup dengan: kode + test deterministik hijau di CI,
+  ledger evaluasi semua PASS, commit atomik per fase sesuai prompt tahap,
+  merge aman (checks sukses + mergeable + nol FAIL), tag/build APK segar
+  dari SHA main yang sudah merge. Laporan akhir selalu mulai dari bukti
+  APK (URL, bytes, SHA-256, signing, versi, SHA persis, run URL).
+- Arsip prompt tahap adalah byte-for-byte dari prompt yang diterima user
+  (termasuk marker BEGIN/END). Verifikasi `wc -l`, `wc -c`, `sha256sum`
+  dicatat di ledger + laporan. Bila marker END hilang, berhenti dan lapor
+  jujur — jangan pernah mengarang isi prompt.
+- Recovery konteks sesi baru: tracker → arsip prompt tahap aktif → ledger
+  evaluasi → `git status`/`git log --oneline -10` → selesaikan sisa FAIL.
+  Jangan mengulang pekerjaan yang sudah tercatat COMPLETE di tracker.
+- Bilingual paritas tetap 100% untuk string Chat apa pun (EN+ID), nol
+  string hardcode di Kotlin, nol Firebase/analytics/telemetry, nol font
+  remote. Header lisensi Apache-2.0 + catatan kasual wajib di file baru.

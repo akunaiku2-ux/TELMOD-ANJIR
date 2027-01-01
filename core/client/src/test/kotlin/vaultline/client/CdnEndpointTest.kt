@@ -44,7 +44,7 @@ class CdnEndpointTest {
     private fun pool() = MtprotoClientPool(
         apiIdProvider = { 12345 },
         useTestDcProvider = { false },
-        readOnlyProvider = { false },
+        writeGateStateProvider = { ScopedWriteGateState(driveLocked = false) },
         sessionStore = NoopSessionStore,
         proxyProvider = { null },
         scope = CoroutineScope(SupervisorJob()),

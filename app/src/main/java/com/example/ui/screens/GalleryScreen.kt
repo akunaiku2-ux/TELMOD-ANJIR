@@ -102,6 +102,9 @@ fun GalleryScreen(
     thumbsDir: File? = null,
     isRefreshing: Boolean = false,
     onRefresh: () -> Unit = {},
+    // Sebagai pane GALERI di dalam Berkas terpadu, judul besar disembunyikan
+    // (subjudul hitungan media + kontrol tetap tampil penuh).
+    showHeaderTitle: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     var gridColumns by rememberSaveable { mutableIntStateOf(4) }
@@ -191,11 +194,13 @@ fun GalleryScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.nav_gallery),
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
+                        if (showHeaderTitle) {
+                            Text(
+                                text = stringResource(R.string.nav_gallery),
+                                style = MaterialTheme.typography.headlineLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
                         Text(
                             text = subtitleText,
                             style = MaterialTheme.typography.bodySmall,

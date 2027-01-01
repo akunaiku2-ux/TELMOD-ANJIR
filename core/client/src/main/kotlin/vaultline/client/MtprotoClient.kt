@@ -106,7 +106,7 @@ class MtprotoDcConnection(
     val ownerId: Long,
     private val apiIdProvider: () -> Int,
     private val useTestDc: Boolean,
-    private val readOnlyProvider: () -> Boolean,
+    private val writeGateStateProvider: () -> ScopedWriteGateState,
     private val sessionStore: SessionStore,
     private val floodWait: FloodWaitController,
     private val proxyProvider: () -> ProxyConfig?,
@@ -208,7 +208,7 @@ class MtprotoDcConnection(
         val writer = TlWriter(256)
         function.serialize(writer)
         val payload = writer.toByteArray()
-        if (!WriteGate.isAllowed(payload, readOnlyProvider())) {
+        if (!ScopedWriteGate.isAllowed(writeGateStateProvider(), payload)) {
             throw EngineError.ReadOnly()
         }
         val ownerKey = "$ownerKind:$ownerId"
@@ -794,7 +794,7 @@ class MtprotoDcConnection(
 class MtprotoClientPool(
     private val apiIdProvider: () -> Int,
     private val useTestDcProvider: () -> Boolean,
-    private val readOnlyProvider: () -> Boolean,
+    private val writeGateStateProvider: () -> ScopedWriteGateState,
     private val sessionStore: SessionStore,
     private val proxyProvider: () -> ProxyConfig?,
     private val scope: CoroutineScope,
@@ -919,7 +919,7 @@ class MtprotoClientPool(
                 ownerId = ownerId,
                 apiIdProvider = apiIdProvider,
                 useTestDc = isTest,
-                readOnlyProvider = readOnlyProvider,
+                writeGateStateProvider = writeGateStateProvider,
                 sessionStore = sessionStore,
                 floodWait = floodWait,
                 proxyProvider = proxyProvider,

@@ -122,6 +122,31 @@ object WriteGate {
         return classify(serializedBody) != MethodClass.WRITE
     }
 
+    /**
+     * Constructor tulis milik famili pesan percakapan (Stage 1 chat):
+     * pengirimannya masa depan diatur `WriteScope.CHAT`, bukan DRIVE.
+     */
+    private val chatWriteConstructors = setOf(
+        TL_MESSAGES_SEND_MEDIA,
+        TL_MESSAGES_FORWARD_MESSAGES,
+        TL_MESSAGES_DELETE_MESSAGES,
+    )
+
+    /**
+     * Scope kewenangan untuk satu body ter-serialize: constructor tulis chat
+     * → [WriteScope.CHAT]; selebihnya (termasuk body tak dikenal <4 byte)
+     * → [WriteScope.DRIVE] sebagai fallback paling ketat karena semua
+     * penulisan penyimpanan hidup adalah penulisan Drive.
+     */
+    fun writeScopeOf(serializedBody: ByteArray): WriteScope {
+        if (serializedBody.size < 4) return WriteScope.DRIVE
+        return if (unwrapTopConstructor(serializedBody) in chatWriteConstructors) {
+            WriteScope.CHAT
+        } else {
+            WriteScope.DRIVE
+        }
+    }
+
     private fun unwrapTopConstructor(body: ByteArray): Int = runCatching {
         val reader = TlReader(body)
         var guard = 0
