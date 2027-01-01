@@ -1,6 +1,6 @@
 # UI Feature Parity — Kontrak 1-ke-1 Vaultline
 
-Tanggal: 2026-12-31 · Baseline pembanding: `c8ee7b6` (pra-overhaul Precision Utility)
+Tanggal: 2026-12-31 · Baseline pembanding: `c8ee7b6` (pra-overhaul sistem desain lama)
 dan `46a5c3e` (`main`, merge PR #3) · Keadaan ini: HEAD branch overhaul.
 Dokumen ini adalah kontrak anti-regresi: nol baris boleh berstatus DROPPED/MISSING.
 Setiap elemen yang dipindah harus RELOCATED dengan jalur baru yang eksplisit.

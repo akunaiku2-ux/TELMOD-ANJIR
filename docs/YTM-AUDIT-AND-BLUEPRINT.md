@@ -6,7 +6,7 @@ Tanggal: 2026-12-31 · Baseline pre-overhaul: `c8ee7b6` · Referensi clean-room:
 
 Klien YTM Vaultline (`app/src/main/java/com/example/music/`, 20 file, ±22,4k baris) sudah
 kaya fitur dari misi playback sebelumnya (pass 1–7) dan **tidak tersentuh sama sekali**
-oleh overhaul UI Precision Utility: `git diff c8ee7b6..HEAD -- music/` kosong, dan diff
+oleh overhaul UI sistem desain lama: `git diff c8ee7b6..HEAD -- music/` kosong, dan diff
 file host bersama (`MainActivity.kt`, `AndroidManifest.xml`) untuk area musik juga kosong.
 Tidak ditemukan regresi P0/P1. Gap nyata yang diperbaiki sesi ini hanya satu:
 **antrean tidak persisten lintas process-death** (P2-1, FIXED + tests). Sisanya gap

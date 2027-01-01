@@ -1,3 +1,6 @@
+> Dokumen ini sudah dipensiunkan dan digantikan oleh `docs/DESIGN.md` (Material 3 Expressive).
+> Isinya dipertahankan hanya sebagai arsip sejarah; jangan jadikan acuan desain.
+
 # Sistem Desain Vaultline
 
 Sistem desain Vaultline memakai bahasa visual **flat matte Material 3** tanpa efek blur, kaca transparan, atau warna mentah di dalam layar. Seluruh token terpusat di `app/src/main/java/com/example/ui/theme/`.
