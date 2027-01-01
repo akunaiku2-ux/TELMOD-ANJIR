@@ -64,12 +64,12 @@
 <rect x="0" y="0" width="960" height="720" rx="24" fill="url(#bg)"/>
 <rect x="16" y="16" width="928" height="688" rx="20" fill="none" stroke="#ADB6C9" stroke-width="2"/>
 <text x="480" y="74" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="32" letter-spacing="6" fill="#A13B4D">ALURNYA</text>
-<text x="480" y="122" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="32" fill="#5A616E">dirobekin, lepas, balik, berurutan</text>
+<text x="480" y="122" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="32" fill="#5A616E">iris, kirim, susun balik</text>
 <g class="fc1">
 <rect x="70" y="160" width="260" height="240" rx="22" fill="#FFFFFF" stroke="#A13B4D" stroke-width="2.5"/>
 <circle cx="200" cy="222" r="26" fill="#A13B4D" fill-opacity="0.14" stroke="#A13B4D" stroke-width="2.5"/>
 <path d="M187 229 L194 215 L200 229 L206 215 L213 229" fill="none" stroke="#A13B4D" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="200" y="290" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="34" font-weight="700" fill="#12151A">Dirobekin</text>
+<text x="200" y="290" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="34" font-weight="700" fill="#12151A">Iris</text>
 <text x="200" y="328" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" fill="#5A616E">iris per 512 MiB</text>
 <text x="200" y="358" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" fill="#5A616E">biar enteng</text>
 <text x="200" y="388" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="24" fill="#5A616E">01</text>
@@ -77,17 +77,17 @@
 <rect x="350" y="160" width="260" height="240" rx="22" fill="#FFFFFF" stroke="#2356B8" stroke-width="2.5"/>
 <circle cx="480" cy="222" r="26" fill="#2356B8" fill-opacity="0.14" stroke="#2356B8" stroke-width="2.5"/>
 <path d="M480 233 V211 M472 219 L480 211 L488 219" fill="none" stroke="#2356B8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="480" y="290" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="34" font-weight="700" fill="#12151A">Berangkat</text>
-<text x="480" y="328" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" fill="#5A616E">kepingan lepas</text>
-<text x="480" y="358" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" fill="#5A616E">ke awan</text>
+<text x="480" y="290" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="34" font-weight="700" fill="#12151A">Kirim</text>
+<text x="480" y="328" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" fill="#5A616E">kepingan masuk</text>
+<text x="480" y="358" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" fill="#5A616E">ke Telegram</text>
 <text x="480" y="388" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="24" fill="#5A616E">02</text>
 </g><g class="fc3">
 <rect x="630" y="160" width="260" height="240" rx="22" fill="#FFFFFF" stroke="#1D6E48" stroke-width="2.5"/>
 <circle cx="760" cy="222" r="26" fill="#1D6E48" fill-opacity="0.14" stroke="#1D6E48" stroke-width="2.5"/>
 <path d="M760 211 V227 M753 221 L760 227 L767 221" fill="none" stroke="#1D6E48" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M749 232 H771 L766 238 H754 Z" fill="none" stroke="#1D6E48" stroke-width="2" stroke-linejoin="round"/>
-<text x="760" y="290" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="34" font-weight="700" fill="#12151A">Balik Utuh</text>
-<text x="760" y="328" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" fill="#5A616E">dirakit balik</text>
-<text x="760" y="358" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" fill="#5A616E">sampai utuh</text>
+<text x="760" y="290" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="34" font-weight="700" fill="#12151A">Susun Balik</text>
+<text x="760" y="328" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" fill="#5A616E">hash dicek</text>
+<text x="760" y="358" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" fill="#5A616E">baru ditulis</text>
 <text x="760" y="388" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="24" fill="#5A616E">03</text>
 </g>
 <path class="flow" d="M330 280 H350" fill="none" stroke="#ADB6C9" stroke-width="2.5" marker-end="url(#arr)"/>
@@ -100,6 +100,6 @@
 <text x="480" y="536" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="30" font-weight="700" fill="#2356B8">2</text>
 <circle class="chip" cx="720" cy="525" r="28" fill="#1D6E48" fill-opacity="0.14" stroke="#1D6E48" stroke-width="2.5"/>
 <text x="720" y="536" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="30" font-weight="700" fill="#1D6E48">3</text>
-<text x="480" y="615" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="28" font-weight="600" fill="#12151A">tak usah acak, semua lewat tiga tahap</text>
+<text x="480" y="615" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="28" font-weight="600" fill="#12151A">urutan tetap, lewat tiga tahap</text>
 
 </svg>

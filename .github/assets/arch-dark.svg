@@ -64,7 +64,7 @@
 <rect x="0" y="0" width="960" height="720" rx="24" fill="url(#bg)"/>
 <rect x="16" y="16" width="928" height="688" rx="20" fill="none" stroke="#46506B" stroke-width="2"/>
 <text x="480" y="74" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="32" letter-spacing="6" fill="#93B4F5">MESINNYA</text>
-<text x="480" y="122" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="32" fill="#98A0AF">semuanya lewat satu gerbang</text>
+<text x="480" y="122" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="32" fill="#98A0AF">empat bagian, satu jalur</text>
 
 <path class="flow" d="M480 260 V290" fill="none" stroke="#46506B" stroke-width="2.5" marker-end="url(#arr)"/>
 <path class="flow" d="M480 480 V440" fill="none" stroke="#46506B" stroke-width="2.5" marker-end="url(#arr)"/>
@@ -82,8 +82,8 @@
 <circle cx="480" cy="182" r="18" fill="#AAB2EE" fill-opacity="0.14" stroke="#AAB2EE" stroke-width="2"/>
 <circle cx="480" cy="178" r="4" fill="#AAB2EE"/>
 <path d="M472 190 a8 8 0 0 1 16 0" fill="none" stroke="#AAB2EE" stroke-width="2"/>
-<text x="480" y="224" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="30" font-weight="700" fill="#ECEFF4">Kau</text>
-<text x="480" y="252" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" fill="#98A0AF">HP kau</text>
+<text x="480" y="224" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="30" font-weight="700" fill="#ECEFF4">Pengguna</text>
+<text x="480" y="252" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" fill="#98A0AF">Android</text>
 <rect x="20" y="310" width="290" height="110" rx="20" fill="#1C202A" stroke="#7FCBC4" stroke-width="2.5"/>
 <circle cx="165" cy="342" r="18" fill="#7FCBC4" fill-opacity="0.14" stroke="#7FCBC4" stroke-width="2"/>
 <path d="M157 348 L165 336 L173 348 Z" fill="none" stroke="#7FCBC4" stroke-width="2" stroke-linejoin="round"/>
@@ -99,7 +99,7 @@
 <circle cx="795" cy="342" r="18" fill="#93B4F5" fill-opacity="0.14" stroke="#93B4F5" stroke-width="2"/>
 <path d="M787 342 a8 8 0 0 1 16 0" fill="none" stroke="#93B4F5" stroke-width="2"/>
 <text x="795" y="384" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="30" font-weight="700" fill="#ECEFF4">Telegram Cloud</text>
-<text x="795" y="412" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" fill="#98A0AF">awan pesan</text>
-<text x="480" y="664" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="26" fill="#98A0AF">gak ada jalan belakang, lewat DriveEngine</text>
+<text x="795" y="412" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" fill="#98A0AF">penyimpanan pesan</text>
+<text x="480" y="664" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="26" fill="#98A0AF">UI gak langsung ke jaringan</text>
 
 </svg>

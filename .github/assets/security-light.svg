@@ -64,7 +64,7 @@
 <rect x="0" y="0" width="960" height="720" rx="24" fill="url(#bg)"/>
 <rect x="16" y="16" width="928" height="688" rx="20" fill="none" stroke="#ADB6C9" stroke-width="2"/>
 <text x="480" y="74" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="32" letter-spacing="6" fill="#A82034">KUNCI DAN GERBANG</text>
-<text x="480" y="122" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="32" fill="#5A616E">kunci rapat, gerbang gagal-tutup</text>
+<text x="480" y="122" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="32" fill="#5A616E">kredensial disegel, gerbang gagal-tutup</text>
 
 <circle class="glow" cx="220" cy="300" r="70" fill="none" stroke="#45644C" stroke-width="2" opacity="0.4"/>
 <path class="breath" d="M220 160 L340 195 V320 C340 382 300 420 220 450 C140 420 100 382 100 320 V195 Z" fill="#FFFFFF" stroke="#45644C" stroke-width="3" stroke-linejoin="round"/>
@@ -87,7 +87,7 @@
 <text x="486" y="404" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" fill="#5A616E">sidik jari berkas dicek</text>
 <text x="486" y="434" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" fill="#5A616E">sambungan dicek terus</text>
 <rect x="60" y="510" width="840" height="140" rx="20" fill="#FFFFFF" stroke="#ADB6C9" stroke-width="2.5"/>
-<text x="84" y="550" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="28" font-weight="700" fill="#12151A">rantai kunci sepanjang kirim</text>
+<text x="84" y="550" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="28" font-weight="700" fill="#12151A">kunci sepanjang pengiriman</text>
 <path d="M110 590 H850" stroke="#ADB6C9" stroke-width="2.5"/>
 <circle cx="180" cy="590" r="14" fill="#45644C" fill-opacity="0.14" stroke="#45644C" stroke-width="2.5"/>
 <path d="M177 590 v-3 a3 3 0 0 1 6 0 v3" fill="none" stroke="#45644C" stroke-width="1.5"/>
