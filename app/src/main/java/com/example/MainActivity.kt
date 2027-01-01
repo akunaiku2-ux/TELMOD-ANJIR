@@ -254,7 +254,7 @@ class MainActivity : FragmentActivity() {
             key(currentEngine) {
                 val vm: VaultlineViewModel = viewModel(
                     key = "vm_${activeAccount?.accountId ?: "default"}_${System.identityHashCode(currentEngine)}",
-                    factory = VaultlineViewModel.Factory(currentEngine, java.io.File(activity.filesDir, "vaultline-chat.db")),
+                    factory = VaultlineViewModel.Factory(currentEngine, File(this@MainActivity.filesDir, "vaultline-chat.db")),
                 )
                 val state by vm.state.collectAsStateWithLifecycle()
 
