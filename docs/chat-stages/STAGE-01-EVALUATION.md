@@ -39,8 +39,8 @@
 | S1-R17 | Tracker & konteks recovery | `STAGE-TRACKER.md`: Stage 1 `IN_PROGRESS`, Stages 2–5 `NOT_STARTED`; aturan recovery (tracker→prompt→ledger→git log) tertulis di tracker + skill. | PASS |
 | S1-R18 | Test deterministik | `ScopedWriteGateTest` (11), `AppSettingsWriteGateTest`, `Stage1NavPolicyTest` (8): fail-closed, isolasi, routing, lintas-scope, urutan tab, matriks back, default state. Test DriveEngine read-only existing tetap hijau. CI PR #20 run 53171382524 `Build, Test & Lint` **PASS** (unit+Robolectric+lintDebug+assembleDebug) sesudah fix import `TlWriter` (`40fff3b`); run awal 53171099330 gagal kompilasi test dan diperbaiki di root cause, bukan dilemahkan. | PASS |
 | S1-R19 | Parity 0 DROPPED/MISSING | testTag literal (metode identik baseline): 137→145 (+8 literal + tag dinamis Chat), `comm` membuktikan **nol** tag baseline hilang. RELOCATED tercatat di `docs/UI-FEATURE-PARITY.md`. EN=ID 1268. | PASS |
-| S1-R20 | Versi, commit atomik, PR→CI→merge | Bump vc19/`v1.0.18`. Commit: 1 `fe2c054` arsip, 2 `c94d1c5` gate, 3 `80e57c4` Berkas+redirect, 4 `4098a45` tab+shell+UI+strings, 5 `55b059b` skill/docs, 6 `2fcbd2a` test+versi, 7 `40fff3b` fix import CI. PR #20: checks sukses (`Build, Test & Lint` 53171382524 PASS, `Audit README & SVG` 53171382504 PASS), mergeable, ledger nol FAIL. Merge dilakukan setelah bukti ini ter-commit dan CI tetap hijau. | PENDING (merge) |
-| S1-R21 | Tag + release APK + cleanup | Menunggu merge hijau: tag anotasi `v1.0.18` di SHA main hasil merge via `scripts/trigger-release.sh`/release-apk.yml, verifikasi aset (ukuran/SHA-256/versi), tracker Stage 1 → COMPLETE di main, hapus `/tmp/vaultline-chat-s1-refs/`, `git status` bersih. | PENDING (pasca-merge) |
+| S1-R20 | Versi, commit atomik, PR→CI→merge | Bump vc19/`v1.0.18`. Commit: 1 `fe2c054` arsip, 2 `c94d1c5` gate, 3 `80e57c4` Berkas+redirect, 4 `4098a45` tab+shell+UI+strings, 5 `55b059b` skill/docs, 6 `2fcbd2a` test+versi, 7 `40fff3b` fix import CI. PR #20: checks sukses (`Build, Test & Lint` 53171382524 PASS, `Audit README & SVG` 53171382504 PASS), mergeable, ledger nol FAIL. Merge PR #20 pada 2027-01-01T17:22:36Z → `fa1ebc190cfdded74273f9359c3efe802f012613`; CI main dispatch 53172665734 success di SHA itu. | PASS |
+| S1-R21 | Tag + release APK + cleanup | Tag anotasi `v1.0.18` di `fa1ebc1…` (absen sebelumnya; `release-apk.yml` diinspect, trigger `v*`). Release run 53173524743 success; aset `Vaultline-v1.0.18-release.apk` 11123357 bytes, SHA-256 `466a89c36507dba50516b5e2bdf26c9888b1ad72667869be52c740e9e89ec703` dari sidecar resmi (download biner terblokir allowlist sandbox, hash diverifikasi lewat sidecar). Tracker Stage 1 → COMPLETE lewat PR penutup ini; klon `/tmp/vaultline-chat-s1-refs/` dihapus; `git status` bersih. | PASS |
 
 ## Catatan kejujuran audit
 
@@ -63,6 +63,5 @@
 
 ## Ringkasan hitungan
 
-- PASS: 19 · PENDING: 2 (S1-R20, S1-R21) · FAIL: 0 · BLOCKED: 0.
-- Ledger hanya boleh ditutup menjadi 21 PASS setelah R20/R21 benar-benar
-  terjadi (merge + tag + release terverifikasi).
+- PASS: 21 · PENDING: 0 · FAIL: 0 · BLOCKED: 0.
+- Ledger ditutup setelah merge + CI main hijau + tag + release terverifikasi benar-benar terjadi (bukan sebelumnya).
