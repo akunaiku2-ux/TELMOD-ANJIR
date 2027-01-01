@@ -25,11 +25,12 @@ Vaultline tidak berusaha menjadi segalanya sekaligus. Ia hanya menjaga satu janj
 | Kemampuan | Mekanik nyatanya |
 | --- | --- |
 | Berkas pulang ke awan Telegram | Berbicara lewat MTProto 2.0 pada TL Layer 237, menyimpan berkas sebagai pesan-pesan di akunmu sendiri. Rumahnya tetap milikmu, bukan titipan server orang lain. |
-| Gerbang tulis yang bisa dikunci | Secara bawaan *write gate* menahan operasi tulis ke akun Telegram. Mode read-only menyalakan penjaga lebih tegas lewat `readOnlyProvider` di `DriveEngine`, sehingga panggilan tulis berhenti sebelum sempat mengubah apa pun. |
+| Gerbang tulis yang bisa dikunci | Secara bawaan *write gate* menahan operasi tulis ke akun Telegram. Drive dan Chat kini dijaga gerbangnya masing-masing lewat `writeGateStateProvider` di `DriveEngine`, dan membuka kunci yang satu tidak pernah membuka yang lain, sehingga panggilan tulis berhenti sebelum sempat mengubah apa pun. |
+| Chat yang menunggu dengan jujur | Tab Chat sudah berdiri di urutan kedua dock, persis di kanan Beranda. Rumahnya masih kosong dan jujur, menampilkan akun aktif, status kedua gerbang tulis, dan hitungan channel penyimpanan dari data nyata, sambil menunggu tahap sinkron berikutnya tiba. |
 | Satu brankas untuk banyak wajah | Multi-akun dan bot-pool dikelola dari satu tempat, jadi perpindahan berkas antaridentitas tidak perlu berubah jadi drama pindah aplikasi. |
 | Potongan kecil untuk perjalanan panjang | HTTP, HTTPS, BitTorrent berbasis tracker, dan Telegram sama-sama bisa menemanimu menyeberang. Berkas besar disobek per *part* dengan sabar, secara bawaan 512 MiB per kepingan, lalu setiap kepingan diperiksa sidik jarinya lewat hash dan ukuran sebelum berani dirakit kembali. |
 | Pindahan dari rumah lama | Impor teldrive v2 membaca SQL, CSV, dan JSONL. PostgreSQL dan Neon juga bisa diajak pulang secara read-only, tanpa mengubah basis data sumbernya. |
-| Mengintip isi tanpa menunggu | Media, gambar, PDF, teks, arsip, dan dokumen Office bisa dibuka langsung dari tempatnya. Galeri, trash, cadangan, sinkronisasi, pemindaian channel, dan penjelajahan dokumen SAF ikut menjaga rumah tetap rapi. |
+| Mengintip isi tanpa menunggu | Media, gambar, PDF, teks, arsip, dan dokumen Office bisa dibuka langsung dari tempatnya. Galeri di dalam Berkas, trash, cadangan, sinkronisasi, pemindaian channel, dan penjelajahan dokumen SAF ikut menjaga rumah tetap rapi. |
 | Dua bahasa, satu napas | Antarmuka tersedia dalam Bahasa Inggris dan Bahasa Indonesia. |
 | Rahasia tidur di brankas kecilnya sendiri | Kredensial Telegram disegel dengan Android Keystore dan Google Tink. Vaultline tidak butuh Firebase dan tidak memasang analytics. |
 
@@ -65,7 +66,7 @@ Baris atas bercerita tentang perjalanan pulang yang panjang dan sunyi. Tugas mas
 | JDK | 21 |
 | Gradle Wrapper | 9.3.1 |
 | Android build tools (dipasang CI) | 37.0.0 |
-| Versi aplikasi | 1.0.17, version code 18 |
+| Versi aplikasi | 1.0.18, version code 19 |
 
 Paketnya berbasis `arm64-v8a` dan disiapkan untuk ukuran halaman 16 KB. Kredensial Telegram dijaga langsung oleh aplikasi lewat Android Keystore, seperti kunci rumah yang tidak ikut dititipkan ke tetangga.
 
@@ -78,7 +79,7 @@ Vaultline menjaga rahasia dengan cara yang sederhana, tanpa hias. Berikut batas-
 | Enkripsi rahasia | Rahasia lokal (`auth_key`, sesi, token bot, kunci proxy, kunci `TDE1`) disegel Google Tink `XChaCha20Poly1305` dengan master key 256-bit yang dibungkus Android Keystore AES-GCM, StrongBox bila tersedia. |
 | Backup | `android:allowBackup="false"` aktif, agar rahasia dan katalog tidak ikut tersalin otomatis. |
 | Redaksi log | Nomor telepon, `api_hash`, token bot, `auth_key`, token stream, dan URI PostgreSQL disamarkan sebelum masuk log. |
-| Mode aman | Setelah impor, *read-only* aktif bawaan. `WriteGate` gagal-tutup (*fail-closed*), dan membuka tulis butuh frasa konfirmasi serta sampel yang lulus dalam 7 hari terakhir. |
+| Mode aman | Setelah impor, *read-only* aktif bawaan. Kedua gerbang tulis gagal-tutup (*fail-closed*) sejak awal, dan membuka tulis butuh frasa konfirmasi serta sampel yang lulus dalam 7 hari terakhir. |
 | Jaringan | `network_security_config` melarang cleartext global, kecuali `127.0.0.1` dan `localhost` untuk `LoopbackRangeServer`. Validasi TLS tidak pernah dimatikan. |
 | Impor basis data | PostgreSQL/Neon berjalan sekali pakai read-only via TLS. Connection string tidak ditulis ke disk atau log, dan password `CharArray` dinolkan di blok `finally`. |
 | SQLite | Driver `androidx.sqlite:sqlite-bundled` melaporkan `sqlite_version() = 3.50.1`, mendukung `STRICT`, WAL, dan FTS5 `trigram`. Kueri selalu terparameterisasi. |
