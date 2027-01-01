@@ -163,3 +163,10 @@ back tidak boleh rusak. Setiap IconButton aksi wajib `contentDescription`.
   distrip dari emoji dekoratif.
 - Nama teknis internal (client stream, model perangkat) hanya boleh tampil
   di Stats for Nerds; permukaan utama memakai label manusiawi terlokalisasi.
+- Total repair v1.0.17 (docs/TOTAL-REPAIR-AUDIT.md): judul tab memakai
+  headlineLarge 24sp/medium 22sp SemiBold; top bar Berkas memakai pola
+  kompak TeleDrive (aksi Search/Folder/Sort/View 48dp, pencarian inline
+  meluas); filter galeri memakai kapsul tersegmentasi
+  `VaultSegmentedFilter` (visual 40dp, sentuh 48dp, segmen aktif
+  `primaryContainer`); galeri default 4 kolom rapat 4dp; dock bawah
+  setinggi 60dp. Angka hitung/persen memakai grouping locale aktif.

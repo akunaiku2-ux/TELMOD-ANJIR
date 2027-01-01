@@ -160,3 +160,23 @@ engine, skema, crypto, importer, atau write gate.
 - Diff `core/*` hanya properti computed aditif `AuthState.isSignedIn`;
   nol perubahan skema SQLite, MTProto, Tink/Keystore, write gate,
   importer, transfer, dan engine.
+
+## Bukti paritas total repair (2027-01-01, v1.0.17) — lihat docs/TOTAL-REPAIR-AUDIT.md
+
+- testTag literal: 250 → 254 unik (baru: `files_search_toggle_button`,
+  `files_new_folder_button`, `music_mini_close`, `music_lyrics_follow_btn`;
+  nol dibuang/diubah — `files_search_input`/`files_sort_button`/
+  `files_toggle_view_button` dipertahankan pada top bar Berkas baru).
+- Strings EN=ID 1223 → 1224 (baru: `music_lyrics_resume_follow` di kedua
+  locale); `music_*` 466 → 467. Tiga kunci format angka galeri/beranda
+  kini memakai penanda grouping locale (`%1$,d`).
+- Diff `core/*` hanya `TelegramOperations.fetchDocumentThumbnail`:
+  satu retry terikat setelah refresh metadata bila crisp gagal
+  (file_reference berputar). Nol perubahan MTProto, skema SQLite,
+  Tink/Keystore, write gate, importer, transfer, botpool, sync, stream.
+- Proporsi TeleDrive diadopsi sebagai token Vaultline (tipografi judul
+  24/22sp, top bar Berkas ramping + search inline, baris Berkas ~62dp,
+  kapsul segmented `VaultSegmentedFilter`, galeri default 4 kolom rapat
+  4dp, dock 60dp); nol peniruan branding/ikon TeleDrive.
+- Test baru: `LyricsClockTotalRepairTest`, `FormattersLocaleTest`,
+  `TotalRepairLyricsPlayerTest`.

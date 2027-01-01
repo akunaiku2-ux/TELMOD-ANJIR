@@ -83,3 +83,9 @@ allowed-tools: Read, Write, Edit, Glob, Grep
   sub-tab; koleksi/playlist lokal punya `BackHandler` sendiri. Nama
   client stream mentah hanya di Stats for Nerds, tidak di pill utama.
   Marquee hanya saat judul overflow; artwork gagal muat dicoba ulang.
+- **Total repair v1.0.17:** mini-player punya Close eksplisit 48dp +
+  swipe-down (`stopAndClearPlayback`); guard generasi `playGeneration`
+  membuang hasil async basi; jam lirik memakai `LyricsClock` (drift
+  <50ms diabaikan, freeze saat pause/buffering); gerbang durasi lirik
+  ±5dtk; parser LRC membaca `[offset:]`; label jenis hero berupa pill
+  gelap translusen, bukan teks aksen di atas gradien artwork

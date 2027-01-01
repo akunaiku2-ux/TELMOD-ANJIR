@@ -75,3 +75,9 @@ allowed-tools: Read, Write, Edit, Glob, Grep
       `SaveableStateHolder`/`rememberSaveable` ber-key eksplisit
 - [ ] Gesture horizontal kustom tidak mencuri edge-back sistem
       (zona aman tepi); tidak ada marquee global di kartu feed
+- [ ] Total repair v1.0.17: top bar Berkas kompak (search inline meluas,
+      sort tetap dropdown, testTag lama dipertahankan); filter segmented
+      memakai `VaultSegmentedFilter`; fetch thumbnail detached dari
+      komposisi tile (`ThumbnailPipeline.enqueueAutoThumb`), state gagal
+      thumbnail tampil redup jujur; format angka locale-aware lewat
+      `Formatters.formatCount/formatPercent`
