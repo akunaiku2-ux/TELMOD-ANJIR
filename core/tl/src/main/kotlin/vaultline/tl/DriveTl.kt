@@ -595,7 +595,7 @@ object DriveTlDecoder {
         )
     }
 
-    // ---- Structural envelope walk (Stage 7, M-7) ----
+    // Structural envelope walk
     // Segment boundaries come from TlStructuralSkipper (generated schema-237 field
     // specs); per-segment prefix decoders below are the same structural readers the
     // scan fallback uses, so both paths produce identical Tg* values on valid input.

@@ -87,6 +87,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
+import com.example.deviceBiometricAvailable
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -822,7 +824,8 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val s = state.settings
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    val context = LocalContext.current
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp).imePadding(),
             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
@@ -1031,7 +1034,13 @@ fun SettingsScreen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
-                        SettingToggle(stringResource(R.string.settings_biometric), s.biometricLockEnabled) { v -> onUpdate { it.copy(biometricLockEnabled = v) } }
+                        SettingToggle(stringResource(R.string.settings_biometric), s.biometricLockEnabled) { v ->
+                            if (v && !deviceBiometricAvailable(context)) {
+                                Toast.makeText(context, context.getString(R.string.msg_biometric_unavailable), Toast.LENGTH_LONG).show()
+                            } else {
+                                onUpdate { it.copy(biometricLockEnabled = v) }
+                            }
+                        }
                         SettingToggle(stringResource(R.string.settings_flag_secure), s.flagSecureEnabled) { v -> onUpdate { it.copy(flagSecureEnabled = v) } }
                         SettingToggle(stringResource(R.string.settings_doc_provider), s.driveProviderEnabled) { v -> onUpdate { it.copy(driveProviderEnabled = v) } }
                         SettingToggle(stringResource(R.string.settings_randomize_names), s.randomizeNames) { v -> onUpdate { it.copy(randomizeNames = v) } }

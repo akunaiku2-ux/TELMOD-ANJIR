@@ -135,8 +135,8 @@ class VaultlineDocumentsProvider : DocumentsProvider() {
     override fun createDocument(parentDocumentId: String?, mimeType: String?, displayName: String?): String {
         val app = context?.applicationContext as? VaultlineApp
             ?: throw FileNotFoundException("Engine unavailable")
-        if (app.isAppLocked) {
-            throw SecurityException("App is locked")
+        if (!app.engine.settings.value.driveProviderEnabled || app.isAppLocked) {
+            throw SecurityException("Provider disabled or locked")
         }
         val parent = if (parentDocumentId == ROOT_DOC_ID) null else parentDocumentId
         val name = displayName ?: "untitled"
@@ -150,8 +150,8 @@ class VaultlineDocumentsProvider : DocumentsProvider() {
     override fun renameDocument(documentId: String?, displayName: String?): String {
         val app = context?.applicationContext as? VaultlineApp
             ?: throw FileNotFoundException("Engine unavailable")
-        if (app.isAppLocked) {
-            throw SecurityException("App is locked")
+        if (!app.engine.settings.value.driveProviderEnabled || app.isAppLocked) {
+            throw SecurityException("Provider disabled or locked")
         }
         val id = documentId ?: throw FileNotFoundException()
         runBlocking { app.engine.rename(id, displayName ?: throw IllegalArgumentException("Empty name")) }
@@ -161,8 +161,8 @@ class VaultlineDocumentsProvider : DocumentsProvider() {
     override fun deleteDocument(documentId: String?) {
         val app = context?.applicationContext as? VaultlineApp
             ?: throw FileNotFoundException("Engine unavailable")
-        if (app.isAppLocked) {
-            throw SecurityException("App is locked")
+        if (!app.engine.settings.value.driveProviderEnabled || app.isAppLocked) {
+            throw SecurityException("Provider disabled or locked")
         }
         val id = documentId ?: return
         runBlocking { app.engine.trash(listOf(id)) }

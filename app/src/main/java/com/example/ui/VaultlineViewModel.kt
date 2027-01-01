@@ -705,6 +705,10 @@ class VaultlineViewModel(
             ViewerKind.TEXT -> ActiveViewer.Text(item)
             ViewerKind.ARCHIVE_DOC, ViewerKind.OTHER -> ActiveViewer.ArchiveDoc(item)
         }
+        val previous = _state.value.activeViewer
+        if (previous is ActiveViewer.Media && previous.streamUrl != (viewer as? ActiveViewer.Media)?.streamUrl) {
+            engine.revokeStreamUrl(previous.streamUrl)
+        }
         _state.update { it.copy(activeViewer = viewer, pendingOpenChooser = null, selectedDetail = null) }
     }
 

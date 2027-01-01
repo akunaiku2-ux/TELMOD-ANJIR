@@ -188,6 +188,7 @@ class VaultlineApp : Application() {
     }
 
     suspend fun addAccount(displayName: String): DriveEngine {
+        com.example.platform.ThumbnailPipeline.clearMemoryCache()
         accountManager.addAccount(displayName, switchImmediately = true)
         val next = accountManager.currentEngine
         engine = next
@@ -196,6 +197,7 @@ class VaultlineApp : Application() {
     }
 
     suspend fun removeAccount(accountId: String, deleteLocalData: Boolean): DriveEngine? {
+        com.example.platform.ThumbnailPipeline.clearMemoryCache()
         val next = accountManager.removeAccount(accountId, deleteLocalData)
         if (next != null) {
             engine = next
