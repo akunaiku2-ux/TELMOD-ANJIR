@@ -1158,6 +1158,9 @@ private fun ChatEntityText(
     val context = LocalContext.current
     var layoutResult by remember(text, entities) { mutableStateOf<TextLayoutResult?>(null) }
     var revealedSpoilers by remember(text) { mutableStateOf<Set<Int>>(emptySet()) }
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val surfaceVariantColor = MaterialTheme.colorScheme.surfaceVariant
+    val primaryColor = MaterialTheme.colorScheme.primary
     val annotated = remember(text, entities, revealedSpoilers) {
         buildAnnotatedString {
             data class Cover(val entity: ChatEntityInfo, val index: Int, val range: IntRange)
@@ -1170,7 +1173,7 @@ private fun ChatEntityText(
                 points.add(cover.range.last + 1)
             }
             val sortedPoints = points.toList()
-            withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) {
+            withStyle(SpanStyle(color = onSurfaceColor)) {
                 for (pointIndex in 0 until sortedPoints.lastIndex) {
                     val segStart = sortedPoints[pointIndex]
                     val segEnd = sortedPoints[pointIndex + 1]
@@ -1214,28 +1217,28 @@ private fun ChatEntityText(
                             "strike" -> SpanStyle(textDecoration = TextDecoration.LineThrough)
                             "code", "pre" -> SpanStyle(
                                 fontFamily = FontFamily.Monospace,
-                                background = MaterialTheme.colorScheme.surfaceVariant,
+                                background = surfaceVariantColor,
                             )
                             "spoiler" -> if (cover.index in revealedSpoilers) {
-                                SpanStyle(background = MaterialTheme.colorScheme.surfaceVariant)
+                                SpanStyle(background = surfaceVariantColor)
                             } else {
                                 SpanStyle(
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    background = MaterialTheme.colorScheme.primary,
+                                    color = surfaceVariantColor,
+                                    background = primaryColor,
                                 )
                             }
                             "blockquote" -> SpanStyle(
                                 fontStyle = FontStyle.Italic,
-                                background = MaterialTheme.colorScheme.surfaceVariant,
+                                background = surfaceVariantColor,
                             )
                             "textUrl", "url" -> SpanStyle(
-                                color = MaterialTheme.colorScheme.primary,
+                                color = primaryColor,
                                 textDecoration = TextDecoration.Underline,
                             )
                             "mention", "mentionName", "hashtag", "botCommand" -> SpanStyle(
-                                color = MaterialTheme.colorScheme.primary,
+                                color = primaryColor,
                             )
-                            "customEmoji" -> SpanStyle(background = MaterialTheme.colorScheme.surfaceVariant)
+                            "customEmoji" -> SpanStyle(background = surfaceVariantColor)
                             else -> SpanStyle()
                         }
                         styleIndices.add(pushStyle(style))
