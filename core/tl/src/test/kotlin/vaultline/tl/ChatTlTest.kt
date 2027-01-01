@@ -256,7 +256,7 @@ class ChatTlTest {
         // messageService#7a800e0a: flags, id, from_id bit8, peer_id, date, action.
         val w = TlWriter(256)
         w.writeInt(TL_MESSAGE_SERVICE)
-        w.writeInt((1 shl 8) or 1) // out + from_id
+        w.writeInt((1 shl 8) or (1 shl 1)) // out (bit1) + from_id (bit8)
         w.writeInt(9)
         w.writeRaw(peerUser(42L)) // from_id
         w.writeRaw(peerChannel(777L)) // peer_id
