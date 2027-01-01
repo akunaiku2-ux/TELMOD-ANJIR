@@ -104,7 +104,7 @@ class ChatMediaDownloadTest {
             fileRef: ByteArray?,
         ): String = ""
 
-        override suspend fun indexPhoto(item: vaultline.model.FileItem): String = 
+        override suspend fun indexPhoto(item: vaultline.model.FileItem): String = ""
     }
 
     private fun engineFor(bridge: ChatBridge) = ChatMediaEngine(
