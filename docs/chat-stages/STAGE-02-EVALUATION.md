@@ -113,3 +113,39 @@
   success; tag `v1.0.20` (vc21); release run 53191550041 success;
   `Vaultline-v1.0.20-release.apk` 11317413 bytes (+ sidecar `.sha256` 96B;
   nilai hash tidak dikutip — CDN aset terblokir di sandbox sesi).
+
+## Audit independen total v1.0.21 (12 gate)
+
+Audit penuh: [`STAGE-02-INDEPENDENT-AUDIT.md`](STAGE-02-INDEPENDENT-AUDIT.md).
+Verdict awal per gate: G1 FAIL, G2 PASS+B3, G3 PASS+B4, G4 FAIL, G5 PASS+B1,
+G6 PASS, G7 PASS+C2, G8 PASS+A3, G9 PASS, G10 FAIL (A3/B1), G11 PASS→diperluas,
+G12 FAIL (B2). **Tidak ada P0.** Semua defect di bawah difix di branch audit
+dengan test regresi permanen; status FAIL→PASS final mengikuti CI PR hijau
+(run + URL dicatat di laporan akhir sesi dan commit bukti pasca-CI — bagian
+ini ditulis sebelum CI selesai dan sengaja tidak mengklaim hijau lebih dulu).
+
+| ID | Sev | Fix | Bukti (file & test) |
+| --- | --- | --- | --- |
+| A1 | P1 | Decoder + model 10 tipe update pts-resmi (`ChatTl.kt`), pts-bearing types ikut antrean engine (`channelIdOrNull`), tipe tanpa pts di-apply langsung, store menerapkan read-outbox/read-channel/dialog-pinned | `ChatUpdateDecodeTest` (9 test byte asli), `ChatSyncEngineTest` (3 test gap/pts), `ChatStoreAuditTest.readMarksAndDialogPinnedApplyFromLiveUpdates` (SQLite asli) |
+| A2 | P1 | Enkoder `messages.getReplies#22ddd30c` + `fetchRepliesLocked` untuk `topicId>0`; batasan lama S2-R12 ("getHistory tanpa top_msg_id") **selesai** | `getRepliesSerializerLayout`; `ChatSyncEngine.loadHistory` |
+| A3 | P1 | `mergeChatWindow` kunci komposit `(topicId,msgId)` untuk loadOlder + jumpTo | `ChatWindowMergeTest` (app test) |
+| B1 | P2 | Bridge VM cek kedua gerbang: `!readOnlyMode && !chatWriteLocked` (transport tetap backstop) | `VaultlineViewModel.kt` EngineChatBridge |
+| B2 | P2 | CI menjalankan `:core:engine:test` (sebelumnya terdaftar di settings tapi tak pernah dieksekusi) | `.github/workflows/ci.yml` |
+| B3 | P2 | `updatesCombined` seq terakhir ditangkap ke `ChatUpdatesEnvelope.seq` | `decodeUpdatesCombinedCapturesSeqEnd` |
+| B4 | P2 | Token FTS <3 char disaring dari MATCH trigram; semua-pendek → LIKE | `ChatStoreAuditTest` (2 test SQLite asli) |
+| B5 | P2 | `dialogsSlice` fallback offset ke pesan tertua di vektor bila top-message tak ada | `dialogsSliceFallbackOffsetWhenTopMessageMissing` |
+| C1 | P3 | Frame saat bridge offline memberi label step OFFLINE | `ChatSyncEngine.handleFrameLocked` |
+| C2 | P3 | Copy `settings_chat_write_desc` jujur Stage 2 (EN+ID, paritas tetap) | `strings.xml` ×2 |
+| C4 | P3 | `getChannelDifference` awal kirim pts 0 (+force), bukan 1 | `ChatSyncEngine.syncChannelLocked` |
+| C3/C5 | P3 | Diterima & didokumentasikan (fail-safe tooLong; kolom seq state belum dibandingkan) | `STAGE-02-INDEPENDENT-AUDIT.md` §3 |
+
+Arsip prompt audit: `STAGE-02-AUDIT-MASTER-PROMPT.md` — **rekonstruksi berlabel
+jujur, bukan byte-identik** (bytes asli hilang saat kompaksi sesi; header arsip
+menjelaskan; pengguna dapat menempel ulang teks asli untuk penggantian
+verbatim). Statistik file arsip: 135 baris, 7716 byte, sha256
+`178f69b650a3d481ac9adf77150d59adcbc566eafcd3a748446e488ab0eb2c2f`.
+Risiko yang diketahui sesi ini: edit paralel file yang sama merusak
+`ChatTl.kt` di awal Phase 3 — dipulihkan dari HEAD dan diterapkan ulang secara
+atomik; pelajaran masuk skill. Riset web `core.telegram.org` kena HTTP 403 di
+sandbox; verifikasi schema memakai `schemas/telegram.tl` ter-bundle + konsep
+mono-rs (clean-room, nol kode GPL disalin). Stages 3–5 tetap `NOT_STARTED`.

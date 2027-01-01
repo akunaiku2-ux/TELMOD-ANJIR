@@ -69,9 +69,20 @@
   ulang jujur: lihat bagian Hotfix di `STAGE-02-EVALUATION.md`.
   Main CI 53190863597 success · tag `v1.0.20` (vc21) · release run 53191550041 ·
   APK `Vaultline-v1.0.20-release.apk` 11317413 bytes (+ sidecar `.sha256`).
-- Batasan diketahui: pagination halaman lama topik forum memakai `messages.getHistory`
-  yang skemanya tidak punya parameter `top_msg_id` — topik jarang dapat tidak lengkap;
-  bukan pagination forum penuh (di luar scope Stage 2).
+- Audit independen total v1.0.21 (12 gate, lihat `STAGE-02-INDEPENDENT-AUDIT.md`):
+  defect A1 (10 tipe update pts-resmi ter-drop di decoder), A2 (backfill topik forum
+  kini via `messages.getReplies`, bukan `getHistory` tanpa `top_msg_id`), A3 (merge
+  window VM kunci komposit topicId+msgId), B1 (bridge cek kedua gerbang tulis),
+  B2 (CI kini menjalankan `:core:engine:test`), B3 (seq `updatesCombined` ditangkap),
+  B4 (token FTS <3 char disaring dari MATCH), B5 (fallback offset dialogsSlice),
+  C1/C2/C4 (label OFFLINE, copy settings jujur EN+ID, pts awal channel 0) — semua
+  difix + test regresi permanen (byte TL asli + SQLite asli). Arsip prompt audit:
+  `STAGE-02-AUDIT-MASTER-PROMPT.md` adalah **rekonstruksi berlabel jujur** (bytes
+  asli hilang saat kompaksi sesi; lihat header arsip + §5 audit) — 135 baris,
+  7716 byte, sha256 `178f69b650a3d481ac9adf77150d59adcbc566eafcd3a748446e488ab0eb2c2f`.
+  Batasan lama "getHistory tanpa top_msg_id" **selesai** lewat A2.
+- Batasan diketahui: pagination halaman lama topik forum kini lewat `getReplies`
+  (A2 di atas); thread-of-thread (balasan di dalam topik) tetap di luar scope Stage 2.
 
 ## Aturan pemulihan konteks
 
