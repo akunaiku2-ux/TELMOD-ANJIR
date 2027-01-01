@@ -163,7 +163,7 @@ import com.example.ui.Formatters
 import com.example.ui.components.DiskThumbnail
 import com.example.ui.components.ExtraFileProperty
 import com.example.ui.components.FilePropertiesSheet
-import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.theme.MediaPosterCanvas
 import com.example.ui.theme.MonoNumericStyle
 import kotlinx.coroutines.Dispatchers
@@ -1060,7 +1060,7 @@ fun InAppMediaPlayer(
             val isFwd = doubleTapBadge?.first == true
             Surface(
                 color = Color.Black.copy(alpha = 0.65f),
-                shape = VaultRadii.control,
+                shape = ExpressiveRadii.control,
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
@@ -1090,7 +1090,7 @@ fun InAppMediaPlayer(
         ) {
             Surface(
                 color = Color.Black.copy(alpha = 0.72f),
-                shape = VaultRadii.card,
+                shape = ExpressiveRadii.card,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -1116,7 +1116,7 @@ fun InAppMediaPlayer(
         ) {
             Surface(
                 color = Color.Black.copy(alpha = 0.72f),
-                shape = VaultRadii.card,
+                shape = ExpressiveRadii.card,
             ) {
                 when (hudMode) {
                     "brightness", "volume" -> Row(
@@ -1159,7 +1159,7 @@ fun InAppMediaPlayer(
         if (playbackError != null && !isInPipMode) {
             Surface(
                 color = Color.Black.copy(alpha = 0.85f),
-                shape = VaultRadii.sheet,
+                shape = ExpressiveRadii.sheet,
                 modifier = Modifier.align(Alignment.Center).padding(24.dp),
             ) {
                 Column(
@@ -1229,7 +1229,7 @@ fun InAppMediaPlayer(
         if (rules.isLocked && controlsVisible && !isInPipMode) {
             Surface(
                 color = Color.Black.copy(alpha = 0.65f),
-                shape = VaultRadii.card,
+                shape = ExpressiveRadii.card,
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .padding(start = 20.dp)
