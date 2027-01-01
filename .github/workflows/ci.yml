@@ -61,6 +61,24 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
+      # build.gradle.kts mengarahkan signingConfig debug ke ${rootDir}/debug.keystore.
+      # File itu tidak ada di repo; buat ephemeral khusus CI (sama seperti jalur debug
+      # release-apk.yml) agar assembleDebug bisa menandatangani APK. Bukan secret.
+      - name: Prepare debug keystore
+        run: |
+          if [ ! -f "$GITHUB_WORKSPACE/debug.keystore" ]; then
+            keytool -genkeypair -noprompt \
+              -keystore "$GITHUB_WORKSPACE/debug.keystore" \
+              -storetype JKS \
+              -alias androiddebugkey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass android \
+              -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
       - name: Run unit tests
         run: |
           set -o pipefail
