@@ -1808,7 +1808,6 @@ object ChatTlDecoder {
                 ChatUpdatesEnvelope(updates, users, groups, date, seqEnd)
             }
             TL_UPDATE_SHORT_SENT_MESSAGE -> {
-                r.readInt()
                 val flags = r.readInt()
                 val id = r.readInt()
                 val pts = r.readInt(); val ptsCount = r.readInt()

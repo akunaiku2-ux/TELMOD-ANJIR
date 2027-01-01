@@ -223,7 +223,7 @@ CREATE TABLE IF NOT EXISTS chat_reply_keyboards (
     keyboard_json TEXT NOT NULL DEFAULT '[]',
     updated_epoch_ms INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (account_id, peer_key, msg_id)
-) STRICT"""
+) STRICT""",
         """
         CREATE TABLE IF NOT EXISTS chat_schema_meta(
           key TEXT PRIMARY KEY,
