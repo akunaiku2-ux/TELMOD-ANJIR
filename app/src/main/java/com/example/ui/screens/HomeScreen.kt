@@ -16,6 +16,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -37,7 +38,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.CloudUpload
@@ -47,7 +47,6 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.InsertDriveFile
-import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.SmartToy
@@ -86,7 +85,6 @@ import com.example.ui.components.CategoryBreakdownBar
 import com.example.ui.components.DiskThumbnail
 import com.example.ui.components.ExpressiveGroupCard
 import com.example.ui.components.ExpressiveIconBadge
-import com.example.ui.components.SectionHeader
 import com.example.ui.components.StorageSegment
 import com.example.ui.components.VaultIcons
 import com.example.ui.components.VaultPullToRefreshBox
@@ -95,15 +93,15 @@ import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.components.VaultlineWavyLinearProgressIndicator
 import com.example.ui.components.categoryTint
 import com.example.ui.components.expressiveGroupShape
-import com.example.ui.theme.CategoryArchiveColor
-import com.example.ui.theme.CategoryAudioColor
-import com.example.ui.theme.CategoryDocColor
-import com.example.ui.theme.CategoryImageColor
-import com.example.ui.theme.CategoryVideoColor
+import com.example.ui.components.VaultPanel
+import com.example.ui.components.VaultPrimaryButton
+import com.example.ui.components.VaultSecondaryButton
+import com.example.ui.components.VaultSectionHeader
 import com.example.ui.theme.MonoNumericStyle
+import com.example.ui.theme.VaultMetricSmall
+import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.StatusWarnColor
-import com.example.ui.theme.VaultlineExpressiveShapes
 import com.example.ui.theme.VaultlineMotion
 import com.example.ui.theme.pressScale
 import com.example.ui.theme.staggeredEntrance
@@ -159,16 +157,20 @@ fun HomeScreen(
         maxOf(state.summary.totalBytes, breakdown.sumOf { it.totalBytes })
     }
     val otherColor = MaterialTheme.colorScheme.outline
-    val segments = remember(breakdown, breakdownTotalBytes, otherColor) {
+    val ladderPrimary = MaterialTheme.colorScheme.primary
+    val ladderVariant = MaterialTheme.colorScheme.onSurfaceVariant
+    val segments = remember(breakdown, breakdownTotalBytes, otherColor, ladderPrimary, ladderVariant) {
         val denom = breakdownTotalBytes.coerceAtLeast(1L).toFloat()
         breakdown.map { stat ->
+            // Tangga monokrom satu aksen: makna dibaca dari baris berlabel di bawahnya,
+            // bukan dari warna pelangi per kategori.
             val color = when (stat.category) {
-                FileCategory.VIDEO -> CategoryVideoColor
-                FileCategory.IMAGE -> CategoryImageColor
-                FileCategory.AUDIO -> CategoryAudioColor
-                FileCategory.DOCUMENT -> CategoryDocColor
-                FileCategory.ARCHIVE -> CategoryArchiveColor
-                FileCategory.OTHER -> otherColor
+                FileCategory.VIDEO -> ladderPrimary
+                FileCategory.IMAGE -> ladderVariant.copy(alpha = 0.8f)
+                FileCategory.AUDIO -> ladderVariant.copy(alpha = 0.6f)
+                FileCategory.DOCUMENT -> ladderVariant.copy(alpha = 0.45f)
+                FileCategory.ARCHIVE -> otherColor.copy(alpha = 0.8f)
+                FileCategory.OTHER -> otherColor.copy(alpha = 0.55f)
             }
             StorageSegment((stat.totalBytes.toFloat() / denom).coerceIn(0f, 1f), color)
         }
@@ -224,16 +226,18 @@ fun HomeScreen(
                             stringResource(R.string.home_sign_in_chip)
                         }
                         Surface(
-                            shape = CircleShape,
+                            shape = VaultRadii.control,
                             color = if (isSignedIn) {
                                 StatusOkColor.copy(alpha = 0.14f)
                             } else {
                                 MaterialTheme.colorScheme.surfaceContainerHigh
                             },
+                            shadowElevation = 0.dp,
+                            border = BorderStroke(1.dp, if (isSignedIn) StatusOkColor.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .widthIn(max = 156.dp)
-                                .clip(CircleShape)
+                                .clip(VaultRadii.control)
                                 .clickable {
                                     onNavigate(if (isSignedIn) AppDestination.ACCOUNTS else AppDestination.AUTH)
                                 }
@@ -261,8 +265,10 @@ fun HomeScreen(
                         }
                         Spacer(modifier = Modifier.width(6.dp))
                         Surface(
-                            shape = CircleShape,
+                            shape = VaultRadii.control,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shadowElevation = 0.dp,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         ) {
                             IconButton(
                                 onClick = {
@@ -284,12 +290,12 @@ fun HomeScreen(
 
                 // Hero Catalog Size Card (TeleDrive-inspired full-DB breakdown with tappable categories)
                 item {
-                    Surface(
+                    VaultPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 4.dp)
                             .staggeredEntrance(0),
-                        shape = RoundedCornerShape(VaultlineExpressiveShapes.cardHero),
+                        shape = VaultRadii.card,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         Column(
@@ -321,12 +327,14 @@ fun HomeScreen(
                                 Column(horizontalAlignment = Alignment.End) {
                                     Surface(
                                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        shape = CircleShape,
+                                        shape = VaultRadii.control,
+                                        shadowElevation = 0.dp,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                         modifier = Modifier
                                             .heightIn(min = 48.dp)
                                             .widthIn(max = 172.dp)
                                             .pressScale(channelInteraction, pressedScale = 0.96f)
-                                            .clip(CircleShape)
+                                            .clip(VaultRadii.control)
                                             .clickable(
                                                 interactionSource = channelInteraction,
                                                 indication = ripple(),
@@ -363,25 +371,35 @@ fun HomeScreen(
                                 }
                             }
 
-                            Row(
+                            Surface(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                shape = VaultRadii.control,
+                                shadowElevation = 0.dp,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             ) {
-                                HeroStatTile(
-                                    value = state.summary.totalFiles.toString(),
-                                    label = stringResource(R.string.home_storage_files),
-                                    modifier = Modifier.weight(1f),
-                                )
-                                HeroStatTile(
-                                    value = state.summary.totalFolders.toString(),
-                                    label = stringResource(R.string.home_storage_folders),
-                                    modifier = Modifier.weight(1f),
-                                )
-                                HeroStatTile(
-                                    value = state.summary.totalParts.toString(),
-                                    label = stringResource(R.string.home_storage_parts),
-                                    modifier = Modifier.weight(1f),
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    HeroStatTile(
+                                        value = state.summary.totalFiles.toString(),
+                                        label = stringResource(R.string.home_storage_files),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Box(modifier = Modifier.width(1.dp).height(40.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                                    HeroStatTile(
+                                        value = state.summary.totalFolders.toString(),
+                                        label = stringResource(R.string.home_storage_folders),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Box(modifier = Modifier.width(1.dp).height(40.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                                    HeroStatTile(
+                                        value = state.summary.totalParts.toString(),
+                                        label = stringResource(R.string.home_storage_parts),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                             }
 
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -407,39 +425,22 @@ fun HomeScreen(
                                     segments = segments,
                                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                 )
-                                val rows = remember(breakdown) { breakdown.chunked(2) }
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    rows.forEach { pair ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            pair.forEach { stat ->
-                                                val accent = when (stat.category) {
-                                                    FileCategory.VIDEO -> CategoryVideoColor
-                                                    FileCategory.IMAGE -> CategoryImageColor
-                                                    FileCategory.AUDIO -> CategoryAudioColor
-                                                    FileCategory.DOCUMENT -> CategoryDocColor
-                                                    FileCategory.ARCHIVE -> CategoryArchiveColor
-                                                    FileCategory.OTHER -> otherColor
-                                                }
-                                                val pct = if (breakdownTotalBytes > 0L) {
-                                                    (stat.totalBytes.toDouble() / breakdownTotalBytes.toDouble()) * 100.0
-                                                } else {
-                                                    0.0
-                                                }
-                                                StorageCategoryTile(
-                                                    stat = stat,
-                                                    accentColor = accent,
-                                                    sharePercent = pct,
-                                                    onClick = { onOpenCategory(stat.category) },
-                                                    modifier = Modifier.weight(1f),
-                                                )
-                                            }
-                                            if (pair.size == 1) {
-                                                Spacer(modifier = Modifier.weight(1f))
-                                            }
+                                Column {
+                                    breakdown.forEachIndexed { idx, stat ->
+                                        if (idx > 0) {
+                                            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)))
                                         }
+                                        val pct = if (breakdownTotalBytes > 0L) {
+                                            (stat.totalBytes.toDouble() / breakdownTotalBytes.toDouble()) * 100.0
+                                        } else {
+                                            0.0
+                                        }
+                                        StorageCategoryTile(
+                                            stat = stat,
+                                            sharePercent = pct,
+                                            onClick = { onOpenCategory(stat.category) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
                                     }
                                 }
                             }
@@ -481,26 +482,20 @@ fun HomeScreen(
                             .staggeredEntrance(1),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        ExpressiveActionPill(
-                            icon = Icons.Outlined.CloudUpload,
-                            label = stringResource(R.string.home_quick_import),
-                            isPrimary = true,
+                        VaultPrimaryButton(
+                            text = stringResource(R.string.home_quick_import),
                             onClick = { onNavigate(AppDestination.IMPORTER) },
                             modifier = Modifier.weight(1f).testTag("home_import_button"),
                         )
                         if (!isSignedIn) {
-                            ExpressiveActionPill(
-                                icon = Icons.Outlined.Key,
-                                label = stringResource(R.string.home_quick_connect),
-                                isPrimary = false,
+                            VaultSecondaryButton(
+                                text = stringResource(R.string.home_quick_connect),
                                 onClick = { onNavigate(AppDestination.AUTH) },
                                 modifier = Modifier.weight(1f).testTag("home_auth_button"),
                             )
                         } else {
-                            ExpressiveActionPill(
-                                icon = Icons.Outlined.Dns,
-                                label = stringResource(R.string.home_quick_channels),
-                                isPrimary = false,
+                            VaultSecondaryButton(
+                                text = stringResource(R.string.home_quick_channels),
                                 onClick = { onNavigate(AppDestination.CHANNELS) },
                                 modifier = Modifier.weight(1f).testTag("home_channels_button"),
                             )
@@ -517,7 +512,7 @@ fun HomeScreen(
                             .staggeredEntrance(3),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        PulseChip(
+                        HomeStatusTile(
                             icon = Icons.Outlined.SmartToy,
                             label = stringResource(R.string.home_chip_bots),
                             count = state.bots.size,
@@ -526,7 +521,7 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f),
                         )
                         val pending = state.syncStatus?.pendingOutboxCount ?: 0
-                        PulseChip(
+                        HomeStatusTile(
                             icon = Icons.Outlined.Sync,
                             label = stringResource(R.string.home_chip_sync),
                             count = pending,
@@ -534,7 +529,7 @@ fun HomeScreen(
                             onClick = { onNavigate(AppDestination.SYNC) },
                             modifier = Modifier.weight(1f).testTag("home_sync_button"),
                         )
-                        PulseChip(
+                        HomeStatusTile(
                             icon = Icons.Outlined.DeleteOutline,
                             label = stringResource(R.string.home_chip_trash),
                             count = state.trashItems.size,
@@ -568,7 +563,7 @@ fun HomeScreen(
                 if (state.continueWatching.isNotEmpty()) {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            SectionHeader(
+                            VaultSectionHeader(
                                 title = stringResource(R.string.home_continue_watching),
                                 modifier = Modifier.padding(horizontal = 8.dp),
                             )
@@ -587,7 +582,7 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .width(236.dp)
                                             .pressScale(cardInteraction, pressedScale = 0.97f)
-                                            .clip(RoundedCornerShape(20.dp))
+                                            .clip(VaultRadii.card)
                                             .clickable(
                                                 interactionSource = cardInteraction,
                                                 indication = ripple(),
@@ -595,7 +590,9 @@ fun HomeScreen(
                                             )
                                             .testTag("continue_watching_card"),
                                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        shape = RoundedCornerShape(20.dp),
+                                        shape = VaultRadii.card,
+                                        shadowElevation = 0.dp,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(14.dp),
@@ -607,12 +604,12 @@ fun HomeScreen(
                                                         fileId = item.id,
                                                         thumbsDir = thumbsDir,
                                                         category = item.category,
-                                                        tint = CategoryVideoColor,
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         iconSize = 20.dp,
                                                         targetPx = 128,
                                                         modifier = Modifier
                                                             .size(42.dp)
-                                                            .clip(RoundedCornerShape(12.dp)),
+                                                            .clip(VaultRadii.control),
                                                     )
                                                 }
                                                 Spacer(modifier = Modifier.width(10.dp))
@@ -626,7 +623,7 @@ fun HomeScreen(
                                             }
                                             LinearProgressIndicator(
                                                 progress = { progress },
-                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
+                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(VaultRadii.xs),
                                                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                             )
                                             Text(
@@ -643,9 +640,9 @@ fun HomeScreen(
                 }
 
                 item {
-                    SectionHeader(
+                    VaultSectionHeader(
                         title = stringResource(R.string.home_recent),
-                        trailing = recentSlice.size.toString(),
+                        countText = recentSlice.size.toString(),
                         modifier = Modifier.padding(horizontal = 8.dp),
                     )
                 }
@@ -699,40 +696,33 @@ private fun HeroStatTile(
     label: String,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(16.dp),
+    Column(
+        modifier = modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontFeatureSettings = "tnum",
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontFeatureSettings = "tnum",
+                fontWeight = FontWeight.Bold,
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 @Composable
 private fun StorageCategoryTile(
     stat: CategoryStorageStat,
-    accentColor: Color,
     sharePercent: Double,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -761,123 +751,57 @@ private fun StorageCategoryTile(
         }
     }
     val interaction = remember { MutableInteractionSource() }
-    Surface(
+    Row(
         modifier = modifier
-            .heightIn(min = 60.dp)
-            .pressScale(interaction, pressedScale = 0.97f)
-            .clip(RoundedCornerShape(16.dp))
+            .heightIn(min = 52.dp)
+            .pressScale(interaction, pressedScale = 0.98f)
+            .clip(VaultRadii.tag)
             .clickable(
                 interactionSource = interaction,
                 indication = ripple(),
                 onClick = onClick,
             )
+            .padding(horizontal = 4.dp, vertical = 8.dp)
             .testTag("home_cat_${stat.category.name.lowercase(Locale.ROOT)}"),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(accentColor),
-                )
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = stringResource(labelRes),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = pctLabel,
-                    style = MonoNumericStyle.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = Formatters.formatBytes(stat.totalBytes),
-                    style = MonoNumericStyle.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-                Text(
-                    text = stringResource(R.string.home_storage_file_count, stat.fileCount),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExpressiveActionPill(
-    icon: ImageVector,
-    label: String,
-    isPrimary: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val bg = if (isPrimary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
-    val fg = if (isPrimary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-    Surface(
-        modifier = modifier
-            .heightIn(min = 50.dp)
-            .pressScale(interactionSource, pressedScale = 0.965f)
-            .clip(CircleShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(),
-                onClick = onClick,
-            ),
-        color = bg,
-        shape = CircleShape,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Icon(imageVector = icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = fg,
+                text = stringResource(labelRes),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${Formatters.formatBytes(stat.totalBytes)} · ${stringResource(R.string.home_storage_file_count, stat.fileCount)}",
+                style = MonoNumericStyle.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        Text(
+            text = pctLabel,
+            style = VaultMetricSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
     }
 }
 
 @Composable
-private fun PulseChip(
+private fun HomeStatusTile(
     icon: ImageVector,
     label: String,
     count: Int,
@@ -889,15 +813,17 @@ private fun PulseChip(
     Surface(
         modifier = modifier
             .heightIn(min = 48.dp)
-            .pressScale(interactionSource, pressedScale = 0.95f)
-            .clip(CircleShape)
+            .pressScale(interactionSource, pressedScale = 0.97f)
+            .clip(VaultRadii.control)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
                 onClick = onClick,
             ),
-        color = if (highlight) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f) else MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = VaultRadii.control,
+        shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, if (highlight) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
@@ -913,12 +839,12 @@ private fun PulseChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (highlight) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
             Text(
                 text = count.toString(),
-                style = MonoNumericStyle.copy(fontSize = MaterialTheme.typography.labelMedium.fontSize),
+                style = VaultMetricSmall,
                 color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )
@@ -933,7 +859,7 @@ fun CompactFileRow(
     modifier: Modifier = Modifier,
     thumbsDir: File? = null,
     thumbnailVersion: Int = 0,
-    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(18.dp),
+    shape: androidx.compose.ui.graphics.Shape = VaultRadii.card,
 ) {
     ExpressiveGroupCard(shape = shape, onClick = onClick, modifier = modifier) {
         Row(
@@ -951,7 +877,7 @@ fun CompactFileRow(
                     targetPx = 128,
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(percent = 30)),
+                        .clip(VaultRadii.control),
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))

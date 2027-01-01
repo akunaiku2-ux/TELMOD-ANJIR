@@ -333,9 +333,6 @@ val StatusFailLightText = Color(0xFFA62922)
 val StatusOkDarkText = Color(0xFF5AD49F)
 val StatusWarnDarkText = Color(0xFFF2B85E)
 val StatusFailDarkText = Color(0xFFF58B84)
-val CategoryVideoColor = Color(0xFF4A7FE6)
-val CategoryAudioColor = Color(0xFF239B68)
-val CategoryImageColor = Color(0xFF886BC0)
-val CategoryDocColor = Color(0xFFD18A24)
-val CategoryArchiveColor = Color(0xFFC25D7E)
+// Warna kategori pelangi dihapus: ikon berkas memakai satu aksen tenang + onSurfaceVariant,
+// makna dibaca dari bentuk ikon dan label teks (bukan warna).
 

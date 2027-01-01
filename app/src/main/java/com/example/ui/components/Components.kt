@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusWarnColor
+import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.VaultlineMotion
 import com.example.ui.theme.pressScale
 import com.example.ui.theme.statusForeground
@@ -165,6 +166,7 @@ fun ExpressiveGroupCard(
         shape = shape,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         content()
     }
@@ -193,6 +195,7 @@ fun <T> DockedBottomNavBar(
         shadowElevation = 0.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center,
@@ -218,7 +221,7 @@ fun <T> DockedBottomNavBar(
                             label = "dock_nav_fg",
                         )
                         val indicatorWidth by animateDpAsState(
-                            targetValue = if (active) 52.dp else 0.dp,
+                            targetValue = if (active) 24.dp else 0.dp,
                             animationSpec = VaultlineMotion.snappySpring(),
                             label = "dock_nav_indicator_w",
                         )
@@ -253,22 +256,18 @@ fun <T> DockedBottomNavBar(
                                 verticalArrangement = Arrangement.spacedBy(3.dp),
                             ) {
                                 Box(
-                                    modifier = Modifier.height(30.dp).width(56.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(indicatorWidth)
-                                            .height(30.dp)
-                                            .graphicsLayer { alpha = indicatorAlpha }
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primaryContainer),
-                                    )
-                                    Box(contentAlignment = Alignment.TopEnd) {
+                                    modifier = Modifier
+                                        .width(indicatorWidth)
+                                        .height(2.dp)
+                                        .graphicsLayer { alpha = indicatorAlpha }
+                                        .clip(VaultRadii.xs)
+                                        .background(MaterialTheme.colorScheme.primary),
+                                )
+                                Box(contentAlignment = Alignment.TopEnd) {
                                         Icon(
                                             imageVector = if (active) item.selectedIcon else item.icon,
                                             contentDescription = item.label,
-                                            tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer else fg,
+                                            tint = fg,
                                             modifier = Modifier
                                                 .size(21.dp)
                                                 .graphicsLayer {
@@ -285,7 +284,6 @@ fun <T> DockedBottomNavBar(
                                                     .background(MaterialTheme.colorScheme.primary),
                                             )
                                         }
-                                    }
                                 }
                                 Text(
                                     text = item.label,
