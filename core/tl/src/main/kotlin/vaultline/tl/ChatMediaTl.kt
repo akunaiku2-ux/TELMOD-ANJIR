@@ -63,6 +63,8 @@ private fun tlBuild(block: (TlWriter) -> Unit): ByteArray {
 
 sealed interface ChatInputFile : TlObject {
     data class Small(val id: Long, val parts: Int, val name: String, val md5Checksum: String) : ChatInputFile {
+        override val constructorId: Int = TL_INPUT_FILE
+
         override fun serialize(writer: TlWriter) {
             writer.writeInt(TL_INPUT_FILE)
             writer.writeLong(id)
@@ -73,6 +75,8 @@ sealed interface ChatInputFile : TlObject {
     }
 
     data class Big(val id: Long, val parts: Int, val name: String) : ChatInputFile {
+        override val constructorId: Int = TL_INPUT_FILE_BIG
+
         override fun serialize(writer: TlWriter) {
             writer.writeInt(TL_INPUT_FILE_BIG)
             writer.writeLong(id)
@@ -152,6 +156,8 @@ sealed interface ChatInputMedia : TlObject {
         val stickers: List<ByteArray> = emptyList(),
         val ttlSeconds: Int? = null,
     ) : ChatInputMedia {
+        override val constructorId: Int = TL_S4_INPUT_MEDIA_UPLOADED_PHOTO
+
         override fun serialize(writer: TlWriter) {
             var flags = 0
             if (stickers.isNotEmpty()) flags = flags or 1
@@ -172,6 +178,8 @@ sealed interface ChatInputMedia : TlObject {
         val spoiler: Boolean = false,
         val ttlSeconds: Int? = null,
     ) : ChatInputMedia {
+        override val constructorId: Int = TL_S4_INPUT_MEDIA_PHOTO
+
         override fun serialize(writer: TlWriter) {
             var flags = 0
             if (ttlSeconds != null) flags = flags or 1
@@ -210,6 +218,8 @@ sealed interface ChatInputMedia : TlObject {
         val ttlSeconds: Int? = null,
         val stickers: List<ByteArray> = emptyList(),
     ) : ChatInputMedia {
+        override val constructorId: Int = TL_INPUT_MEDIA_UPLOADED_DOCUMENT
+
         override fun serialize(writer: TlWriter) {
             var flags = 0
             if (stickers.isNotEmpty()) flags = flags or 1
@@ -236,6 +246,8 @@ sealed interface ChatInputMedia : TlObject {
         val spoiler: Boolean = false,
         val ttlSeconds: Int? = null,
     ) : ChatInputMedia {
+        override val constructorId: Int = TL_INPUT_MEDIA_DOCUMENT
+
         override fun serialize(writer: TlWriter) {
             var flags = 0
             if (ttlSeconds != null) flags = flags or 1
@@ -357,6 +369,43 @@ object ChatMediaFunctions {
             }
         }
 
+    fun uploadGetFilePhoto(
+        location: ChatPhotoFileLocation,
+        offset: Long,
+        limit: Int,
+        precise: Boolean = false,
+        cdnSupported: Boolean = false,
+    ): TlFunction<UploadFileResult> = object : TlFunction<UploadFileResult> {
+        override val constructorId: Int = TL_UPLOAD_GET_FILE
+        override val responseDecoder: TlDecoder<UploadFileResult> = TlDecoder { r ->
+            when (val id = r.readInt()) {
+                TL_UPLOAD_FILE -> {
+                    val fileType = r.readInt()
+                    val mtime = r.readInt()
+                    val bytes = r.readBytes()
+                    UploadFileResult.Data(fileType, mtime, bytes)
+                }
+                TL_UPLOAD_FILE_CDN_REDIRECT -> {
+                    val dcId = r.readInt()
+                    val fileToken = r.readBytes()
+                    val encryptionKey = r.readBytes()
+                    val encryptionIv = r.readBytes()
+                    val fileHashes = r.readVector { TgFileHash.decode(it) }
+                    UploadFileResult.CdnRedirect(dcId, fileToken, encryptionKey, encryptionIv, fileHashes)
+                }
+                else -> throw TlException.UnknownConstructor(id, "upload.File")
+            }
+        }
+
+        override fun serialize(writer: TlWriter) {
+            writer.writeInt(constructorId)
+            writer.writeInt((if (precise) 1 else 0) or (if (cdnSupported) 1 shl 1 else 0))
+            location.serialize(writer)
+            writer.writeLong(offset)
+            writer.writeInt(limit)
+        }
+    }
+
     fun messagesGetAllStickers(hash: Long): TlFunction<ByteArray> =
         RawTlFunction(TL_S4_MESSAGES_GET_ALL_STICKERS) { w -> w.writeLong(hash) }
 
@@ -411,6 +460,38 @@ object ChatMediaFunctions {
             writer.writeString(token)
             writer.writeVector(otherUids) { w, id -> w.writeLong(id) }
         }
+    }
+}
+
+const val TL_S4_INPUT_PHOTO_FILE_LOCATION: Int = 0x40181ffe
+
+/** `inputPhotoFileLocation#40181ffe` untuk `upload.getFile` foto. */
+data class ChatPhotoFileLocation(
+    val id: Long,
+    val accessHash: Long,
+    val fileReference: ByteArray,
+    val thumbSize: String = "",
+) : TlObject {
+    override val constructorId: Int get() = TL_S4_INPUT_PHOTO_FILE_LOCATION
+
+    override fun serialize(writer: TlWriter) {
+        writer.writeInt(TL_S4_INPUT_PHOTO_FILE_LOCATION)
+        writer.writeLong(id)
+        writer.writeLong(accessHash)
+        writer.writeBytes(fileReference)
+        writer.writeString(thumbSize)
+    }
+
+    override fun equals(other: Any?): Boolean =
+        other is ChatPhotoFileLocation && id == other.id && accessHash == other.accessHash &&
+            fileReference.contentEquals(other.fileReference) && thumbSize == other.thumbSize
+
+    override fun hashCode(): Int {
+        var r = id.hashCode()
+        r = 31 * r + accessHash.hashCode()
+        r = 31 * r + fileReference.contentHashCode()
+        r = 31 * r + thumbSize.hashCode()
+        return r
     }
 }
 

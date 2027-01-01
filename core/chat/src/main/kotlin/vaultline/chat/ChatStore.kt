@@ -247,6 +247,7 @@ CREATE TABLE IF NOT EXISTS chat_reply_keyboards (
           status TEXT NOT NULL DEFAULT 'QUEUED',
           error_code TEXT NOT NULL DEFAULT '',
           updated_at INTEGER NOT NULL DEFAULT 0,
+          payload_json TEXT NOT NULL DEFAULT '',
           PRIMARY KEY(account_id, transfer_id)
         ) STRICT
         """.trimIndent(),
@@ -383,6 +384,9 @@ class ChatStore internal constructor(
         }
         if ("photo_file_ref_b64" !in columns) {
             conn.execSQL("ALTER TABLE chat_messages ADD COLUMN photo_file_ref_b64 TEXT")
+        }
+        if ("photo_access_hash" !in columns) {
+            conn.execSQL("ALTER TABLE chat_messages ADD COLUMN photo_access_hash INTEGER")
         }
         val oldVersion = conn.prepare("SELECT value FROM chat_schema_meta WHERE key = 'version'").use { st ->
             if (st.step()) st.getText(0) else null
@@ -905,8 +909,8 @@ class ChatStore internal constructor(
               photo_id, photo_name, photo_width, photo_height, photo_size, photo_dc_id,
               grouped_id, reply_to_msg_id, reply_to_top_id, reply_peer_key, quote_text,
               fwd_peer_key, fwd_name, fwd_date, is_outgoing, is_pinned, views, discussion_count,
-              reactions_json, keyboard_json, saved_to_vaultline_ref, is_deleted, service_kind, doc_file_ref_b64, photo_file_ref_b64, poll_json, markup_kind)
-            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              reactions_json, keyboard_json, saved_to_vaultline_ref, is_deleted, service_kind, doc_file_ref_b64, photo_file_ref_b64, poll_json, markup_kind, photo_access_hash)
+            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(account_id, peer_key, msg_id) DO UPDATE SET
               topic_id=excluded.topic_id, from_key=excluded.from_key, from_name=excluded.from_name,
               date=excluded.date, edit_date=excluded.edit_date, text=excluded.text, entities_json=excluded.entities_json,
@@ -923,7 +927,8 @@ class ChatStore internal constructor(
               is_deleted=0, service_kind=excluded.service_kind,
               doc_file_ref_b64=COALESCE(excluded.doc_file_ref_b64, chat_messages.doc_file_ref_b64),
               photo_file_ref_b64=COALESCE(excluded.photo_file_ref_b64, chat_messages.photo_file_ref_b64),
-              poll_json=excluded.poll_json, markup_kind=excluded.markup_kind
+              poll_json=excluded.poll_json, markup_kind=excluded.markup_kind,
+              photo_access_hash=COALESCE(excluded.photo_access_hash, chat_messages.photo_access_hash)
             """.trimIndent(),
         ).use { st ->
             bindMessage(st, accountId, row)
@@ -978,6 +983,7 @@ class ChatStore internal constructor(
         row.photoFileRefB64?.let { st.bindText(42, it) } ?: st.bindNull(42)
         st.bindText(43, row.pollJson)
         st.bindText(44, row.markupKind)
+        row.photoAccessHash?.let { st.bindLong(45, it) } ?: st.bindNull(45)
     }
 
     private fun messageFromRow(st: SQLiteStatement, offset: Int): ChatMessageRow {
@@ -1026,6 +1032,7 @@ class ChatStore internal constructor(
             photoFileRefB64 = txt(40),
             pollJson = st.getText(offset + 41),
             markupKind = st.getText(offset + 42),
+            photoAccessHash = if (st.isNull(offset + 43)) null else st.getLong(offset + 43),
         )
     }
 
@@ -1035,7 +1042,7 @@ class ChatStore internal constructor(
             "photo_id, photo_name, photo_width, photo_height, photo_size, photo_dc_id, " +
             "grouped_id, reply_to_msg_id, reply_to_top_id, reply_peer_key, quote_text, " +
             "fwd_peer_key, fwd_name, fwd_date, is_outgoing, is_pinned, views, discussion_count, " +
-            "reactions_json, keyboard_json, saved_to_vaultline_ref, is_deleted, service_kind, doc_file_ref_b64, photo_file_ref_b64, poll_json, markup_kind"
+            "reactions_json, keyboard_json, saved_to_vaultline_ref, is_deleted, service_kind, doc_file_ref_b64, photo_file_ref_b64, poll_json, markup_kind, photo_access_hash"
 
     fun loadMessage(accountId: String, peerKey: String, msgId: Int): ChatMessageRow? =
         conn.prepare(
@@ -1437,7 +1444,7 @@ class ChatStore internal constructor(
     private val mediaTransferColumns =
         "transfer_id, direction, peer_key, msg_id, local_outbox_id, file_id, file_key_hash, " +
             "part_size, total_parts, completed_parts, bytes_done, total_bytes, temp_path, " +
-            "final_path, mime_type, status, error_code, updated_at"
+            "final_path, mime_type, status, error_code, updated_at, payload_json"
 
     fun upsertMediaTransfer(accountId: String, row: ChatMediaTransferRow) {
         conn.prepare(
@@ -1445,8 +1452,8 @@ class ChatStore internal constructor(
             INSERT OR REPLACE INTO chat_media_transfers(account_id, transfer_id, direction, peer_key,
               msg_id, local_outbox_id, file_id, file_key_hash, part_size, total_parts,
               completed_parts, bytes_done, total_bytes, temp_path, final_path, mime_type,
-              status, error_code, updated_at)
-            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              status, error_code, updated_at, payload_json)
+            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """.trimIndent(),
         ).use { st ->
             st.bindText(1, accountId)
@@ -1468,6 +1475,7 @@ class ChatStore internal constructor(
             st.bindText(17, row.status)
             st.bindText(18, row.errorCode)
             st.bindLong(19, row.updatedAt)
+            st.bindText(20, row.payloadJson)
             st.step()
         }
     }
@@ -1524,6 +1532,7 @@ class ChatStore internal constructor(
             status = st.getText(15),
             errorCode = st.getText(16),
             updatedAt = st.getLong(17),
+            payloadJson = st.getText(18),
         )
 
     private val mediaCacheColumns =

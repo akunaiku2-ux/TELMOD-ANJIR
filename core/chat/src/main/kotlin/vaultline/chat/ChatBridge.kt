@@ -28,6 +28,25 @@ class ChatRpcException(
 interface ChatBridge {
     suspend fun rpc(function: TlFunction<ByteArray>, methodFamily: String): ByteArray
 
+    /**
+     * Stage 4: RPC bertipe (upload.getFile, saveFilePart, registerDevice, …)
+     * dengan migrasi DC opsional. Default menolak jujur — host app
+     * (EngineChatBridge) mengimplementasikan lewat DriveEngine.
+     */
+    suspend fun <R> rpcTyped(
+        function: TlFunction<R>,
+        methodFamily: String,
+        mediaDc: Boolean = false,
+        dcId: Int? = null,
+    ): R = throw ChatRpcException("RPC_TYPED_UNSUPPORTED")
+
+    /**
+     * Stage 4: ambil fragmen terenkripsi dari DC CDN (upload.getCdnFile).
+     * Default menolak jujur; host mengimplementasikan via koneksi CDN khusus.
+     */
+    suspend fun cdnFetch(fileToken: ByteArray, offset: Long, limit: Int, dcId: Int): ChatCdnFetchResult =
+        throw ChatRpcException("CDN_FETCH_UNSUPPORTED")
+
     fun addUpdateListener(listener: (ByteArray) -> Unit)
 
     fun removeUpdateListener(listener: (ByteArray) -> Unit)
@@ -70,4 +89,21 @@ interface ChatBridge {
      * punya lokasi dokumen, jadi tidak pernah dipalsukan sebagai dokumen.
      */
     suspend fun indexPhoto(item: FileItem): String
+}
+
+/** Hasil satu fragmen CDN mentah (masih terenkripsi AES-256-CTR). */
+sealed interface ChatCdnFetchResult {
+    class Data(val bytes: ByteArray) : ChatCdnFetchResult {
+        override fun equals(other: Any?): Boolean =
+            other is Data && bytes.contentEquals(other.bytes)
+
+        override fun hashCode(): Int = bytes.contentHashCode()
+    }
+
+    class ReuploadNeeded(val requestToken: ByteArray) : ChatCdnFetchResult {
+        override fun equals(other: Any?): Boolean =
+            other is ReuploadNeeded && requestToken.contentEquals(other.requestToken)
+
+        override fun hashCode(): Int = requestToken.contentHashCode()
+    }
 }

@@ -37,6 +37,9 @@ import com.example.platform.ViewerKind
 import vaultline.engine.AuthErrorFormatter
 import vaultline.chat.ChatAutoSaveRule
 import vaultline.chat.ChatBridge
+import vaultline.chat.ChatCdnFetchResult
+import vaultline.chat.ChatMediaDownloadService
+import vaultline.chat.ChatMediaEngine
 import vaultline.chat.ChatDialogSnapshot
 import vaultline.chat.ChatMessageRow
 import vaultline.chat.ChatRpcException
@@ -348,6 +351,8 @@ class VaultlineViewModel(
     private var chatEngine: ChatSyncEngine? = null
     private var chatSaveService: ChatSaveService? = null
     private var chatWriteService: ChatWriteService? = null
+    private var chatMediaEngine: ChatMediaEngine? = null
+    private var chatMediaDownloadService: ChatMediaDownloadService? = null
     private var chatWriteCollectJob: Job? = null
     private var chatAccountId: String? = null
     private var chatLifecycleJob: Job? = null
@@ -1839,12 +1844,24 @@ class VaultlineViewModel(
         val store = ChatStore(file, BundledSQLiteDriver())
         val bridge = EngineChatBridge()
         val saveService = ChatSaveService(store, bridge, { engine.authState.value.userId?.toString() })
+        val mediaCacheRoot = chatDbFile?.parentFile?.let { dbDir -> java.io.File(dbDir, "chat-media") }
+        val mediaEngine = mediaCacheRoot?.let { root ->
+            ChatMediaEngine(
+                store = store,
+                bridge = bridge,
+                accountIdProvider = { engine.authState.value.userId?.toString() },
+                isWriteUnlocked = { !engine.settings.value.chatWriteLocked && !engine.settings.value.readOnlyMode },
+                cacheRootProvider = { root },
+            )
+        }
         val writeService = ChatWriteService(
             store = store,
             bridge = bridge,
             accountIdProvider = { engine.authState.value.userId?.toString() },
             isWriteUnlocked = { !engine.settings.value.chatWriteLocked && !engine.settings.value.readOnlyMode },
+            mediaEngine = mediaEngine,
         )
+        val mediaDownloadService = mediaEngine?.let { eng -> ChatMediaDownloadService(store, eng) }
         val syncEngine = ChatSyncEngine(
             store = store,
             bridge = bridge,
@@ -1855,6 +1872,8 @@ class VaultlineViewModel(
         chatStore = store
         chatSaveService = saveService
         chatWriteService = writeService
+        chatMediaEngine = mediaEngine
+        chatMediaDownloadService = mediaDownloadService
         chatEngine = syncEngine
         chatLastRevision = -1L
         chatStateCollectJob = viewModelScope.launch {
@@ -2473,6 +2492,40 @@ class VaultlineViewModel(
                 val flood = Regex("FLOOD_(?:PREMIUM_)?WAIT_(\\d+)").find(e.rpcMessage)
                     ?.groupValues?.getOrNull(1)?.toIntOrNull()
                 throw ChatRpcException(e.rpcMessage, e.code, flood)
+            }
+        }
+
+        override suspend fun <R> rpcTyped(
+            function: vaultline.tl.TlFunction<R>,
+            methodFamily: String,
+            mediaDc: Boolean,
+            dcId: Int?,
+        ): R {
+            return try {
+                engine.chatRpcTyped(function, methodFamily, mediaDc, dcId)
+            } catch (e: MtprotoRpcException) {
+                val wait = Regex("FLOOD_(?:PREMIUM_)?WAIT_(\\d+)").find(e.rpcMessage)
+                    ?.groupValues?.getOrNull(1)?.toIntOrNull()
+                throw ChatRpcException(e.rpcMessage, e.code, wait)
+            }
+        }
+
+        override suspend fun cdnFetch(
+            fileToken: ByteArray,
+            offset: Long,
+            limit: Int,
+            dcId: Int,
+        ): ChatCdnFetchResult {
+            return try {
+                when (val res = engine.chatCdnFetch(fileToken, offset, limit, dcId)) {
+                    is vaultline.tl.CdnFileResult.Data -> ChatCdnFetchResult.Data(res.bytes)
+                    is vaultline.tl.CdnFileResult.ReuploadNeeded ->
+                        ChatCdnFetchResult.ReuploadNeeded(res.requestToken)
+                }
+            } catch (e: MtprotoRpcException) {
+                val wait = Regex("FLOOD_(?:PREMIUM_)?WAIT_(\\d+)").find(e.rpcMessage)
+                    ?.groupValues?.getOrNull(1)?.toIntOrNull()
+                throw ChatRpcException(e.rpcMessage, e.code, wait)
             }
         }
 

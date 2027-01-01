@@ -87,6 +87,7 @@ data class ChatMessageRow(
     val photoFileRefB64: String? = null,
     val pollJson: String = "",
     val markupKind: String = "",
+    val photoAccessHash: Long? = null,
 )
 
 data class ChatAutoSaveRule(
@@ -174,6 +175,7 @@ data class ChatMediaTransferRow(
     val status: String = ChatMediaTransferStatus.QUEUED,
     val errorCode: String = "",
     val updatedAt: Long = 0L,
+    val payloadJson: String = "",
 )
 
 data class ChatMediaCacheRow(
@@ -267,6 +269,7 @@ internal fun ChatMessageFull.toRow(peerKeyOverride: String? = null): ChatMessage
         photoSize = photo?.sizeBytes ?: 0L,
         photoDcId = photo?.dcId ?: 0,
         photoFileRefB64 = photo?.fileReference?.takeIf { it.isNotEmpty() }
+        photoAccessHash = photo?.accessHash?.takeIf { it != 0L },
             ?.let { java.util.Base64.getEncoder().encodeToString(it) },
         topicId = topicId,
         groupedId = groupedId,
