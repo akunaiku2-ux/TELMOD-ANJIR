@@ -116,7 +116,7 @@ class ChatBubbleLogicTest {
         assertTrue(untouched.second.isEmpty())
 
         val wrapped = wrapSelection(
-            androidx.compose.ui.text.input.TextFieldValue("teks", androidx.compose.ui.text.input.TextRange(0, 4)),
+            androidx.compose.ui.text.input.TextFieldValue("teks", androidx.compose.ui.text.TextRange(0, 4)),
             "**", "**", "bold",
         )
         assertEquals("**teks**", wrapped.text)
