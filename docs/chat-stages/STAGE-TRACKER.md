@@ -11,7 +11,7 @@
 | --- | --- | --- |
 | Stage 1 | Scoped `WriteGate` split + 5-tab layout (`Beranda · Chat · Berkas [Folder \| Galeri] · Musik · Alat`) + honest Stage-1 `Chat` shell | `COMPLETE` |
 | Stage 2 | Standalone `core/chat` sync engine (`pts`/`qts`/`seq`/`channel_pts`) + per-account SQLite/FTS5 + live dialog tabs + read-only viewer + Save to Vaultline/Auto-Save | `COMPLETE` |
-| Stage 3 | Interactive text messaging + idempotent outbox + total Telegram-authentic chat UI overhaul (bubbles bersih, composer, bot interactions, multi-account switcher) | `IN_PROGRESS` |
+| Stage 3 | Interactive text messaging + idempotent outbox + total Telegram-authentic chat UI overhaul (bubbles bersih, composer, bot interactions, multi-account switcher) | `COMPLETE` |
 | Stage 4 | (sesuai prompt Stage 4 — belum dibuka) | `NOT_STARTED` |
 | Stage 5 | (sesuai prompt Stage 5 — belum dibuka) | `NOT_STARTED` |
 
@@ -44,7 +44,7 @@
   (prompt menamai `feat/chat-stage3-messaging-bots-full-ui`; branch sesi
   platform terkunci — deviasi dicatat jujur di PR)
 - Base: `630e6a0` (`main`, PR #31 owner; di atas merge audit Stage 2 `47fc942`, v1.0.21 / vc22)
-- Status: `IN_PROGRESS` — misi chat client **BELUM selesai**; Stages 4–5 tetap `NOT_STARTED`.
+- Status: `COMPLETE` — lihat `STAGE-03-EVALUATION.md`. Stages 4–5 tetap `NOT_STARTED`.
 
 ## Stage 2 — bukti & tautan
 
