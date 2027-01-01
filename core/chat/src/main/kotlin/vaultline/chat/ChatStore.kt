@@ -825,7 +825,7 @@ class ChatStore internal constructor(
               grouped_id, reply_to_msg_id, reply_to_top_id, reply_peer_key, quote_text,
               fwd_peer_key, fwd_name, fwd_date, is_outgoing, is_pinned, views, discussion_count,
               reactions_json, keyboard_json, saved_to_vaultline_ref, is_deleted, service_kind, doc_file_ref_b64, photo_file_ref_b64, poll_json, markup_kind)
-            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(account_id, peer_key, msg_id) DO UPDATE SET
               topic_id=excluded.topic_id, from_key=excluded.from_key, from_name=excluded.from_name,
               date=excluded.date, edit_date=excluded.edit_date, text=excluded.text, entities_json=excluded.entities_json,
