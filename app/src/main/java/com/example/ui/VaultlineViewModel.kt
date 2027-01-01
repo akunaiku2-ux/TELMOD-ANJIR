@@ -43,7 +43,6 @@ import vaultline.chat.ChatMediaEngine
 import vaultline.chat.ChatDownloadOutcome
 import vaultline.chat.ChatFetcherOutcome
 import vaultline.chat.ChatMediaFetcher
-import vaultline.chat.ChatMetaKv
 import vaultline.chat.ChatPushService
 import vaultline.chat.ChatMediaPayload
 import vaultline.chat.ChatSavedGifRow
