@@ -1103,6 +1103,8 @@ private fun VaultlineRoot(
                                     onDraftChange = vm::updateNoteDraft,
                                     onTogglePreview = vm::toggleNotePreview,
                                     onSave = vm::saveActiveNote,
+                                    onConfirmDiscard = vm::confirmDiscardNoteAndBack,
+                                    onDismissDiscard = vm::dismissNoteDiscardConfirm,
                                 )
                                 AppDestination.ACCOUNTS -> AccountsManagerScreen(
                                     accounts = accounts,

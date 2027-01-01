@@ -39,6 +39,12 @@
     <string name="action_pause">Jeda</string>
     <string name="action_resume">Lanjutkan</string>
     <string name="action_cancel">Batal</string>
+    <string name="note_discard_title">Buang perubahan?</string>
+    <string name="note_discard_body">Perubahan catatan yang belum disimpan akan hilang.</string>
+    <string name="note_discard_confirm">Buang</string>
+    <string name="note_keep_editing">Lanjut mengedit</string>
+    <string name="text_edit_discard_title">Buang suntingan?</string>
+    <string name="text_edit_discard_body">Suntingan teks yang belum disimpan akan hilang.</string>
     <string name="action_retry">Coba Lagi</string>
     <string name="action_rename">Ubah Nama</string>
     <string name="action_move">Pindahkan</string>

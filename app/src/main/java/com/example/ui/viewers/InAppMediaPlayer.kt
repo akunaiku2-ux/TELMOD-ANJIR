@@ -238,6 +238,7 @@ fun InAppMediaPlayer(
     var hudMode by remember { mutableStateOf<String?>(null) } // "brightness", "volume", "seek"
     var hudValue by remember { mutableFloatStateOf(0f) }
     var scrubTargetMs by remember { mutableLongStateOf(0L) }
+    var isScrubbing by remember { mutableStateOf(false) }
     var scrubDeltaMs by remember { mutableLongStateOf(0L) }
     var boxSize by remember { mutableStateOf(IntSize(1, 1)) }
     var brightnessFraction by remember {
@@ -682,12 +683,12 @@ fun InAppMediaPlayer(
         while (true) {
             if (player != null) {
                 runCatching {
-                    currentPosMs = player.currentPosition.coerceAtLeast(0L)
+                    if (!isScrubbing) currentPosMs = player.currentPosition.coerceAtLeast(0L)
                     bufferedPosMs = player.bufferedPosition.coerceAtLeast(0L)
                     if (player.duration > 0L) durationMs = player.duration
                 }
             } else if (nativeEngine != null) {
-                currentPosMs = nativeEngine.currentPositionMs().coerceAtLeast(0L)
+                if (!isScrubbing) currentPosMs = nativeEngine.currentPositionMs().coerceAtLeast(0L)
                 val d = nativeEngine.getDurationMs()
                 if (d > 0L) durationMs = d
             }
@@ -1425,10 +1426,12 @@ fun InAppMediaPlayer(
                             Slider(
                                 value = currentPosMs.coerceIn(0L, durationMs.coerceAtLeast(1L)).toFloat(),
                                 onValueChange = { pos ->
+                                    isScrubbing = true
                                     currentPosMs = pos.toLong()
                                     interactionTick++
                                 },
                                 onValueChangeFinished = {
+                                    isScrubbing = false
                                     if (nativeEngine != null) nativeEngine.seekTo(currentPosMs)
                                     else runCatching { player?.seekTo(currentPosMs) }
                                     interactionTick++

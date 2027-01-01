@@ -114,6 +114,7 @@ import com.example.ui.components.FilterPillItem
 import com.example.ui.components.VaultIcons
 import com.example.ui.components.VaultPullToRefreshBox
 import com.example.ui.components.VaultlineEmptyState
+import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.components.VaultlineFabMenu
 import com.example.ui.components.VaultlineFilterChipRow
 import com.example.ui.components.VaultlineHorizontalFloatingToolbar
@@ -358,7 +359,14 @@ fun FilesScreen(
                     modifier = Modifier.fillMaxSize(),
                 ) { (keyFolder, keyMode, gridMode) ->
                     folderStateHolder.SaveableStateProvider(key = "${keyFolder}_${keyMode.name}_$gridMode") {
-                        if (state.files.isEmpty()) {
+                        if (state.filesInitialLoading && state.files.isEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                VaultlineLoadingIndicator()
+                            }
+                        } else if (state.files.isEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()

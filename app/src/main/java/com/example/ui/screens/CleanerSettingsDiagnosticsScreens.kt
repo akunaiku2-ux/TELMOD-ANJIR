@@ -1392,6 +1392,8 @@ fun NoteEditorScreen(
     onTogglePreview: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
+    onConfirmDiscard: () -> Unit = {},
+    onDismissDiscard: () -> Unit = {},
 ) {
     Box(
         modifier = modifier
@@ -1459,6 +1461,24 @@ fun NoteEditorScreen(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(stringResource(R.string.action_save))
             }
+        }
+
+        if (state.noteDiscardConfirmPending) {
+            AlertDialog(
+                onDismissRequest = onDismissDiscard,
+                title = { Text(stringResource(R.string.note_discard_title)) },
+                text = { Text(stringResource(R.string.note_discard_body)) },
+                confirmButton = {
+                    TextButton(onClick = onConfirmDiscard) {
+                        Text(stringResource(R.string.note_discard_confirm))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = onDismissDiscard) {
+                        Text(stringResource(R.string.note_keep_editing))
+                    }
+                },
+            )
         }
     }
 }

@@ -121,8 +121,10 @@ data class MainUiState(
     val summary: StorageSummary = StorageSummary(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, null, null),
     val recentFiles: List<FileItem> = emptyList(),
     val continueWatching: List<FileItem> = emptyList(),
+    val homeInitialLoading: Boolean = false,
     val breadcrumbs: List<FolderCrumb> = listOf(FolderCrumb(null, "")),
     val files: List<FileItem> = emptyList(),
+    val filesInitialLoading: Boolean = false,
     val availableFolders: List<FileItem> = emptyList(),
     val filesCursor: String? = null,
     val searchQuery: String = "",
@@ -135,6 +137,8 @@ data class MainUiState(
     val galleryItems: List<FileItem> = emptyList(),
     val galleryHasMore: Boolean = false,
     val galleryLoadingMore: Boolean = false,
+    val galleryInitialLoading: Boolean = false,
+    val galleryFetchedCount: Int = 0,
     val galleryTotalCount: Long = 0L,
     val galleryFilter: FileCategory? = null,
     val transferJobs: List<TransferJob> = emptyList(),
@@ -158,6 +162,9 @@ data class MainUiState(
     val activeNoteParentId: String? = null,
     val activeNoteName: String = "notes.md",
     val activeNoteContent: String = "",
+    val noteOriginalName: String = "",
+    val noteOriginalContent: String = "",
+    val noteDiscardConfirmPending: Boolean = false,
     val isNotePreviewMode: Boolean = false,
     val downloadTasks: List<DownloadTaskItem> = emptyList(),
     val torrents: List<TorrentItem> = emptyList(),
@@ -338,6 +345,13 @@ class VaultlineViewModel(
             dismissOpenChooser()
             return true
         }
+        val noteDirty = _state.value.destination == AppDestination.NOTE_EDITOR &&
+            (_state.value.activeNoteName != _state.value.noteOriginalName ||
+                _state.value.activeNoteContent != _state.value.noteOriginalContent)
+        if (noteDirty) {
+            _state.update { it.copy(noteDiscardConfirmPending = true) }
+            return true
+        }
         if (_state.value.selectedDetail != null) {
             _state.update { it.copy(selectedDetail = null) }
             return true
@@ -387,10 +401,17 @@ class VaultlineViewModel(
     }
 
     fun refreshHome() = runSafe {
-        val summary = engine.storageSummary()
-        val recent = engine.recent()
-        val watching = engine.continueWatching()
-        _state.update { it.copy(summary = summary, recentFiles = recent, continueWatching = watching) }
+        if (_state.value.recentFiles.isEmpty()) {
+            _state.update { it.copy(homeInitialLoading = true) }
+        }
+        try {
+            val summary = engine.storageSummary()
+            val recent = engine.recent()
+            val watching = engine.continueWatching()
+            _state.update { it.copy(summary = summary, recentFiles = recent, continueWatching = watching) }
+        } finally {
+            _state.update { it.copy(homeInitialLoading = false) }
+        }
     }
 
     fun pullRefreshHome() = runPullRefresh(AppDestination.HOME) {
@@ -441,6 +462,8 @@ class VaultlineViewModel(
 
     private suspend fun refreshFilesSuspend() {
         val s = _state.value
+        if (s.files.isEmpty()) _state.update { it.copy(filesInitialLoading = true) }
+        try {
         val parentId = s.breadcrumbs.lastOrNull()?.id
         val (items, cursor) = when {
             s.searchQuery.isNotBlank() -> {
@@ -462,6 +485,9 @@ class VaultlineViewModel(
         }
         val folders = engine.list(null, limit = 200).items.filter { it.isFolder }
         _state.update { it.copy(files = items, filesCursor = cursor, availableFolders = folders) }
+        } finally {
+            _state.update { it.copy(filesInitialLoading = false) }
+        }
     }
 
     fun refreshFiles() = runSafe {
@@ -556,6 +582,9 @@ class VaultlineViewModel(
                 activeNoteParentId = parentId,
                 activeNoteName = "note.md",
                 activeNoteContent = "# New Note\n\n",
+                noteOriginalName = "note.md",
+                noteOriginalContent = "# New Note\n\n",
+                noteDiscardConfirmPending = false,
                 isNotePreviewMode = false,
             )
         }
@@ -570,6 +599,9 @@ class VaultlineViewModel(
                 activeNoteParentId = item.parentId,
                 activeNoteName = item.name,
                 activeNoteContent = content,
+                noteOriginalName = item.name,
+                noteOriginalContent = content,
+                noteDiscardConfirmPending = false,
                 isNotePreviewMode = false,
                 selectedDetail = null,
             )
@@ -588,8 +620,30 @@ class VaultlineViewModel(
     fun saveActiveNote() = runSafeRes(R.string.msg_note_saved) {
         val s = _state.value
         engine.saveNote(s.activeNoteParentId, s.activeNoteName, s.activeNoteContent, s.activeNoteFileId)
+        _state.update {
+            it.copy(
+                noteOriginalName = s.activeNoteName,
+                noteOriginalContent = s.activeNoteContent,
+                noteDiscardConfirmPending = false,
+            )
+        }
         navigateBack()
         refreshFiles()
+    }
+
+    fun dismissNoteDiscardConfirm() {
+        _state.update { it.copy(noteDiscardConfirmPending = false) }
+    }
+
+    fun confirmDiscardNoteAndBack() {
+        _state.update {
+            it.copy(
+                noteDiscardConfirmPending = false,
+                noteOriginalName = it.activeNoteName,
+                noteOriginalContent = it.activeNoteContent,
+            )
+        }
+        navigateBack()
     }
 
     fun renameFile(fileId: String, newName: String) = runSafeRes(R.string.msg_renamed) {
@@ -779,15 +833,23 @@ class VaultlineViewModel(
 
     fun refreshGallery() = runSafe {
         val filter = _state.value.galleryFilter
-        val page = engine.gallery(offset = 0, limit = GALLERY_PAGE_SIZE, categoryFilter = filter)
-        val total = engine.galleryCount(filter)
-        _state.update {
-            it.copy(
-                galleryItems = page.items,
-                galleryHasMore = page.nextCursor != null,
-                galleryLoadingMore = false,
-                galleryTotalCount = total,
-            )
+        if (_state.value.galleryItems.isEmpty()) {
+            _state.update { it.copy(galleryInitialLoading = true) }
+        }
+        try {
+            val page = engine.gallery(offset = 0, limit = GALLERY_PAGE_SIZE, categoryFilter = filter)
+            val total = engine.galleryCount(filter)
+            _state.update {
+                it.copy(
+                    galleryItems = page.items,
+                    galleryHasMore = page.nextCursor != null,
+                    galleryLoadingMore = false,
+                    galleryFetchedCount = page.items.size,
+                    galleryTotalCount = total,
+                )
+            }
+        } finally {
+            _state.update { it.copy(galleryInitialLoading = false) }
         }
     }
 
@@ -804,7 +866,7 @@ class VaultlineViewModel(
         _state.update { it.copy(galleryLoadingMore = true) }
         viewModelScope.launch {
             runCatching {
-                val offset = s.galleryItems.size
+                val offset = s.galleryFetchedCount
                 val page = engine.gallery(offset = offset, limit = GALLERY_PAGE_SIZE, categoryFilter = s.galleryFilter)
                 _state.update { cur ->
                     if (cur.galleryFilter != s.galleryFilter) {
@@ -814,8 +876,9 @@ class VaultlineViewModel(
                         val appended = page.items.filter { it.id !in existing }
                         cur.copy(
                             galleryItems = cur.galleryItems + appended,
-                            galleryHasMore = page.nextCursor != null && appended.isNotEmpty(),
+                            galleryHasMore = page.items.isNotEmpty() && page.nextCursor != null,
                             galleryLoadingMore = false,
+                            galleryFetchedCount = cur.galleryFetchedCount + page.items.size,
                         )
                     }
                 }
