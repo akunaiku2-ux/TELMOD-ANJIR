@@ -57,7 +57,6 @@ const val TL_MESSAGES_GET_POLL_RESULTS: Int = 0xeda3e33bL.toInt()
 const val TL_MESSAGES_GET_BOT_CALLBACK_ANSWER: Int = 0x9342ca07L.toInt()
 const val TL_MESSAGES_BOT_CALLBACK_ANSWER: Int = 0x36585ea4
 const val TL_UPDATE_SHORT_SENT_MESSAGE: Int = 0x9015e101L.toInt()
-const val TL_UPDATE_MESSAGE_ID: Int = 0x4e90bfd6
 const val TL_MESSAGE_MEDIA_POLL: Int = 0x773f4e66
 const val TL_POLL: Int = 0x966e2dbfL.toInt()
 const val TL_POLL_RESULTS: Int = 0xba7bb15eL.toInt()
