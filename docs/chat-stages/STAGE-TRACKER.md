@@ -3,14 +3,14 @@
 > Bookmark roadmap singkat. Tanpa spesifikasi teknis untuk stage berikutnya —
 > detail tiap stage hanya hidup di prompt stage-nya masing-masing.
 > **Misi chat client Telegram secara keseluruhan BELUM selesai.**
-> Stages 2–5 masih `NOT_STARTED` dan hanya dikerjakan lewat prompt stage khusus.
+> Stages 3–5 masih `NOT_STARTED` dan hanya dikerjakan lewat prompt stage khusus.
 
 ## Status per stage
 
 | Stage | Scope (judul prompt) | Status |
 | --- | --- | --- |
 | Stage 1 | Scoped `WriteGate` split + 5-tab layout (`Beranda · Chat · Berkas [Folder \| Galeri] · Musik · Alat`) + honest Stage-1 `Chat` shell | `COMPLETE` |
-| Stage 2 | Standalone `core/chat` sync engine (`pts`/`qts`/`seq`/`channel_pts`) + per-account SQLite/FTS5 + live dialog tabs + read-only viewer + Save to Vaultline/Auto-Save | `IN_PROGRESS` |
+| Stage 2 | Standalone `core/chat` sync engine (`pts`/`qts`/`seq`/`channel_pts`) + per-account SQLite/FTS5 + live dialog tabs + read-only viewer + Save to Vaultline/Auto-Save | `COMPLETE` |
 | Stage 3 | (sesuai prompt Stage 3 — belum dibuka) | `NOT_STARTED` |
 | Stage 4 | (sesuai prompt Stage 4 — belum dibuka) | `NOT_STARTED` |
 | Stage 5 | (sesuai prompt Stage 5 — belum dibuka) | `NOT_STARTED` |
@@ -44,15 +44,26 @@
   (prompt menamai `feat/chat-stage2-sync-reader-and-save`; branch sesi
   platform terkunci — deviasi dicatat jujur di PR)
 - Base: `80a7aa47dd3d85e3542c3d79da0b012db6bdf522` (`main`, Stage 1 COMPLETE, v1.0.18 / vc19)
-- PR: _(diisi saat PR dibuka)_
-- Merge commit SHA: _(diisi setelah merge)_
-- CI run (PR): _(diisi setelah hijau)_
-- Post-merge main CI: _(diisi setelah merge)_
-- Release tag: _(direncanakan `v1.0.19`, diisi setelah rilis)_
-- APK: _(diisi setelah `release-apk.yml` selesai)_
+- PR: #24 — https://github.com/akunaiku2-ux/TELMOD-ANJIR/pull/24 (merged 2027-01-01T19:07:19Z)
+- Merge commit SHA (main): `9897433657d33f1030ce3f99f4f0850ee740a4ef`
+- CI run (PR): `Build, Test & Lint` 53184501093 PASS di HEAD `691a700` + `Audit README & SVG` PASS.
+  (Beberapa run antara gagal compile/test dan diperbaiki berturut-turut di branch:
+  ChatTl literal/`msgId`, `ChatTlTest`, target JVM modul chat, `ChannelResult.isFailure`,
+  JUnit4 chat, prefix kolom FTS `m.m.`, `this@MainActivity`, `LazyColumn` testTag,
+  `senderName` nullable, theme-capture di `remember` — semua kini hijau.)
+- Post-merge main CI: dispatch run 53185498611 di `9897433` **success** (CI workflow hanya
+  berjalan via PR/dispatch, bukan push ke main)
+- Release tag: `v1.0.19` (annotated, menunjuk merge commit `9897433…`)
+- APK: `Vaultline-v1.0.19-release.apk` — 11286897 bytes, v1.0.19 (vc20); sidecar resmi
+  `Vaultline-v1.0.19-release.apk.sha256` (96 bytes) terbit bersama APK (nilai SHA tidak
+  dikutip di sini karena CDN unduhan aset terblokir di sandbox sesi ini; ukuran aset
+  terverifikasi via API release). Release: https://github.com/akunaiku2-ux/TELMOD-ANJIR/releases/tag/v1.0.19 · Run: https://github.com/akunaiku2-ux/TELMOD-ANJIR/actions/runs/53186329762
+- Batasan diketahui: pagination halaman lama topik forum memakai `messages.getHistory`
+  yang skemanya tidak punya parameter `top_msg_id` — topik jarang dapat tidak lengkap;
+  bukan pagination forum penuh (di luar scope Stage 2).
 
 ## Aturan pemulihan konteks
 
 Sesi AI baru: baca `STAGE-TRACKER.md` ini → arsip prompt tahap aktif (`STAGE-01-MASTER-PROMPT.md`/`STAGE-02-MASTER-PROMPT.md`) → ledger evaluasi tahap aktif →
-`STAGE-01-EVALUATION.md`, lalu `git status` + `git log -n 10`. Stage 1 =
+`STAGE-02-EVALUATION.md`, lalu `git status` + `git log -n 10`. Stage 1 =
 `COMPLETE` hanya setelah merge + CI main hijau + APK rilis terverifikasi.

@@ -9,7 +9,7 @@
 
 > Ledger hidup Stage 2. Setiap baris wajib PASS sebelum merge (S2-R21).
 > Baris hanya ditandai PASS setelah bukti nyata ada (file/line/test/CI);
-> R20–R22 tetap PENDING sampai PR/merge/release benar-benar terjadi.
+> R20–R22 ditandai PASS setelah PR #24 merged, tag `v1.0.19`, dan release APK benar-benar terjadi (2027-01-01).
 
 ## Arsip prompt
 
@@ -26,31 +26,31 @@
 
 | Req ID | Requirement | Status | Exact File & Line Evidence | Test / CI Proof | Notes |
 | --- | --- | --- | --- | --- | --- |
-| S2-R01 | Stage-1 prerequisite verified on live base | PENDING | `STAGE-TRACKER.md` Stage 1 `COMPLETE`; audit §1 | — | Diverifikasi dari bukti repo (`80a7aa4`) sebelum edit |
-| S2-R02 | Host isolation (no regression) | PENDING | Diff Stage 2 (final) | CI penuh | `core/db` schema katalog & YTM tidak disentuh |
-| S2-R03 | Scoped WriteGate enforcement (locked OK for local; forward needs DRIVE) | PENDING | `core/chat` save/auto-save + `ScopedWriteGate` Stage 1 | Unit tests save/forward | ChatWriteGate-only ditolak fail-closed |
-| S2-R04 | Clean-room license hygiene | PENDING | Audit §7; refs only in `/tmp/vaultline-chat-s2-refs/` | Grep diff final | LICENSE GPL-3.0/GPL-2.0 terverifikasi; nol verbatim |
-| S2-R05 | ToS §1.4 + secret hygiene + FLOOD_WAIT | PENDING | Engine delete/edit reflection; `FloodWaitController` reuse | Engine tests | Nol Ghost/Anti-Delete; nol log mentah |
-| S2-R06 | Design/EN-ID/CI integrity | PENDING | `docs/DESIGN.md` tokens; strings EN=ID | Lint + parity script | — |
-| S2-R07 | No edits before Phase 1 complete | PENDING | Audit ini ditulis sebelum edit implementasi | Git history | Klon + riset TL selesai sebelum kode |
-| S2-R08 | Minimal additive TL + mtproto update hook | PENDING | `core/tl/ChatTl.kt`; hook di DriveEngine | TL tests | Serializer lama tidak diubah |
-| S2-R09 | Dedicated `core/chat` module + `ChatBridge` | PENDING | `settings.gradle.kts`, `core/chat/` | Compile CI | UI tidak menyentuh paket TL mentah |
-| S2-R10 | Per-account SQLite STRICT/WAL/FTS5 schema | PENDING | `core/chat` schema DDL | Robolectric/JVM DB tests | File DB terpisah; katalog cloud utuh |
-| S2-R11 | Durable pts/qts/seq/channel_pts engine + gap recovery | PENDING | `core/chat` engine | Engine unit tests (match/dup/gap/slice/tooLong/crash) | Satu transaksi per batch |
-| S2-R12 | Dialogs, folders, categories, topics, offline-first | PENDING | Engine dialog sync + klasifikasi | Classification tests | 8 tab Plus + Telegram dialogFilters |
-| S2-R13 | Live Chat tab (counts, saved scroll, favorite, rows) | PENDING | `app/.../ChatScreen.kt` (baru) | Compile/lint CI | Signed-out CTA jujur dipertahankan |
-| S2-R14 | Read-only viewer (UTF-16 entities, prepend anchor, search, media cards) | PENDING | Viewer + entity mapper | Entity safety tests | Composer = footer baca-saja jujur (tanpa tombol kirim palsu) |
-| S2-R15 | Save to Vaultline (indeks lokal + drop_author forward) | PENDING | Save engine + catalog mapping (audit §6) | Save tests (locked OK; chat-only denied) | 0 byte unduh/unggah untuk Mode 1 |
-| S2-R16 | Opt-in Auto-Save rules | PENDING | Rules engine + UI | Auto-save tests | Default OFF; mode default indeks lokal; idempotent |
-| S2-R17 | Skill + AGENTS + README sync | PENDING | `.agents/skills/vaultline-chat/SKILL.md`, `AGENTS.md`, `README.md` | readme-guard | Nol "aku"/titik dua prosa; SVG hanya bila diagram berubah |
-| S2-R18 | Comprehensive deterministic tests | PENDING | `core/chat` tests + app tests | CI run hijau | Engine/FTS/isolation/entity/save/parity |
-| S2-R19 | Verification & archival check | PENDING | Tabel arsip di atas; parity doc | Diff-stat final | 0 FAIL sebelum merge |
-| S2-R20 | Version bump, atomic commits, PR | PENDING | `app/build.gradle.kts` vc20 | PR Stage 2 | PR menyebut "Stage 2 of 5 complete; Stages 3–5 NOT started" |
-| S2-R21 | CI green → safe merge → post-merge main CI | PENDING | PR checks | Run URLs (diisi) | Merge hanya saat checks sukses + mergeable + 0 FAIL |
-| S2-R22 | Release APK, tracker final, cleanup | PENDING | Tag `v1.0.19` (direncanakan) | Release run URL (diisi) | Refs `/tmp` dihapus; status bersih |
+| S2-R01 | Stage-1 prerequisite verified on live base | PASS | `STAGE-TRACKER.md` Stage 1 `COMPLETE`; audit §1 | Base `80a7aa4` terverifikasi pra-edit | Diverifikasi dari bukti repo sebelum edit |
+| S2-R02 | Host isolation (no regression) | PASS | Diff Stage 2 (`f0967a1` + fix lanjutan) | CI penuh 53184501093 hijau | Skema katalog cloud tidak berubah; satu perbaikan baris `getBlob(0)` di jalur chat-index `VaultDatabase` |
+| S2-R03 | Scoped WriteGate enforcement (locked OK for local; forward needs DRIVE) | PASS | `ChatSaveService.kt`; `ScopedWriteGate` Stage 1 | `ChatSaveServiceTest` (7) hijau di CI | ChatWriteGate-only ditolak fail-closed; Mode 1 lokal tetap jalan terkunci |
+| S2-R04 | Clean-room license hygiene | PASS | Audit §7; refs hanya di `/tmp/vaultline-chat-s2-refs/` (sudah dihapus pasca-rilis) | Diff final bersih | Nol kode GPL tersalin; riset konseptual saja |
+| S2-R05 | ToS §1.4 + secret hygiene + FLOOD_WAIT | PASS | `ChatSyncEngine.kt`; `FloodWaitController` reuse | `ChatSyncEngineTest` (6) hijau | Nol Ghost/Anti-Delete; FLOOD_WAIT memakai detik eksak |
+| S2-R06 | Design/EN-ID/CI integrity | PASS | Strings `values`=`values-in` 1344=1344 (parity python terverifikasi) | Lint hijau di CI 53184501093 | Format-arg cocok; nol duplikat |
+| S2-R07 | No edits before Phase 1 complete | PASS | `STAGE-02-AUDIT.md` commit `58f2986` sebelum implementasi | Git history | Klon + riset TL selesai sebelum kode |
+| S2-R08 | Minimal additive TL + mtproto update hook | PASS | `core/tl/.../ChatTl.kt`; hook update di DriveEngine | `ChatTlTest` (8) hijau | Serializer lama tidak diubah; skipper struktural untuk ctor tak dikenal |
+| S2-R09 | Dedicated `core/chat` module + `ChatBridge` | PASS | `settings.gradle.kts` include `:core:chat`; `core/chat/` | Compile+test CI hijau | UI hanya bicara via bridge/VM |
+| S2-R10 | Per-account SQLite STRICT/WAL/FTS5 schema | PASS | `ChatStore.kt` DDL `vaultline-chat.db` terpisah | `ChatStoreTest` (9) hijau (FTS trigram, isolasi akun, wipe) | Wipe logout hanya akun terkait incl. FTS |
+| S2-R11 | Durable pts/qts/seq/channel_pts engine + gap recovery | PASS | `ChatSyncEngine.kt` + `ChatStore.kt` | `ChatSyncEngineTest` (6) hijau | State maju hanya dalam transaksi yang sama; slice mengikuti `updates.state` trailing |
+| S2-R12 | Dialogs, folders, categories, topics, offline-first | PASS | `ChatSyncEngine.kt`; klasifikasi di `ChatTl.kt` | `ChatTlTest` + `ChatSyncEngineTest` hijau | Batasan: halaman lama topik via `messages.getHistory` (skema tanpa `top_msg_id`) dapat tidak lengkap untuk topik jarang |
+| S2-R13 | Live Chat tab (counts, saved scroll, favorite, rows) | PASS | `app/.../ChatScreen.kt` (live) | Compile+lint CI hijau | Signed-out CTA jujur dipertahankan; testTag Stage 1 utuh |
+| S2-R14 | Read-only viewer (UTF-16 entities, prepend anchor, search, media cards) | PASS | `ChatViewerScreen.kt`; `safeEntityRange` | `ChatViewerEntityTest` (3) hijau; compile viewer hijau | Composer = footer baca-saja jujur (tanpa tombol kirim palsu) |
+| S2-R15 | Save to Vaultline (indeks lokal + drop_author forward) | PASS | `ChatSaveService.kt` + `DriveEngine` fan-out | `ChatSaveServiceTest` (7) hijau | Mode 1 nol unduh/unggah; Mode 2 ke channel penyimpanan terpilih, tanpa fallback diam-diam |
+| S2-R16 | Opt-in Auto-Save rules | PASS | `ChatStore` auto-save rules + dialog viewer | `ChatStoreTest` cursor monoton hijau; save tests hijau | Default OFF; cursor per peer/topik monoton; defer saat terkunci |
+| S2-R17 | Skill + AGENTS + README sync | PASS | `.agents/skills/vaultline-chat/SKILL.md`, `AGENTS.md`, `README.md`, `docs/UI-FEATURE-PARITY.md` | README Guard PASS di PR #24 | — |
+| S2-R18 | Comprehensive deterministic tests | PASS | `core/chat` tests (22), `ChatTlTest` (8), `ChatViewerEntityTest` (3) | CI 53184501093 hijau (`:core:chat:test` + tl + app + lint) | Deterministik; tanpa jaringan |
+| S2-R19 | Verification & archival check | PASS | Tabel arsip prompt (576 baris/34584B/sha256 `569ddf41…87b6`) | Diff-stat final PR #24 | 0 FAIL sebelum merge |
+| S2-R20 | Version bump, atomic commits, PR | PASS | `app/build.gradle.kts` vc20/v1.0.19 | PR #24 | PR menyebut "Stage 2 of 5 complete; Stages 3–5 NOT started" |
+| S2-R21 | CI green → safe merge → post-merge main CI | PASS | PR #24 checks hijau; merge `9897433…` | PR CI 53184501093 PASS; main CI dispatch 53185498611 success | Merge hanya saat checks sukses + mergeable + 0 FAIL |
+| S2-R22 | Release APK, tracker final, cleanup | PASS | Tag `v1.0.19` → `9897433…`; tracker Stage 2 `COMPLETE` | Release run 53186329762 success; APK 11286897 B | Refs `/tmp/vaultline-chat-s2-refs/` dihapus |
 
 ## Ringkasan hitungan
 
-- PASS: 0 · FAIL: 0 · BLOCKED: 0 · PENDING: 22.
-- Ledger hanya boleh mencapai 22 PASS setelah merge + tag + release
-  terverifikasi benar-benar terjadi.
+- PASS: 22 · FAIL: 0 · BLOCKED: 0 · PENDING: 0.
+- Stage 2 dinyatakan COMPLETE setelah merge PR #24 (`9897433…`), CI main hijau
+  (53185498611), tag `v1.0.19`, dan release APK (run 53186329762) terverifikasi.
