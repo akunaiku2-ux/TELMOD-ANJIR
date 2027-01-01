@@ -574,7 +574,7 @@
 
     <string name="files_fab_create_cd">Create or upload</string>
     <string name="files_empty_cta">Upload File</string>
-    <string name="gallery_media_count">%1$d photos &amp; videos</string>
+    <string name="gallery_media_count">%1$,d photos &amp; videos</string>
     <string name="gallery_filter_all">All</string>
     <string name="gallery_filter_photo">Photos</string>
     <string name="gallery_filter_video">Videos</string>
@@ -748,7 +748,7 @@
 
     <string name="home_storage_breakdown_title">By file type</string>
     <string name="home_storage_empty_breakdown">No active files indexed yet</string>
-    <string name="home_storage_file_count">%1$d files</string>
+    <string name="home_storage_file_count">%1$,d files</string>
     <string name="home_category_video">Videos</string>
     <string name="home_category_image">Images</string>
     <string name="home_category_audio">Audio</string>
@@ -756,7 +756,7 @@
     <string name="home_category_archive">Archives</string>
     <string name="home_category_other">Other</string>
     <string name="home_primary_channel_label">Primary upload channel</string>
-    <string name="home_encrypted_files_note">%1$d encrypted file(s)</string>
+    <string name="home_encrypted_files_note">%1$,d encrypted file(s)</string>
     <string name="home_unencrypted_files_note">Standard unencrypted binary storage</string>
 
     <string name="msg_channel_selected">Primary upload channel updated</string>
@@ -1281,4 +1281,5 @@
     <string name="music_state_off">OFF</string>
     <string name="music_seek_back_10s">Back 10 seconds</string>
     <string name="music_seek_forward_10s">Forward 10 seconds</string>
+    <string name="music_lyrics_resume_follow">Resume follow</string>
 </resources>

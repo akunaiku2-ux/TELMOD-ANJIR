@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -64,6 +65,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +73,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -139,6 +142,7 @@ fun HomeScreen(
     thumbsDir: File? = null,
     modifier: Modifier = Modifier,
 ) {
+    val appLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
     val isSignedIn = state.authState.isSignedIn
     val recentSlice = state.recentFiles.take(12)
     val orderedCategories = remember {
@@ -191,7 +195,9 @@ fun HomeScreen(
         modifier = modifier.fillMaxSize(),
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            val homeListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
             LazyColumn(
+                state = homeListState,
                 modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp),
                 contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -317,7 +323,7 @@ fun HomeScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     AnimatedMetricText(
-                                        text = Formatters.formatBytes(state.summary.totalBytes),
+                                        text = Formatters.formatBytes(state.summary.totalBytes, appLocale),
                                         style = MaterialTheme.typography.displayMedium,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
@@ -326,7 +332,7 @@ fun HomeScreen(
                                 val channelInteraction = remember { MutableInteractionSource() }
                                 Column(horizontalAlignment = Alignment.End) {
                                     Surface(
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        color = MaterialTheme.colorScheme.primaryContainer,
                                         shape = ExpressiveRadii.control,
                                         shadowElevation = 0.dp,
                                         modifier = Modifier
@@ -349,13 +355,13 @@ fun HomeScreen(
                                             Icon(
                                                 imageVector = Icons.Outlined.Dns,
                                                 contentDescription = stringResource(R.string.home_primary_channel_label),
-                                                tint = MaterialTheme.colorScheme.primary,
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                                 modifier = Modifier.size(16.dp),
                                             )
                                             Text(
                                                 text = state.summary.activeChannelTitle ?: stringResource(R.string.home_none),
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurface,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
@@ -381,19 +387,19 @@ fun HomeScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     HeroStatTile(
-                                        value = state.summary.totalFiles.toString(),
+                                        value = Formatters.formatCount(state.summary.totalFiles, appLocale),
                                         label = stringResource(R.string.home_storage_files),
                                         modifier = Modifier.weight(1f),
                                     )
                                     Box(modifier = Modifier.width(1.dp).height(40.dp).background(MaterialTheme.colorScheme.outlineVariant))
                                     HeroStatTile(
-                                        value = state.summary.totalFolders.toString(),
+                                        value = Formatters.formatCount(state.summary.totalFolders, appLocale),
                                         label = stringResource(R.string.home_storage_folders),
                                         modifier = Modifier.weight(1f),
                                     )
                                     Box(modifier = Modifier.width(1.dp).height(40.dp).background(MaterialTheme.colorScheme.outlineVariant))
                                     HeroStatTile(
-                                        value = state.summary.totalParts.toString(),
+                                        value = Formatters.formatCount(state.summary.totalParts, appLocale),
                                         label = stringResource(R.string.home_storage_parts),
                                         modifier = Modifier.weight(1f),
                                     )
@@ -466,7 +472,7 @@ fun HomeScreen(
                                     text = footerText,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
@@ -743,12 +749,9 @@ private fun StorageCategoryTile(
         FileCategory.ARCHIVE -> Icons.Outlined.FolderZip
         FileCategory.OTHER -> Icons.Outlined.InsertDriveFile
     }
-    val pctLabel = remember(sharePercent) {
-        when {
-            sharePercent <= 0.0 -> "0%"
-            sharePercent < 0.1 -> "<0.1%"
-            else -> String.format(Locale.US, "%.1f%%", sharePercent)
-        }
+    val tileLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val pctLabel = remember(sharePercent, tileLocale) {
+        Formatters.formatPercent(sharePercent, tileLocale)
     }
     val interaction = remember { MutableInteractionSource() }
     Row(
@@ -784,7 +787,7 @@ private fun StorageCategoryTile(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "${Formatters.formatBytes(stat.totalBytes)} · ${stringResource(R.string.home_storage_file_count, stat.fileCount)}",
+                text = "${Formatters.formatBytes(stat.totalBytes, tileLocale)} · ${stringResource(R.string.home_storage_file_count, stat.fileCount)}",
                 style = MonoNumericStyle.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

@@ -286,7 +286,7 @@ fun ToolsHubScreen(
                                 .size(46.dp)
                                 .clip(ExpressiveRadii.card)
                                 .background(
-                                    if (isAuthed) StatusOkColor.copy(alpha = 0.14f)
+                                    if (isAuthed) MaterialTheme.colorScheme.primaryContainer
                                     else MaterialTheme.colorScheme.surfaceContainerHigh,
                                 ),
                             contentAlignment = Alignment.Center,
@@ -296,7 +296,7 @@ fun ToolsHubScreen(
                                     text = titleText.firstOrNull()?.uppercase() ?: "V",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = statusOkForeground(),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
                             } else {
                                 Icon(
@@ -344,10 +344,11 @@ fun ToolsHubScreen(
                             modifier = Modifier.padding(bottom = 4.dp),
                         )
                         entries.forEachIndexed { idx, entry ->
-                            val (tonalContainer, tonalContent) = when ((secIndex + idx) % 3) {
+                            // Hanya dua pasangan container yang dijamin kontras oleh skema;
+                            // tertiaryContainer sengaja tak dipakai di sini biar ikon tak pernah gelap-di-gelap.
+                            val (tonalContainer, tonalContent) = when ((secIndex + idx) % 2) {
                                 0 -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-                                1 -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-                                else -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+                                else -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
                             }
                             ExpressiveGroupCard(
                                 shape = expressiveGroupShape(idx, entries.size),

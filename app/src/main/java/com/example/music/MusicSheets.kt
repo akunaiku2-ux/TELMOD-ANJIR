@@ -251,12 +251,23 @@ internal fun HeroFeaturedCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(
-                        text = musicKindLabel(item.kind),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.accent,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    // Pill gelap translusen: label jenis selalu terbaca di gradien artwork apa pun
+                    // (pengganti teks aksen yang bisa merah-di-atas-merah).
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.32f))
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = musicKindLabel(item.kind),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Text(
                         text = item.title,
                         style = MaterialTheme.typography.titleLarge,
@@ -355,6 +366,7 @@ internal fun MusicCarouselCard(
                 color = subColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Start,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -411,6 +423,8 @@ internal fun MusicBrowseRow(
                     color = subColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
