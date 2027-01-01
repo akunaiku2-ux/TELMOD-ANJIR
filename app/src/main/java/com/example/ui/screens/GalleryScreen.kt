@@ -31,7 +31,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberSaveableLazyGridState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberSaveableLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -59,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -104,7 +105,13 @@ fun GalleryScreen(
     var gridColumns by rememberSaveable { mutableIntStateOf(3) }
     var isListMode by rememberSaveable { mutableStateOf(false) }
 
-    val gridState = rememberSaveableLazyGridState()
+    val gridStateSaver = remember {
+        Saver<LazyGridState, Int>(
+            save = { it.firstVisibleItemIndex },
+            restore = { LazyGridState(firstVisibleItemIndex = it) },
+        )
+    }
+    val gridState = rememberSaveable(saver = gridStateSaver) { LazyGridState() }
     val listState = rememberSaveableLazyListState()
 
     val grouped = remember(state.galleryItems) {

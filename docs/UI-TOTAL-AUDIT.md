@@ -46,7 +46,10 @@ Perbaikan:
 `GalleryScreen` memakai `rememberLazyGridState()` / `rememberLazyListState()`
 (non-saveable), jadi rotasi layar atau recreasi proses me-reset posisi scroll
 (mode grid/list dan jumlah kolom sebenarnya sudah `rememberSaveable`).
-Diubah ke `rememberSaveableLazyGridState()` / `rememberSaveableLazyListState()`.
+Mode list diubah ke `rememberSaveableLazyListState()`; mode grid memakai
+`rememberSaveable(saver = …)` berbasis `firstVisibleItemIndex` karena
+`rememberSaveableLazyGridState` tidak tersedia pada versi Compose yang dipakai
+(dibuktikan kegagalan kompilasi CI run 53108541367).
 
 ### U-03 — Empty-state berkedip saat loading awal (Rendah) — FIXED
 `MainUiState` tidak punya flag loading awal untuk Files/Home/Gallery
