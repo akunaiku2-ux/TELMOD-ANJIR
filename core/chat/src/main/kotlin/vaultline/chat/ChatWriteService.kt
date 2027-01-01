@@ -24,6 +24,10 @@ import vaultline.tl.ChatTlDecoder
 import vaultline.tl.ChatTlFunctions
 import vaultline.tl.InputPeer
 import vaultline.tl.TgPeerKind
+import vaultline.tl.ChatPeerRef
+import ChatReactionCount
+import vaultline.tl.ChatUpdate
+import InputUser
 import vaultline.tl.TlReader
 
 /** Hasil operasi tulis chat (jujur: gagal = alasan, tidak pernah diam-diam). */
@@ -195,7 +199,7 @@ class ChatWriteService(
             val serverId = reconciled?.serverMsgId ?: 0
             if (serverId > 0) {
                 store.deleteOutbox(accountId, entry.localId)
-            } else if (envelope?.updates?.any { it is vaultline.tl.ChatUpdate.NewMessage } == true) {
+            } else if (envelope?.updates?.any { it is ChatUpdate.NewMessage } == true) {
                 // Pesan server sudah masuk via updateNewMessage; baris outbox
                 // ditandai SENT lalu dibersihkan oleh pembersih berkala.
                 store.updateOutboxState(
@@ -437,7 +441,7 @@ class ChatWriteService(
                         )
                         if (updated[idx].count <= 0) updated.removeAt(idx)
                     } else {
-                        updated.add(vaultline.tl.ChatReactionCount(emo, 1, true))
+                        updated.add(ChatReactionCount(emo, 1, true))
                     }
                 }
                 store.applyReactions(accountId, peerKey, msgId, updated)
@@ -535,7 +539,7 @@ class ChatWriteService(
         if (accessHash == null && ref.id.toString() != accountId) {
             return ChatWriteResult.Failed("Bot tidak ditemukan di cache lokal")
         }
-        val inputUser = vaultline.tl.InputUser(ref.id, accessHash ?: 0L)
+        val inputUser = InputUser(ref.id, accessHash ?: 0L)
         return try {
             val raw = bridge.rpc(ApiFunctions.usersGetFullUser(inputUser), "users.getFullUser")
             val commands = ChatTlDecoder.decodeBotCommands(TlReader(raw))

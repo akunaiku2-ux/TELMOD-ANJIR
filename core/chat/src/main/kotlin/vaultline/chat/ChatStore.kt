@@ -12,6 +12,7 @@ import androidx.sqlite.execSQL
 import vaultline.tl.ChatDialogFilterFull
 import vaultline.tl.ChatGroupFull
 import vaultline.tl.ChatMessageFull
+import vaultline.tl.ChatReactionCount
 import vaultline.tl.ChatUpdate
 import vaultline.tl.ChatUserFull
 import vaultline.tl.TgPeerKind
