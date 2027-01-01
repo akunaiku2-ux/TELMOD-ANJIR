@@ -1052,7 +1052,7 @@ fun SharesScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = VaultRadii.lg,
+                    shape = VaultRadii.sheet,
                 ) {
                     Text(
                         stringResource(R.string.shares_v1_notice),

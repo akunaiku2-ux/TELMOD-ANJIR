@@ -234,7 +234,7 @@ fun FilesScreen(
                             DropdownMenu(
                                 expanded = showSortMenu,
                                 onDismissRequest = { showSortMenu = false },
-                                shape = VaultRadii.lg,
+                                shape = VaultRadii.sheet,
                             ) {
                                 listOf(
                                     SortField.NAME to R.string.files_sort_name,

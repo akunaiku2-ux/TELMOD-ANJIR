@@ -1423,7 +1423,7 @@ fun NoteEditorScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = VaultRadii.lg,
+                    shape = VaultRadii.sheet,
                 ) {
                     Text(
                         state.activeNoteContent,
@@ -1436,7 +1436,7 @@ fun NoteEditorScreen(
                     value = state.activeNoteContent,
                     onValueChange = { onDraftChange(state.activeNoteName, it) },
                     label = { Text(stringResource(R.string.note_content_label)) },
-                    shape = VaultRadii.lg,
+                    shape = VaultRadii.sheet,
                     modifier = Modifier.fillMaxWidth().weight(1f).testTag("note_content_input"),
                 )
             }
