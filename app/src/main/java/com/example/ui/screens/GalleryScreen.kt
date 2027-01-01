@@ -288,7 +288,7 @@ fun GalleryScreen(
                                 modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
                             )
                         }
-                        itemsIndexed(items, key = { _, it -> it.id }) { idx, item ->
+                        itemsIndexed(items, key = { _, it -> it.id }, contentType = { _, _ -> "media" }) { idx, item ->
                             MediaListRow(
                                 item = item,
                                 thumbsDir = thumbsDir,
@@ -325,7 +325,7 @@ fun GalleryScreen(
                                 modifier = Modifier.padding(top = 12.dp, start = 4.dp, end = 4.dp, bottom = 4.dp),
                             )
                         }
-                        items(items, key = { it.id }) { item ->
+                        items(items, key = { it.id }, contentType = { "media" }) { item ->
                             MediaTile(
                                 item = item,
                                 thumbsDir = thumbsDir,

@@ -391,7 +391,7 @@ fun FilesScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.fillMaxSize(),
                             ) {
-                                items(state.files, key = { it.id }) { item ->
+                                items(state.files, key = { it.id }, contentType = { "file" }) { item ->
                                     val selected = item.id in state.selectedIds
                                     Surface(
                                         modifier = Modifier

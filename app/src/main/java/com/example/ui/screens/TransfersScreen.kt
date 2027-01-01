@@ -81,6 +81,7 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.VaultIcons
 import com.example.ui.components.VaultPullToRefreshBox
 import com.example.ui.components.VaultlineEmptyState
+import com.example.ui.components.VaultFilterChip
 import com.example.ui.components.VaultMetricTile
 import com.example.ui.components.VaultProgressBar
 import com.example.ui.components.VaultProtocol
@@ -199,6 +200,11 @@ fun HomeTransfersHub(
             state.downloadTasks.count { it.state == DownloadTaskState.COMPLETED } +
             state.torrents.count { it.state == DownloadTaskState.COMPLETED }
     }
+    val errorCount = remember(state.transferJobs, state.downloadTasks, state.torrents) {
+        state.transferJobs.count { it.state == JobState.FAILED } +
+            state.downloadTasks.count { it.state == DownloadTaskState.FAILED } +
+            state.torrents.count { it.state == DownloadTaskState.FAILED }
+    }
 
     // Kecepatan agregat dari field nyata engine. TorrentItem belum mengekspos speed,
     // jadi lane BT hanya terwakili hitungan di atas — tidak mengarang angka.
@@ -214,22 +220,56 @@ fun HomeTransfersHub(
         speedSamples = (speedSamples + (downSpeed + upSpeed)).takeLast(40)
     }
 
+    // Label tab membawa hitungan (idiom BoltTorrent "All 8"): murni turunan state existing.
+    val uploadCount = state.transferJobs.count { it.kind == TransferKind.UPLOAD }
+    val downloadCount = state.transferJobs.count { it.kind == TransferKind.DOWNLOAD }
+    val totalCount = state.transferJobs.size + state.downloadTasks.size + state.torrents.size
     val tabSpecs = listOf(
-        0 to stringResource(R.string.transfers_tab_all),
-        1 to stringResource(R.string.transfers_tab_uploads),
-        2 to stringResource(R.string.transfers_tab_downloads),
-        3 to stringResource(R.string.transfers_tab_http),
-        4 to stringResource(R.string.transfers_tab_torrents),
+        Triple(0, stringResource(R.string.transfers_tab_all), totalCount),
+        Triple(1, stringResource(R.string.transfers_tab_uploads), uploadCount),
+        Triple(2, stringResource(R.string.transfers_tab_downloads), downloadCount),
+        Triple(3, stringResource(R.string.transfers_tab_http), state.downloadTasks.size),
+        Triple(4, stringResource(R.string.transfers_tab_torrents), state.torrents.size),
+        Triple(5, stringResource(R.string.transfers_tab_active), activeCount),
+        Triple(6, stringResource(R.string.transfers_tab_queued), queuedCount),
+        Triple(7, stringResource(R.string.transfers_tab_errors), errorCount),
     )
 
+    // Tab 5/6/7 adalah filter murni-UI atas state existing (tanpa callback/VM baru).
     val filteredJobs = when (selectedTab) {
         0 -> state.transferJobs
         1 -> state.transferJobs.filter { it.kind == TransferKind.UPLOAD }
         2 -> state.transferJobs.filter { it.kind == TransferKind.DOWNLOAD }
+        5 -> state.transferJobs.filter { it.state == JobState.RUNNING || it.state == JobState.VERIFYING }
+        6 -> state.transferJobs.filter { it.state == JobState.QUEUED || it.state == JobState.PAUSED }
+        7 -> state.transferJobs.filter { it.state == JobState.FAILED }
         else -> emptyList()
     }
-    val filteredHttp = if (selectedTab == 0 || selectedTab == 3) state.downloadTasks else emptyList()
-    val filteredTorrents = if (selectedTab == 0 || selectedTab == 4) state.torrents else emptyList()
+    val filteredHttp = when (selectedTab) {
+        0, 3 -> state.downloadTasks
+        5 -> state.downloadTasks.filter {
+            it.state == DownloadTaskState.PROBING || it.state == DownloadTaskState.DOWNLOADING ||
+                it.state == DownloadTaskState.UPLOADING || it.state == DownloadTaskState.VERIFYING ||
+                it.state == DownloadTaskState.ENCRYPTING
+        }
+        6 -> state.downloadTasks.filter {
+            it.state == DownloadTaskState.QUEUED || it.state == DownloadTaskState.PAUSED
+        }
+        7 -> state.downloadTasks.filter { it.state == DownloadTaskState.FAILED }
+        else -> emptyList()
+    }
+    val filteredTorrents = when (selectedTab) {
+        0, 4 -> state.torrents
+        5 -> state.torrents.filter {
+            it.state == DownloadTaskState.PROBING || it.state == DownloadTaskState.DOWNLOADING ||
+                it.state == DownloadTaskState.UPLOADING || it.state == DownloadTaskState.VERIFYING
+        }
+        6 -> state.torrents.filter {
+            it.state == DownloadTaskState.QUEUED || it.state == DownloadTaskState.PAUSED
+        }
+        7 -> state.torrents.filter { it.state == DownloadTaskState.FAILED }
+        else -> emptyList()
+    }
     val isEmpty = filteredJobs.isEmpty() && filteredHttp.isEmpty() && filteredTorrents.isEmpty()
 
     val selectedTorrentForSheet = activeFilesTorrentId?.let { id ->
@@ -355,18 +395,11 @@ fun HomeTransfersHub(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(tabSpecs, key = { it.first }) { (idx, label) ->
-                    FilterChip(
+                items(tabSpecs, key = { it.first }) { (idx, label, count) ->
+                    VaultFilterChip(
                         selected = selectedTab == idx,
                         onClick = { selectedTab = idx },
-                        label = {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                            )
-                        },
-                        shape = CircleShape,
+                        label = "$label $count",
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("transfers_tab_$idx"),

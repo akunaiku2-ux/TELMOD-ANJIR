@@ -117,6 +117,7 @@ import com.example.ui.components.StorageSegment
 import com.example.ui.components.ToolbarActionChip
 import com.example.ui.components.VaultlineConnectedButtonGroup
 import com.example.ui.components.VaultlineEmptyState
+import com.example.ui.components.VaultWriteGateBanner
 import com.example.ui.components.VaultlineExpandableSection
 import com.example.ui.components.VaultlineHorizontalFloatingToolbar
 import com.example.ui.components.VaultlineSegmentedItem
@@ -1054,6 +1055,16 @@ fun SettingsScreen(
                         SettingToggle(stringResource(R.string.settings_allow_user_worker), s.allowUserAsWorker) { v -> onUpdate { it.copy(allowUserAsWorker = v) } }
                     }
                 }
+            }
+
+            item {
+                // Banner kontekstual di zona keamanan: engine saat ini selalu membuka
+                // gerbang tulis dan belum mengekspos state-nya ke UI, jadi readOnly=false
+                // adalah keadaan nyata hari ini — bukan banner shell persisten yang mengarang.
+                VaultWriteGateBanner(
+                    readOnly = false,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
             item { SectionHeader(stringResource(R.string.settings_transfers_section)) }

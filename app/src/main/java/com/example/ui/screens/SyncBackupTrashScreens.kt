@@ -41,7 +41,6 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,11 +69,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.ui.Formatters
 import com.example.ui.MainUiState
 import com.example.ui.components.ExpressiveIconBadge
+import com.example.ui.components.VaultConfirmDialog
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.VaultlineEmptyState
 import com.example.ui.components.VaultlineExpandableSection
@@ -803,48 +802,26 @@ fun TrashAndPinsScreen(
 
     pendingPurgeItem?.let { item ->
         val isImportedChannel = item.sourceOrigin == "imported_channel"
-        AlertDialog(
-            onDismissRequest = { pendingPurgeItem = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+        VaultConfirmDialog(
+            title = if (isImportedChannel) stringResource(R.string.scanner_imported_warning_title)
+            else stringResource(R.string.dialog_purge_title),
+            body = stringResource(R.string.dialog_purge_single_body, item.name),
+            confirmLabel = stringResource(R.string.action_purge),
+            cancelLabel = stringResource(R.string.action_cancel),
+            destructive = true,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = {
-                Text(
-                    if (isImportedChannel) stringResource(R.string.scanner_imported_warning_title)
-                    else stringResource(R.string.dialog_purge_title),
-                )
+            onConfirm = {
+                onPurge(item.id)
+                pendingPurgeItem = null
             },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.dialog_purge_single_body, item.name))
-                    if (isImportedChannel) {
-                        Text(
-                            text = stringResource(R.string.scanner_imported_warning_body),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onPurge(item.id)
-                        pendingPurgeItem = null
-                    },
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                ) {
-                    Text(stringResource(R.string.action_purge))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingPurgeItem = null }) {
-                    Text(stringResource(R.string.action_cancel))
+            onDismiss = { pendingPurgeItem = null },
+            bodyContent = {
+                if (isImportedChannel) {
+                    Text(
+                        text = stringResource(R.string.scanner_imported_warning_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             },
         )
