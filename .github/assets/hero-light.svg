@@ -25,15 +25,19 @@
   .arr { transform-box: fill-box; transform-origin: center; animation: burst 3.2s ease-out infinite; }
   .arr2 { transform-box: fill-box; transform-origin: center; animation: burst 3.2s ease-out -1.6s infinite; }
   .home { transform-box: fill-box; transform-origin: center; animation: breath 3.6s cubic-bezier(0.37,0,0.63,1) infinite; }
-  .f1 { animation: floaty 4.4s cubic-bezier(0.37,0,0.63,1) infinite; } .f2 { animation: floaty 5.6s ease-in-out -1.4s infinite; } .f3 { animation: floaty 6.4s ease-in-out -3s infinite; }
+  .f1 { animation: floaty 4.4s cubic-bezier(0.37,0,0.63,1) infinite; } .f2 { animation: floaty 5.6s ease-in-out -1.4s infinite; } .f3 { animation: floaty 6.4s ease-in-out -3s infinite; } .f4 { animation: floaty 5s ease-in-out -2.2s infinite; }
   .wave { stroke-dasharray: 8 6; animation: drift 9s linear infinite; }
   .ink { stroke-dasharray: 100; animation: inkDraw 5s cubic-bezier(0.37,0,0.63,1) infinite; }
   .glow { transform-box: fill-box; transform-origin: center; animation: glowPulse 5s cubic-bezier(0.37,0,0.63,1) infinite; }
-  @media (prefers-reduced-motion: reduce) { .ripple,.ripple2,.ripple3,.orbA,.orbB,.orbC,.pkt,.pkt2,.pkt3,.arr,.arr2,.home,.f1,.f2,.f3,.wave,.ink,.glow { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .ripple,.ripple2,.ripple3,.orbA,.orbB,.orbC,.pkt,.pkt2,.pkt3,.arr,.arr2,.home,.f1,.f2,.f3,.f4,.wave,.ink,.glow { animation: none; } }
 </style>
 <rect x="0" y="0" width="960" height="720" rx="20" fill="url(#bg)"/>
 <rect x="14" y="14" width="932" height="692" rx="16" fill="none" stroke="#ADB6C9" stroke-width="1.25"/>
 <text x="480" y="96" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="20" letter-spacing="4" fill="#8A6FC9">TELEGRAM DRIVE &#183; MTProto</text>
+<rect x="48" y="128" width="72" height="40" rx="10" fill="none" stroke="#7FCBC4" stroke-width="1.25"/>
+<circle cx="120" cy="148" r="4" fill="#7FCBC4"/>
+<rect x="840" y="122" width="72" height="40" rx="10" fill="none" stroke="#9BB6F2" stroke-width="1.25"/>
+<circle cx="840" cy="142" r="4" fill="#9BB6F2"/>
 <rect x="330" y="200" width="300" height="200" rx="14" fill="none" stroke="#7FCBC4" stroke-width="1.5"/>
 <rect x="372" y="226" width="216" height="148" rx="12" fill="none" stroke="#9BB6F2" stroke-width="1.5"/>
 <rect x="414" y="248" width="132" height="104" rx="10" fill="none" stroke="#F3B077" stroke-width="1.5"/>
@@ -52,7 +56,7 @@
 <circle class="pkt2" cx="150" cy="300" r="6.5" fill="#F2A0BE"/>
 <circle class="pkt3" cx="150" cy="300" r="6.5" fill="#B496E6"/>
 <path d="M150 300 H330" stroke="#ADB6C9" stroke-width="1" stroke-dasharray="2 5"/>
-<circle class="f1" cx="110" cy="170" r="4.5" fill="#7FCBC4"/><circle class="f2" cx="850" cy="190" r="4.5" fill="#9BB6F2"/><circle class="f3" cx="830" cy="440" r="4.5" fill="#F3B077"/>
+<circle class="f1" cx="110" cy="170" r="4.5" fill="#7FCBC4"/><circle class="f2" cx="850" cy="190" r="4.5" fill="#9BB6F2"/><circle class="f3" cx="830" cy="440" r="4.5" fill="#F3B077"/><circle class="f4" cx="130" cy="450" r="4.5" fill="#F2A0BE"/>
 <ellipse class="glow" cx="480" cy="548" rx="300" ry="70" fill="url(#glow)"/>
 <text x="480" y="528" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="80" font-weight="700" letter-spacing="8" fill="#12151A">VAULTLINE</text>
 <text x="480" y="592" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="30" font-weight="500" fill="#5A616E">sobek-sobek disimpan, utuh dikembalikan</text>

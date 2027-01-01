@@ -24,59 +24,59 @@
 <rect x="14" y="14" width="932" height="692" rx="16" fill="none" stroke="#46506B" stroke-width="1.25"/>
 <text x="480" y="58" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="22" letter-spacing="4" fill="#C7A8F5">FITUR</text>
 <text x="480" y="90" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="20" fill="#98A0AF">enam kemampuan, satu janji kecil yang diulang dengan sabar</text>
-<rect x="20" y="140" width="290" height="230" rx="18" fill="#1C202A" stroke="#93B4F5" stroke-width="1.5"/>
-<rect class="cg1" x="20" y="140" width="290" height="230" rx="18" fill="none" stroke="#93B4F5" stroke-width="1.5" opacity="0.4"/>
-<circle cx="66" cy="204" r="26" fill="#93B4F5" fill-opacity="0.16" stroke="#93B4F5" stroke-width="1.5"/>
-<circle cx="52" cy="206" r="9" fill="#ECEFF4"/><circle cx="66" cy="200" r="13" fill="#ECEFF4"/><circle cx="80" cy="206" r="9" fill="#ECEFF4"/><rect x="52" y="206" width="28" height="7" rx="3.5" fill="#ECEFF4"/>
-<path d="M66 180 V168 M58 172 L66 162 L74 172" fill="none" stroke="#ECEFF4" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="44" y="264" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#ECEFF4">Pulang ke awan</text>
-<text x="44" y="298" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">berbicara lewat MTProto</text>
-<text x="44" y="324" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">TL Layer 237</text>
-<rect x="335" y="140" width="290" height="230" rx="18" fill="#1C202A" stroke="#E6A2AE" stroke-width="1.5"/>
-<rect class="cg2" x="335" y="140" width="290" height="230" rx="18" fill="none" stroke="#E6A2AE" stroke-width="1.5" opacity="0.4"/>
-<circle cx="381" cy="204" r="26" fill="#E6A2AE" fill-opacity="0.16" stroke="#E6A2AE" stroke-width="1.5"/>
-<path d="M372 198 a9 9 0 0 1 18 0" fill="none" stroke="#ECEFF4" stroke-width="4" stroke-linecap="round"/>
-<rect x="366" y="204" width="30" height="20" rx="5" fill="#ECEFF4"/>
-<circle cx="381" cy="214" r="3.5" fill="#1C202A"/>
-<text x="359" y="264" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#ECEFF4">Gerbang tulis</text>
-<text x="359" y="298" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">writeGateStateProvider</text>
-<text x="359" y="324" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">gagal-tutup sejak awal</text>
-<rect x="650" y="140" width="290" height="230" rx="18" fill="#1C202A" stroke="#7BCAC3" stroke-width="1.5"/>
-<rect class="cg3" x="650" y="140" width="290" height="230" rx="18" fill="none" stroke="#7BCAC3" stroke-width="1.5" opacity="0.4"/>
-<circle cx="696" cy="204" r="26" fill="#7BCAC3" fill-opacity="0.16" stroke="#7BCAC3" stroke-width="1.5"/>
-<rect x="674" y="190" width="44" height="26" rx="10" fill="#ECEFF4"/>
-<path d="M686 216 L680 228 L694 216 Z" fill="#ECEFF4"/>
-<circle cx="706" cy="198" r="2.5" fill="#7BCAC3"/><circle cx="714" cy="203" r="2.5" fill="#7BCAC3"/>
-<text x="674" y="264" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#ECEFF4">Chat yang menanti</text>
-<text x="674" y="298" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">tab Chat, status gerbang</text>
-<text x="674" y="324" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">dan hitungan channel</text>
-<rect x="20" y="400" width="290" height="230" rx="18" fill="#1C202A" stroke="#C7A8F5" stroke-width="1.5"/>
-<rect class="cg4" x="20" y="400" width="290" height="230" rx="18" fill="none" stroke="#C7A8F5" stroke-width="1.5" opacity="0.4"/>
-<circle cx="66" cy="464" r="26" fill="#C7A8F5" fill-opacity="0.16" stroke="#C7A8F5" stroke-width="1.5"/>
-<circle cx="57" cy="452" r="6" fill="#ECEFF4"/><circle cx="75" cy="452" r="6" fill="#ECEFF4"/>
-<path d="M42 478 a12 12 0 0 1 24 0 M60 478 a12 12 0 0 1 24 0" fill="none" stroke="#ECEFF4" stroke-width="4" stroke-linecap="round"/>
-<text x="44" y="528" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#ECEFF4">Brankas bersama</text>
-<text x="44" y="562" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">multi-akun dan bot-pool</text>
-<text x="44" y="588" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">dari satu tempat</text>
-<rect x="335" y="400" width="290" height="230" rx="18" fill="#1C202A" stroke="#E2BA80" stroke-width="1.5"/>
-<rect class="cg5" x="335" y="400" width="290" height="230" rx="18" fill="none" stroke="#E2BA80" stroke-width="1.5" opacity="0.4"/>
-<circle cx="381" cy="464" r="26" fill="#E2BA80" fill-opacity="0.16" stroke="#E2BA80" stroke-width="1.5"/>
-<rect x="363" y="444" width="36" height="40" rx="5" fill="#ECEFF4"/>
-<path d="M369 482 L397 454 M397 482 L369 454" stroke="#1C202A" stroke-width="3" stroke-linecap="round"/>
-<text x="359" y="528" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#ECEFF4">Potongan 512 MiB</text>
-<text x="359" y="562" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">hash dan ukuran dicek</text>
-<text x="359" y="588" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">sebelum dirakit pulang</text>
-<rect x="650" y="400" width="290" height="230" rx="18" fill="#1C202A" stroke="#83CCA6" stroke-width="1.5"/>
-<rect class="cg6" x="650" y="400" width="290" height="230" rx="18" fill="none" stroke="#83CCA6" stroke-width="1.5" opacity="0.4"/>
-<circle cx="696" cy="464" r="26" fill="#83CCA6" fill-opacity="0.16" stroke="#83CCA6" stroke-width="1.5"/>
-<path d="M696 446 L676 464 V480 H716 V464 Z" fill="#ECEFF4"/>
-<rect x="692" y="470" width="8" height="10" fill="#1C202A"/>
-<path d="M718 458 L730 458 M724 452 L730 458 L724 464" fill="none" stroke="#ECEFF4" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="674" y="528" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#ECEFF4">Impor rumah lama</text>
-<text x="674" y="562" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">teldrive v2, PostgreSQL</text>
-<text x="674" y="588" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">read-only tanpa ubah</text>
-<path class="flow" d="M14 670 H946" stroke="#46506B" stroke-width="1" stroke-dasharray="8 5"/>
-<circle class="bead" cx="14" cy="670" r="5.5" fill="#FF86BF"/>
+<rect x="20" y="118" width="290" height="250" rx="18" fill="#1C202A" stroke="#93B4F5" stroke-width="1.5"/>
+<rect class="cg1" x="20" y="118" width="290" height="250" rx="18" fill="none" stroke="#93B4F5" stroke-width="1.5" opacity="0.4"/>
+<circle cx="71" cy="180" r="30" fill="#93B4F5" fill-opacity="0.16" stroke="#93B4F5" stroke-width="1.5"/>
+<circle cx="57" cy="182" r="8" fill="#ECEFF4"/><circle cx="71" cy="177" r="12" fill="#ECEFF4"/><circle cx="85" cy="182" r="8" fill="#ECEFF4"/><rect x="57" y="182" width="28" height="6" rx="3" fill="#ECEFF4"/>
+<path d="M71 163 V153 M64 157 L71 147 L78 157" fill="none" stroke="#ECEFF4" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44" y="238" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#ECEFF4">Pulang ke awan</text>
+<text x="44" y="272" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">berbicara lewat MTProto</text>
+<text x="44" y="298" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">TL Layer 237</text>
+<rect x="335" y="118" width="290" height="250" rx="18" fill="#1C202A" stroke="#E6A2AE" stroke-width="1.5"/>
+<rect class="cg2" x="335" y="118" width="290" height="250" rx="18" fill="none" stroke="#E6A2AE" stroke-width="1.5" opacity="0.4"/>
+<circle cx="386" cy="180" r="30" fill="#E6A2AE" fill-opacity="0.16" stroke="#E6A2AE" stroke-width="1.5"/>
+<path d="M377 174 a9 9 0 0 1 18 0" fill="none" stroke="#ECEFF4" stroke-width="4" stroke-linecap="round"/>
+<rect x="371" y="180" width="30" height="20" rx="5" fill="#ECEFF4"/>
+<circle cx="386" cy="190" r="3.5" fill="#1C202A"/>
+<text x="359" y="238" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#ECEFF4">Gerbang tulis</text>
+<text x="359" y="272" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">writeGateStateProvider</text>
+<text x="359" y="298" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">gagal-tutup sejak awal</text>
+<rect x="650" y="118" width="290" height="250" rx="18" fill="#1C202A" stroke="#7BCAC3" stroke-width="1.5"/>
+<rect class="cg3" x="650" y="118" width="290" height="250" rx="18" fill="none" stroke="#7BCAC3" stroke-width="1.5" opacity="0.4"/>
+<circle cx="701" cy="180" r="30" fill="#7BCAC3" fill-opacity="0.16" stroke="#7BCAC3" stroke-width="1.5"/>
+<rect x="679" y="166" width="44" height="26" rx="10" fill="#ECEFF4"/>
+<path d="M691 192 L685 204 L699 192 Z" fill="#ECEFF4"/>
+<circle cx="711" cy="174" r="2.5" fill="#7BCAC3"/><circle cx="719" cy="179" r="2.5" fill="#7BCAC3"/>
+<text x="674" y="238" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#ECEFF4">Chat yang menanti</text>
+<text x="674" y="272" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">tab Chat, status gerbang</text>
+<text x="674" y="298" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">dan hitungan channel</text>
+<rect x="20" y="400" width="290" height="250" rx="18" fill="#1C202A" stroke="#C7A8F5" stroke-width="1.5"/>
+<rect class="cg4" x="20" y="400" width="290" height="250" rx="18" fill="none" stroke="#C7A8F5" stroke-width="1.5" opacity="0.4"/>
+<circle cx="71" cy="462" r="30" fill="#C7A8F5" fill-opacity="0.16" stroke="#C7A8F5" stroke-width="1.5"/>
+<circle cx="62" cy="450" r="6" fill="#ECEFF4"/><circle cx="80" cy="450" r="6" fill="#ECEFF4"/>
+<path d="M47 476 a12 12 0 0 1 24 0 M65 476 a12 12 0 0 1 24 0" fill="none" stroke="#ECEFF4" stroke-width="4" stroke-linecap="round"/>
+<text x="44" y="520" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#ECEFF4">Brankas bersama</text>
+<text x="44" y="554" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">multi-akun dan bot-pool</text>
+<text x="44" y="580" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">dari satu tempat</text>
+<rect x="335" y="400" width="290" height="250" rx="18" fill="#1C202A" stroke="#E2BA80" stroke-width="1.5"/>
+<rect class="cg5" x="335" y="400" width="290" height="250" rx="18" fill="none" stroke="#E2BA80" stroke-width="1.5" opacity="0.4"/>
+<circle cx="386" cy="462" r="30" fill="#E2BA80" fill-opacity="0.16" stroke="#E2BA80" stroke-width="1.5"/>
+<rect x="368" y="446" width="36" height="40" rx="5" fill="#ECEFF4"/>
+<path d="M374 482 V462 M386 482 V462" stroke="#1C202A" stroke-width="3" stroke-linecap="round"/>
+<text x="359" y="520" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#ECEFF4">Potongan 512 MiB</text>
+<text x="359" y="554" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">hash dan ukuran dicek</text>
+<text x="359" y="580" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">sebelum dirakit pulang</text>
+<rect x="650" y="400" width="290" height="250" rx="18" fill="#1C202A" stroke="#83CCA6" stroke-width="1.5"/>
+<rect class="cg6" x="650" y="400" width="290" height="250" rx="18" fill="none" stroke="#83CCA6" stroke-width="1.5" opacity="0.4"/>
+<circle cx="701" cy="462" r="30" fill="#83CCA6" fill-opacity="0.16" stroke="#83CCA6" stroke-width="1.5"/>
+<path d="M701 444 L681 462 V478 H721 V462 Z" fill="#ECEFF4"/>
+<rect x="697" y="470" width="8" height="10" fill="#1C202A"/>
+<path d="M719 460 L727 460 M723 456 L727 460 L723 464" fill="none" stroke="#ECEFF4" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="674" y="520" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#ECEFF4">Impor rumah lama</text>
+<text x="674" y="554" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">teldrive v2, PostgreSQL</text>
+<text x="674" y="580" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">read-only tanpa ubah</text>
+<path class="flow" d="M14 672 H946" stroke="#46506B" stroke-width="1" stroke-dasharray="8 5"/>
+<circle class="bead" cx="14" cy="672" r="5.5" fill="#FF86BF"/>
 <circle class="dot" cx="480" cy="118" r="4" fill="#FF86BF"/>
-<text x="40" y="700" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">janji kecil yang diulang berulang</text>
+<text x="40" y="702" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">janji kecil yang diulang berulang</text>
 </svg>
