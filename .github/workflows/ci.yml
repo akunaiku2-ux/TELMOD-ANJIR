@@ -98,6 +98,8 @@ jobs:
           grep -E "Caused by:|Could not resolve|What went wrong" -A3 /tmp/gradle-test.log | head -60 || true
           echo "::endgroup::"
           grep -A45 "Execution failed for task" /tmp/gradle-test.log | head -45 | while IFS= read -r line; do echo "::error::$line"; done || true
+          grep -A2 " FAILED" /tmp/gradle-test.log | head -80 || true
+          grep -A2 " FAILED" /tmp/gradle-test.log | head -40 | while IFS= read -r line; do echo "::error::$line"; done || true
 
       - name: Lint (app)
         run: |
