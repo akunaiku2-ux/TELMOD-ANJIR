@@ -23,6 +23,7 @@ import vaultline.tl.TL_MESSAGES_FORWARD_MESSAGES
 import vaultline.tl.TL_MESSAGES_SEND_MEDIA
 import vaultline.tl.TL_UPLOAD_SAVE_BIG_FILE_PART
 import vaultline.tl.TL_UPLOAD_SAVE_FILE_PART
+import vaultline.tl.TlWriter
 
 class ScopedWriteGateTest {
 
