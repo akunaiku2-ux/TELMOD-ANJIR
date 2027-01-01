@@ -57,3 +57,32 @@ Classic**, **Status Panel**, **Content-First Media/Viewer**, **Precision Form/Se
 7. **Wave 6** — Settings grouping + zonasi bahaya + inspeksi brush.
 8. **Wave 7** — paritas string, audit mandiri Fase 6, purge aman (nol penghapusan
    komponen publik berisiko).
+
+## Status implementasi (2026-12-31, commit `af9cca1` + verifikasi CI)
+
+- **Fondasi selesai**: `VaultTokens.kt` (spacing/radii/elevation/metrik `tnum`/nada
+  semantik) + `PrecisionComponents.kt` (VaultPanel, VaultMetricTile, VaultSpeedSparkline,
+  VaultProgressBar lambda, VaultProtocolChip, VaultWriteGateBanner, state tipis).
+- **Wave 2 (Transfers/Tablo) selesai**: strip kecepatan agregat dari field engine nyata,
+  sparkline riwayat sampel, progress lambda menggantikan indikator bergelombang di ketiga
+  kartu, chip HTTP/BT/TG, teks kecepatan+ETA. Lane BT tidak punya field speed di model —
+  tidak dikarang.
+- **Wave 3 selesai**: Trash zonasi destruktif (badge error + tanggal trashedAtMs nyata);
+  Files memakai token radius (menu `sheet`, tile grid `card`, field dialog `control`).
+- **Wave 4 selesai (tokenisasi panel)**: Bots/Channels, Importer, Sync/Backup, Extensions
+  memakai `VaultRadii.card/control/sheet`; panel tidak ditulis ulang strukturnya.
+- **Wave 5 selesai (verifikasi + token)**: panel info arsip `card`; dua hex viewer
+  menjadi token theme (`MediaPosterCanvas`, `PdfViewerCanvas`); chrome media lain
+  dipertahankan sebagai pengecualian konten terdokumentasi.
+- **Wave 6 selesai**: Settings memakai token radius; dua `Brush.linearGradient` pratinjau
+  palet diganti blok solid tegas; import Brush dihapus.
+- **Wave 7 selesai**: paritas string terverifikasi ulang **1217 = 1217**; nol testTag
+  terhapus di diff; `git diff core/` sejak baseline `c8ee7b6` **kosong**.
+- **Sengaja tidak dikerjakan** (dengan alasan): banner write-gate persisten (core belum
+  mengekspos state — komponen disiapkan, pemasangan palsu ditolak); perombakan permukaan
+  musik (risiko regresi playback, di luar permukaan utilitas); rail/split-pane Classic
+  penuh (fondasi `widthIn(max)` sudah ada; pekerjaan lanjutan); migrasi list Transfers
+  Column→LazyColumn (konflik nested-scroll di Home; dicatat sebagai utang performa).
+- **Pengecualian anti-slop tersisa** (semuanya media/overlay terapung, bukan utilitas):
+  hex & 1 gradien di `music/*`, shadow 4–6dp pada FAB/menu existing, 6 radius hero di
+  HomeScreen, 3 radius poster/error di pemutar video.
