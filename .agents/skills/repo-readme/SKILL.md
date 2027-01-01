@@ -1,10 +1,10 @@
 ---
 name: repo-readme
-description: "Vaultline repo-readme skill. Load whenever creating, editing, reviewing, or validating README.md, any .github/assets/*.svg figure, or this skill itself. Mandates identity-from-code (no fabricated claims), the Indonesian non-formal letter voice, paired dark/light animated pure-SVG rules (no script, reduced-motion, transform-box, security audit), the locked layout/motif/motion identity, the MUST UPDATE vs SKIP auto-trigger matrix, and the readme-guard checks. Runtime app code is out of scope."
+description: "Vaultline repo-readme skill. Load whenever creating, editing, reviewing, or validating README.md, any .github/assets/*.svg figure, or this skill itself. Mandates identity-from-code (no fabricated claims), the Medan tongkrongan voice (blunt, teasing, safe, no heavy profanity or SARA), paired dark/light animated pure-SVG rules (no script, reduced-motion, transform-box, security audit), the locked layout/motif/motion identity, the MUST UPDATE vs SKIP auto-trigger matrix, and the readme-guard checks. Runtime app code is out of scope."
 allowed-tools: Read, Write, Edit, Glob, Grep
 ---
 
-# repo-readme — Surat untuk Berkas yang Jauh
+# repo-readme — Tongkrongan Medan buat Berkas yang Balik Utuh
 
 > Skill permanen proyek Vaultline. Berlaku untuk `README.md`, figur di
 > `.github/assets/`, dan file skill ini sendiri.
@@ -38,21 +38,24 @@ jangkauan skill ini dan tidak boleh disentuh oleh pekerjaan README.
 Empat pilar ini membias seluruh README dan figur. Setiap pembaruan
 menghormati pilar ini, tidak menerobosnya.
 
-- **Arketipe Layout** — *Epistolary Letter* (\"Surat untuk Berkas yang
-  Jauh\"). Urutan hero → badge → surat pembuka → fitur → arsitektur →
-  alur → platform → keamanan → build → rilis → verifikasi → peta modul →
-  izin → penutup surat terkunci. Arketipe lain (landing brosur, dinding
-  badge, katalog fitur polos, terminal palsu) dilarang.
-- **Motif tunggal** — berkas *sobek → kepingan bersidik jari → berangkat →
-  dirakit → pulang utuh*, dijaga penjaga gerbang `DriveEngine`, dicatat di
-  buku catatan katalog *offline-first*. Semua figur dan metafora prosa
-  memutar satu motif ini. Motif ink-on-paper dengan inversi siang/malam
-  (malam: tinta pucat di atas kertas indigo dengan cahaya hangat dari
-  jendela; siang: tinta gelap di atas kertas hangat).
-- **Suara** — surat orang kedua (*kamu*), bucin-poetik-melankolis yang
-  membumi pada mekanik nyata. Kata ganti orang pertama tunggal dilarang
-  sepenuhnya (termasuk bentuk lekatannya). Titik dua dilarang dalam prosa;
+- **Arketipe Layout** — urutan terkunci hero → badge → pembuka → fitur →
+  arsitektur → alur → platform → keamanan → build → rilis → verifikasi →
+  peta modul → izin → penutup. Struktur, tabel teknis, badge, dan urutan
+  `<details>` tidak dirombak saat mengganti suara. Arketipe lain (landing
+  brosur, dinding badge, katalog fitur polos, terminal palsu) dilarang.
+- **Motif tunggal** — berkas *dirobekin → kepingan bersidik jari → berangkat
+  → dirakit → balik utuh*, dijaga gerbang `DriveEngine`, dicatat katalog
+  *offline-first*. Semua figur dan canda prosa memutar satu motif ini,
+  nyambung langsung ke mekanik asli repo. Motif ink-on-paper dengan inversi
+  siang/malam (malam: tinta pucat di atas kertas indigo dengan cahaya hangat
+  dari jendela; siang: tinta gelap di atas kertas hangat).
+- **Suara** — tongkrongan anak Medan, blak-blakan, agak ngegas tapi akrab,
+  tengil tipis, santai, seperti ngobrol di warkop. Orang pertama `awak`,
+  orang kedua `kau`, jamak `kelen`. Kata ganti `aku`, `saya`, dan `kami`
+  dilarang (termasuk bentuk lekatannya). Titik dua dilarang dalam prosa;
   pengecualian hanya perintah exact, URL, dan atribut `<picture>`.
+  **Batas aman keras** — makian kasar/vulgar berat, rasisme, SARA,
+  penghinaan fisik/personal, pelecehan, dan ujaran kebencian dilarang total.
 - **Gerak** — napas tenang, tenfer-tender. Kurva
   `cubic-bezier(0.37, 0, 0.63, 1)` untuk semua easing ambien. Siklus
   lambat 2–12 detik (paket sekali jalan per loop, *burst* kedatangan 3.4 s,
@@ -79,28 +82,48 @@ menggunakan maksimal 5 warna, satu aksen tenang.
 Kontras teks dan aksen wajib ≥ 4.5:1 di Dark dan Light (terverifikasi
 AA pada semua pasangan).
 
-## Suara: surat, bukan brosur
+## Suara: tongkrongan Medan, bukan brosur atau sastra
 
-- Bahasa Indonesia non-formal dengan sapaan orang kedua (*kamu*), register
-  bucin-poetik-melankolis yang tetap membumi pada mekanik nyata aplikasi:
-  potongan berkas, gerbang tulis, katalog offline, jalan pulang. Kata ganti
-  orang pertama tunggal dilarang sepenuhnya dalam prosa README dan teks SVG.
-- Metafora hanya dari dunia Vaultline sendiri (brankas, lapisan, potongan,
-  gerbang, pulang, buku catatan tua). Metafora generik dari aplikasi lain
-  dilarang. Satu atau dua *majas* tajam per bagian lebih berdaya daripada
-  enam metafora bising dalam satu kalimat.
+- Bahasa Indonesia non-formal ala tongkrongan Medan. Ceplas-ceplos, akrab,
+  tengil tipis, kalimat pendek-panjang natural. Diksi boleh dipakai kalau
+  nyambung, jangan dipaksakan semua sekaligus — `kau`, `kelen`, `awak`,
+  `bujang lah`, `sikik aaaa`, `aman lah`, `bah`, `cemana`, `paten kali`,
+  `gak kaleng-kaleng`, `cak kau tengok`, `palak kali`, `tak usah ribet`,
+  `kek gitu`, `gas lah`, `sikat`, `selow`, `ribet kali`, `jangan cemen`,
+  `alamak`. Pola pikirnya tetap mekanik nyata — dirobekin, kepingan,
+  gerbang tulis, katalog offline, rakit balik — bukan canda ngawur.
+- `awak` menggantikan `aku`/`saya`, `kau` menggantikan `kamu`, `kelen`
+  menggantikan `kalian`. `aku`, `saya`, `kami` dilarang di prosa README dan
+  teks SVG. Batas aman tetap berlaku — nol makian vulgar berat, rasisme,
+  SARA, hinaan fisik/personal, pelecehan, ujaran kebencian.
 - **Protect list (jangan pernah di-strip):** nama teknis persis apa adanya
-  (`DriveEngine`, `readOnlyProvider`, `WriteGate`, MTProto, TL Layer),
-  semua perintah shell, nama file, path, URL, dan blok kode. Yang boleh
-  ditulis ulang hanya prosa di sekitarnya.
-- **Strip list:** calque `yang mana`, `di mana` sebagai kata hubung relati,
-  klaster birokrasi (*sehubungan dengan itu, dalam rangka, guna mewujudkan,
-  kendati demikian, berkenaan dengan, terlepas dari hal tersebut*), triplet
-  staccato, dan buzzword Inggris (*seamless, sleek, delve, robust,
-  leverage, blazingly fast*). Emoji dekoratif: nol. Satu alert GitHub
-  maksimal, hanya bila benar-benar earned (mis. peringatan data safety).
-- Baca keras-keras sebelum selesai: kalau kalimatnya hanya bisa ditulis
-  mesin, tulis ulang sampai manusia berani mengucapkannya.
+  (`DriveEngine`, `writeGateStateProvider`, `WriteGate`, MTProto, TL Layer
+  237, `core/chat`), semua perintah shell, nama file, path, URL, angka
+  spesifikasi, tabel teknis, dan blok kode. Yang boleh ditulis ulang hanya
+  prosa di sekitarnya.
+- **Strip list:** seluruh sisa nada sastra/puitis/melankolis (*perahu kecil,
+  menembus hujan, tangan yang sabar, dada sesak, bernapas tenang, halaman
+  yang kembali ke buku, teka-teki tengah malam yang dingin*), calque
+  `yang mana`, `di mana` sebagai kata hubung relatif, klaster birokrasi
+  (*sehubungan dengan itu, dalam rangka, guna mewujudkan, kendati demikian,
+  berkenaan dengan, terlepas dari hal tersebut*), promosi kosong
+  (*revolusioner, solusi terbaik, modern*), dan buzzword Inggris
+  (*seamless, sleek, delve, robust, leverage, blazingly fast*). Emoji
+  dekoratif: nol. Satu alert GitHub maksimal, hanya bila benar-benar earned
+  (mis. peringatan data safety).
+- **DO / DON'T suara**
+  - DO — `Cak kau tengok berkas yang tercecer di HP. Bujang lah, Vaultline nyapu satu-satu, kirim lewat awan Telegram, terus rakit balik sampai utuh.`
+  - DO — `Bawaan write gate nahan operasi tulis. Bukanya yang satu gak pernah membuka yang lain, jadi panggilan tulis berhenti sebelum ngubah apa pun.`
+  - DO — `Katalog SQLite jalan offline-first, tetep bisa dibuka pas sinyal lagi merajuk.`
+  - DON'T — `Vaultline datang seperti perahu kecil yang tetap mendayung pelan menembus hujan.`
+  - DON'T — `Dia menjaga satu janji kecil dengan tangan yang sabar, seperti surat lama yang menemukan alamat rumahnya.`
+  - DON'T — `Solusi revolusioner dan seamless untuk kebutuhan modern kau.`
+- Label SVG pendek dan langsung (`Dirobekin`, `Berangkat`, `Balik Utuh`,
+  `cuma bagian berubah`, `udah beres`, `gerbang gagal-tutup`) supaya gak
+  meluber keluar kotak pada downscale ~0,375× di HP.
+- Baca keras-keras sebelum selesai: kalau kalimatnya cuma bisa ditulis mesin
+  atau terdengar seperti terjemahan sok gaul, tulis ulang sampai terdengar
+  kayak obrolan warkop beneran.
 
 ## Figur SVG murni di `.github/assets/`
 
@@ -149,18 +172,18 @@ tertrigger. Catat `README: Updated (<bagian>)` atau `README: N/A
 - penambahan dependensi patch yang tidak mengubah syarat.
 - penyesuaian cache CI atau draft WIP.
 
-## Struktur README (Epistolary Letter)
+## Struktur README (urutan terkunci, suara tongkrongan Medan)
 
-Hero SVG → badge hemat (maks 4–5, `flat-square`) → surat pembuka → fitur
-grounded (table) → diagram arsitektur → diagram alur → platform → keamanan
+Hero SVG → badge hemat (maks 4–5, `flat-square`) → pembuka → fitur
+grounded (tabel) → diagram arsitektur → diagram alur → platform → keamanan
 → build → rilis → verifikasi exact-CI → peta modul (`<details>`) → izin &
-NOTICE → penutup surat. Nol screenshot, nol GIF/video, nol dinding badge
+NOTICE → penutup. Nol screenshot, nol GIF/video, nol dinding badge
 pelangi, nol emoji dekoratif.
 
 ## Cara belajar referensi (clean-room)
 
 Referensi desain luar hanya dipelajari teknik dan bahasanya (komposisi,
-kurva gerak, disiplin geometri, struktur surat, lapisan anti-slop
+kurva gerak, disiplin geometri, struktur bagian, lapisan anti-slop
 Indonesia), lalu ditulis ulang 100% orisinal. Periksa LICENSE tiap repo
 sebelum mempelajari; tanpa lisensi yang jelas, hanya gagasan umum yang
 boleh diparafrase — tidak ada kode, aset, atau teks yang disalin. Clone dan
@@ -182,10 +205,11 @@ lapisan anti-slop Indonesia (`anti-ai-slop`, `bahasa-skills`,
 Sebelum commit selalu periksa — XML well-formed; nol `<script>`, SMIL,
 `foreignObject`, `<image>`, handler `on*`, href atau URL eksternal;
 pasangan dark/light lengkap; tiap berkas < 80 KB; teks tidak bertabrakan
-dengan kotak dan panahnya; prosa nol kata orang pertama tunggal dan nol
-titik dua di luar zona pengecualian; versionName README sama dengan
-`app/build.gradle.kts`; perintah test persis CI tetap ada; semua path
-relatif dan aset SVG ada.
+dengan kotak dan panahnya; prosa nol `aku`/`saya`/`kami`, nol titik dua di
+luar zona pengecualian, nol sisa sastra/melankolis, nol makian berat/SARA;
+label SVG masih muat di kotaknya saat dirender ~360px; versionName README
+sama dengan `app/build.gradle.kts`; perintah test persis CI tetap ada;
+semua path relatif dan aset SVG ada.
 
 ## Penjaga CI
 
@@ -199,11 +223,11 @@ dari pekerjaan README.
 
 Nilai masing-masing 1–10, hitung sebelum published:
 
-1. *Nyawa, Emosi & Kedalaman Sastra* — *majas* & metafora alami, nol
-   gombal.
+1. *Nyawa, Karakter & Kedalaman Tongkrongan* — ceplas-ceplos, tengil tipis,
+   nyambung ke mekanik asli, nol gombal dan nol sok gaul.
 2. *Keterikatan Konteks Proyek* — gagal bila nama repo ditukar.
-3. *Kewajaran Non-Formal Bahasa Indonesia* — nol kalke, nol kaku, nol
-   `aku`, nol titik dua prosa.
+3. *Kewajaran Tongkrongan Medan* — nol kalke, nol kaku, nol `aku`/`saya`/
+   `kami`, nol titik dua prosa, nol makian berat/SARA.
 4. *Kejelasan Teknis & Kejujuran Fakta* — claim ledger 100% terverifikasi.
 5. *Kualitas Gerak & Seni SVG* — `motion-design-skill` +
    `line-art-animation` + `anidiagram` + `transform-box` + Light/Dark.

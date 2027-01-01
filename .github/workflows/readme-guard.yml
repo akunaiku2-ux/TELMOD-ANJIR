@@ -160,8 +160,8 @@ jobs:
               text = readme.read_text(encoding="utf-8", errors="replace") if readme.exists() else ""
               warnings = []
 
-              if re.search(r"(?i)\b(aku|akupun|akulah|diriku)\b", text):
-                  warnings.append("kata orang pertama tunggal ditemukan — suara surat memakai orang kedua saja")
+              if re.search(r"(?i)\b(aku|akupun|akulah|diriku|saya|kami)\b", text):
+                  warnings.append("kata ganti lama ditemukan — suara tongkrongan Medan memakai awak, kau, kelen")
 
               prose = re.sub(r"```.*?```", " ", text, flags=re.S)
               prose = re.sub(r"`[^`]*`", " ", prose)
@@ -173,7 +173,10 @@ jobs:
 
               banned = ["yang mana", "sehubungan dengan itu", "dalam rangka",
                         "guna mewujudkan", "kendati demikian", "berkenaan dengan",
-                        "terlepas dari hal tersebut", "seamless", "sleek", "delve"]
+                        "terlepas dari hal tersebut", "seamless", "sleek", "delve",
+                        "perahu kecil", "menembus hujan", "dada sesak",
+                        "tangan yang sabar", "bernapas tenang", "revolusioner",
+                        "solusi terbaik"]
               low = text.lower()
               for b in banned:
                   if b in low:
