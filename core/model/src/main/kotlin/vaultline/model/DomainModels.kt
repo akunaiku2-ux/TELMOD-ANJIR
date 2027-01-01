@@ -552,5 +552,10 @@ data class AppSettingsSnapshot(
     val languageTag: String = "in",
     val biometricLockEnabled: Boolean = false,
     val flagSecureEnabled: Boolean = false,
-    val readOnlyMode: Boolean = false,
+    // DriveWriteGate (Stage 1): true = terkunci read-only. Default terkunci
+    // sesuai SPEC untuk basis data baru / hasil impor / preferensi hilang.
+    val readOnlyMode: Boolean = true,
+    // ChatWriteGate (Stage 1): kunci tulis chat, disimpan terpisah dari Drive
+    // dan default terkunci. Membuka kunci chat tidak pernah membuka drive.
+    val chatWriteLocked: Boolean = true,
 )

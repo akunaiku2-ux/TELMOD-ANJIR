@@ -42,6 +42,7 @@ import vaultline.client.MtprotoClientPool
 import vaultline.client.MtprotoRpcException
 import vaultline.client.ProxyConfig
 import vaultline.client.ProxyProbe
+import vaultline.client.ScopedWriteGateState
 import vaultline.client.SessionStore
 import vaultline.client.SntpClock
 import vaultline.db.FileViewerMeta
@@ -479,7 +480,12 @@ class DriveEngine(
     private val clientPool = MtprotoClientPool(
         apiIdProvider = { apiId },
         useTestDcProvider = { testDcEnabled },
-        readOnlyProvider = { _settings.value.readOnlyMode },
+        writeGateStateProvider = {
+            ScopedWriteGateState(
+                driveLocked = _settings.value.readOnlyMode,
+                chatLocked = _settings.value.chatWriteLocked,
+            )
+        },
         sessionStore = sessionStore,
         proxyProvider = { activeProxyConfig },
         scope = scope,

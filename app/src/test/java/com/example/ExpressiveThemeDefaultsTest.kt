@@ -44,8 +44,11 @@ class ExpressiveThemeDefaultsTest {
     }
 
     @Test
-    fun readOnlyModeDefaultsOffInPersistedSettings() {
-        assertFalse(AppSettingsSnapshot().readOnlyMode)
+    fun readOnlyModeDefaultsLockedInPersistedSettings() {
+        // Stage 1 S1-R09: instalasi baru mulai dari DriveWriteGate terkunci,
+        // dan ChatWriteGate juga terkunci secara independen.
+        assertTrue(AppSettingsSnapshot().readOnlyMode)
+        assertTrue(AppSettingsSnapshot().chatWriteLocked)
     }
 
     private fun luminance(c: androidx.compose.ui.graphics.Color): Double {

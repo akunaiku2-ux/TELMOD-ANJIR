@@ -54,7 +54,7 @@ class Stage8ClientTest {
         ownerId = 1L,
         apiIdProvider = { apiId },
         useTestDc = false,
-        readOnlyProvider = { false },
+        writeGateStateProvider = { ScopedWriteGateState(driveLocked = false) },
         sessionStore = store,
         floodWait = FloodWaitController(),
         proxyProvider = { null },
