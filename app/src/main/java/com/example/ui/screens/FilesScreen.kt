@@ -120,6 +120,8 @@ import com.example.ui.components.VaultlineFilterChipRow
 import com.example.ui.components.VaultlineHorizontalFloatingToolbar
 import com.example.ui.components.categoryTint
 import com.example.ui.components.expressiveGroupShape
+import com.example.ui.components.VaultTextField
+import com.example.ui.components.VaultIconButton
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.MonoNumericStyle
@@ -209,7 +211,7 @@ fun FilesScreen(
                 value = state.searchQuery,
                 onValueChange = onSearchChanged,
                 placeholder = { Text(stringResource(R.string.files_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                shape = CircleShape,
+                shape = VaultRadii.control,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -225,12 +227,12 @@ fun FilesScreen(
                             }
                         }
                         Box {
-                            IconButton(
+                            VaultIconButton(
+                                icon = Icons.AutoMirrored.Outlined.Sort,
+                                contentDescription = stringResource(R.string.files_sort_name),
                                 onClick = { showSortMenu = true },
                                 modifier = Modifier.testTag("files_sort_button"),
-                            ) {
-                                Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = stringResource(R.string.files_sort_name))
-                            }
+                            )
                             DropdownMenu(
                                 expanded = showSortMenu,
                                 onDismissRequest = { showSortMenu = false },
@@ -617,11 +619,9 @@ fun FilesScreen(
             shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
             title = { Text(stringResource(R.string.dialog_new_folder_title)) },
             text = {
-                OutlinedTextField(
+                VaultTextField(
                     value = folderName,
                     onValueChange = { folderName = it },
-                    singleLine = true,
-                    shape = VaultRadii.control,
                     modifier = Modifier.fillMaxWidth().testTag("new_folder_input"),
                 )
             },
@@ -821,7 +821,7 @@ fun FilesScreen(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { onOpenInApp(detail.item) },
-                            shape = CircleShape,
+                            shape = VaultRadii.control,
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("detail_open_in_app_button"),
                         ) {
                             Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -830,7 +830,7 @@ fun FilesScreen(
                         }
                         FilledTonalButton(
                             onClick = { onLoadPreview(detail.item) },
-                            shape = CircleShape,
+                            shape = VaultRadii.control,
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("detail_load_preview_button"),
                         ) {
                             Icon(Icons.Outlined.Preview, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -841,7 +841,7 @@ fun FilesScreen(
                     if (isTextNote) {
                         FilledTonalButton(
                             onClick = { onOpenNote(detail.item) },
-                            shape = CircleShape,
+                            shape = VaultRadii.control,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
                             Icon(Icons.Outlined.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -852,7 +852,7 @@ fun FilesScreen(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(
                             onClick = { onDownload(detail.item) },
-                            shape = CircleShape,
+                            shape = VaultRadii.control,
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         ) {
                             Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))

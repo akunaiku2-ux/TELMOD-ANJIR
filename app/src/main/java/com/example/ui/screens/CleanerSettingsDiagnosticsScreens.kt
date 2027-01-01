@@ -121,6 +121,9 @@ import com.example.ui.components.VaultWriteGateBanner
 import com.example.ui.components.VaultlineExpandableSection
 import com.example.ui.components.VaultlineHorizontalFloatingToolbar
 import com.example.ui.components.VaultlineSegmentedItem
+import com.example.ui.components.VaultSecondaryButton
+import com.example.ui.components.VaultStatusBadge
+import com.example.ui.components.VaultBadgeTone
 import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoNumericStyle
@@ -301,7 +304,7 @@ fun CleanerPermissionsScreen(
 
                         Button(
                             onClick = { showClearAllConfirm = true },
-                            shape = CircleShape,
+                            shape = VaultRadii.control,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 50.dp)
@@ -457,7 +460,7 @@ fun CleanerPermissionsScreen(
                                             runCatching { context.startActivity(fallback) }
                                         }
                                 },
-                                shape = CircleShape,
+                                shape = VaultRadii.control,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.perm_open_settings))
@@ -503,7 +506,7 @@ fun CleanerPermissionsScreen(
                                                 runCatching { context.startActivity(fallback) }
                                             }
                                     },
-                                    shape = CircleShape,
+                                    shape = VaultRadii.control,
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) {
                                     Text(stringResource(R.string.perm_open_settings))
@@ -536,7 +539,7 @@ fun CleanerPermissionsScreen(
                         showClearAllConfirm = false
                         onClearAllCache()
                     },
-                    shape = CircleShape,
+                    shape = VaultRadii.control,
                     modifier = Modifier.testTag("cache_clear_all_confirm"),
                 ) {
                     Text(stringResource(R.string.cache_clear_all))
@@ -573,18 +576,12 @@ private fun CacheCategoryRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        FilledTonalButton(
+        VaultSecondaryButton(
+            text = stringResource(R.string.cache_clear_one),
             onClick = onClear,
             enabled = bytes > 0L,
-            shape = VaultRadii.control,
-            colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            ),
-            modifier = Modifier.heightIn(min = 48.dp).testTag(testTag),
-        ) {
-            Text(stringResource(R.string.cache_clear_one))
-        }
+            modifier = Modifier.testTag(testTag),
+        )
     }
 }
 
@@ -722,7 +719,7 @@ fun ProxiesScreen(
                                 }
                             },
                             enabled = host.isNotBlank(),
-                            shape = CircleShape,
+                            shape = VaultRadii.control,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 50.dp)
@@ -797,7 +794,7 @@ fun ProxiesScreen(
                             }
                             FilledTonalButton(
                                 onClick = { onProbe(proxy) },
-                                shape = CircleShape,
+                                shape = VaultRadii.control,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.action_probe))
@@ -1186,7 +1183,7 @@ fun DiagnosticsAboutScreen(
                         ) {
                             Button(
                                 onClick = onRunSelfCheck,
-                                shape = CircleShape,
+                                shape = VaultRadii.control,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -1200,7 +1197,7 @@ fun DiagnosticsAboutScreen(
                             }
                             FilledTonalButton(
                                 onClick = onExportLogs,
-                                shape = CircleShape,
+                                shape = VaultRadii.control,
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1344,7 +1341,7 @@ fun DiagnosticsAboutScreen(
                                 onCopyNotice()
                             },
                             enabled = state.logLines.isNotEmpty(),
-                            shape = CircleShape,
+                            shape = VaultRadii.control,
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -1357,7 +1354,7 @@ fun DiagnosticsAboutScreen(
                         FilledTonalButton(
                             onClick = onClearLogs,
                             enabled = state.logLines.isNotEmpty(),
-                            shape = CircleShape,
+                            shape = VaultRadii.control,
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1465,7 +1462,7 @@ fun NoteEditorScreen(
             Button(
                 onClick = onSave,
                 enabled = state.activeNoteName.isNotBlank(),
-                shape = CircleShape,
+                shape = VaultRadii.control,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("note_save_button"),
             ) {
                 Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1556,22 +1553,14 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                    ) {
-                        Text(
-                            text = stringResource(
-                                R.string.theme_summary_label,
-                                stringResource(paletteLabelRes(s.accentPalette)),
-                                stringResource(themeModeLabelRes(s.themeMode)),
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
-                    }
+                    VaultStatusBadge(
+                        text = stringResource(
+                            R.string.theme_summary_label,
+                            stringResource(paletteLabelRes(s.accentPalette)),
+                            stringResource(themeModeLabelRes(s.themeMode)),
+                        ),
+                        toneKind = VaultBadgeTone.INFO,
+                    )
                 }
                 Box(
                     modifier = Modifier

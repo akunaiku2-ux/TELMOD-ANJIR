@@ -97,6 +97,8 @@ import com.example.ui.components.VaultlineFilterChipRow
 import com.example.ui.components.VaultlineSegmentedItem
 import com.example.ui.components.VaultlineTonalBadge
 import com.example.ui.components.VaultlineWavyLinearProgressIndicator
+import com.example.ui.components.VaultSearchBar
+import com.example.ui.components.VaultDangerButton
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.MonoNumericStyle
@@ -273,7 +275,7 @@ fun BotsScreen(
                             onUpdateRate(iv, br, mp)
                         },
                         enabled = isRateDirty,
-                        shape = CircleShape,
+                        shape = VaultRadii.control,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) {
                         Text(stringResource(R.string.action_save))
@@ -318,7 +320,7 @@ fun BotsScreen(
                                     }
                                 },
                                 enabled = token.isNotBlank(),
-                                shape = CircleShape,
+                                shape = VaultRadii.control,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -332,7 +334,7 @@ fun BotsScreen(
                             }
                             FilledTonalButton(
                                 onClick = onHealthCheck,
-                                shape = CircleShape,
+                                shape = VaultRadii.control,
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -422,19 +424,13 @@ fun BotsScreen(
             title = { Text(stringResource(R.string.dialog_remove_bot_title)) },
             text = { Text(stringResource(R.string.dialog_remove_bot_body, bot.username ?: "bot_${bot.botId}")) },
             confirmButton = {
-                Button(
+                VaultDangerButton(
+                    text = stringResource(R.string.action_delete),
                     onClick = {
                         onRemoveBot(bot.botId)
                         pendingRemove = null
                     },
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                ) {
-                    Text(stringResource(R.string.action_delete))
-                }
+                )
             },
             dismissButton = {
                 TextButton(onClick = { pendingRemove = null }) {
@@ -539,7 +535,7 @@ fun ChannelsScreen(
                             Button(
                                 onClick = onSyncChannels,
                                 enabled = !isBusy,
-                                shape = CircleShape,
+                                shape = VaultRadii.control,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -557,7 +553,7 @@ fun ChannelsScreen(
                             FilledTonalButton(
                                 onClick = onScanAllChannels,
                                 enabled = !isBusy,
-                                shape = CircleShape,
+                                shape = VaultRadii.control,
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -579,7 +575,7 @@ fun ChannelsScreen(
                         }
                         FilledTonalButton(
                             onClick = { showCreateSheet = true },
-                            shape = CircleShape,
+                            shape = VaultRadii.control,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
@@ -674,20 +670,10 @@ fun ChannelsScreen(
             if (state.channels.isNotEmpty()) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = { Text(stringResource(R.string.channels_search_hint)) },
-                            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                            trailingIcon = {
-                                if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { searchQuery = "" }) {
-                                        Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.action_cancel))
-                                    }
-                                }
-                            },
-                            singleLine = true,
-                            shape = CircleShape,
+                        VaultSearchBar(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            placeholder = stringResource(R.string.channels_search_hint),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 6.dp)
@@ -829,7 +815,7 @@ fun ChannelsScreen(
                                                 onSelectChannel(ch.channelId)
                                             }
                                         },
-                                        shape = CircleShape,
+                                        shape = VaultRadii.control,
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 48.dp)
@@ -845,7 +831,7 @@ fun ChannelsScreen(
                                 if (!ch.isIndexChannel) {
                                     FilledTonalButton(
                                         onClick = { onSetIndexChannel(ch.channelId) },
-                                        shape = CircleShape,
+                                        shape = VaultRadii.control,
                                         colors = ButtonDefaults.filledTonalButtonColors(
                                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -864,7 +850,7 @@ fun ChannelsScreen(
                                 }
                                 Button(
                                     onClick = { onOpenScanner(ch.channelId) },
-                                    shape = CircleShape,
+                                    shape = VaultRadii.control,
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 48.dp)
@@ -1024,7 +1010,7 @@ fun ChannelsScreen(
                         }
                     },
                     enabled = title.isNotBlank(),
-                    shape = CircleShape,
+                    shape = VaultRadii.control,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                 ) {
                     Text(stringResource(R.string.action_add_channel))

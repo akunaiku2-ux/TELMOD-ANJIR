@@ -423,7 +423,7 @@ fun StatusPill(text: String, status: SelfCheckStatus, modifier: Modifier = Modif
     Surface(
         modifier = modifier,
         color = bgBase.copy(alpha = 0.14f),
-        shape = CircleShape,
+        shape = VaultRadii.tag,
     ) {
         Text(
             text = text,

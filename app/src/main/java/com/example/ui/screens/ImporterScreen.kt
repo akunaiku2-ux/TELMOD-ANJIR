@@ -238,7 +238,7 @@ fun ImporterScreen(
                                 onConnectPostgres(submitted, userIdFilter)
                             },
                             enabled = !state.isLoading && pgUri.isNotBlank(),
-                            shape = CircleShape,
+                            shape = VaultRadii.control,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 50.dp)
@@ -416,7 +416,7 @@ fun ImporterScreen(
                                     )
                                     FilledTonalButton(
                                         onClick = onOpenChannels,
-                                        shape = CircleShape,
+                                        shape = VaultRadii.control,
                                         modifier = Modifier.heightIn(min = 48.dp).testTag("importer_open_channels_button"),
                                     ) {
                                         Icon(Icons.Outlined.Dns, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -434,7 +434,7 @@ fun ImporterScreen(
                                 FilledTonalButton(
                                     onClick = onBackfillSizes,
                                     enabled = !state.isLoading,
-                                    shape = CircleShape,
+                                    shape = VaultRadii.control,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
@@ -510,7 +510,7 @@ fun ImporterScreen(
                     FilledTonalButton(
                         onClick = onPickDump,
                         enabled = !state.isLoading,
-                        shape = CircleShape,
+                        shape = VaultRadii.control,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
@@ -542,7 +542,7 @@ fun ImporterScreen(
                     ) {
                         FilledTonalButton(
                             onClick = onVerifySamples,
-                            shape = CircleShape,
+                            shape = VaultRadii.control,
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -556,7 +556,7 @@ fun ImporterScreen(
                         }
                         FilledTonalButton(
                             onClick = onBackfillSizes,
-                            shape = CircleShape,
+                            shape = VaultRadii.control,
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 contentColor = MaterialTheme.colorScheme.onSurface,

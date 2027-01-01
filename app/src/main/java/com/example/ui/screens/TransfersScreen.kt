@@ -311,7 +311,7 @@ fun HomeTransfersHub(
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = onOpenAddDownload,
-                    shape = CircleShape,
+                    shape = VaultRadii.control,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -713,7 +713,7 @@ private fun TorrentCard(
                 )
                 FilledTonalButton(
                     onClick = onOpenFiles,
-                    shape = CircleShape,
+                    shape = VaultRadii.control,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)

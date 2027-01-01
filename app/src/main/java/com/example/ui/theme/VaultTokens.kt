@@ -53,23 +53,7 @@ object VaultRadii {
     val sheet: RoundedCornerShape = RoundedCornerShape(lg)
 }
 
-/** Borders over shadows: kartu harian tanpa elevation, overlay mengambang saja yang boleh tipis. */
-@Immutable
-object VaultElevation {
-    val card: Dp = 0.dp
-    val overlay: Dp = 2.dp
-}
-
 /** Gaya angka metrik besar dengan tabular numerals (`tnum`) biar digit nggak joget-joget. */
-val VaultMetricLarge = TextStyle(
-    fontFamily = PlusJakartaSans,
-    fontWeight = FontWeight.Bold,
-    fontSize = 22.sp,
-    lineHeight = 28.sp,
-    letterSpacing = (-0.3).sp,
-    fontFeatureSettings = "tnum",
-)
-
 val VaultMetricMedium = TextStyle(
     fontFamily = PlusJakartaSans,
     fontWeight = FontWeight.SemiBold,
@@ -155,15 +139,3 @@ val MediaPosterCanvas = Color(0xFF1F2937)
 
 /** Kanvas kosong viewer PDF: gelap konstan supaya halaman putih terbaca sebagai halaman. */
 val PdfViewerCanvas = Color(0xFF14171D)
-
-/** Alias tipografi presisi: metrik tabular + codeMono untuk hash/ID/path/diagnostik. */
-@Immutable
-object VaultTypography {
-    val metricLarge: TextStyle = VaultMetricLarge
-    val metricMedium: TextStyle = VaultMetricMedium
-    val metricSmall: TextStyle = VaultMetricSmall
-    val codeMono: TextStyle = MonoCodeStyle
-}
-
-/** Alias nama presisi untuk sistem motion existing (VaultlineMotion di Motion.kt). */
-typealias VaultMotion = VaultlineMotion

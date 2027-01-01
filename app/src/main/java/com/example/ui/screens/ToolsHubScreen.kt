@@ -382,7 +382,7 @@ fun ToolsHubScreen(
                                         val bTint = entry.badgeTint
                                         Surface(
                                             color = bTint?.copy(alpha = 0.14f) ?: MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            shape = CircleShape,
+                                            shape = VaultRadii.tag,
                                         ) {
                                             Text(
                                                 text = badgeText,

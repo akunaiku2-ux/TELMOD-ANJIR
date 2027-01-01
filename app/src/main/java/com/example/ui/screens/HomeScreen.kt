@@ -93,6 +93,7 @@ import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.components.VaultlineWavyLinearProgressIndicator
 import com.example.ui.components.categoryTint
 import com.example.ui.components.expressiveGroupShape
+import com.example.ui.components.VaultLoadingState
 import com.example.ui.components.VaultPanel
 import com.example.ui.components.VaultPrimaryButton
 import com.example.ui.components.VaultSecondaryButton
@@ -649,12 +650,9 @@ fun HomeScreen(
 
                 if (state.homeInitialLoading && recentSlice.isEmpty()) {
                     item {
-                        Box(
+                        VaultLoadingState(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            VaultlineLoadingIndicator()
-                        }
+                        )
                     }
                 } else if (recentSlice.isEmpty()) {
                     item {

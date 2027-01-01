@@ -254,7 +254,7 @@ fun AuthScreen(
 
                             Button(
                                 onClick = onGoHome,
-                                shape = CircleShape,
+                                shape = VaultRadii.control,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 50.dp)
@@ -265,7 +265,7 @@ fun AuthScreen(
 
                             FilledTonalButton(
                                 onClick = onManageAccounts,
-                                shape = CircleShape,
+                                shape = VaultRadii.control,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
@@ -501,7 +501,7 @@ fun AuthScreen(
                                     Button(
                                         onClick = { onSaveCredentials(apiId, apiHash, auth.useTestDc) },
                                         enabled = apiId.isNotBlank() && apiHash.isNotBlank() && !isBusy,
-                                        shape = CircleShape,
+                                        shape = VaultRadii.control,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .heightIn(min = 48.dp)
@@ -556,7 +556,7 @@ fun AuthScreen(
                                 Button(
                                     onClick = { onSendCode(phone) },
                                     enabled = phone.isNotBlank() && !isBusy,
-                                    shape = CircleShape,
+                                    shape = VaultRadii.control,
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 48.dp)
@@ -567,7 +567,7 @@ fun AuthScreen(
                                 FilledTonalButton(
                                     onClick = onStartQr,
                                     enabled = !isBusy,
-                                    shape = CircleShape,
+                                    shape = VaultRadii.control,
                                     colors = ButtonDefaults.filledTonalButtonColors(
                                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -608,7 +608,7 @@ fun AuthScreen(
                                         FilledTonalButton(
                                             onClick = onStartQr,
                                             enabled = !isBusy,
-                                            shape = CircleShape,
+                                            shape = VaultRadii.control,
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .heightIn(min = 48.dp)
@@ -664,7 +664,7 @@ fun AuthScreen(
                                 Button(
                                     onClick = { onSubmitOtp(otp) },
                                     enabled = otp.isNotBlank() && !isBusy,
-                                    shape = CircleShape,
+                                    shape = VaultRadii.control,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
@@ -676,7 +676,7 @@ fun AuthScreen(
                                 FilledTonalButton(
                                     onClick = onResendCode,
                                     enabled = !isBusy && resendRemainSec == 0L,
-                                    shape = CircleShape,
+                                    shape = VaultRadii.control,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
@@ -714,7 +714,7 @@ fun AuthScreen(
                                 Button(
                                     onClick = { onSubmit2fa(password); password = "" },
                                     enabled = password.isNotEmpty() && !isBusy,
-                                    shape = CircleShape,
+                                    shape = VaultRadii.control,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
@@ -727,7 +727,7 @@ fun AuthScreen(
                             if (auth.step == AuthStep.CHANNEL_SETUP) {
                                 Button(
                                     onClick = onFinishSetup,
-                                    shape = CircleShape,
+                                    shape = VaultRadii.control,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
