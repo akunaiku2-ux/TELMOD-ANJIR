@@ -897,6 +897,30 @@ private fun ChatMessageBubble(
     onReactionUnavailable: () -> Unit,
 ) {
     val appLocale = LocalConfiguration.current.locales.get(0)
+    if (row.serviceKind != null) {
+        // Pesan layanan (gabung grup, pin, dsb.) tampil sebagai label tengah
+        // yang jujur — bukan bubble kosong yang tampak seperti bug.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp)
+                .testTag("chat_service_message_${row.msgId}"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                shape = ExpressiveRadii.tag,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Text(
+                    text = stringResource(R.string.chat_service_message),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+        }
+        return
+    }
     val entities = remember(row.entitiesJson) { ChatJson.entitiesFromJson(row.entitiesJson) }
     val reactions = remember(row.reactionsJson) { ChatJson.reactionsFromJson(row.reactionsJson) }
     val keyboardRows = remember(row.keyboardJson) { ChatJson.keyboardFromJson(row.keyboardJson) }

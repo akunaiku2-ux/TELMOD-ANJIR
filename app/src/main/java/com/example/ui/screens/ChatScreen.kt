@@ -49,6 +49,8 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -56,6 +58,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -96,6 +100,7 @@ import com.example.ui.components.WriteGateConfirmDialog
 import com.example.ui.theme.ExpressiveRadii
 import kotlinx.coroutines.delay
 import vaultline.chat.ChatDialogSnapshot
+import vaultline.chat.ChatSyncStep
 import vaultline.client.WriteScope
 import vaultline.model.AppSettingsSnapshot
 import vaultline.tl.ChatPeerRef
@@ -178,6 +183,7 @@ fun ChatScreen(
     var globalSearchOnline by rememberSaveable { mutableStateOf(false) }
     var menuPeerKey by rememberSaveable { mutableStateOf<String?>(null) }
     var showTopics by rememberSaveable { mutableStateOf(false) }
+    var showChatDiagnostics by rememberSaveable { mutableStateOf(false) }
     val openPeerKey = state.chatOpenPeerKey
 
     LaunchedEffect(openPeerKey) {
@@ -334,6 +340,7 @@ fun ChatScreen(
                         state = state,
                         onRefresh = { vm.refreshChatDialogs() },
                         onToggleDriveGate = { toggleScope(WriteScope.DRIVE) },
+                        onShowDiagnostics = { showChatDiagnostics = true },
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                     )
                 }
@@ -355,7 +362,11 @@ fun ChatScreen(
                     ) {
                         ExpressiveIconBadge(
                             icon = if (settings.chatWriteLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (settings.chatWriteLocked) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             sizeDp = 40,
                         )
@@ -370,11 +381,15 @@ fun ChatScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = stringResource(R.string.chat_gate_body),
+                                text = stringResource(
+                                    if (settings.chatWriteLocked) {
+                                        R.string.chat_gate_body_locked
+                                    } else {
+                                        R.string.chat_gate_body_active
+                                    },
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -478,21 +493,43 @@ fun ChatScreen(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.Center,
                                         ) {
-                                            if (state.chatSync.syncing || !state.chatSync.hasLocalData) {
-                                                VaultlineLoadingIndicator()
-                                                Spacer(modifier = Modifier.height(12.dp))
-                                                Text(
-                                                    text = stringResource(R.string.chat_dialogs_loading),
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            } else {
-                                                VaultlineEmptyState(
-                                                    icon = VaultIcons.Chat,
-                                                    title = stringResource(R.string.chat_no_dialogs_title),
-                                                    body = stringResource(R.string.chat_no_dialogs_body),
-                                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                                )
+                                            // Spinner HANYA saat sinkron benar-benar berjalan.
+                                            // Offline/error/selesai-tapi-kosong wajib kartu jujur
+                                            // + tombol Coba lagi — tidak pernah spinner abadi.
+                                            when {
+                                                state.chatSync.syncing -> {
+                                                    VaultlineLoadingIndicator()
+                                                    Spacer(modifier = Modifier.height(12.dp))
+                                                    Text(
+                                                        text = stringResource(R.string.chat_dialogs_loading),
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                                state.chatSync.lastError != null -> {
+                                                    ChatSyncProblemCard(
+                                                        title = stringResource(R.string.chat_sync_error_title),
+                                                        body = state.chatSync.lastError.orEmpty(),
+                                                        onRetry = { vm.refreshChatDialogs() },
+                                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                                    )
+                                                }
+                                                !state.chatSync.online -> {
+                                                    ChatSyncProblemCard(
+                                                        title = stringResource(R.string.chat_offline_title),
+                                                        body = stringResource(R.string.chat_offline_body),
+                                                        onRetry = { vm.refreshChatDialogs() },
+                                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                                    )
+                                                }
+                                                else -> {
+                                                    VaultlineEmptyState(
+                                                        icon = VaultIcons.Chat,
+                                                        title = stringResource(R.string.chat_no_dialogs_title),
+                                                        body = stringResource(R.string.chat_no_dialogs_body),
+                                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                                    )
+                                                }
                                             }
                                         }
                                     } else {
@@ -526,6 +563,17 @@ fun ChatScreen(
                     }
                 }
             }
+        }
+
+        if (showChatDiagnostics) {
+            ChatDiagnosticsSheet(
+                state = state,
+                onDismiss = { showChatDiagnostics = false },
+                onSyncNow = {
+                    showChatDiagnostics = false
+                    vm.refreshChatDialogs()
+                },
+            )
         }
 
         pendingUnlockScope?.let { scope ->
@@ -701,10 +749,190 @@ private fun ChatGlobalSearchBar(
 }
 
 @Composable
+private fun ChatSyncProblemCard(
+    title: String,
+    body: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        VaultlineEmptyState(
+            icon = VaultIcons.Chat,
+            title = title,
+            body = body,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Button(
+            onClick = onRetry,
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("chat_retry_button"),
+        ) {
+            Text(text = stringResource(R.string.chat_retry))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChatDiagnosticsSheet(
+    state: MainUiState,
+    onDismiss: () -> Unit,
+    onSyncNow: () -> Unit,
+) {
+    val sync = state.chatSync
+    val diag = state.chatDiagnostics
+    val appLocale = LocalConfiguration.current.locales.get(0)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val accountLabel = state.authState.displayName?.takeIf { it.isNotBlank() }
+        ?: state.authState.username?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.chat_diag_none)
+    val stepLabel = stringResource(
+        when (sync.syncStep) {
+            ChatSyncStep.IDLE -> R.string.chat_diag_step_idle
+            ChatSyncStep.GET_STATE -> R.string.chat_diag_step_get_state
+            ChatSyncStep.GET_DIFFERENCE -> R.string.chat_diag_step_get_difference
+            ChatSyncStep.GET_DIALOGS -> R.string.chat_diag_step_get_dialogs
+            ChatSyncStep.GET_FILTERS -> R.string.chat_diag_step_get_filters
+            ChatSyncStep.DONE -> R.string.chat_diag_step_done
+            ChatSyncStep.ERROR -> R.string.chat_diag_step_error
+            ChatSyncStep.OFFLINE -> R.string.chat_diag_step_offline
+            ChatSyncStep.FLOOD_WAIT -> R.string.chat_diag_step_flood_wait
+        },
+    )
+    fun formatMs(ms: Long): String =
+        if (ms > 0) {
+            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, appLocale)
+                .format(Date(ms))
+        } else {
+            "—"
+        }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        modifier = Modifier.testTag("chat_diagnostics_sheet"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.chat_diag_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            ChatDiagRow(
+                label = stringResource(R.string.chat_diag_connection),
+                value = state.connectionState.name,
+            )
+            ChatDiagRow(
+                label = stringResource(R.string.chat_diag_online),
+                value = stringResource(if (sync.online) R.string.chat_diag_yes else R.string.chat_diag_no),
+            )
+            ChatDiagRow(
+                label = stringResource(R.string.chat_diag_account),
+                value = accountLabel,
+            )
+            ChatDiagRow(
+                label = stringResource(R.string.chat_diag_step),
+                value = if (sync.syncing) "$stepLabel…" else stepLabel,
+            )
+            if (sync.floodWaitSeconds > 0) {
+                ChatDiagRow(
+                    label = stringResource(R.string.chat_diag_flood),
+                    value = stringResource(R.string.chat_cooldown, sync.floodWaitSeconds),
+                )
+            }
+            ChatDiagRow(
+                label = stringResource(R.string.chat_diag_error),
+                value = sync.lastError?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.chat_diag_none),
+            )
+            ChatDiagRow(
+                label = stringResource(R.string.chat_diag_dialogs),
+                value = (diag?.dialogCount ?: state.chatDialogs.size).toString(),
+            )
+            ChatDiagRow(
+                label = stringResource(R.string.chat_diag_messages),
+                value = diag?.messageCount?.toString() ?: "—",
+            )
+            ChatDiagRow(
+                label = stringResource(R.string.chat_diag_unread),
+                value = sync.totalUnread.toString(),
+            )
+            ChatDiagRow(
+                label = stringResource(R.string.chat_diag_last_sync),
+                value = formatMs(sync.lastSyncMs),
+            )
+            ChatDiagRow(
+                label = stringResource(R.string.chat_diag_last_attempt),
+                value = formatMs(sync.lastAttemptMs),
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = onSyncNow,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("chat_diag_sync_now"),
+                ) {
+                    Text(text = stringResource(R.string.chat_diag_sync_now))
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("chat_diag_close"),
+                ) {
+                    Text(text = stringResource(R.string.chat_diag_close))
+                }
+            }
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun ChatDiagRow(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(modifier = Modifier.width(16.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1.4f),
+        )
+    }
+}
+
+@Composable
 private fun ChatStatusRow(
     state: MainUiState,
     onRefresh: () -> Unit,
     onToggleDriveGate: () -> Unit,
+    onShowDiagnostics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sync = state.chatSync
@@ -731,7 +959,7 @@ private fun ChatStatusRow(
                 .weight(1f)
                 .heightIn(min = 48.dp)
                 .clip(ExpressiveRadii.tag)
-                .clickable { onRefresh() }
+                .clickable { onShowDiagnostics() }
                 .testTag("chat_sync_chip"),
         ) {
             Row(
@@ -776,7 +1004,11 @@ private fun ChatStatusRow(
                         Icons.Outlined.LockOpen
                     },
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (state.settings.readOnlyMode) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
                     modifier = Modifier.size(18.dp),
                 )
                 Column(modifier = Modifier.weight(1f)) {
