@@ -95,6 +95,16 @@ class ChatMediaDownloadTest {
         override fun addUpdateListener(listener: (ByteArray) -> Unit) {}
 
         override fun removeUpdateListener(listener: (ByteArray) -> Unit) {}
+
+        override suspend fun forwardTargetPeer(): vaultline.tl.InputPeer? = null
+
+        override suspend fun indexDocument(
+            item: vaultline.model.FileItem,
+            part: vaultline.model.FilePartRecord,
+            fileRef: ByteArray?,
+        ): String = ""
+
+        override suspend fun indexPhoto(item: vaultline.model.FileItem): String = 
     }
 
     private fun engineFor(bridge: ChatBridge) = ChatMediaEngine(
