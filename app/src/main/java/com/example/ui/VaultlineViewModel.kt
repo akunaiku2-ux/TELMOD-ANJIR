@@ -2153,6 +2153,13 @@ class VaultlineViewModel(
         return runCatching { store.loadDraft(accountId, peerKey, topicId) }.getOrNull()
     }
 
+    /** Markup keyboard aktif terakhir untuk peer (Stage 3 tray composer). */
+    fun loadActiveReplyKeyboard(peerKey: String): Pair<String, String>? {
+        val store = chatStore ?: return null
+        val accountId = chatAccountId ?: return null
+        return runCatching { store.loadActiveReplyKeyboard(accountId, peerKey) }.getOrNull()
+    }
+
     fun consumeChatBotAnswer() {
         _state.update { it.copy(chatBotAnswer = null) }
     }

@@ -211,6 +211,7 @@ enum class FakeDifference { EMPTY, TOO_LONG, SLICE_THEN_EMPTY }
 class FakeChatBridge : ChatBridge {
     var online: Boolean = true
     var driveUnlocked: Boolean = false
+    var chatUnlocked: Boolean = true
     var floodSeconds: Int = 0
     var targetPeer: InputPeer? = InputPeer.Channel(999L, 777L)
     var statePts: Int = 100
@@ -263,6 +264,7 @@ class FakeChatBridge : ChatBridge {
     override fun floodWaitRemainingSeconds(): Int = floodSeconds
     override fun isOnline(): Boolean = online
     override fun isDriveWriteUnlocked(): Boolean = driveUnlocked
+    override fun isChatWriteUnlocked(): Boolean = chatUnlocked
     override suspend fun forwardTargetPeer(): InputPeer? = targetPeer
 
     override suspend fun indexDocument(item: FileItem, part: FilePartRecord, fileRef: ByteArray?): String {

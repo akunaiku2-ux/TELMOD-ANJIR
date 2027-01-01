@@ -768,6 +768,10 @@ private fun VaultlineRoot(
     }
     val topOrder = remember { topLevelTabs.map { it.dest } }
     val isTopLevel = topOrder.contains(state.destination)
+    // Stage 3 (S3-R17): dock 5-tab disembunyikan total di dalam ruang chat,
+    // topik, dan thread komentar — diganti slim top YTM bar di bawah.
+    val chatRoomOpen = state.destination == AppDestination.CHAT &&
+        state.chatOpenPeerKey != null
 
     BackHandler(
         enabled = state.destination != AppDestination.HOME ||
@@ -819,7 +823,7 @@ private fun VaultlineRoot(
             contentWindowInsets = WindowInsets.safeDrawing,
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
-                if (!useRail && isTopLevel) {
+                if (!useRail && isTopLevel && !chatRoomOpen) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         if (musicState.currentTrack != null && !musicState.isNowPlayingOpen) {
                             DockedMusicMiniPlayer(
@@ -840,7 +844,14 @@ private fun VaultlineRoot(
                 }
             },
             topBar = {
-                if (!isTopLevel && topBarTitleRes != null) {
+                if (chatRoomOpen && musicState.currentTrack != null && !musicState.isNowPlayingOpen) {
+                    ChatRoomSlimMusicBar(
+                        state = musicState,
+                        onExpand = { musicVm.setNowPlayingOpen(true) },
+                        onTogglePlayPause = musicVm::togglePlayPause,
+                        onClose = { musicVm.stopAndClearPlayback() },
+                    )
+                } else if (!isTopLevel && topBarTitleRes != null) {
                     TopAppBar(
                         title = { Text(stringResource(topBarTitleRes)) },
                         colors = TopAppBarDefaults.topAppBarColors(
@@ -1009,6 +1020,10 @@ private fun VaultlineRoot(
                                         vm.setBerkasMode(BerkasMode.FOLDER)
                                         vm.navigateTo(AppDestination.FILES, rootTab = true)
                                     },
+                                    accounts = accounts,
+                                    activeAccountId = activeAccountId,
+                                    onSwitchAccount = onSwitchAccount,
+                                    onAddAccount = onAddAccount,
                                 )
                                 AppDestination.FILES,
                                 AppDestination.GALLERY -> BerkasScreen(
@@ -1186,7 +1201,7 @@ private fun VaultlineRoot(
                                     ),
                                 ),
                         )
-                        if (useRail && musicState.currentTrack != null && !musicState.isNowPlayingOpen) {
+                        if (useRail && !chatRoomOpen && musicState.currentTrack != null && !musicState.isNowPlayingOpen) {
                             DockedMusicMiniPlayer(
                                 state = musicState,
                                 onExpand = { musicVm.setNowPlayingOpen(true) },
@@ -1451,3 +1466,80 @@ private fun readBoundedStream(input: java.io.InputStream, maxBytes: Int): ByteAr
     }
     return out.toByteArray()
 }
+
+@Composable
+private fun ChatRoomSlimMusicBar(
+    state: com.example.music.MusicUiState,
+    onExpand: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val track = state.currentTrack ?: return
+    val duration = track.durationMs.coerceAtLeast(1L)
+    val fraction = (state.positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth().testTag("chat_room_slim_music_bar"),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable(onClick = onExpand)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = track.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                IconButton(
+                    onClick = onTogglePlayPause,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = if (state.isPlaying) {
+                            androidx.compose.material.icons.Icons.Rounded.Pause
+                        } else {
+                            androidx.compose.material.icons.Icons.Rounded.PlayArrow
+                        },
+                        contentDescription = stringResource(
+                            if (state.isPlaying) R.string.action_pause else R.string.action_resume,
+                        ),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = androidx.compose.material.icons.Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.cd_close),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .height(2.dp)
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+            }
+        }
+    }
+}
+
