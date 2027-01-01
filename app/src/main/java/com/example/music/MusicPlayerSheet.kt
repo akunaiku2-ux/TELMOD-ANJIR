@@ -9,8 +9,8 @@ package com.example.music
  * Antarmuka pemutar musik penuh adaptasi gaya Apple Music × BitChord: sampul full-bleed memudar ke gradien gelap album, info codec inline ke Stats for Nerds, badge sumber lirik yang bisa diketuk buat buka pengaturan provider, penanda segmen SponsorBlock halus di scrubber, transport besar polos, slider volume hardware STREAM_MUSIC real-time, sheet multi-akun & tambah akun Google, dialog tambah ke playlist akun/lokal, plus mode lirik & layar penuh.
  */
 
-import com.example.ui.theme.VaultRadii
-import com.example.ui.components.VaultProgressBar
+import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.ExpressiveProgressBar
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -171,9 +171,8 @@ fun DockedMusicMiniPlayer(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 6.dp)
-            .clip(VaultRadii.card)
+            .clip(ExpressiveRadii.card)
             .background(Brush.verticalGradient(listOf(bgTop, bgBot)))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), VaultRadii.card)
             .pointerInput(track.videoId) {
                 detectHorizontalDragGestures(
                     onDragStart = { dragAccumPx = 0f },
@@ -204,7 +203,7 @@ fun DockedMusicMiniPlayer(
                     contentDescription = track.title,
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(VaultRadii.control),
+                        .clip(ExpressiveRadii.control),
                     iconSize = 20.dp,
                 )
                 Spacer(Modifier.width(12.dp))
@@ -260,7 +259,7 @@ fun DockedMusicMiniPlayer(
                     )
                 }
             }
-            VaultProgressBar(
+            ExpressiveProgressBar(
                 progress = {
                     if (state.durationMs > 0L) {
                         (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
@@ -856,7 +855,7 @@ private fun SongFullBleedPane(
                 )
                 Spacer(Modifier.weight(1f))
                 Surface(
-                    shape = VaultRadii.sheet,
+                    shape = ExpressiveRadii.sheet,
                     shadowElevation = 0.dp,
                     color = Color.Black.copy(alpha = 0.25f),
                     modifier = coverModifier,
@@ -890,9 +889,8 @@ private fun SongFullBleedPane(
                     Row(
                         modifier = Modifier
                             .heightIn(min = 32.dp)
-                            .clip(VaultRadii.control)
+                            .clip(ExpressiveRadii.control)
                             .background(Color.White.copy(alpha = 0.08f))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.22f), VaultRadii.control)
                             .clickable(onClick = onOpenStats)
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                             .testTag("music_source_badge"),
@@ -1019,9 +1017,8 @@ private fun SongFullBleedPane(
                     Row(
                         modifier = Modifier
                             .heightIn(min = 32.dp)
-                            .clip(VaultRadii.control)
+                            .clip(ExpressiveRadii.control)
                             .background(Color.White.copy(alpha = 0.09f))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.16f), VaultRadii.control)
                             .clickable(onClick = onOpenStats)
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                             .testTag("music_source_badge"),
@@ -1236,7 +1233,7 @@ private fun DragPillHeader(
         Box(
             modifier = Modifier
                 .size(width = 40.dp, height = 4.dp)
-                .clip(VaultRadii.tag)
+                .clip(ExpressiveRadii.tag)
                 .background(Color.White.copy(alpha = 0.45f)),
         )
     }

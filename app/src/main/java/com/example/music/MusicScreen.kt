@@ -14,7 +14,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -99,7 +98,7 @@ import androidx.compose.animation.core.tween
 import com.example.R
 import com.example.ui.Formatters
 import com.example.ui.components.VaultIcons
-import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.theme.MonoNumericStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -357,7 +356,7 @@ fun MusicScreen(
                             modifier = Modifier
                                 .fillMaxWidth(if (selected) 0.56f else 0f)
                                 .height(3.dp)
-                                .clip(VaultRadii.tag)
+                                .clip(ExpressiveRadii.tag)
                                 .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent),
                         )
                     }
@@ -609,7 +608,7 @@ fun MusicScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp),
-            shape = VaultRadii.sheet,
+            shape = ExpressiveRadii.sheet,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.music_new_playlist)) },
             text = {
@@ -658,7 +657,7 @@ fun MusicScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp),
-            shape = VaultRadii.sheet,
+            shape = ExpressiveRadii.sheet,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.music_playlist_rename)) },
             text = {
@@ -815,7 +814,7 @@ private fun FeedTabContent(
             } else if (error != null && shelves.isEmpty()) {
                 item {
                     Surface(
-                        shape = VaultRadii.card,
+                        shape = ExpressiveRadii.card,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -949,7 +948,7 @@ private fun SearchTabContent(
                 }
             },
             singleLine = true,
-            shape = VaultRadii.card,
+            shape = ExpressiveRadii.card,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
             modifier = Modifier
@@ -1074,7 +1073,7 @@ private fun SearchTabContent(
             } else if (state.searchError != null) {
                 item(key = "search_err") {
                     Surface(
-                        shape = VaultRadii.card,
+                        shape = ExpressiveRadii.card,
                         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1192,12 +1191,11 @@ private fun LibraryTabContent(
         if (!state.account.isSignedIn) {
             item {
                 Surface(
-                    shape = VaultRadii.card,
+                    shape = ExpressiveRadii.card,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(VaultRadii.card)
+                        .clip(ExpressiveRadii.card)
                         .clickable(onClick = onOpenAccount),
                 ) {
                     Row(
@@ -1218,7 +1216,7 @@ private fun LibraryTabContent(
                 FilledTonalButton(
                     onClick = onSyncAccount,
                     enabled = !state.isSyncingAccount,
-                    shape = VaultRadii.card,
+                    shape = ExpressiveRadii.card,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
@@ -1269,13 +1267,12 @@ private fun LibraryTabContent(
         // Stats / Recap card
         item {
             Surface(
-                shape = VaultRadii.card,
+                shape = ExpressiveRadii.card,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 68.dp)
-                    .clip(VaultRadii.card)
+                    .clip(ExpressiveRadii.card)
                     .clickable(onClick = onOpenStats)
                     .testTag("music_stats_card"),
             ) {
@@ -1322,7 +1319,7 @@ private fun LibraryTabContent(
                 }
                 FilledTonalButton(
                     onClick = onNewPlaylist,
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("music_new_playlist_button"),
@@ -1337,12 +1334,12 @@ private fun LibraryTabContent(
         items(lib.playlists, key = { it.id }) { pl ->
             var menuOpen by remember { mutableStateOf(false) }
             Surface(
-                shape = VaultRadii.card,
+                shape = ExpressiveRadii.card,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 60.dp)
-                    .clip(VaultRadii.card)
+                    .clip(ExpressiveRadii.card)
                     .clickable { onOpenLocalPlaylist(pl) },
             ) {
                 Row(
@@ -1451,12 +1448,12 @@ private fun LibraryTabContent(
             item(key = "sync_hist_btn") {
                 val accHistLabel = stringResource(R.string.music_account_history)
                 Surface(
-                    shape = VaultRadii.card,
+                    shape = ExpressiveRadii.card,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
-                        .clip(VaultRadii.card)
+                        .clip(ExpressiveRadii.card)
                         .clickable { onOpenCollection(LocalCollectionKind.ACCOUNT_HISTORY) },
                 ) {
                     Row(
@@ -1544,12 +1541,12 @@ private fun LibraryTabContent(
         } else if (state.localAudioTracks.isNotEmpty()) {
             item(key = "local_audio_count") {
                 Surface(
-                    shape = VaultRadii.card,
+                    shape = ExpressiveRadii.card,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 54.dp)
-                        .clip(VaultRadii.card)
+                        .clip(ExpressiveRadii.card)
                         .clickable { onOpenCollection(LocalCollectionKind.LOCAL_AUDIO) },
                 ) {
                     Row(
@@ -1618,7 +1615,7 @@ private fun LibraryTabContent(
         } else if (lib.likedTracks.isEmpty() && lib.playlists.isEmpty() && state.localAudioTracks.isEmpty()) {
             item {
                 Surface(
-                    shape = VaultRadii.card,
+                    shape = ExpressiveRadii.card,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -1645,11 +1642,11 @@ private fun LibraryStatCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = VaultRadii.card,
+        shape = ExpressiveRadii.card,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier
             .heightIn(min = 82.dp)
-            .clip(VaultRadii.card)
+            .clip(ExpressiveRadii.card)
             .clickable(onClick = onClick),
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

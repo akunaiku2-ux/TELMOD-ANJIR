@@ -9,7 +9,7 @@ package com.example.music
  * Hub pengaturan utama YTM Client bergaya BitChord di atas komponen Vaultline M3 Expressive: dibungkus Dialog penuh ber-scrim dengan tumpukan pageBackStack biar gestur swipe back kiri/kanan balik mulus ke sub-menu sebelumnya, ScrollState per halaman di-hoist di luar AnimatedContent biar posisi scroll ROOT nggak reset pas balik dari sub-menu, plus pencarian real-time yang di-memoize.
  */
 
-import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.ExpressiveRadii
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -18,7 +18,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -199,10 +198,9 @@ fun MusicSettingsSheet(
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(topStart = VaultRadii.lg, topEnd = VaultRadii.lg),
+                    shape = RoundedCornerShape(topStart = ExpressiveRadii.lg, topEnd = ExpressiveRadii.lg),
                     color = MaterialTheme.colorScheme.background,
                     tonalElevation = 0.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 600.dp)
@@ -245,7 +243,7 @@ fun MusicSettingsSheet(
                             Box(
                                 modifier = Modifier
                                     .size(width = 36.dp, height = 4.dp)
-                                    .clip(VaultRadii.tag)
+                                    .clip(ExpressiveRadii.tag)
                                     .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                             )
                         }
@@ -691,7 +689,7 @@ fun MusicSettingsSheet(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp, vertical = 4.dp),
-                                    shape = VaultRadii.card,
+                                    shape = ExpressiveRadii.card,
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 ) {
                                     Row(
