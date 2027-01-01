@@ -3,15 +3,15 @@
 <desc id="d">Tiga lapisan sinkronisasi Vaultline. Perangkat, katalog SQLite offline-first, dan Telegram Cloud dihubungkan oleh paket delta yang naik turun dengan sabar.</desc>
 <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F8F9FC"/><stop offset="1" stop-color="#EEF1F7"/></linearGradient><marker id="arrU" viewBox="0 0 10 10" refX="5" refY="9" markerWidth="8" markerHeight="8" orient="auto"><path d="M5 0 L9 6 L1 6 z" fill="#F2A0BE"/></marker><marker id="arrD" viewBox="0 0 10 10" refX="5" refY="1" markerWidth="8" markerHeight="8" orient="auto"><path d="M5 10 L1 4 L9 4 z" fill="#F3B077"/></marker></defs>
 <style>
-  @keyframes pktU { 0% { transform: translateY(0px); opacity:0; } 10%{opacity:1;} 60%{transform:translateY(-200px); opacity:1;} 72%{opacity:0;} 100%{transform:translateY(-200px); opacity:0;} }
-  @keyframes pktD { 0% { transform: translateY(0px); opacity:0; } 10%{opacity:1;} 60%{transform:translateY(200px); opacity:1;} 72%{opacity:0;} 100%{transform:translateY(200px); opacity:0;} }
+  @keyframes pktU { 0% { transform: translateY(0px); opacity:0; } 10%{opacity:1;} 60%{transform:translateY(-60px); opacity:1;} 72%{opacity:0;} 100%{transform:translateY(-60px); opacity:0;} }
+  @keyframes pktD { 0% { transform: translateY(0px); opacity:0; } 10%{opacity:1;} 60%{transform:translateY(60px); opacity:1;} 72%{opacity:0;} 100%{transform:translateY(60px); opacity:0;} }
   @keyframes pulse { 0%,100%{transform:scale(1);opacity:0.7;} 50%{transform:scale(1.2);opacity:1;} }
   @keyframes floaty { 0%,100%{transform:translateY(0px);} 50%{transform:translateY(-8px);} }
   @keyframes drift { from{stroke-dashoffset:0;} to{stroke-dashoffset:-60;} }
-  .pktU1 { transform-box: fill-box; transform-origin: center; animation: pktU 7s cubic-bezier(0.37,0,0.63,1) infinite; }
-  .pktU2 { transform-box: fill-box; transform-origin: center; animation: pktU 7s cubic-bezier(0.37,0,0.63,1) -3.5s infinite; }
-  .pktD1 { transform-box: fill-box; transform-origin: center; animation: pktD 7.5s cubic-bezier(0.37,0,0.63,1) infinite; }
-  .pktD2 { transform-box: fill-box; transform-origin: center; animation: pktD 7.5s cubic-bezier(0.37,0,0.63,1) -3.75s infinite; }
+  .pktU1 { transform-box: fill-box; transform-origin: center; animation: pktU 6.5s cubic-bezier(0.37,0,0.63,1) infinite; }
+  .pktU2 { transform-box: fill-box; transform-origin: center; animation: pktU 6.5s cubic-bezier(0.37,0,0.63,1) -3.25s infinite; }
+  .pktD1 { transform-box: fill-box; transform-origin: center; animation: pktD 7s cubic-bezier(0.37,0,0.63,1) infinite; }
+  .pktD2 { transform-box: fill-box; transform-origin: center; animation: pktD 7s cubic-bezier(0.37,0,0.63,1) -3.5s infinite; }
   .flow { stroke-dasharray: 7 5; animation: drift 8s linear infinite; }
   .dot { transform-box: fill-box; transform-origin: center; animation: pulse 3.6s cubic-bezier(0.37,0,0.63,1) infinite; }
   .f1 { animation: floaty 5.2s cubic-bezier(0.37,0,0.63,1) infinite; } .f2 { animation: floaty 6.6s ease-in-out -2s infinite; }
@@ -21,39 +21,41 @@
 <rect x="14" y="14" width="932" height="692" rx="16" fill="none" stroke="#ADB6C9" stroke-width="1.25"/>
 <text x="480" y="58" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="22" letter-spacing="4" fill="#5FA9CB">SINKRONISASI</text>
 <text x="480" y="90" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="20" fill="#5A616E">perubahan kecil, catatan tetap utuh</text>
-<rect x="160" y="150" width="640" height="96" rx="18" fill="#FFFFFF" stroke="#9BB6F2" stroke-width="1.5"/>
-<circle cx="230" cy="198" r="24" fill="#9BB6F2" fill-opacity="0.16" stroke="#9BB6F2" stroke-width="1.5"/>
-<rect x="216" y="182" width="28" height="46" rx="6" fill="#12151A"/>
-<circle cx="230" cy="220" r="2.5" fill="#9BB6F2"/>
-<text x="270" y="192" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#12151A">Perangkat</text>
-<text x="270" y="220" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#5A616E">HP Android kamu, perubahan kecil</text>
-<rect x="160" y="300" width="640" height="96" rx="18" fill="#FFFFFF" stroke="#7FCBC4" stroke-width="1.5"/>
-<circle cx="230" cy="348" r="24" fill="#7FCBC4" fill-opacity="0.16" stroke="#7FCBC4" stroke-width="1.5"/>
-<rect x="212" y="332" width="36" height="34" rx="4" fill="#12151A"/>
-<path d="M212 340 H248 M212 348 H248" stroke="#7FCBC4" stroke-width="2"/>
-<text x="270" y="340" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#12151A">Katalog SQLite</text>
-<text x="270" y="368" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#5A616E">offline-first, buku catatan tua</text>
-<rect x="160" y="450" width="640" height="96" rx="18" fill="#FFFFFF" stroke="#7FCDE9" stroke-width="1.5"/>
-<circle cx="230" cy="498" r="24" fill="#7FCDE9" fill-opacity="0.16" stroke="#7FCDE9" stroke-width="1.5"/>
-<circle cx="222" cy="494" r="8" fill="#12151A"/><circle cx="236" cy="488" r="11" fill="#12151A"/><circle cx="250" cy="494" r="8" fill="#12151A"/>
-<rect x="214" y="494" width="46" height="7" rx="3.5" fill="#12151A"/>
-<text x="270" y="490" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#12151A">Telegram Cloud</text>
-<text x="270" y="518" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#5A616E">penyimpanan pesan, tempat jauh</text>
-<path class="flow" d="M420 246 V150" fill="none" stroke="#F2A0BE" stroke-width="1.5" marker-end="url(#arrU)"/>
-<path class="flow" d="M420 396 V300" fill="none" stroke="#F2A0BE" stroke-width="1.5" marker-end="url(#arrU)"/>
-<path class="flow" d="M540 300 V246" fill="none" stroke="#F3B077" stroke-width="1.5" marker-end="url(#arrD)"/>
-<path class="flow" d="M540 450 V396" fill="none" stroke="#F3B077" stroke-width="1.5" marker-end="url(#arrD)"/>
-<circle class="pktU1" cx="420" cy="446" r="6" fill="#F2A0BE"/>
-<circle class="pktU2" cx="420" cy="446" r="6" fill="#F2A0BE"/>
+<rect x="100" y="130" width="760" height="110" rx="18" fill="#FFFFFF" stroke="#9BB6F2" stroke-width="1.5"/>
+<circle cx="150" cy="185" r="26" fill="#9BB6F2" fill-opacity="0.16" stroke="#9BB6F2" stroke-width="1.5"/>
+<rect x="136" y="169" width="28" height="46" rx="6" fill="#12151A"/>
+<circle cx="150" cy="207" r="2.5" fill="#9BB6F2"/>
+<text x="210" y="180" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#12151A">Perangkat</text>
+<text x="210" y="208" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#5A616E">HP Android kamu, perubahan kecil</text>
+<rect x="100" y="320" width="760" height="110" rx="18" fill="#FFFFFF" stroke="#7FCBC4" stroke-width="1.5"/>
+<circle cx="150" cy="375" r="26" fill="#7FCBC4" fill-opacity="0.16" stroke="#7FCBC4" stroke-width="1.5"/>
+<rect x="132" y="359" width="36" height="34" rx="4" fill="#12151A"/>
+<path d="M132 367 H168 M132 375 H168" stroke="#7FCBC4" stroke-width="2"/>
+<text x="210" y="370" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#12151A">Katalog SQLite</text>
+<text x="210" y="398" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#5A616E">offline-first, buku catatan tua</text>
+<rect x="100" y="510" width="760" height="110" rx="18" fill="#FFFFFF" stroke="#7FCDE9" stroke-width="1.5"/>
+<circle cx="150" cy="565" r="26" fill="#7FCDE9" fill-opacity="0.16" stroke="#7FCDE9" stroke-width="1.5"/>
+<circle cx="142" cy="561" r="8" fill="#12151A"/><circle cx="156" cy="555" r="11" fill="#12151A"/><circle cx="170" cy="561" r="8" fill="#12151A"/>
+<rect x="134" y="561" width="46" height="7" rx="3.5" fill="#12151A"/>
+<text x="210" y="560" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#12151A">Telegram Cloud</text>
+<text x="210" y="588" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#5A616E">penyimpanan pesan, tempat jauh</text>
+<path class="flow" d="M420 320 V240" fill="none" stroke="#F2A0BE" stroke-width="1.5" marker-end="url(#arrU)"/>
+<path class="flow" d="M420 510 V430" fill="none" stroke="#F2A0BE" stroke-width="1.5" marker-end="url(#arrU)"/>
+<path class="flow" d="M540 240 V320" fill="none" stroke="#F3B077" stroke-width="1.5" marker-end="url(#arrD)"/>
+<path class="flow" d="M540 430 V510" fill="none" stroke="#F3B077" stroke-width="1.5" marker-end="url(#arrD)"/>
+<circle class="pktU1" cx="420" cy="500" r="6" fill="#F2A0BE"/>
+<circle class="pktU2" cx="420" cy="310" r="6" fill="#F2A0BE"/>
 <circle class="pktD1" cx="540" cy="250" r="6" fill="#F3B077"/>
-<circle class="pktD2" cx="540" cy="250" r="6" fill="#F3B077"/>
-<circle class="dot" cx="420" cy="298" r="4" fill="#F2A0BE"/>
-<circle class="dot" cx="540" cy="398" r="4" fill="#F3B077"/>
-<text x="436" y="216" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="18" fill="#E0709A">delta</text>
-<text x="436" y="366" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="18" fill="#E0709A">delta</text>
-<text x="556" y="288" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="18" fill="#D98A4E">sync</text>
-<text x="556" y="440" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="18" fill="#D98A4E">sync</text>
-<path class="flow" d="M14 620 H946" stroke="#ADB6C9" stroke-width="1" stroke-dasharray="8 5"/>
-<circle class="f1" cx="120" cy="600" r="4.5" fill="#7FCDE9"/><circle class="f2" cx="840" cy="610" r="4.5" fill="#7FCBC4"/>
-<text x="40" y="672" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#5A616E">perubahan naik, catat turun, semuanya tanpa buru-buru</text>
+<circle class="pktD2" cx="540" cy="440" r="6" fill="#F3B077"/>
+<circle class="dot" cx="420" cy="280" r="4" fill="#F2A0BE"/>
+<circle class="dot" cx="540" cy="475" r="4" fill="#F3B077"/>
+<text x="436" y="286" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="18" fill="#E0709A">delta</text>
+<text x="436" y="475" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="18" fill="#E0709A">delta</text>
+<text x="556" y="286" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="18" fill="#D98A4E">sync</text>
+<text x="556" y="475" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="18" fill="#D98A4E">sync</text>
+<circle class="f1" cx="60" cy="185" r="4.5" fill="#7FCDE9"/><circle class="f2" cx="900" cy="195" r="4.5" fill="#7FCBC4"/>
+<circle cx="60" cy="375" r="4.5" fill="#9BB6F2"/><circle cx="900" cy="385" r="4.5" fill="#7FCDE9"/>
+<circle cx="60" cy="565" r="4.5" fill="#7FCBC4"/><circle cx="900" cy="575" r="4.5" fill="#9BB6F2"/>
+<path class="flow" d="M14 650 H946" stroke="#ADB6C9" stroke-width="1" stroke-dasharray="8 5"/>
+<text x="40" y="688" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#5A616E">perubahan naik, catat turun, semuanya tanpa buru-buru</text>
 </svg>
