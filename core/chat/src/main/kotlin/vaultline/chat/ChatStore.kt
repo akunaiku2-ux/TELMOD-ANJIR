@@ -175,7 +175,7 @@ internal object ChatSchema {
           saved_count INTEGER NOT NULL DEFAULT 0,
           PRIMARY KEY(account_id, peer_key, topic_id)
         ) STRICT
-        """.trimIndent(),,
+        """.trimIndent(),
         """
 CREATE TABLE IF NOT EXISTS chat_outbox (
     account_id TEXT NOT NULL,
