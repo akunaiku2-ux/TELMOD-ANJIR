@@ -6,11 +6,17 @@
 package com.example.ui.screens
 
 /**
- * Shell tab Chat Stage 1 yang jujur: belum ada pesan beneran di sini, jadi yang ditampilkan cuma fakta live (akun aktif, status dua gerbang tulis, jumlah channel penyimpanan terindeks) plus strip filter ala Plus Messenger yang bikin user langsung paham isinya nanti. Nol thread bohongan, nol tombol mati — semua aksi di layar ini beneran jalan.
+ * Tab Chat Stage 2: daftar dialog offline-first dari core/chat dengan
+ * 8 filter ala Plus Messenger, pencarian lokal/global, indikator sinkron,
+ * dan gerbang tulis terpisah. Viewer dan topik forum dipusatkan di sini
+ * supaya rantai back tetap satu sumber.
  */
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -33,24 +40,38 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -65,13 +86,24 @@ import com.example.ui.AppDestination
 import com.example.ui.ChatFilter
 import com.example.ui.Formatters
 import com.example.ui.MainUiState
+import com.example.ui.VaultlineViewModel
 import com.example.ui.components.ExpressiveIconBadge
 import com.example.ui.components.VaultIcons
+import com.example.ui.components.VaultPullToRefreshBox
 import com.example.ui.components.VaultlineEmptyState
+import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.components.WriteGateConfirmDialog
 import com.example.ui.theme.ExpressiveRadii
-import vaultline.model.AppSettingsSnapshot
+import kotlinx.coroutines.delay
+import vaultline.chat.ChatDialogSnapshot
 import vaultline.client.WriteScope
+import vaultline.model.AppSettingsSnapshot
+import vaultline.tl.ChatPeerRef
+import vaultline.tl.TgPeerKind
+import java.text.DateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 private fun chatFilterLabelRes(filter: ChatFilter): Int = when (filter) {
     ChatFilter.ALL -> R.string.chat_filter_all
@@ -95,16 +127,41 @@ private fun chatFilterDescRes(filter: ChatFilter): Int = when (filter) {
     ChatFilter.FAVORITES -> R.string.chat_filter_desc_favorites
 }
 
-/**
- * Tab Chat Stage 1: header tenang + chip akun live (sumber auth yang sama
- * dengan Beranda & Pusat Kontrol), strip 8 filter ala Plus Messenger,
- * kartu status `ChatWriteGate` yang bisa diklik (dialog yang sama dengan
- * Keamanan), dan kartu kesiapan jujur dari fakta live — tanpa satu pun
- * percakapan palsu.
- */
+private fun matchesFilter(snapshot: ChatDialogSnapshot, filter: ChatFilter): Boolean {
+    val dialog = snapshot.dialog
+    val peer = snapshot.peer
+    val ref = ChatPeerRef.of(dialog.peerKey)
+    return when (filter) {
+        ChatFilter.ALL -> true
+        ChatFilter.DM -> ref?.kind == TgPeerKind.USER && peer?.isBot != true
+        ChatFilter.GROUPS -> ref?.kind == TgPeerKind.CHAT
+        ChatFilter.SUPERGROUPS -> ref?.kind == TgPeerKind.CHANNEL && peer?.isMegagroup == true
+        ChatFilter.CHANNELS -> ref?.kind == TgPeerKind.CHANNEL && peer?.isMegagroup != true
+        ChatFilter.BOTS -> peer?.isBot == true
+        ChatFilter.UNREAD -> dialog.unreadCount > 0
+        ChatFilter.FAVORITES -> dialog.isLocalFavorite
+    }
+}
+
+internal fun chatDateLabel(epochSeconds: Int, locale: Locale): String {
+    if (epochSeconds <= 0) return ""
+    val date = Date(epochSeconds * 1000L)
+    val now = Calendar.getInstance(locale)
+    val then = Calendar.getInstance(locale).apply { time = date }
+    val sameDay = now.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
+        now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)
+    return if (sameDay) {
+        DateFormat.getTimeInstance(DateFormat.SHORT, locale).format(date)
+    } else {
+        DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(date)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ChatScreen(
     state: MainUiState,
+    vm: VaultlineViewModel,
     onChatFilterChanged: (ChatFilter) -> Unit,
     onUpdateSettings: ((AppSettingsSnapshot) -> AppSettingsSnapshot) -> Unit,
     onNavigate: (AppDestination) -> Unit,
@@ -117,6 +174,25 @@ fun ChatScreen(
     val appLocale = LocalConfiguration.current.locales.get(0)
     val haptic = LocalHapticFeedback.current
     var pendingUnlockScope by remember { mutableStateOf<WriteScope?>(null) }
+    var globalSearchQuery by rememberSaveable { mutableStateOf("") }
+    var globalSearchOnline by rememberSaveable { mutableStateOf(false) }
+    var menuPeerKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var showTopics by rememberSaveable { mutableStateOf(false) }
+    val openPeerKey = state.chatOpenPeerKey
+
+    LaunchedEffect(openPeerKey) {
+        showTopics = false
+        if (openPeerKey == null) menuPeerKey = null
+    }
+
+    LaunchedEffect(globalSearchQuery, globalSearchOnline) {
+        if (globalSearchQuery.trim().length < 2) {
+            if (globalSearchQuery.isEmpty()) vm.searchChat("", null, false)
+        } else {
+            delay(300L)
+            vm.searchChat(globalSearchQuery, null, globalSearchOnline)
+        }
+    }
 
     fun applyScopeLocked(scope: WriteScope, locked: Boolean) {
         onUpdateSettings { s ->
@@ -127,8 +203,6 @@ fun ChatScreen(
         }
     }
 
-    // Pola gerbang yang sama dengan Keamanan: terkunci -> dialog konfirmasi;
-    // terbuka -> kunci langsung + haptic.
     fun toggleScope(scope: WriteScope) {
         val locked = when (scope) {
             WriteScope.DRIVE -> settings.readOnlyMode
@@ -142,188 +216,580 @@ fun ChatScreen(
         }
     }
 
+    BackHandler(
+        enabled = showTopics || openPeerKey != null || globalSearchQuery.isNotBlank(),
+    ) {
+        when {
+            showTopics -> showTopics = false
+            openPeerKey != null -> vm.closeChatViewer()
+            globalSearchQuery.isNotBlank() -> globalSearchQuery = ""
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 1000.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 116.dp),
-        ) {
-            // Header: judul tenang + chip akun live + shortcut Keamanan.
-            Row(
+        if (openPeerKey != null && showTopics) {
+            ChatTopicsScreen(
+                state = state,
+                onBack = { showTopics = false },
+                onTopicSelected = { topicId ->
+                    vm.setChatOpenTopic(topicId)
+                    showTopics = false
+                },
+                onRefresh = { vm.refreshChatTopics() },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (openPeerKey != null) {
+            ChatViewerScreen(
+                state = state,
+                vm = vm,
+                onBack = { vm.closeChatViewer() },
+                onOpenTopics = { showTopics = true },
+                onOpenBerkas = onOpenBerkasFolder,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .fillMaxSize()
+                    .widthIn(max = 1000.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.nav_chat),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f),
+                ChatHeader(
+                    state = state,
+                    onNavigate = onNavigate,
                 )
-                val accountLabel = auth.displayName ?: auth.username
-                    ?: stringResource(R.string.chat_account_signed_out)
-                Surface(
-                    shape = ExpressiveRadii.tag,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shadowElevation = 0.dp,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(ExpressiveRadii.tag)
-                        .clickable {
-                            onNavigate(if (isSignedIn) AppDestination.ACCOUNTS else AppDestination.AUTH)
-                        }
-                        .testTag("chat_account_chip"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = accountLabel.take(1).uppercase(appLocale),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                        Text(
-                            text = accountLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 140.dp),
-                        )
-                    }
-                }
-                IconButton(
-                    onClick = { onNavigate(AppDestination.SETTINGS) },
-                    modifier = Modifier.testTag("chat_security_shortcut"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Security,
-                        contentDescription = stringResource(R.string.chat_security_shortcut_cd),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+
+                if (isSignedIn) {
+                    ChatGlobalSearchBar(
+                        query = globalSearchQuery,
+                        onQueryChange = {
+                            globalSearchQuery = it
+                            globalSearchOnline = false
+                        },
+                        onlineRequested = globalSearchOnline,
+                        onToggleOnline = { globalSearchOnline = it },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                     )
                 }
-            }
 
-            // Strip filter ala Plus Messenger: horizontal-scroll, state tersimpan.
-            val stripState = androidx.compose.runtime.saveable.rememberSaveable(
-                saver = androidx.compose.foundation.lazy.LazyListState.Saver,
-            ) { androidx.compose.foundation.lazy.LazyListState() }
-            LazyRow(
-                state = stripState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("chat_filter_strip"),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items(ChatFilter.entries, key = { it.name }) { filter ->
-                    val selected = filter == state.chatFilter
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .clip(ExpressiveRadii.tag)
-                            .clickable { onChatFilterChanged(filter) }
-                            .padding(vertical = 4.dp)
-                            .testTag("chat_filter_${filter.name.lowercase(appLocale)}"),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                val stripState = androidx.compose.foundation.lazy.rememberLazyListState()
+                LazyRow(
+                    state = stripState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("chat_filter_strip"),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    items(ChatFilter.entries, key = { it.name }) { filter ->
+                        val selected = filter == state.chatFilter
                         Box(
                             modifier = Modifier
-                                .height(40.dp)
+                                .heightIn(min = 48.dp)
                                 .clip(ExpressiveRadii.tag)
-                                .background(
-                                    if (selected) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerLow
-                                    },
-                                )
-                                .padding(horizontal = 16.dp),
+                                .clickable { onChatFilterChanged(filter) }
+                                .padding(vertical = 4.dp)
+                                .testTag("chat_filter_${filter.name.lowercase(appLocale)}"),
                             contentAlignment = Alignment.Center,
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .height(40.dp)
+                                    .clip(ExpressiveRadii.tag)
+                                    .background(
+                                        if (selected) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerLow
+                                        },
+                                    )
+                                    .padding(horizontal = 16.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(chatFilterLabelRes(filter)),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = stringResource(chatFilterDescRes(state.chatFilter)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                )
+
+                if (isSignedIn) {
+                    ChatStatusRow(
+                        state = state,
+                        onRefresh = { vm.refreshChatDialogs() },
+                        onToggleDriveGate = { toggleScope(WriteScope.DRIVE) },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                    )
+                }
+
+                Surface(
+                    shape = ExpressiveRadii.card,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .clip(ExpressiveRadii.card)
+                        .clickable { toggleScope(WriteScope.CHAT) }
+                        .testTag("chat_gate_card"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ExpressiveIconBadge(
+                            icon = if (settings.chatWriteLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            sizeDp = 40,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = stringResource(chatFilterLabelRes(filter)),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
+                                text = stringResource(R.string.chat_gate_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            Text(
+                                text = stringResource(R.string.chat_gate_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(
+                                if (settings.chatWriteLocked) {
+                                    R.string.gate_status_readonly
+                                } else {
+                                    R.string.gate_status_active
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (settings.chatWriteLocked) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    when {
+                        !isSignedIn -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(bottom = 116.dp),
+                            ) {
+                                VaultlineEmptyState(
+                                    icon = VaultIcons.Chat,
+                                    title = stringResource(R.string.chat_signed_out_title),
+                                    body = stringResource(R.string.chat_signed_out_body),
+                                    actionLabel = stringResource(R.string.chat_login_cta),
+                                    actionIcon = Icons.Outlined.LockOpen,
+                                    onAction = { onNavigate(AppDestination.AUTH) },
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                )
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    ChatActionButton(
+                                        label = stringResource(R.string.chat_action_accounts),
+                                        onClick = { onNavigate(AppDestination.ACCOUNTS) },
+                                        testTag = "chat_action_accounts",
+                                    )
+                                    ChatActionButton(
+                                        label = stringResource(R.string.chat_action_channels),
+                                        onClick = { onNavigate(AppDestination.CHANNELS) },
+                                        testTag = "chat_action_channels",
+                                    )
+                                    ChatActionButton(
+                                        label = stringResource(R.string.chat_action_drive_gate),
+                                        onClick = { toggleScope(WriteScope.DRIVE) },
+                                        testTag = "chat_action_drive_gate",
+                                    )
+                                    ChatActionButton(
+                                        label = stringResource(R.string.chat_action_berkas),
+                                        onClick = onOpenBerkasFolder,
+                                        testTag = "chat_action_berkas",
+                                    )
+                                }
+                            }
+                        }
+                        globalSearchQuery.trim().length >= 2 -> {
+                            ChatSearchResults(
+                                state = state,
+                                query = globalSearchQuery,
+                                onResultClick = { peerKey, msgId ->
+                                    vm.openChat(peerKey, highlightMsgId = msgId)
+                                    globalSearchQuery = ""
+                                    globalSearchOnline = false
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        else -> {
+                            val saveableHolder = rememberSaveableStateHolder()
+                            VaultPullToRefreshBox(
+                                isRefreshing = state.chatSync.syncing,
+                                onRefresh = { vm.refreshChatDialogs() },
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                saveableHolder.SaveableStateProvider(key = state.chatFilter.name) {
+                                    val listState = rememberLazyListState()
+                                    val dialogs = state.chatDialogs.filter { matchesFilter(it, state.chatFilter) }
+                                    if (dialogs.isEmpty()) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(bottom = 116.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center,
+                                        ) {
+                                            if (state.chatSync.syncing || !state.chatSync.hasLocalData) {
+                                                VaultlineLoadingIndicator()
+                                                Spacer(modifier = Modifier.height(12.dp))
+                                                Text(
+                                                    text = stringResource(R.string.chat_dialogs_loading),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            } else {
+                                                VaultlineEmptyState(
+                                                    icon = VaultIcons.Chat,
+                                                    title = stringResource(R.string.chat_no_dialogs_title),
+                                                    body = stringResource(R.string.chat_no_dialogs_body),
+                                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        LazyColumn(
+                                            state = listState,
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentPadding = PaddingValues(bottom = 116.dp),
+                                        ) {
+                                            items(dialogs, key = { it.dialog.peerKey }) { snapshot ->
+                                                ChatDialogRowItem(
+                                                    snapshot = snapshot,
+                                                    menuOpen = menuPeerKey == snapshot.dialog.peerKey,
+                                                    onMenuOpenChange = { open ->
+                                                        menuPeerKey = if (open) snapshot.dialog.peerKey else null
+                                                    },
+                                                    onClick = { vm.openChat(snapshot.dialog.peerKey) },
+                                                    onFavorite = { vm.setChatDialogFavorite(snapshot.dialog.peerKey, it) },
+                                                    onPinned = { vm.setChatDialogPinned(snapshot.dialog.peerKey, it) },
+                                                    onMuted = { vm.setChatDialogMuted(snapshot.dialog.peerKey, it) },
+                                                )
+                                                HorizontalDivider(
+                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                                    modifier = Modifier.padding(start = 80.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
 
-            Text(
-                text = stringResource(chatFilterDescRes(state.chatFilter)),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+        pendingUnlockScope?.let { scope ->
+            WriteGateConfirmDialog(
+                scope = scope,
+                driveLocked = settings.readOnlyMode,
+                chatLocked = settings.chatWriteLocked,
+                onConfirmUnlock = {
+                    applyScopeLocked(scope, locked = false)
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    pendingUnlockScope = null
+                },
+                onDismiss = { pendingUnlockScope = null },
             )
+        }
+    }
+}
 
-            // Kartu status ChatWriteGate live — tap membuka dialog yang sama
-            // dengan Keamanan; DriveWriteGate dinyatakan tetap terpisah.
-            Spacer(modifier = Modifier.height(12.dp))
-            Surface(
-                shape = ExpressiveRadii.card,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shadowElevation = 0.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .clip(ExpressiveRadii.card)
-                    .clickable { toggleScope(WriteScope.CHAT) }
-                    .testTag("chat_gate_card"),
+@Composable
+private fun ChatHeader(
+    state: MainUiState,
+    onNavigate: (AppDestination) -> Unit,
+) {
+    val auth = state.authState
+    val appLocale = LocalConfiguration.current.locales.get(0)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.nav_chat),
+            style = MaterialTheme.typography.headlineLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        val accountLabel = auth.displayName ?: auth.username
+            ?: stringResource(R.string.chat_account_signed_out)
+        Surface(
+            shape = ExpressiveRadii.tag,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shadowElevation = 0.dp,
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .clip(ExpressiveRadii.tag)
+                .clickable {
+                    onNavigate(if (auth.isSignedIn) AppDestination.ACCOUNTS else AppDestination.AUTH)
+                }
+                .testTag("chat_account_chip"),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    ExpressiveIconBadge(
-                        icon = if (settings.chatWriteLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        sizeDp = 40,
+                    Text(
+                        text = accountLabel.take(1).uppercase(appLocale),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.chat_gate_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = stringResource(R.string.chat_gate_body),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                }
+                Text(
+                    text = accountLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 140.dp),
+                )
+            }
+        }
+        IconButton(
+            onClick = { onNavigate(AppDestination.SETTINGS) },
+            modifier = Modifier.testTag("chat_security_shortcut"),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Security,
+                contentDescription = stringResource(R.string.chat_security_shortcut_cd),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChatGlobalSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onlineRequested: Boolean,
+    onToggleOnline: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        TextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("chat_global_search"),
+            singleLine = true,
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.chat_search_hint),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = stringResource(R.string.chat_search_cd),
+                )
+            },
+            trailingIcon = if (query.isNotBlank()) {
+                {
+                    TextButton(
+                        onClick = { onQueryChange("") },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(text = stringResource(R.string.action_clear))
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
+                }
+            } else {
+                null
+            },
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                focusedIndicatorColor = MaterialTheme.colorScheme.primary,
+                unfocusedIndicatorColor = MaterialTheme.colorScheme.outlineVariant,
+            ),
+        )
+        if (query.trim().length >= 2) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.chat_search_local_results),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = { onToggleOnline(!onlineRequested) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.chat_search_online),
+                        color = if (onlineRequested) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatStatusRow(
+    state: MainUiState,
+    onRefresh: () -> Unit,
+    onToggleDriveGate: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sync = state.chatSync
+    val appLocale = LocalConfiguration.current.locales.get(0)
+    val syncLabel = when {
+        sync.floodWaitSeconds > 0 -> stringResource(R.string.chat_cooldown, sync.floodWaitSeconds)
+        sync.syncing -> stringResource(R.string.chat_syncing)
+        !sync.online -> stringResource(R.string.chat_offline)
+        sync.lastSyncMs > 0 -> stringResource(
+            R.string.chat_synced_at,
+            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, appLocale)
+                .format(Date(sync.lastSyncMs)),
+        )
+        else -> stringResource(R.string.chat_never_synced)
+    }
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Surface(
+            shape = ExpressiveRadii.tag,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .clip(ExpressiveRadii.tag)
+                .clickable { onRefresh() }
+                .testTag("chat_sync_chip"),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Refresh,
+                    contentDescription = stringResource(R.string.chat_refresh_cd),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = syncLabel,
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Surface(
+            shape = ExpressiveRadii.tag,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .clip(ExpressiveRadii.tag)
+                .clickable { onToggleDriveGate() }
+                .testTag("chat_drive_gate_chip"),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = if (state.settings.readOnlyMode) {
+                        Icons.Outlined.Lock
+                    } else {
+                        Icons.Outlined.LockOpen
+                    },
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_drive_write_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Text(
                         text = stringResource(
-                            if (settings.chatWriteLocked) {
+                            if (state.settings.readOnlyMode) {
                                 R.string.gate_status_readonly
                             } else {
                                 R.string.gate_status_active
@@ -331,155 +797,304 @@ fun ChatScreen(
                         ),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (settings.chatWriteLocked) {
+                        color = if (state.settings.readOnlyMode) {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         } else {
                             MaterialTheme.colorScheme.primary
                         },
-                    )
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            if (!isSignedIn) {
-                VaultlineEmptyState(
-                    icon = VaultIcons.Chat,
-                    title = stringResource(R.string.chat_signed_out_title),
-                    body = stringResource(R.string.chat_signed_out_body),
-                    actionLabel = stringResource(R.string.chat_login_cta),
-                    actionIcon = Icons.Outlined.LockOpen,
-                    onAction = { onNavigate(AppDestination.AUTH) },
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Surface(
-                        shape = ExpressiveRadii.card,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shadowElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(18.dp)) {
-                            Text(
-                                text = stringResource(R.string.chat_ready_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = stringResource(R.string.chat_ready_body),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(modifier = Modifier.height(14.dp))
-                            ChatFactRow(
-                                label = stringResource(R.string.chat_fact_account),
-                                value = auth.displayName ?: auth.username
-                                    ?: stringResource(R.string.chat_account_signed_out),
-                            )
-                            ChatFactRow(
-                                label = stringResource(R.string.settings_drive_write_title),
-                                value = stringResource(
-                                    if (settings.readOnlyMode) {
-                                        R.string.gate_status_readonly
-                                    } else {
-                                        R.string.gate_status_active
-                                    },
-                                ),
-                            )
-                            ChatFactRow(
-                                label = stringResource(R.string.settings_chat_write_title),
-                                value = stringResource(
-                                    if (settings.chatWriteLocked) {
-                                        R.string.gate_status_readonly
-                                    } else {
-                                        R.string.gate_status_active
-                                    },
-                                ),
-                            )
-                            ChatFactRow(
-                                label = stringResource(R.string.chat_fact_channels),
-                                value = Formatters.formatCount(state.channels.size, appLocale),
-                            )
-                        }
-                    }
-
-                    ChatActionButton(
-                        label = stringResource(R.string.chat_action_accounts),
-                        onClick = { onNavigate(AppDestination.ACCOUNTS) },
-                        testTag = "chat_action_accounts",
-                    )
-                    ChatActionButton(
-                        label = stringResource(R.string.chat_action_channels),
-                        onClick = { onNavigate(AppDestination.CHANNELS) },
-                        testTag = "chat_action_channels",
-                    )
-                    ChatActionButton(
-                        label = stringResource(R.string.chat_action_drive_gate),
-                        onClick = { toggleScope(WriteScope.DRIVE) },
-                        testTag = "chat_action_drive_gate",
-                    )
-                    ChatActionButton(
-                        label = stringResource(R.string.chat_action_berkas),
-                        onClick = onOpenBerkasFolder,
-                        testTag = "chat_action_berkas",
+                        maxLines = 1,
                     )
                 }
             }
         }
     }
+}
 
-    pendingUnlockScope?.let { scope ->
-        WriteGateConfirmDialog(
-            scope = scope,
-            driveLocked = settings.readOnlyMode,
-            chatLocked = settings.chatWriteLocked,
-            onConfirmUnlock = {
-                applyScopeLocked(scope, locked = false)
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                pendingUnlockScope = null
-            },
-            onDismiss = { pendingUnlockScope = null },
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ChatDialogRowItem(
+    snapshot: ChatDialogSnapshot,
+    menuOpen: Boolean,
+    onMenuOpenChange: (Boolean) -> Unit,
+    onClick: () -> Unit,
+    onFavorite: (Boolean) -> Unit,
+    onPinned: (Boolean) -> Unit,
+    onMuted: (Boolean) -> Unit,
+) {
+    val dialog = snapshot.dialog
+    val peer = snapshot.peer
+    val appLocale = LocalConfiguration.current.locales.get(0)
+    val title = peer?.displayName ?: dialog.peerKey
+    val snippet = dialog.lastMessageText.ifBlank {
+        if (dialog.lastMessageHasMedia) stringResource(R.string.chat_media_other) else ""
+    }
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 72.dp)
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = { onMenuOpenChange(true) },
+                )
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .testTag("chat_dialog_${dialog.peerKey}"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = title.take(1).uppercase(appLocale),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (dialog.unreadCount > 0) FontWeight.Bold else FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (peer?.isVerified == true) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Outlined.CheckCircle,
+                            contentDescription = stringResource(R.string.chat_badge_verified_cd),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    if (peer?.isBot == true) {
+                        ChatMiniBadge(stringResource(R.string.chat_badge_bot))
+                    }
+                    if (peer?.isForum == true) {
+                        ChatMiniBadge(stringResource(R.string.chat_badge_forum))
+                    }
+                    if (dialog.isLocalMuted) {
+                        ChatMiniBadge(stringResource(R.string.chat_badge_muted))
+                    }
+                    if (dialog.isLocalFavorite) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Outlined.StarOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    if (dialog.isLocalPinned || dialog.isPinnedRemote) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Outlined.PushPin,
+                            contentDescription = stringResource(R.string.chat_badge_pinned),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = snippet,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (dialog.lastMessageDate > 0) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = chatDateLabel(dialog.lastMessageDate, appLocale),
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                    if (dialog.unreadCount > 0) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = ExpressiveRadii.tag,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.heightIn(min = 24.dp),
+                        ) {
+                            Text(
+                                text = Formatters.formatCount(dialog.unreadCount, appLocale),
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            IconButton(
+                onClick = { onMenuOpenChange(true) },
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("chat_dialog_menu_${dialog.peerKey}"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.MoreVert,
+                    contentDescription = stringResource(R.string.cd_more_options),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        DropdownMenu(
+            expanded = menuOpen,
+            onDismissRequest = { onMenuOpenChange(false) },
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(
+                            if (dialog.isLocalFavorite) {
+                                R.string.chat_menu_unfavorite
+                            } else {
+                                R.string.chat_menu_favorite
+                            },
+                        ),
+                    )
+                },
+                onClick = {
+                    onFavorite(!dialog.isLocalFavorite)
+                    onMenuOpenChange(false)
+                },
+            )
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(
+                            if (dialog.isLocalPinned) R.string.chat_menu_unpin else R.string.chat_menu_pin,
+                        ),
+                    )
+                },
+                onClick = {
+                    onPinned(!dialog.isLocalPinned)
+                    onMenuOpenChange(false)
+                },
+            )
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(
+                            if (dialog.isLocalMuted) R.string.chat_menu_unmute else R.string.chat_menu_mute,
+                        ),
+                    )
+                },
+                onClick = {
+                    onMuted(!dialog.isLocalMuted)
+                    onMenuOpenChange(false)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChatMiniBadge(label: String) {
+    Spacer(modifier = Modifier.width(6.dp))
+    Surface(
+        shape = ExpressiveRadii.tag,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }
 }
 
 @Composable
-private fun ChatFactRow(label: String, value: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+private fun ChatSearchResults(
+    state: MainUiState,
+    query: String,
+    onResultClick: (String, Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val appLocale = LocalConfiguration.current.locales.get(0)
+    val results = state.chatSearchResults
+    val snapshots = remember(state.chatDialogs) {
+        state.chatDialogs.associateBy { it.dialog.peerKey }
+    }
+    Column(modifier = modifier) {
         Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
+            text = stringResource(R.string.chat_search_local_results),
+            style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (results.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxSize().padding(bottom = 116.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.chat_search_no_results),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 116.dp),
+            ) {
+                items(results, key = { "${it.peerKey}:${it.msgId}" }) { row ->
+                    val title = snapshots[row.peerKey]?.peer?.displayName ?: row.peerKey
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onResultClick(row.peerKey, row.msgId) }
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .testTag("chat_search_result_${row.peerKey}_${row.msgId}"),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = chatDateLabel(row.date, appLocale),
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = row.text.ifBlank { row.docName ?: row.photoName ?: "" },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                }
+            }
+        }
     }
 }
 
@@ -503,8 +1118,9 @@ private fun ChatActionButton(
         Icon(
             imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
             contentDescription = null,
-            tint = Color.Unspecified,
+            tint = androidx.compose.ui.graphics.Color.Unspecified,
             modifier = Modifier.size(18.dp),
         )
     }
 }
+

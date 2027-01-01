@@ -1,6 +1,6 @@
 ---
 name: vaultline-chat
-description: "Vaultline Telegram Chat skill. Load whenever creating, modifying, refactoring, or reviewing anything under the Chat tab, the unified Berkas tab, the five-tab dock/rail, the scoped write gates (DriveWriteGate/ChatWriteGate), or any chat-adjacent navigation, string, or test in app/ and core/client. Mandates fail-closed gate isolation, the exact 5-tab order and back-stack policy, Telegram API Terms §1.4 compliance (no ghost mode, no read-receipt tampering, no anti-delete), GPL clean-room study rules, and honest-shell discipline until sync lands."
+description: "Vaultline Telegram Chat skill. Load whenever creating, modifying, refactoring, or reviewing anything under the Chat tab, the unified Berkas tab, the five-tab dock/rail, the scoped write gates (DriveWriteGate/ChatWriteGate), or any chat-adjacent navigation, string, or test in app/ and core/client. Mandates fail-closed gate isolation, the exact 5-tab order and back-stack policy, Telegram API Terms §1.4 compliance (no ghost mode, no read-receipt tampering, no anti-delete), GPL clean-room study rules, and Stage 2 offline-first sync discipline in core/chat (per-account store, pts/qts/channel gap recovery, Save/Auto-Save gates)."
 allowed-tools: Read, Write, Edit, Glob, Grep
 ---
 
@@ -12,7 +12,8 @@ allowed-tools: Read, Write, Edit, Glob, Grep
 > Keamanan di `CleanerSettingsDiagnosticsScreens.kt`).
 > Kontrak misi: `docs/chat-stages/STAGE-TRACKER.md` (satu-satunya tracker
 > progres), arsip prompt per tahap di `docs/chat-stages/…`,
-> `docs/chat-stages/STAGE-01-EVALUATION.md` (ledger PASS/FAIL per tahap).
+> `docs/chat-stages/STAGE-01-EVALUATION.md` dan
+> `docs/chat-stages/STAGE-02-EVALUATION.md` (ledger PASS/FAIL per tahap).
 > Aturan UI umum tetap `docs/DESIGN.md` + skill `vaultline-ui`.
 
 ## Wajib sebelum menulis kode Chat
@@ -90,14 +91,65 @@ allowed-tools: Read, Write, Edit, Glob, Grep
 - **Back Chat**: Dialog/Sheet → sub-tab kembali ke `Semua` → tab Beranda →
   keluar aplikasi. Filter aktif mengonsumsi satu tekanan back
   (`chatBackConsumes`); `Semua` tidak mengonsumsi apa pun.
-- **Shell Chat jujur.** Selama sinkron belum dibuka tahapnya, tab Chat hanya
-  boleh menampilkan fakta live (nama akun dari `AuthState` yang sama dengan
-  Beranda/Pusat Kontrol, status live kedua gerbang, hitungan channel
-  penyimpanan terindeks) + strip sub-tab
-  `Semua·DM·Grup·Supergrup·Channel·Bot·Belum dibaca·Favorit` berstatus
-  tersimpan + kartu gerbang live + CTA nyata. Nol thread palsu, nol tombol
-  mati, nol angka karangan. Setiap tombol di shell wajib berfungsi penuh
-  atau tidak boleh tampil.
+- **Shell Chat jujur (sejarah Stage 1).** Pola fakta-live Stage 1 tetap
+  berlaku: nama akun dari `AuthState` yang sama dengan Beranda/Pusat
+  Kontrol, status live kedua gerbang, strip sub-tab
+  `Semua·DM·Grup·Supergrup·Channel·Bot·Belum dibaca·Favorit`, kartu gerbang
+  live + CTA nyata. Sejak Stage 2 daftar dialog, viewer, dan pencarian
+  membaca data lokal nyata dari `core/chat` — nol thread palsu, nol tombol
+  mati, nol angka karangan, nol composer kirim (Stage 3).
+
+## Stage 2 — core/chat sync & Save (S2-R09..R16)
+
+- **Modul terpisah, bridge satu pintu.** Sync/search/save hidup di
+  `:core:chat` (Kotlin JVM). `core/chat` tidak bergantung ke
+  `core:client`/`core:engine`; satu-satunya jalan keluarnya adalah
+  `ChatBridge` (RPC ByteArray, update listener, sisa FLOOD_WAIT, status
+  online, `isDriveWriteUnlocked`, indeks katalog). Implementasi host di
+  app membungkus `DriveEngine` (`chatRpc` memakai akun aktif + home DC,
+  fan-out raw update, `indexChatReference`/`indexChatPhoto`). UI/VieModel
+  tidak menyentuh paket TL mentah.
+- **Atomic (pts, qts, seq) + channel_pts.** State lokal hanya maju dalam
+  transaksi SQLite yang sama dengan penerapan batch update-nya. Update
+  stale/duplikat dibuang; celah di-buffer (bounded) lalu ditutup dengan
+  `updates.getDifference` / `getChannelDifference`. `differenceSlice`
+  di-loop mengikuti trailing `updates.state`; `differenceTooLong` dan
+  frame `updatesTooLong` me-resync dari `updates.getState` (data lokal,
+  favorit lokal, dan rule Auto-Save tidak ikut terhapus). Dilarang
+  menebak `pts + ptsCount` sebagai state baru — selalu trailing state.
+- **Store per-akun terpisah.** Database chat sendiri
+  (`vaultline-chat.db`, WAL, STRICT, FTS5 trigram terindeks rowid) dengan
+  `account_id` sebagai kunci pertama di semua tabel. `access_hash`
+  terisolasi per akun di `chat_peers`; logout mengganti akun wajib
+  `wipeAccount` akun lama (termasuk baris FTS-nya) sebelum engine akun
+  baru dibuka. Katalog Drive tidak pernah disentuh skema chat.
+- **Offline-first & ToS §1.4.** Daftar dialog, history, topik forum, dan
+  pencarian lokal bekerja penuh tanpa jaringan; fetch online hanya
+  pelengkap dan tidak pernah memutar ulang RPC saat `FLOOD_WAIT`
+  (hormati detik persis server lewat `FloodWaitController`). Edit/delete
+  dari server tercermin apa adanya — dilarang Ghost Mode, anti-delete,
+  edit/delete lokal, atau read-receipt palsu dalam bentuk apa pun.
+- **Viewer read-only.** Urutan pesan menurun dengan `reverseLayout`
+  supaya memuat pesan lama tidak menggeser anchor; entity dirender
+  aman UTF-16 (rentang tidak pernah membelah surrogate pair, URL hanya
+  `http/https` eksternal). Reaksi dan keyboard tampil sebagai pratinjau
+  baca-saja berlabel tahap berikutnya — nol callback palsu, nol kirim.
+- **Save to Vaultline dua mode.** Mode 1 (default) indeks referensi
+  lokal deterministik-id dari `(account_id, peer_key, msg_id, doc_id)`:
+  nol byte jaringan, berfungsi saat kedua gerbang LOCKED, idempotent,
+  langsung bisa dibuka viewer existing via part dokumen + file_ref.
+  Foto hanya diindeks katalog (tanpa part unduhan palsu). Mode 2
+  `messages.forwardMessages(drop_author=true)` ke channel penyimpanan
+  Vaultline terpilih **wajib** `DriveWriteGate` terbuka saat itu juga;
+  ChatWriteGate saja ditolak fail-closed dan penolakan tidak pernah
+  diam-diam menjadi indeks lokal. Tanpa pesan hasil dari server,
+  forward dilaporkan gagal apa adanya.
+- **Auto-Save opt-in.** Rule per `(account_id, peer_key, topic_id)`
+  default OFF, mode default `LOCAL_INDEX_ONLY`, filter media eksplisit,
+  cursor `last_indexed_msg_id` monoton + `saved_count`. Mode forward
+  me-recek DriveWriteGate setiap kali save dan menunda tanpa fallback
+  lokal bila terkunci. Evaluasi berjalan dari hook engine setiap batch
+  baru diterapkan, tidak pernah double-save.
 
 ## Telegram API Terms §1.4 & kerahasiaan (S1-R05)
 
@@ -144,7 +196,9 @@ allowed-tools: Read, Write, Edit, Glob, Grep
   dicatat di ledger + laporan. Bila marker END hilang, berhenti dan lapor
   jujur — jangan pernah mengarang isi prompt.
 - Recovery konteks sesi baru: tracker → arsip prompt tahap aktif → ledger
-  evaluasi → `git status`/`git log --oneline -10` → selesaikan sisa FAIL.
+  evaluasi tahap itu (Stage 2: `STAGE-02-MASTER-PROMPT.md` +
+  `STAGE-02-EVALUATION.md`) → `git status`/`git log --oneline -10` →
+  selesaikan sisa FAIL.
   Jangan mengulang pekerjaan yang sudah tercatat COMPLETE di tracker.
 - Bilingual paritas tetap 100% untuk string Chat apa pun (EN+ID), nol
   string hardcode di Kotlin, nol Firebase/analytics/telemetry, nol font

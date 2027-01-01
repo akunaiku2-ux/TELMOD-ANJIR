@@ -1,0 +1,1849 @@
+/**
+ * @license
+ * Copyright 2027 Sikik AAAA x CPPxCBBxADB
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package com.example.ui.screens
+
+/**
+ * Viewer riwayat read-only Stage 2. Urutan item dibalik (reverse layout)
+ * supaya memuat pesan lama tidak menggeser anchor layar; semua tulisan
+ * Telegram terlarang di sini — tidak ada composer kirim, tidak ada reaksi
+ * kirim, tidak ada callback tombol. Satu-satunya tulisan adalah Save.
+ */
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.InsertDriveFile
+import androidx.compose.material.icons.outlined.List
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.ui.Formatters
+import com.example.ui.MainUiState
+import com.example.ui.VaultlineViewModel
+import com.example.ui.components.VaultlineLoadingIndicator
+import com.example.ui.theme.ExpressiveRadii
+import kotlinx.coroutines.delay
+import vaultline.chat.ChatAutoSaveRule
+import vaultline.chat.ChatJson
+import vaultline.chat.ChatMessageRow
+import vaultline.chat.ChatSaveMode
+import vaultline.chat.ChatSavedRef
+import vaultline.chat.ChatTopicRow
+import vaultline.tl.ChatEntityInfo
+import java.util.Calendar
+import java.util.Locale
+
+private sealed interface ChatDisplayItem {
+    val key: String
+
+    data class Divider(val dayStartSeconds: Int) : ChatDisplayItem {
+        override val key: String get() = "divider:$dayStartSeconds"
+    }
+
+    data class Album(val messages: List<ChatMessageRow>) : ChatDisplayItem {
+        override val key: String get() = "album:${messages.firstOrNull()?.groupedId ?: 0L}:${messages.firstOrNull()?.msgId ?: 0}"
+    }
+
+    data class Single(val message: ChatMessageRow) : ChatDisplayItem {
+        override val key: String get() = "msg:${message.peerKey}:${message.msgId}"
+    }
+}
+
+private fun ChatMessageRow.hasMedia(): Boolean =
+    docId != null || docAccessHash != null || photoId != null || mediaKind != "none"
+
+private fun ChatMessageRow.isAlbumMedia(): Boolean =
+    mediaKind == "photo" || mediaKind == "gif" || mediaKind == "sticker" ||
+        docMime?.startsWith("image/") == true
+
+private fun dayStartSeconds(epochSeconds: Int, locale: Locale): Int {
+    if (epochSeconds <= 0) return 0
+    val calendar = Calendar.getInstance(locale)
+    calendar.timeInMillis = epochSeconds * 1000L
+    calendar.set(Calendar.HOUR_OF_DAY, 0)
+    calendar.set(Calendar.MINUTE, 0)
+    calendar.set(Calendar.SECOND, 0)
+    calendar.set(Calendar.MILLISECOND, 0)
+    return (calendar.timeInMillis / 1000L).toInt()
+}
+
+private fun buildDisplayItems(
+    messagesAscending: List<ChatMessageRow>,
+    topicId: Int,
+    locale: Locale,
+): List<ChatDisplayItem> {
+    val filtered = if (topicId > 0) {
+        messagesAscending.filter { it.topicId == topicId || it.msgId == topicId }
+    } else {
+        messagesAscending
+    }
+    // Urutan menurun untuk reverseLayout: item pertama menempel di bawah
+    // (pesan terbaru). Divider hari ditambahkan di AKHIR blok harinya dalam
+    // urutan ini supaya visualnya muncul di ATAS pesan pertama hari itu.
+    val desc = filtered.asReversed()
+    val out = ArrayList<ChatDisplayItem>()
+    var index = 0
+    while (index < desc.size) {
+        val day = dayStartSeconds(desc[index].date, locale)
+        while (index < desc.size && dayStartSeconds(desc[index].date, locale) == day) {
+            val message = desc[index]
+            if (message.groupedId != 0L && message.isAlbumMedia()) {
+                val album = ArrayList<ChatMessageRow>()
+                var cursor = index
+                while (cursor < desc.size &&
+                    desc[cursor].groupedId == message.groupedId &&
+                    desc[cursor].isAlbumMedia() &&
+                    dayStartSeconds(desc[cursor].date, locale) == day
+                ) {
+                    album.add(desc[cursor])
+                    cursor++
+                }
+                if (album.size >= 2) {
+                    out.add(ChatDisplayItem.Album(album))
+                    index = cursor
+                    continue
+                }
+            }
+            out.add(ChatDisplayItem.Single(message))
+            index++
+        }
+        if (day > 0) out.add(ChatDisplayItem.Divider(day))
+    }
+    return out
+}
+
+internal fun safeEntityRange(text: String, entity: ChatEntityInfo): IntRange? {
+    if (entity.length <= 0 || text.isEmpty()) return null
+    var start = entity.offset.toLong().coerceIn(0L, text.length.toLong()).toInt()
+    var end = (entity.offset.toLong() + entity.length.toLong())
+        .coerceIn(start.toLong(), text.length.toLong()).toInt()
+    if (start > 0 && start < text.length && text[start - 1].isHighSurrogate() && text[start].isLowSurrogate()) {
+        start--
+    }
+    if (end > start && end < text.length && text[end - 1].isHighSurrogate() && text[end].isLowSurrogate()) {
+        end++
+    }
+    return if (end > start) start until end else null
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ChatViewerScreen(
+    state: MainUiState,
+    vm: VaultlineViewModel,
+    onBack: () -> Unit,
+    onOpenTopics: () -> Unit,
+    onOpenBerkas: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val peerKey = state.chatOpenPeerKey ?: return
+    key(peerKey, state.chatOpenTopicId) {
+        ChatViewerContent(
+            state = state,
+            vm = vm,
+            peerKey = peerKey,
+            topicId = state.chatOpenTopicId,
+            onBack = onBack,
+            onOpenTopics = onOpenTopics,
+            onOpenBerkas = onOpenBerkas,
+            modifier = modifier,
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ChatViewerContent(
+    state: MainUiState,
+    vm: VaultlineViewModel,
+    peerKey: String,
+    topicId: Int,
+    onBack: () -> Unit,
+    onOpenTopics: () -> Unit,
+    onOpenBerkas: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val appLocale = LocalConfiguration.current.locales.get(0)
+    val peer = state.chatOpenPeer
+    val isForum = peer?.isForum == true
+    val title = peer?.displayName ?: peerKey
+    var searchActive by rememberSaveable(peerKey) { mutableStateOf(false) }
+    var searchQuery by rememberSaveable(peerKey) { mutableStateOf("") }
+    var onlineSearch by rememberSaveable(peerKey) { mutableStateOf(false) }
+    var selectionMode by remember(peerKey) { mutableStateOf(false) }
+    var selectedRefs by remember(peerKey) { mutableStateOf<Set<ChatSavedRef>>(emptySet()) }
+    var showAutoSave by remember(peerKey, topicId) { mutableStateOf(false) }
+    var menuOpen by remember(peerKey) { mutableStateOf(false) }
+
+    LaunchedEffect(searchActive, searchQuery, onlineSearch, peerKey) {
+        if (!searchActive) return@LaunchedEffect
+        if (searchQuery.trim().length < 2) {
+            vm.searchChat("", peerKey, false)
+        } else {
+            delay(300L)
+            vm.searchChat(searchQuery, peerKey, onlineSearch)
+        }
+    }
+
+    LaunchedEffect(showAutoSave, peerKey, topicId) {
+        if (showAutoSave) vm.loadChatAutoSaveRule(peerKey, topicId)
+    }
+
+    BackHandler(enabled = searchActive || selectionMode) {
+        when {
+            searchActive -> {
+                searchActive = false
+                searchQuery = ""
+                onlineSearch = false
+                vm.searchChat("", peerKey, false)
+            }
+            selectionMode -> {
+                selectionMode = false
+                selectedRefs = emptySet()
+            }
+        }
+    }
+
+    fun toggleSelection(row: ChatMessageRow) {
+        if (!row.hasMedia()) return
+        selectionMode = true
+        val ref = ChatSavedRef(row.peerKey, row.msgId)
+        selectedRefs = if (ref in selectedRefs) selectedRefs - ref else selectedRefs + ref
+    }
+
+    val allMessages = state.chatMessages
+    val displayItems = remember(allMessages, topicId, appLocale) {
+        buildDisplayItems(allMessages, topicId, appLocale)
+    }
+    val listState = rememberSaveable(peerKey, topicId, saver = LazyListState.Saver) {
+        LazyListState()
+    }
+    val pinned = remember(allMessages) { allMessages.lastOrNull { it.isPinned } }
+    val highlightId = state.chatHighlightedMsgId
+    var lastHandledHighlight by remember(peerKey) { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(highlightId, displayItems) {
+        val target = highlightId ?: return@LaunchedEffect
+        if (lastHandledHighlight == target) return@LaunchedEffect
+        val index = displayItems.indexOfFirst { item ->
+            when (item) {
+                is ChatDisplayItem.Single -> item.message.msgId == target
+                is ChatDisplayItem.Album -> item.messages.any { it.msgId == target }
+                is ChatDisplayItem.Divider -> false
+            }
+        }
+        if (index >= 0) {
+            lastHandledHighlight = target
+            listState.animateScrollToItem(index)
+            delay(2600L)
+            vm.setChatHighlightedMsgId(null)
+        }
+    }
+
+    LaunchedEffect(listState, displayItems.size) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            displayItems.isNotEmpty() && lastVisible >= displayItems.lastIndex - 3
+        }.collect { shouldLoad ->
+            if (shouldLoad) vm.loadOlderChatHistory()
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize().widthIn(max = 1000.dp)) {
+        if (selectionMode) {
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = {
+                        selectionMode = false
+                        selectedRefs = emptySet()
+                    },
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.chat_clear_selection_cd),
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.chat_selected_count, selectedRefs.size),
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = {
+                        vm.saveChatBatch(selectedRefs.toList(), ChatSaveMode.LOCAL_INDEX_ONLY)
+                        selectionMode = false
+                        selectedRefs = emptySet()
+                    },
+                    enabled = selectedRefs.isNotEmpty(),
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Check,
+                        contentDescription = stringResource(R.string.chat_save_to_vaultline),
+                    )
+                }
+                Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = Icons.Outlined.MoreVert,
+                            contentDescription = stringResource(R.string.cd_more_options),
+                        )
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_save_local_only)) },
+                            onClick = {
+                                menuOpen = false
+                                vm.saveChatBatch(selectedRefs.toList(), ChatSaveMode.LOCAL_INDEX_ONLY)
+                                selectionMode = false
+                                selectedRefs = emptySet()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_save_forward_storage)) },
+                            onClick = {
+                                menuOpen = false
+                                vm.saveChatBatch(selectedRefs.toList(), ChatSaveMode.FORWARD_TO_STORAGE)
+                                selectionMode = false
+                                selectedRefs = emptySet()
+                            },
+                        )
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = stringResource(R.string.cd_back),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = title.take(1).uppercase(appLocale),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (peer?.isVerified == true) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Outlined.CheckCircle,
+                                contentDescription = stringResource(R.string.chat_badge_verified_cd),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        if (peer?.isBot == true) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.chat_badge_bot),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (peer?.isForum == true) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.chat_badge_forum),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    val subtitle = peer?.username?.let { "@$it" }
+                        ?: if (peer != null && peer.title.isBlank()) {
+                            peer.displayName
+                        } else {
+                            stringResource(R.string.chat_viewer_readonly)
+                        }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (isForum) {
+                    IconButton(onClick = onOpenTopics, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = Icons.Outlined.List,
+                            contentDescription = stringResource(R.string.chat_topics_title),
+                        )
+                    }
+                }
+                IconButton(onClick = { searchActive = !searchActive }, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = Icons.Outlined.Search,
+                        contentDescription = stringResource(R.string.chat_viewer_search_hint),
+                    )
+                }
+                IconButton(onClick = { showAutoSave = true }, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = Icons.Outlined.FolderOpen,
+                        contentDescription = stringResource(R.string.chat_autosave_title),
+                    )
+                }
+                Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = Icons.Outlined.MoreVert,
+                            contentDescription = stringResource(R.string.cd_more_options),
+                        )
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_save_select)) },
+                            onClick = {
+                                menuOpen = false
+                                selectionMode = true
+                            },
+                        )
+                        if (isForum) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chat_topics_title)) },
+                                onClick = {
+                                    menuOpen = false
+                                    onOpenTopics()
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_autosave_title)) },
+                            onClick = {
+                                menuOpen = false
+                                showAutoSave = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_action_berkas)) },
+                            onClick = {
+                                menuOpen = false
+                                onOpenBerkas()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        val sync = state.chatSync
+        val pillText = when {
+            sync.floodWaitSeconds > 0 -> stringResource(R.string.chat_cooldown, sync.floodWaitSeconds)
+            sync.syncing -> stringResource(R.string.chat_syncing)
+            !sync.online -> stringResource(R.string.chat_offline)
+            else -> null
+        }
+        if (pillText != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Surface(shape = ExpressiveRadii.tag, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Text(
+                        text = pillText,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+
+        if (searchActive) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TextField(
+                    value = searchQuery,
+                    onValueChange = {
+                        searchQuery = it
+                        onlineSearch = false
+                    },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.chat_viewer_search_hint), maxLines = 1) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = stringResource(R.string.chat_viewer_search_hint),
+                        )
+                    },
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedIndicatorColor = MaterialTheme.colorScheme.primary,
+                        unfocusedIndicatorColor = MaterialTheme.colorScheme.outlineVariant,
+                    ),
+                )
+                TextButton(
+                    onClick = { onlineSearch = true },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.chat_search_online))
+                }
+            }
+        }
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (searchActive) {
+                val results = state.chatSearchResults.filter { it.peerKey == peerKey }
+                if (results.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = stringResource(R.string.chat_search_no_results),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(results, key = { "search:${it.msgId}" }) { row ->
+                            Surface(
+                                shape = ExpressiveRadii.card,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        searchActive = false
+                                        searchQuery = ""
+                                        onlineSearch = false
+                                        vm.jumpToChatMessage(row.msgId)
+                                    },
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text(
+                                        text = row.text.ifBlank { row.docName ?: row.photoName ?: "" },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = chatDateLabel(row.date, appLocale),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (displayItems.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    if (state.chatLoadingHistory) {
+                        VaultlineLoadingIndicator()
+                    } else {
+                        Text(
+                            text = stringResource(R.string.chat_no_dialogs_body),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    reverseLayout = true,
+                    modifier = Modifier.fillMaxSize().testTag("chat_viewer_list:$peerKey"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (state.chatLoadingHistory) {
+                        item(key = "loading-older") {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                VaultlineLoadingIndicator()
+                            }
+                        }
+                    }
+                    items(displayItems, key = { it.key }) { item ->
+                        when (item) {
+                            is ChatDisplayItem.Divider -> {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Surface(
+                                        shape = ExpressiveRadii.tag,
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    ) {
+                                        Text(
+                                            text = chatDateLabel(item.dayStartSeconds, appLocale),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            is ChatDisplayItem.Album -> {
+                                ChatAlbumBubble(
+                                    messages = item.messages,
+                                    allMessages = allMessages,
+                                    highlighted = highlightId != null && item.messages.any { it.msgId == highlightId },
+                                    selectionMode = selectionMode,
+                                    selectedRefs = selectedRefs,
+                                    onToggleSelection = { toggleSelection(it) },
+                                    onSave = { row ->
+                                        vm.saveChatMessage(
+                                            ChatSavedRef(row.peerKey, row.msgId),
+                                            ChatSaveMode.LOCAL_INDEX_ONLY,
+                                        )
+                                    },
+                                    onOpenSaved = { vm.openSavedChatFile(it) },
+                                )
+                            }
+                            is ChatDisplayItem.Single -> {
+                                ChatMessageBubble(
+                                    row = item.message,
+                                    allMessages = allMessages,
+                                    peerTitle = title,
+                                    ownDisplayName = state.authState.displayName
+                                        ?: state.authState.username
+                                        ?: title,
+                                    highlighted = highlightId == item.message.msgId,
+                                    selectionMode = selectionMode,
+                                    selected = ChatSavedRef(item.message.peerKey, item.message.msgId) in selectedRefs,
+                                    onToggleSelection = { toggleSelection(item.message) },
+                                    onJumpToMessage = { vm.jumpToChatMessage(it) },
+                                    onSaveLocal = {
+                                        vm.saveChatMessage(
+                                            ChatSavedRef(item.message.peerKey, item.message.msgId),
+                                            ChatSaveMode.LOCAL_INDEX_ONLY,
+                                        )
+                                    },
+                                    onSaveForward = {
+                                        vm.saveChatMessage(
+                                            ChatSavedRef(item.message.peerKey, item.message.msgId),
+                                            ChatSaveMode.FORWARD_TO_STORAGE,
+                                        )
+                                    },
+                                    onOpenSaved = { vm.openSavedChatFile(it) },
+                                    onOpenDiscussion = {
+                                        vm.openChatDiscussion(item.message.peerKey, item.message.msgId)
+                                    },
+                                    onSearchTag = { tag ->
+                                        searchActive = true
+                                        searchQuery = tag.trim().trimStart('@', '#')
+                                        onlineSearch = false
+                                    },
+                                    onKeyboardUnavailable = {
+                                        vm.emitMessageRes(R.string.chat_keyboard_next_stage)
+                                    },
+                                    onReactionUnavailable = {
+                                        vm.emitMessageRes(R.string.chat_reactions_readonly)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(28.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    MaterialTheme.colorScheme.background.copy(alpha = 0f),
+                                    MaterialTheme.colorScheme.background,
+                                ),
+                            ),
+                        ),
+                )
+            }
+
+            pinned?.let { pinnedRow ->
+                Surface(
+                    shape = ExpressiveRadii.card,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shadowElevation = 2.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .fillMaxWidth()
+                        .clickable { vm.jumpToChatMessage(pinnedRow.msgId) }
+                        .testTag("chat_pinned_banner"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.PushPin,
+                            contentDescription = stringResource(R.string.chat_badge_pinned),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.chat_pinned_message),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = pinnedRow.text.ifBlank {
+                                    pinnedRow.docName ?: pinnedRow.photoName ?: ""
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = stringResource(R.string.chat_viewer_readonly),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+
+    if (showAutoSave) {
+        ChatAutoSaveDialog(
+            state = state,
+            peerKey = peerKey,
+            topicId = topicId,
+            onDismiss = { showAutoSave = false },
+            onApply = { rule ->
+                vm.saveChatAutoSaveRule(rule)
+                showAutoSave = false
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ChatMessageBubble(
+    row: ChatMessageRow,
+    allMessages: List<ChatMessageRow>,
+    peerTitle: String,
+    ownDisplayName: String,
+    highlighted: Boolean,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onToggleSelection: () -> Unit,
+    onJumpToMessage: (Int) -> Unit,
+    onSaveLocal: () -> Unit,
+    onSaveForward: () -> Unit,
+    onOpenSaved: (String) -> Unit,
+    onOpenDiscussion: () -> Unit,
+    onSearchTag: (String) -> Unit,
+    onKeyboardUnavailable: () -> Unit,
+    onReactionUnavailable: () -> Unit,
+) {
+    val appLocale = LocalConfiguration.current.locales.get(0)
+    val entities = remember(row.entitiesJson) { ChatJson.entitiesFromJson(row.entitiesJson) }
+    val reactions = remember(row.reactionsJson) { ChatJson.reactionsFromJson(row.reactionsJson) }
+    val keyboardRows = remember(row.keyboardJson) { ChatJson.keyboardFromJson(row.keyboardJson) }
+    val context = LocalContext.current
+    val senderName = when {
+        row.isOutgoing -> ownDisplayName
+        !row.fromName.isNullOrBlank() -> row.fromName
+        else -> peerTitle
+    }
+    val quoted = remember(allMessages, row.replyToMsgId, row.replyPeerKey) {
+        if (row.replyToMsgId > 0) {
+            allMessages.firstOrNull { it.msgId == row.replyToMsgId }
+        } else {
+            null
+        }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (row.isOutgoing) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Top,
+    ) {
+        if (selectionMode && row.hasMedia()) {
+            Checkbox(
+                checked = selected,
+                onCheckedChange = { onToggleSelection() },
+                modifier = Modifier.size(48.dp),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .widthIn(max = 440.dp)
+                .clip(ExpressiveRadii.card)
+                .background(
+                    if (highlighted) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else if (row.isOutgoing) {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                )
+                .combinedClickable(
+                    onClick = { if (selectionMode) onToggleSelection() },
+                    onLongClick = onToggleSelection,
+                )
+                .padding(12.dp)
+                .testTag("chat_message_${row.msgId}"),
+        ) {
+            if (!row.isOutgoing || row.fwdPeerKey != null || row.fwdName != null) {
+                Text(
+                    text = senderName.orEmpty(),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+            val fwdLabel = row.fwdName?.takeIf { it.isNotBlank() } ?: row.fwdPeerKey
+            if (!fwdLabel.isNullOrBlank()) {
+                Text(
+                    text = stringResource(R.string.chat_forwarded_from, fwdLabel),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+            if (row.replyToMsgId > 0) {
+                Surface(
+                    shape = ExpressiveRadii.tag,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            if (quoted != null) {
+                                onJumpToMessage(row.replyToMsgId)
+                            }
+                        },
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Text(
+                            text = quoted?.fromName ?: quoted?.peerKey ?: "#${row.replyToMsgId}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = quoted?.text?.ifBlank { quoted.docName ?: quoted.photoName ?: "" }
+                                ?: "#${row.replyToMsgId}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+            if (row.text.isNotBlank()) {
+                ChatEntityText(
+                    text = row.text,
+                    entities = entities,
+                    onSearchTag = onSearchTag,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+            val preEntity = entities.firstOrNull { it.type == "pre" }
+            if (preEntity != null) {
+                val range = safeEntityRange(row.text, preEntity)
+                if (range != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = preEntity.extra ?: "pre",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                clipboard?.setPrimaryClip(
+                                    ClipData.newPlainText("code", row.text.substring(range)),
+                                )
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = stringResource(R.string.chat_copy),
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(R.string.chat_copy))
+                        }
+                    }
+                }
+            }
+            if (row.hasMedia()) {
+                ChatMediaCard(
+                    row = row,
+                    onSaveLocal = onSaveLocal,
+                    onSaveForward = onSaveForward,
+                    onOpenSaved = onOpenSaved,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+            if (reactions.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    reactions.forEach { reaction ->
+                        Surface(
+                            shape = ExpressiveRadii.tag,
+                            color = if (reaction.chosen) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            modifier = Modifier.clickable { onReactionUnavailable() },
+                        ) {
+                            Text(
+                                text = "${reaction.label} ${Formatters.formatCount(reaction.count, appLocale)}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+            if (keyboardRows.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    keyboardRows.forEach { btnRow ->
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            btnRow.forEach { button ->
+                                AssistChip(
+                                    onClick = onKeyboardUnavailable,
+                                    label = {
+                                        Text(
+                                            text = button.text,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (row.discussionCount > 0) {
+                    TextButton(
+                        onClick = onOpenDiscussion,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.chat_discussion_count, row.discussionCount),
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        )
+                    }
+                }
+                if (row.editDate > 0) {
+                    Text(
+                        text = stringResource(
+                            R.string.chat_edited,
+                            chatDateLabel(row.editDate, appLocale),
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                if (row.views > 0) {
+                    Text(
+                        text = Formatters.formatCount(row.views, appLocale),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text(
+                    text = chatDateLabel(row.date, appLocale),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ChatEntityText(
+    text: String,
+    entities: List<ChatEntityInfo>,
+    onSearchTag: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    var layoutResult by remember(text, entities) { mutableStateOf<TextLayoutResult?>(null) }
+    var revealedSpoilers by remember(text) { mutableStateOf<Set<Int>>(emptySet()) }
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val surfaceVariantColor = MaterialTheme.colorScheme.surfaceVariant
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val annotated = remember(text, entities, revealedSpoilers) {
+        buildAnnotatedString {
+            data class Cover(val entity: ChatEntityInfo, val index: Int, val range: IntRange)
+            val covers = entities.mapIndexedNotNull { entityIndex, entity ->
+                safeEntityRange(text, entity)?.let { range -> Cover(entity, entityIndex, range) }
+            }
+            val points = sortedSetOf(0, text.length)
+            covers.forEach { cover ->
+                points.add(cover.range.first)
+                points.add(cover.range.last + 1)
+            }
+            val sortedPoints = points.toList()
+            withStyle(SpanStyle(color = onSurfaceColor)) {
+                for (pointIndex in 0 until sortedPoints.lastIndex) {
+                    val segStart = sortedPoints[pointIndex]
+                    val segEnd = sortedPoints[pointIndex + 1]
+                    if (segEnd <= segStart) continue
+                    val covering = covers.filter { segStart >= it.range.first && segEnd <= it.range.last + 1 }
+                    val annotationTags = ArrayList<Pair<String, String>>()
+                    for (cover in covering) {
+                        val substring = text.substring(cover.range)
+                        val url = when (cover.entity.type) {
+                            "textUrl" -> cover.entity.extra
+                            "url" -> substring.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                            else -> null
+                        }
+                        val tag = when (cover.entity.type) {
+                            "textUrl", "url" -> "chat_url"
+                            "mention", "hashtag", "botCommand", "mentionName" -> "chat_search"
+                            else -> null
+                        }
+                        val value = when (cover.entity.type) {
+                            "textUrl", "url" -> url
+                            "mentionName" -> substring
+                            "mention", "hashtag", "botCommand" -> substring
+                            else -> null
+                        }
+                        if (tag != null && value != null) annotationTags.add(tag to value)
+                        if (cover.entity.type == "spoiler" && cover.index !in revealedSpoilers) {
+                            annotationTags.add("chat_spoiler" to cover.index.toString())
+                        }
+                    }
+                    var annotationCount = 0
+                    for ((tag, value) in annotationTags) {
+                        pushStringAnnotation(tag, value)
+                        annotationCount++
+                    }
+                    val styleIndices = ArrayList<Int>()
+                    for (cover in covering) {
+                        val style = when (cover.entity.type) {
+                            "bold" -> SpanStyle(fontWeight = FontWeight.Bold)
+                            "italic" -> SpanStyle(fontStyle = FontStyle.Italic)
+                            "underline" -> SpanStyle(textDecoration = TextDecoration.Underline)
+                            "strike" -> SpanStyle(textDecoration = TextDecoration.LineThrough)
+                            "code", "pre" -> SpanStyle(
+                                fontFamily = FontFamily.Monospace,
+                                background = surfaceVariantColor,
+                            )
+                            "spoiler" -> if (cover.index in revealedSpoilers) {
+                                SpanStyle(background = surfaceVariantColor)
+                            } else {
+                                SpanStyle(
+                                    color = surfaceVariantColor,
+                                    background = primaryColor,
+                                )
+                            }
+                            "blockquote" -> SpanStyle(
+                                fontStyle = FontStyle.Italic,
+                                background = surfaceVariantColor,
+                            )
+                            "textUrl", "url" -> SpanStyle(
+                                color = primaryColor,
+                                textDecoration = TextDecoration.Underline,
+                            )
+                            "mention", "mentionName", "hashtag", "botCommand" -> SpanStyle(
+                                color = primaryColor,
+                            )
+                            "customEmoji" -> SpanStyle(background = surfaceVariantColor)
+                            else -> SpanStyle()
+                        }
+                        styleIndices.add(pushStyle(style))
+                    }
+                    append(text.substring(segStart, segEnd))
+                    for (styleIndex in styleIndices.asReversed()) pop(styleIndex)
+                    repeat(annotationCount) { pop() }
+                }
+                if (sortedPoints.isEmpty() || text.isEmpty()) append(text)
+            }
+        }
+    }
+    Text(
+        text = annotated,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.pointerInput(text, entities, revealedSpoilers) {
+            detectTapGestures { offset ->
+                val position = layoutResult?.getOffsetForPosition(offset) ?: return@detectTapGestures
+                val spoiler = annotated.getStringAnnotations("chat_spoiler", position, position)
+                    .firstOrNull()
+                if (spoiler != null) {
+                    val idx = spoiler.item.toIntOrNull()
+                    if (idx != null) revealedSpoilers = revealedSpoilers + idx
+                    return@detectTapGestures
+                }
+                val url = annotated.getStringAnnotations("chat_url", position, position).firstOrNull()
+                if (url != null) {
+                    openSafeUrl(context, url.item)
+                    return@detectTapGestures
+                }
+                val search = annotated.getStringAnnotations("chat_search", position, position).firstOrNull()
+                if (search != null) onSearchTag(search.item)
+            }
+        },
+        onTextLayout = { layoutResult = it },
+    )
+}
+
+private fun openSafeUrl(context: Context, raw: String) {
+    val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return
+    val scheme = uri.scheme?.lowercase()
+    if (scheme != "http" && scheme != "https") return
+    val intent = Intent(Intent.ACTION_VIEW, uri)
+    runCatching { context.startActivity(intent) }
+}
+
+@Composable
+private fun ChatMediaCard(
+    row: ChatMessageRow,
+    onSaveLocal: () -> Unit,
+    onSaveForward: () -> Unit,
+    onOpenSaved: (String) -> Unit,
+) {
+    val appLocale = LocalConfiguration.current.locales.get(0)
+    val kindLabel = stringResource(mediaLabelRes(row.mediaKind))
+    val fileName = row.docName ?: row.photoName ?: kindLabel
+    val size = if (row.docId != null) row.docSize else row.photoSize
+    Surface(
+        shape = ExpressiveRadii.card,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(ExpressiveRadii.card)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = mediaIcon(row.mediaKind),
+                        contentDescription = kindLabel,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = fileName,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = buildString {
+                            append(kindLabel)
+                            if (size > 0) {
+                                append(" · ")
+                                append(Formatters.formatBytes(size, appLocale))
+                            }
+                            if (row.photoWidth > 0 && row.photoHeight > 0) {
+                                append(" · ")
+                                append(Formatters.formatCount(row.photoWidth, appLocale))
+                                append("×")
+                                append(Formatters.formatCount(row.photoHeight, appLocale))
+                            }
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val savedRef = row.savedToVaultlineRef
+                if (savedRef != null) {
+                    Surface(
+                        shape = ExpressiveRadii.tag,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.chat_saved_badge),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    if (row.docId != null) {
+                        TextButton(
+                            onClick = { onOpenSaved(savedRef) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text(stringResource(R.string.chat_open_media))
+                        }
+                    }
+                } else {
+                    TextButton(
+                        onClick = onSaveLocal,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.chat_save_to_vaultline))
+                    }
+                    TextButton(
+                        onClick = onSaveForward,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.chat_save_forward_storage))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ChatAlbumBubble(
+    messages: List<ChatMessageRow>,
+    allMessages: List<ChatMessageRow>,
+    highlighted: Boolean,
+    selectionMode: Boolean,
+    selectedRefs: Set<ChatSavedRef>,
+    onToggleSelection: (ChatMessageRow) -> Unit,
+    onSave: (ChatMessageRow) -> Unit,
+    onOpenSaved: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(ExpressiveRadii.card)
+            .background(
+                if (highlighted) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+            )
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        messages.chunked(2).forEach { chunk ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                chunk.forEach { row ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(132.dp)
+                            .clip(ExpressiveRadii.card)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .combinedClickable(
+                                onClick = {
+                                    val refId = row.savedToVaultlineRef
+                                    if (selectionMode) {
+                                        onToggleSelection(row)
+                                    } else if (refId != null && row.docId != null) {
+                                        onOpenSaved(refId)
+                                    }
+                                },
+                                onLongClick = { if (row.hasMedia()) onToggleSelection(row) },
+                            )
+                            .testTag("chat_album_${row.msgId}"),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(10.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(verticalAlignment = Alignment.Top) {
+                                Icon(
+                                    imageVector = mediaIcon(row.mediaKind),
+                                    contentDescription = stringResource(mediaLabelRes(row.mediaKind)),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(28.dp),
+                                )
+                                Spacer(modifier = Modifier.weight(1f))
+                                if (selectionMode && ChatSavedRef(row.peerKey, row.msgId) in selectedRefs) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.CheckCircle,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+                            Column {
+                                Text(
+                                    text = row.docName ?: row.photoName ?: stringResource(mediaLabelRes(row.mediaKind)),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (row.savedToVaultlineRef != null) {
+                                        Text(
+                                            text = stringResource(R.string.chat_saved_badge),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    } else if (!selectionMode) {
+                                        TextButton(
+                                            onClick = { onSave(row) },
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) {
+                                            Text(stringResource(R.string.chat_save_to_vaultline))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (chunk.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        val first = messages.firstOrNull()
+        if (first != null) {
+            Text(
+                text = chatDateLabel(first.date, LocalConfiguration.current.locales.get(0)),
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.End),
+            )
+        }
+    }
+}
+
+private fun mediaLabelRes(mediaKind: String): Int = when (mediaKind.lowercase()) {
+    "photo" -> R.string.chat_media_photo
+    "video" -> R.string.chat_media_video
+    "video_note" -> R.string.chat_media_video_note
+    "audio" -> R.string.chat_media_audio
+    "voice" -> R.string.chat_media_voice
+    "gif" -> R.string.chat_media_gif
+    "sticker" -> R.string.chat_media_sticker
+    "document" -> R.string.chat_media_document
+    else -> R.string.chat_media_other
+}
+
+private fun mediaIcon(mediaKind: String): ImageVector = when (mediaKind.lowercase()) {
+    "photo", "gif", "sticker" -> Icons.Outlined.Image
+    "video", "video_note" -> Icons.Outlined.Videocam
+    "audio" -> Icons.Outlined.MusicNote
+    "voice" -> Icons.Outlined.Mic
+    else -> Icons.Outlined.InsertDriveFile
+}
+
+@Composable
+fun ChatTopicsScreen(
+    state: MainUiState,
+    onBack: () -> Unit,
+    onTopicSelected: (Int) -> Unit,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val peerKey = state.chatOpenPeerKey ?: return
+    val listState = rememberSaveable(peerKey, saver = LazyListState.Saver) { LazyListState() }
+    BackHandler { onBack() }
+    Column(modifier = modifier.fillMaxSize().widthIn(max = 1000.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = stringResource(R.string.cd_back),
+                )
+            }
+            Text(
+                text = stringResource(R.string.chat_topics_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            IconButton(onClick = onRefresh, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    imageVector = Icons.Outlined.Refresh,
+                    contentDescription = stringResource(R.string.chat_refresh_cd),
+                )
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 116.dp),
+        ) {
+            item(key = "topic-all") {
+                ChatTopicRowItem(
+                    title = stringResource(R.string.chat_topic_all),
+                    unreadCount = 0,
+                    selected = state.chatOpenTopicId == 0,
+                    pinned = false,
+                    closed = false,
+                    onClick = { onTopicSelected(0) },
+                )
+            }
+            items(state.chatTopics, key = { "topic:${it.topicId}" }) { topic ->
+                ChatTopicRowItem(
+                    title = topic.title.ifBlank { "#${topic.topicId}" },
+                    unreadCount = topic.unreadCount,
+                    selected = state.chatOpenTopicId == topic.topicId,
+                    pinned = topic.isPinned,
+                    closed = topic.isClosed,
+                    onClick = { onTopicSelected(topic.topicId) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatTopicRowItem(
+    title: String,
+    unreadCount: Int,
+    selected: Boolean,
+    pinned: Boolean,
+    closed: Boolean,
+    onClick: () -> Unit,
+) {
+    val appLocale = LocalConfiguration.current.locales.get(0)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .background(
+                if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                } else {
+                    MaterialTheme.colorScheme.surface
+                },
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.List,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (pinned) {
+            Icon(
+                imageVector = Icons.Outlined.PushPin,
+                contentDescription = stringResource(R.string.chat_badge_pinned),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+        }
+        if (closed) {
+            Icon(
+                imageVector = Icons.Outlined.Lock,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+        }
+        if (unreadCount > 0) {
+            Surface(shape = ExpressiveRadii.tag, color = MaterialTheme.colorScheme.primary) {
+                Text(
+                    text = Formatters.formatCount(unreadCount, appLocale),
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ChatAutoSaveDialog(
+    state: MainUiState,
+    peerKey: String,
+    topicId: Int,
+    onDismiss: () -> Unit,
+    onApply: (ChatAutoSaveRule) -> Unit,
+) {
+    val rule = state.chatAutoSaveRule?.takeIf { it.peerKey == peerKey && it.topicId == topicId }
+    var enabled by remember(peerKey, topicId, rule?.enabled, rule?.mode) {
+        mutableStateOf(rule?.enabled ?: false)
+    }
+    var mode by remember(peerKey, topicId, rule?.enabled, rule?.mode) {
+        mutableStateOf(rule?.mode ?: "LOCAL_INDEX_ONLY")
+    }
+    var mediaTypes by remember(peerKey, topicId, rule?.mediaTypes) {
+        mutableStateOf(
+            (rule?.mediaTypes ?: "photo,document,video,audio,voice,video_note,gif,sticker")
+                .split(',', ' ', ';')
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() }
+                .toSet(),
+        )
+    }
+    var targetFolderId by remember(peerKey, topicId, rule?.targetFolderId) {
+        mutableStateOf(rule?.targetFolderId)
+    }
+    val driveLocked = state.settings.readOnlyMode
+    val mediaOptions = remember {
+        listOf("photo", "document", "video", "audio", "voice", "video_note", "gif", "sticker")
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onApply(
+                        ChatAutoSaveRule(
+                            peerKey = peerKey,
+                            topicId = topicId,
+                            enabled = enabled,
+                            mediaTypes = mediaOptions.filter { it in mediaTypes }.joinToString(","),
+                            targetFolderId = targetFolderId,
+                            mode = mode,
+                            lastIndexedMsgId = rule?.lastIndexedMsgId ?: 0,
+                            savedCount = rule?.savedCount ?: 0,
+                        ),
+                    )
+                },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.chat_autosave_apply))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+        title = { Text(stringResource(R.string.chat_autosave_title)) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.chat_autosave_enable),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if ((rule?.savedCount ?: 0) > 0) {
+                            Text(
+                                text = stringResource(R.string.chat_autosave_saved_count, rule?.savedCount ?: 0),
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Switch(checked = enabled, onCheckedChange = { enabled = it })
+                }
+                HorizontalDivider()
+                ChatAutoSaveModeRow(
+                    label = stringResource(R.string.chat_autosave_mode_local),
+                    selected = mode != "FORWARD_IF_DRIVE_UNLOCKED",
+                    onClick = { mode = "LOCAL_INDEX_ONLY" },
+                )
+                ChatAutoSaveModeRow(
+                    label = stringResource(R.string.chat_autosave_mode_forward),
+                    selected = mode == "FORWARD_IF_DRIVE_UNLOCKED",
+                    onClick = { mode = "FORWARD_IF_DRIVE_UNLOCKED" },
+                )
+                if (driveLocked) {
+                    Text(
+                        text = stringResource(R.string.chat_save_drive_gate_required),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.chat_autosave_media),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                mediaOptions.chunked(3).forEach { chunk ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        chunk.forEach { option ->
+                            val selectedOption = option in mediaTypes
+                            FilterChip(
+                                selected = selectedOption,
+                                onClick = {
+                                    mediaTypes = if (selectedOption) {
+                                        mediaTypes - option
+                                    } else {
+                                        mediaTypes + option
+                                    }
+                                },
+                                label = { Text(stringResource(mediaLabelRes(option))) },
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.chat_autosave_target),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ChatAutoSaveModeRow(
+                    label = stringResource(R.string.chat_autosave_root),
+                    selected = targetFolderId == null,
+                    onClick = { targetFolderId = null },
+                )
+                state.availableFolders.filter { it.isFolder }.take(20).forEach { folder ->
+                    ChatAutoSaveModeRow(
+                        label = folder.name,
+                        selected = targetFolderId == folder.id,
+                        onClick = { targetFolderId = folder.id },
+                    )
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun ChatAutoSaveModeRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable { onClick() }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+

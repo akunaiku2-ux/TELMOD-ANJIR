@@ -39,6 +39,7 @@ include(
   ":core:tl",
   ":core:mtproto",
   ":core:client",
+  ":core:chat",
   ":core:db",
   ":core:importer",
   ":core:botpool",

@@ -26,7 +26,7 @@ Vaultline tidak berusaha menjadi segalanya sekaligus. Ia hanya menjaga satu janj
 | --- | --- |
 | Berkas pulang ke awan Telegram | Berbicara lewat MTProto 2.0 pada TL Layer 237, menyimpan berkas sebagai pesan-pesan di akunmu sendiri. Rumahnya tetap milikmu, bukan titipan server orang lain. |
 | Gerbang tulis yang bisa dikunci | Secara bawaan *write gate* menahan operasi tulis ke akun Telegram. Drive dan Chat kini dijaga gerbangnya masing-masing lewat `writeGateStateProvider` di `DriveEngine`, dan membuka kunci yang satu tidak pernah membuka yang lain, sehingga panggilan tulis berhenti sebelum sempat mengubah apa pun. |
-| Chat yang menunggu dengan jujur | Tab Chat sudah berdiri di urutan kedua dock, persis di kanan Beranda. Rumahnya masih kosong dan jujur, menampilkan akun aktif, status kedua gerbang tulis, dan hitungan channel penyimpanan dari data nyata, sambil menunggu tahap sinkron berikutnya tiba. |
+| Chat yang pulang diam-diam | Tab Chat di urutan kedua dock kini hidup sebagai pembaca riwayat *offline-first*. Mesin sinkron `core/chat` menjaga katalog chat per akun di SQLite sendiri, menutup celah urutan pesan dengan sabar, dan menyerahkan daftar dialog, topik forum, pencarian lokal, serta viewer baca-saja dari data nyata. Media boleh disimpan ke katalog Vaultline sebagai indeks referensi tanpa mengunduh ulang, atau diteruskan tanpa kutip ke channel penyimpanan bila gerbang Drive sedang terbuka. |
 | Satu brankas untuk banyak wajah | Multi-akun dan bot-pool dikelola dari satu tempat, jadi perpindahan berkas antaridentitas tidak perlu berubah jadi drama pindah aplikasi. |
 | Potongan kecil untuk perjalanan panjang | HTTP, HTTPS, BitTorrent berbasis tracker, dan Telegram sama-sama bisa menemanimu menyeberang. Berkas besar disobek per *part* dengan sabar, secara bawaan 512 MiB per kepingan, lalu setiap kepingan diperiksa sidik jarinya lewat hash dan ukuran sebelum berani dirakit kembali. |
 | Pindahan dari rumah lama | Impor teldrive v2 membaca SQL, CSV, dan JSONL. PostgreSQL dan Neon juga bisa diajak pulang secara read-only, tanpa mengubah basis data sumbernya. |
@@ -82,7 +82,7 @@ Baris atas bercerita tentang perjalanan pulang yang panjang dan sunyi. Tugas mas
 | JDK | 21 |
 | Gradle Wrapper | 9.3.1 |
 | Android build tools (dipasang CI) | 37.0.0 |
-| Versi aplikasi | 1.0.18, version code 19 |
+| Versi aplikasi | 1.0.19, version code 20 |
 
 Paketnya berbasis `arm64-v8a` dan disiapkan untuk ukuran halaman 16 KB. Kredensial Telegram dijaga langsung oleh aplikasi lewat Android Keystore, seperti kunci rumah yang tidak ikut dititipkan ke tetangga.
 

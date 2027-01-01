@@ -14,7 +14,11 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,12 +28,29 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.example.R
 import com.example.platform.BackupExecutor
 import com.example.platform.MediaMimeHelper
 import com.example.platform.ThumbnailPipeline
 import com.example.platform.ViewerKind
 import vaultline.engine.AuthErrorFormatter
+import vaultline.chat.ChatAutoSaveRule
+import vaultline.chat.ChatBridge
+import vaultline.chat.ChatDialogSnapshot
+import vaultline.chat.ChatMessageRow
+import vaultline.chat.ChatRpcException
+import vaultline.chat.ChatSaveException
+import vaultline.chat.ChatSaveMode
+import vaultline.chat.ChatSaveService
+import vaultline.chat.ChatSavedRef
+import vaultline.chat.ChatStore
+import vaultline.chat.ChatSyncEngine
+import vaultline.chat.ChatSyncState
+import vaultline.chat.ChatTabKind
+import vaultline.chat.ChatTopicRow
+import vaultline.chat.ChatDialogRow
+import vaultline.client.MtprotoRpcException
 import vaultline.engine.DriveEngine
 import vaultline.model.ImportVerdict
 import vaultline.model.AllChannelsScanReport
@@ -197,6 +218,17 @@ data class MainUiState(
     val berkasViaShortcut: Boolean = false,
     val berkasShortcutOrigin: AppDestination? = null,
     val chatFilter: ChatFilter = ChatFilter.ALL,
+    val chatDialogs: List<ChatDialogSnapshot> = emptyList(),
+    val chatSync: ChatSyncState = ChatSyncState(),
+    val chatOpenPeerKey: String? = null,
+    val chatOpenPeer: ChatStore.PeerRow? = null,
+    val chatOpenTopicId: Int = 0,
+    val chatMessages: List<ChatMessageRow> = emptyList(),
+    val chatTopics: List<ChatTopicRow> = emptyList(),
+    val chatLoadingHistory: Boolean = false,
+    val chatHighlightedMsgId: Int? = null,
+    val chatSearchResults: List<ChatMessageRow> = emptyList(),
+    val chatAutoSaveRule: ChatAutoSaveRule? = null,
     val transferJobs: List<TransferJob> = emptyList(),
     val bots: List<BotItem> = emptyList(),
     val channels: List<ChannelItem> = emptyList(),
@@ -276,6 +308,7 @@ sealed interface UiEffect {
 
 class VaultlineViewModel(
     val engine: DriveEngine,
+    private val chatDbFile: File? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(MainUiState())
     val state: StateFlow<MainUiState> = _state.asStateFlow()
@@ -286,10 +319,19 @@ class VaultlineViewModel(
     private val backstack = ArrayDeque<AppDestination>()
     private var searchJob: Job? = null
 
+    private var chatStore: ChatStore? = null
+    private var chatEngine: ChatSyncEngine? = null
+    private var chatSaveService: ChatSaveService? = null
+    private var chatAccountId: String? = null
+    private var chatLifecycleJob: Job? = null
+    private var chatStateCollectJob: Job? = null
+    private var chatLastRevision: Long = -1L
+
     init {
         viewModelScope.launch {
             engine.authState.collect { auth ->
                 _state.update { it.copy(authState = auth) }
+                syncChatAccount(auth.userId?.toString())
             }
         }
         viewModelScope.launch {
@@ -434,7 +476,10 @@ class VaultlineViewModel(
                 refreshFiles()
                 if (_state.value.berkasMode == BerkasMode.GALERI) refreshGallery()
             }
-            AppDestination.CHAT -> refreshChannels()
+            AppDestination.CHAT -> {
+                refreshChannels()
+                ensureChatStarted()
+            }
             AppDestination.MUSIC -> Unit
             AppDestination.TRANSFERS -> {
                 refreshTransfers()
@@ -1715,10 +1760,463 @@ class VaultlineViewModel(
         }
     }
 
-    class Factory(private val engine: DriveEngine) : ViewModelProvider.Factory {
+    // ---- Stage 2: Chat controller backed by core/chat ----
+
+    private fun syncChatAccount(accountId: String?) {
+        if (accountId == chatAccountId && (accountId == null || chatEngine != null)) return
+        chatLifecycleJob?.cancel()
+        chatLifecycleJob = viewModelScope.launch(Dispatchers.IO) {
+            transitionChatAccount(accountId)
+        }
+    }
+
+    private suspend fun transitionChatAccount(accountId: String?) {
+        val oldAccountId = chatAccountId
+        val oldEngine = chatEngine
+        val oldStore = chatStore
+        chatStateCollectJob?.cancel()
+        chatStateCollectJob = null
+        if (oldAccountId != null && oldAccountId != accountId) {
+            runCatching { oldEngine?.logoutAndWipe(oldAccountId) }
+        }
+        runCatching { oldEngine?.close() }
+        runCatching { oldStore?.close() }
+        chatEngine = null
+        chatSaveService = null
+        chatStore = null
+        chatAccountId = accountId
+        _state.update { current ->
+            current.copy(
+                chatDialogs = emptyList(),
+                chatSync = ChatSyncState(accountId = accountId, signedIn = accountId != null),
+                chatOpenPeerKey = null,
+                chatOpenPeer = null,
+                chatOpenTopicId = 0,
+                chatMessages = emptyList(),
+                chatTopics = emptyList(),
+                chatLoadingHistory = false,
+                chatHighlightedMsgId = null,
+                chatSearchResults = emptyList(),
+                chatAutoSaveRule = null,
+            )
+        }
+        val file = chatDbFile
+        if (accountId == null || file == null) return
+        file.parentFile?.mkdirs()
+        val store = ChatStore(file, BundledSQLiteDriver())
+        val bridge = EngineChatBridge()
+        val saveService = ChatSaveService(store, bridge, { engine.authState.value.userId?.toString() })
+        val syncEngine = ChatSyncEngine(
+            store = store,
+            bridge = bridge,
+            accountIdProvider = { engine.authState.value.userId?.toString() },
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            autoSaveHook = { activeAccountId -> runCatching { saveService.runAutoSave(activeAccountId) } },
+        )
+        chatStore = store
+        chatSaveService = saveService
+        chatEngine = syncEngine
+        chatLastRevision = -1L
+        chatStateCollectJob = viewModelScope.launch {
+            syncEngine.state.collect { syncState ->
+                _state.update { it.copy(chatSync = syncState) }
+                if (syncState.revision != chatLastRevision) {
+                    chatLastRevision = syncState.revision
+                    refreshChatSnapshots()
+                }
+            }
+        }
+        syncEngine.start()
+        refreshChatSnapshots()
+    }
+
+    fun ensureChatStarted() {
+        val accountId = engine.authState.value.userId?.toString()
+        if (accountId == null) {
+            syncChatAccount(null)
+            return
+        }
+        if (chatEngine == null) {
+            syncChatAccount(accountId)
+        } else {
+            chatEngine?.start()
+            refreshChatSnapshots()
+        }
+    }
+
+    fun refreshChatDialogs() {
+        val syncEngine = chatEngine ?: run {
+            ensureChatStarted()
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { syncEngine.refreshDialogs() }
+            refreshChatSnapshots()
+        }
+    }
+
+    fun refreshChatSnapshots() {
+        val syncEngine = chatEngine ?: return
+        val accountId = chatAccountId ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            if (chatEngine !== syncEngine || chatAccountId != accountId) return@launch
+            val dialogs = runCatching { syncEngine.dialogSnapshots(ChatTabKind.ALL) }.getOrDefault(emptyList())
+            val openPeerKey = _state.value.chatOpenPeerKey
+            val openTopicId = _state.value.chatOpenTopicId
+            val messages = if (openPeerKey != null) {
+                runCatching { syncEngine.localHistory(openPeerKey, 0, 500, openTopicId) }
+                    .getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            val topics = if (openPeerKey != null) {
+                runCatching { syncEngine.topics(openPeerKey) }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            if (chatEngine !== syncEngine || chatAccountId != accountId) return@launch
+            _state.update { current ->
+                val sameOpenChat = current.chatOpenPeerKey == openPeerKey &&
+                    current.chatOpenTopicId == openTopicId
+                current.copy(
+                    chatDialogs = dialogs,
+                    chatSync = syncEngine.state.value,
+                    chatMessages = if (sameOpenChat) messages else current.chatMessages,
+                    chatTopics = if (current.chatOpenPeerKey == openPeerKey) topics else current.chatTopics,
+                )
+            }
+        }
+    }
+
+    fun openChat(peerKey: String, topicId: Int = 0, highlightMsgId: Int? = null) {
+        _state.update { current ->
+            current.copy(
+                chatOpenPeerKey = peerKey,
+                chatOpenTopicId = topicId,
+                chatHighlightedMsgId = highlightMsgId,
+                chatLoadingHistory = true,
+                chatMessages = if (current.chatOpenPeerKey == peerKey) current.chatMessages else emptyList(),
+                chatTopics = if (current.chatOpenPeerKey == peerKey) current.chatTopics else emptyList(),
+                chatOpenPeer = if (current.chatOpenPeerKey == peerKey) current.chatOpenPeer else null,
+            )
+        }
+        val syncEngine = chatEngine ?: run {
+            ensureChatStarted()
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            if (peerKey.startsWith("ch")) runCatching { syncEngine.syncChannel(peerKey) }
+            val messages = runCatching { syncEngine.loadHistory(peerKey, 0, 100, topicId, false) }
+                .getOrDefault(emptyList())
+            val peer = runCatching { syncEngine.peerSnapshot(peerKey) }.getOrNull()
+            val cachedTopics = runCatching { syncEngine.topics(peerKey) }.getOrDefault(emptyList())
+            val topics = if (peer?.isForum == true) {
+                runCatching { syncEngine.refreshTopics(peerKey) }.getOrDefault(cachedTopics)
+            } else {
+                cachedTopics
+            }
+            if (_state.value.chatOpenPeerKey == peerKey && _state.value.chatOpenTopicId == topicId) {
+                _state.update { current ->
+                    current.copy(
+                        chatMessages = messages,
+                        chatTopics = topics,
+                        chatOpenPeer = peer,
+                        chatLoadingHistory = false,
+                    )
+                }
+            }
+            refreshChatSnapshots()
+        }
+    }
+
+    fun closeChatViewer() {
+        _state.update { current ->
+            current.copy(
+                chatOpenPeerKey = null,
+                chatOpenPeer = null,
+                chatOpenTopicId = 0,
+                chatMessages = emptyList(),
+                chatTopics = emptyList(),
+                chatLoadingHistory = false,
+                chatHighlightedMsgId = null,
+                chatAutoSaveRule = null,
+            )
+        }
+    }
+
+    fun setChatOpenTopic(topicId: Int) {
+        _state.update {
+            it.copy(chatOpenTopicId = topicId, chatHighlightedMsgId = null, chatLoadingHistory = true)
+        }
+        val syncEngine = chatEngine ?: return
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val messages = runCatching { syncEngine.loadHistory(peerKey, 0, 100, topicId, false) }
+                .getOrDefault(emptyList())
+            if (_state.value.chatOpenPeerKey == peerKey && _state.value.chatOpenTopicId == topicId) {
+                _state.update { current ->
+                    if (current.chatOpenPeerKey == peerKey && current.chatOpenTopicId == topicId) {
+                        current.copy(chatMessages = messages, chatLoadingHistory = false)
+                    } else {
+                        current
+                    }
+                }
+            }
+        }
+    }
+
+    fun setChatHighlightedMsgId(msgId: Int?) {
+        _state.update { it.copy(chatHighlightedMsgId = msgId) }
+    }
+
+    fun loadOlderChatHistory() {
+        val syncEngine = chatEngine ?: return
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        val topicId = _state.value.chatOpenTopicId
+        val beforeId = _state.value.chatMessages.minOfOrNull { it.msgId } ?: return
+        if (_state.value.chatLoadingHistory) return
+        _state.update { it.copy(chatLoadingHistory = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val page = runCatching { syncEngine.loadHistory(peerKey, beforeId, 100, topicId, false) }
+                .getOrDefault(emptyList())
+            _state.update { current ->
+                val merged = (current.chatMessages + page).distinctBy { it.msgId }.sortedBy { it.msgId }
+                current.copy(chatMessages = merged, chatLoadingHistory = false)
+            }
+        }
+    }
+
+    fun jumpToChatMessage(msgId: Int) {
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        _state.update { it.copy(chatHighlightedMsgId = msgId, chatOpenTopicId = 0) }
+        if (_state.value.chatMessages.any { it.msgId == msgId }) return
+        val syncEngine = chatEngine ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val page = runCatching { syncEngine.loadHistory(peerKey, msgId + 1, 100, 0, false) }
+                .getOrDefault(emptyList())
+            _state.update { current ->
+                val merged = (current.chatMessages + page).distinctBy { it.msgId }.sortedBy { it.msgId }
+                current.copy(chatMessages = merged, chatHighlightedMsgId = msgId)
+            }
+        }
+    }
+
+    fun refreshChatTopics() {
+        val syncEngine = chatEngine ?: return
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val topics = runCatching { syncEngine.refreshTopics(peerKey) }.getOrDefault(emptyList())
+            _state.update { it.copy(chatTopics = topics) }
+        }
+    }
+
+    fun openChatDiscussion(sourcePeerKey: String, msgId: Int) {
+        val syncEngine = chatEngine ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val messages = runCatching { syncEngine.loadDiscussion(sourcePeerKey, msgId) }
+                .getOrDefault(emptyList())
+            val targetPeer = messages.firstOrNull()?.peerKey ?: sourcePeerKey
+            openChat(targetPeer, highlightMsgId = messages.firstOrNull()?.msgId)
+        }
+    }
+
+    fun searchChat(query: String, peerKey: String? = null, online: Boolean = false) {
+        if (query.trim().length < 2) {
+            _state.update { it.copy(chatSearchResults = emptyList()) }
+            return
+        }
+        val syncEngine = chatEngine ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val results = if (online) {
+                runCatching { syncEngine.searchOnline(query, peerKey) }.getOrDefault(emptyList())
+            } else {
+                runCatching { syncEngine.searchLocal(query, peerKey) }.getOrDefault(emptyList())
+            }
+            _state.update { it.copy(chatSearchResults = results) }
+            if (online) refreshChatSnapshots()
+        }
+    }
+
+    fun setChatDialogFavorite(peerKey: String, favorite: Boolean) {
+        val syncEngine = chatEngine ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { syncEngine.setDialogFavorite(peerKey, favorite) }
+            refreshChatSnapshots()
+        }
+    }
+
+    fun setChatDialogPinned(peerKey: String, pinned: Boolean) {
+        val syncEngine = chatEngine ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { syncEngine.setDialogPinned(peerKey, pinned) }
+            refreshChatSnapshots()
+        }
+    }
+
+    fun setChatDialogMuted(peerKey: String, muted: Boolean) {
+        val syncEngine = chatEngine ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { syncEngine.setDialogMuted(peerKey, muted) }
+            refreshChatSnapshots()
+        }
+    }
+
+    fun saveChatMessage(ref: ChatSavedRef, mode: ChatSaveMode) {
+        val service = chatSaveService ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val result = service.save(ref.peerKey, ref.msgId, mode)
+                _effects.tryEmit(
+                    UiEffect.MessageRes(
+                        if (result.forwarded) R.string.chat_save_forwarded else R.string.chat_save_saved,
+                    ),
+                )
+                refreshChatSnapshots()
+                refreshFiles()
+                refreshGallery()
+                refreshHome()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ChatSaveException.DriveLocked) {
+                _effects.tryEmit(UiEffect.ErrorRes(R.string.chat_save_drive_gate_required))
+            } catch (e: ChatSaveException.NoStorageChannel) {
+                _effects.tryEmit(UiEffect.ErrorRes(R.string.chat_save_no_storage_channel))
+            } catch (e: ChatSaveException.FloodWait) {
+                _effects.tryEmit(UiEffect.ErrorRes(R.string.chat_flood_wait, listOf(e.seconds)))
+            } catch (e: ChatSaveException.NotMedia) {
+                _effects.tryEmit(UiEffect.ErrorRes(R.string.chat_save_not_media))
+            } catch (e: ChatSaveException.MissingAccessHash) {
+                _effects.tryEmit(UiEffect.ErrorRes(R.string.chat_save_open_unavailable))
+            } catch (e: ChatSaveException) {
+                _effects.tryEmit(UiEffect.Error(e.message ?: ""))
+            } catch (e: Throwable) {
+                _effects.tryEmit(UiEffect.Error(e.message ?: e.javaClass.simpleName))
+            }
+        }
+    }
+
+    fun saveChatBatch(refs: List<ChatSavedRef>, mode: ChatSaveMode) {
+        if (refs.isEmpty()) return
+        val service = chatSaveService ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val result = service.saveBatch(refs, mode)
+                if (result.saved.isNotEmpty()) {
+                    _effects.tryEmit(
+                        UiEffect.MessageRes(R.string.chat_save_batch_done, listOf(result.saved.size)),
+                    )
+                }
+                if (result.failures.isNotEmpty()) {
+                    val first = result.failures.values.firstOrNull().orEmpty()
+                    _effects.tryEmit(UiEffect.Error(first))
+                }
+                refreshChatSnapshots()
+                refreshFiles()
+                refreshGallery()
+                refreshHome()
+                val openPeer = _state.value.chatOpenPeerKey
+                val openTopic = _state.value.chatOpenTopicId
+                if (openPeer != null) {
+                    val syncEngine = chatEngine
+                    if (syncEngine != null) {
+                        val messages = runCatching { syncEngine.localHistory(openPeer, 0, 500, openTopic) }
+                            .getOrDefault(emptyList())
+                        _state.update { current ->
+                            if (current.chatOpenPeerKey == openPeer && current.chatOpenTopicId == openTopic) {
+                                current.copy(chatMessages = messages)
+                            } else {
+                                current
+                            }
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                _effects.tryEmit(UiEffect.Error(e.message ?: e.javaClass.simpleName))
+            }
+        }
+    }
+
+    fun openSavedChatFile(itemId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val item = runCatching { engine.getDetail(itemId)?.item }.getOrNull()
+            if (item == null) {
+                _effects.tryEmit(UiEffect.ErrorRes(R.string.chat_save_open_unavailable))
+            } else {
+                openFileSmart(item, listOf(item))
+            }
+        }
+    }
+
+    fun loadChatAutoSaveRule(peerKey: String, topicId: Int = 0) {
+        val syncEngine = chatEngine ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val rule = runCatching { syncEngine.autoSaveRule(peerKey, topicId) }.getOrNull()
+            _state.update { it.copy(chatAutoSaveRule = rule) }
+        }
+    }
+
+    fun saveChatAutoSaveRule(rule: ChatAutoSaveRule) {
+        val syncEngine = chatEngine ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { syncEngine.saveAutoSaveRule(rule) }
+            _state.update { it.copy(chatAutoSaveRule = rule) }
+            _effects.tryEmit(UiEffect.MessageRes(R.string.msg_saved))
+        }
+    }
+
+    override fun onCleared() {
+        chatLifecycleJob?.cancel()
+        chatStateCollectJob?.cancel()
+        runCatching { chatEngine?.close() }
+        runCatching { chatStore?.close() }
+        super.onCleared()
+    }
+
+    private inner class EngineChatBridge : ChatBridge {
+        override suspend fun rpc(function: vaultline.tl.TlFunction<ByteArray>, methodFamily: String): ByteArray {
+            return try {
+                engine.chatRpc(function, methodFamily)
+            } catch (e: MtprotoRpcException) {
+                val flood = Regex("FLOOD_(?:PREMIUM_)?WAIT_(\\d+)").find(e.rpcMessage)
+                    ?.groupValues?.getOrNull(1)?.toIntOrNull()
+                throw ChatRpcException(e.rpcMessage, e.code, flood)
+            }
+        }
+
+        override fun addUpdateListener(listener: (ByteArray) -> Unit) {
+            engine.addChatUpdateListener(listener)
+        }
+
+        override fun removeUpdateListener(listener: (ByteArray) -> Unit) {
+            engine.removeChatUpdateListener(listener)
+        }
+
+        override fun floodWaitRemainingSeconds(): Int = engine.chatFloodWaitRemainingSeconds()
+
+        override fun isOnline(): Boolean = engine.connectionState.value != ConnectionState.DISCONNECTED
+
+        override fun isDriveWriteUnlocked(): Boolean = !engine.settings.value.readOnlyMode
+
+        override suspend fun forwardTargetPeer(): vaultline.tl.InputPeer? = engine.chatForwardTargetPeer()
+
+        override suspend fun indexDocument(
+            item: FileItem,
+            part: vaultline.model.FilePartRecord,
+            fileRef: ByteArray?,
+        ): String = engine.indexChatReference(item, part, fileRef)
+
+        override suspend fun indexPhoto(item: FileItem): String = engine.indexChatPhoto(item)
+    }
+
+    class Factory(
+        private val engine: DriveEngine,
+        private val chatDbFile: File? = null,
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return VaultlineViewModel(engine) as T
+            return VaultlineViewModel(engine, chatDbFile) as T
         }
     }
 }

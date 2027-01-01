@@ -857,6 +857,96 @@ class VaultDatabase(
         enqueueOutboxInternal(conn, deviceId, lamport, "PutFile", """{"id":"${item.id}","name":${jsonStr(item.name)}}""", clockMs())
     }
 
+    /**
+     * Stage 2 (aditif): insert satu file + satu part + file_ref dalam SATU
+     * transaksi buat indeks referensi chat. Idempotent: id yang sudah ada
+     * dikembalikan apa adanya tanpa duplikasi.
+     */
+    suspend fun insertFileWithPartAndRef(
+        item: vaultline.model.FileItem,
+        part: vaultline.model.FilePartRecord?,
+        fileRefBlob: ByteArray?,
+        hashAlg: String?,
+        hashValue: String?,
+    ): String = inTransaction { conn ->
+        val existing = conn.prepare("SELECT id FROM files WHERE id = ?").use { st ->
+            st.bindBlob(1, Uuids.toBytes(item.id))
+            st.step() && st.getBlob(0).contentEquals(Uuids.toBytes(item.id))
+        }
+        if (existing) {
+            item.id
+        } else {
+            val lamport = bumpLamport(conn)
+            val deviceId = getDeviceIdInternal(conn)
+            conn.prepare(
+                """
+                INSERT INTO files(id, parent_id, name, kind, mime_type, category, size_bytes, hash_alg, hash_value, is_encrypted, status,
+                                  is_bookmarked, is_offline_pinned, view_position_ms, view_duration_ms, updated_at_ms, created_at_ms, lamport_ts, origin_device_id,
+                                  lamport_meta, device_meta, lamport_status, device_status, lamport_bookmark, device_bookmark, lamport_view, device_view,
+                                  source_origin, encryption_format, encryption_key_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """.trimIndent(),
+            ).use { s ->
+                s.bindBlob(1, Uuids.toBytes(item.id))
+                item.parentId?.let { s.bindBlob(2, Uuids.toBytes(it)) } ?: s.bindNull(2)
+                s.bindText(3, item.name)
+                s.bindText(4, if (item.isFolder) "folder" else "file")
+                s.bindText(5, item.mimeType)
+                s.bindText(6, item.category.name.lowercase(java.util.Locale.ROOT))
+                s.bindLong(7, item.sizeBytes)
+                if (hashAlg == null) s.bindNull(8) else s.bindText(8, hashAlg)
+                if (hashValue == null) s.bindNull(9) else s.bindText(9, hashValue)
+                s.bindLong(10, if (item.isEncrypted) 1L else 0L)
+                s.bindText(11, item.status.name.lowercase(java.util.Locale.ROOT))
+                s.bindLong(12, if (item.bookmarked) 1L else 0L)
+                s.bindLong(13, if (item.offline) 1L else 0L)
+                s.bindLong(14, item.viewPositionMs)
+                s.bindLong(15, item.viewDurationMs)
+                s.bindLong(16, item.modifiedMs)
+                s.bindLong(17, item.createdMs)
+                s.bindLong(18, lamport)
+                s.bindText(19, deviceId)
+                s.bindLong(20, lamport)
+                s.bindText(21, deviceId)
+                s.bindLong(22, lamport)
+                s.bindText(23, deviceId)
+                s.bindLong(24, lamport)
+                s.bindText(25, deviceId)
+                s.bindLong(26, lamport)
+                s.bindText(27, deviceId)
+                s.bindText(28, item.sourceOrigin)
+                s.bindText(29, item.encryptionFormat)
+                item.encryptionKeyId?.let { s.bindText(30, it) } ?: s.bindNull(30)
+                s.step()
+            }
+            if (part != null) {
+                conn.prepare(
+                    """
+                    INSERT INTO file_parts(file_id, part_no, channel_id, message_id, tg_doc_id, tg_access_hash, tg_dc_id, plain_size, stored_size, checksum, salt, stored_name, file_ref_blob)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """.trimIndent(),
+                ).use { s ->
+                    s.bindBlob(1, Uuids.toBytes(part.fileId))
+                    s.bindLong(2, part.partNo.toLong())
+                    s.bindLong(3, part.channelId)
+                    s.bindLong(4, part.messageId.toLong())
+                    part.tgDocId?.let { s.bindLong(5, it) } ?: s.bindNull(5)
+                    part.tgAccessHash?.let { s.bindLong(6, it) } ?: s.bindNull(6)
+                    part.tgDcId?.let { s.bindLong(7, it.toLong()) } ?: s.bindNull(7)
+                    part.plainSize?.let { s.bindLong(8, it) } ?: s.bindNull(8)
+                    part.storedSize?.let { s.bindLong(9, it) } ?: s.bindNull(9)
+                    part.checksum?.let { s.bindText(10, it) } ?: s.bindNull(10)
+                    part.salt?.let { s.bindText(11, it) } ?: s.bindNull(11)
+                    part.storedName?.let { s.bindText(12, it) } ?: s.bindNull(12)
+                    if (fileRefBlob == null) s.bindNull(13) else s.bindBlob(13, fileRefBlob)
+                    s.step()
+                }
+            }
+            enqueueOutboxInternal(conn, deviceId, lamport, "PutFile", """{"id":"${item.id}","name":${jsonStr(item.name)}}""", clockMs())
+            item.id
+        }
+    }
+
     suspend fun renameFile(id: String, newName: String) = inTransaction { conn ->
         val now = clockMs()
         val lamport = bumpLamport(conn)

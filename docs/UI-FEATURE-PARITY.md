@@ -238,3 +238,22 @@ Diambil sebelum restrukturisasi tab Stage 1 apa pun (detail:
 - Tile kategori Beranda (Gambar/Video) tidak berubah sama sekali: tetap
   menuju Berkas terfilter kategori (audit Stage 1 §4 membuktikan tile itu
   tidak pernah menjadi rute Galeri).
+
+## Stage 2 — Chat hidup offline-first (core/chat)
+
+- Tab Chat beralih dari shell faktual Stage 1 menjadi daftar dialog nyata
+  dari `core/chat`: 8 filter (`Semua·DM·Grup·Supergrup·Channel·Bot·Belum
+  dibaca·Favorit`), pencarian global lokal/online, chip status sinkron
+  dan sisa cooldown, kartu gerbang yang sama persis dengan Stage 1
+  (testTag `chat_gate_card`, `chat_action_*`, `chat_filter_*`,
+  `chat_account_chip` dipertahankan), menu dialog favorit/pin/mute lokal,
+  dan viewer baca-saja (album, entity UTF-16 aman, kutipan balasan,
+  banner pinned, pencarian dalam percakapan, topik forum, dialog
+  Auto-Save). Nol composer kirim, nol reaksi kirim, nol callback tombol
+  palsu — semua itu memang wilayah Stage 3.
+- TestTag baru: `chat_global_search`, `chat_sync_chip`,
+  `chat_drive_gate_chip`, `chat_dialog_<peerKey>`,
+  `chat_dialog_menu_<peerKey>`, `chat_message_<id>`,
+  `chat_album_<id>`, `chat_pinned_banner`, `chat_viewer_list:<peerKey>`.
+- Strings EN=ID 1344=1344. Nol string hardcode baru di Kotlin, nol
+  Firebase/analytics, nol font remote.
