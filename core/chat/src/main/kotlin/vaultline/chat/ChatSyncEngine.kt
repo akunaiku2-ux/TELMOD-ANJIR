@@ -199,7 +199,7 @@ class ChatSyncEngine(
             try {
                 refreshDialogsLocked(accountId)
                 refreshFiltersLocked(accountId)
-                publishLocked(accountId)
+                publishLocked(accountId, success = true)
                 notifyDataApplied(accountId)
             } catch (e: CancellationException) {
                 throw e
@@ -226,7 +226,7 @@ class ChatSyncEngine(
             val accountId = currentAccountLocked() ?: return@withLock
             try {
                 syncChannelLocked(accountId, peerKey)
-                publishLocked(accountId)
+                publishLocked(accountId, success = true)
                 notifyDataApplied(accountId)
             } catch (e: CancellationException) {
                 throw e
@@ -251,7 +251,7 @@ class ChatSyncEngine(
             try {
                 fetchHistoryLocked(accountId, peerKey, beforeId, limit.coerceIn(1, 100))
                 local = localHistoryLocked(accountId, peerKey, beforeId, limit, topicId)
-                publishLocked(accountId)
+                publishLocked(accountId, success = true)
                 notifyDataApplied(accountId)
             } catch (e: CancellationException) {
                 throw e
@@ -419,7 +419,7 @@ class ChatSyncEngine(
             syncDifferenceLocked(accountId)
             refreshDialogsLocked(accountId)
             refreshFiltersLocked(accountId)
-            publishLocked(accountId)
+            publishLocked(accountId, success = true)
             notifyDataApplied(accountId)
         } catch (e: CancellationException) {
             throw e
