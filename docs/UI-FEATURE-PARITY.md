@@ -180,3 +180,28 @@ engine, skema, crypto, importer, atau write gate.
   4dp, dock 60dp); nol peniruan branding/ikon TeleDrive.
 - Test baru: `LyricsClockTotalRepairTest`, `FormattersLocaleTest`,
   `TotalRepairLyricsPlayerTest`.
+
+## Snapshot baseline pra-Stage-1 (2027-01-01, main@1246839, v1.0.17)
+
+Diambil sebelum restrukturisasi tab Stage 1 apa pun (detail:
+`docs/chat-stages/STAGE-01-AUDIT.md`).
+
+- testTag literal unik: 254. Strings EN=ID 1224=1224; `music_*` 467.
+- Tab root hidup: `Beranda · Berkas · Galeri · Musik · Alat`
+  (`topLevelTabs` MainActivity:750).
+- Inventaris interaktif Berkas yang wajib utuh: search toggle + input
+  (`files_search_toggle_button`, `files_search_input`), folder baru
+  (`files_new_folder_button`, `new_folder_input`), sort
+  (`files_sort_button`), ganti view (`files_toggle_view_button`), filter
+  chips kategori + quick mode, breadcrumbs, multi-select +
+  `files_trash_selected_button`, FAB menu (Upload/New Folder/New Note),
+  dialog rename (`rename_input`, `rename_confirm_button`), dialog trash,
+  detail (`detail_load_preview_button`, `detail_open_in_app_button`),
+  pull-refresh, grid/list, A–Z rail.
+- Inventaris interaktif Galeri yang wajib utuh: ukuran grid
+  (`gallery_grid_size_button`), mode list (`gallery_view_mode_button`),
+  filter `gallery_filter_all/image/video`, header tanggal berkelompok,
+  load-more otomatis, pull-refresh, buka viewer, empty-state CTA backup.
+- Satu-satunya rute ke Galeri standalone: tab dock/rail itu sendiri.
+  Tile kategori Beranda (Gambar/Video) menuju Berkas terfilter kategori —
+  bukan Galeri (terverifikasi grep; lihat audit Stage 1 §4).
