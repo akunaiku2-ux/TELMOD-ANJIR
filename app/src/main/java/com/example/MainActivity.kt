@@ -76,6 +76,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -1507,9 +1511,9 @@ private fun ChatRoomSlimMusicBar(
                 ) {
                     Icon(
                         imageVector = if (state.isPlaying) {
-                            androidx.compose.material.icons.Icons.Rounded.Pause
+                            Icons.Rounded.Pause
                         } else {
-                            androidx.compose.material.icons.Icons.Rounded.PlayArrow
+                            Icons.Rounded.PlayArrow
                         },
                         contentDescription = stringResource(
                             if (state.isPlaying) R.string.action_pause else R.string.action_resume,
@@ -1522,7 +1526,7 @@ private fun ChatRoomSlimMusicBar(
                     modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
-                        imageVector = androidx.compose.material.icons.Icons.Outlined.Close,
+                        imageVector = Icons.Outlined.Close,
                         contentDescription = stringResource(R.string.cd_close),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
