@@ -605,11 +605,12 @@ private fun VaultlineRoot(
     )
     val musicState by musicVm.state.collectAsStateWithLifecycle()
     // Stage 4: jembatan YTM <-> catatan suara + UnifiedPush + worker sync.
+    val s4Context = LocalContext.current
     LaunchedEffect(musicVm) {
         com.example.chat.YtmVoiceFocus.attach(musicVm)
     }
-    DisposableEffect(vm, ctx) {
-        vm.bindChatAppContext(ctx)
+    DisposableEffect(vm, s4Context) {
+        vm.bindChatAppContext(s4Context)
         vm.bindChatDeepLinkNavigator { peer, topic ->
             vm.navigateTo(AppDestination.CHAT)
             vm.openChatPeerByKey(peer, topic)
@@ -629,11 +630,11 @@ private fun VaultlineRoot(
         // Stage 4: izin notifikasi (API 33+) + worker periodik adaptif.
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             val granted = androidx.core.content.ContextCompat.checkSelfPermission(
-                ctx,
+                s4Context,
                 android.Manifest.permission.POST_NOTIFICATIONS,
             ) == android.content.pm.PackageManager.PERMISSION_GRANTED
             if (!granted) {
-                (ctx as? android.app.Activity)?.requestPermissions(
+                (s4Context as? android.app.Activity)?.requestPermissions(
                     arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
                     4801,
                 )
@@ -647,7 +648,7 @@ private fun VaultlineRoot(
                 60,
                 java.util.concurrent.TimeUnit.MINUTES,
             ).setConstraints(constraints).build()
-            androidx.work.WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
+            androidx.work.WorkManager.getInstance(s4Context).enqueueUniquePeriodicWork(
                 "vaultline-chat-sync",
                 androidx.work.ExistingPeriodicWorkPolicy.KEEP,
                 periodic,
