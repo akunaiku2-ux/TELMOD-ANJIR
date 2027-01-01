@@ -148,7 +148,7 @@ class ChatTlTest {
         dialogW.writeInt(5) // top_message
         dialogW.writeInt(5); dialogW.writeInt(0); dialogW.writeInt(0) // read inbox/outbox/unread
         dialogW.writeInt(0); dialogW.writeInt(0); dialogW.writeInt(0) // mentions/reactions/poll
-        dialogW.writeInt(0x99622c0c); dialogW.writeInt(0) // notify settings empty
+        dialogW.writeInt(0x99622c0c.toInt()); dialogW.writeInt(0) // notify settings empty
         val w = TlWriter(512)
         w.writeInt(TL_MESSAGES_DIALOGS_SLICE)
         w.writeInt(0); w.writeInt(2)
