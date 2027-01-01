@@ -23,7 +23,11 @@ internal fun isGroupedWithPrev(messages: List<ChatMessageRow>, index: Int): Bool
     val prev = messages[index - 1]
     val cur = messages[index]
     if (prev.isOutgoing != cur.isOutgoing) return false
-    if (!cur.isOutgoing && prev.fromKey != cur.fromKey && prev.fromName != cur.fromName) return false
+    if (!cur.isOutgoing) {
+        val prevSender = prev.fromKey ?: prev.fromName ?: prev.peerKey
+        val curSender = cur.fromKey ?: cur.fromName ?: cur.peerKey
+        if (prevSender != curSender) return false
+    }
     val gap = cur.date - prev.date
     if (gap < 0 || gap > GROUP_WINDOW_SECONDS) return false
     return true
