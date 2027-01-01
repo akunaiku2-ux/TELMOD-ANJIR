@@ -1538,10 +1538,10 @@ class ChatStore internal constructor(
         val out = ArrayList<ChatOutboxEntry>()
         val sql = if (peerKey == null) {
             "SELECT $outboxColumns FROM chat_outbox WHERE account_id = ? AND state IN ('PENDING', 'SENDING') " +
-                "ORDER BY created_epoch_ms, local_id"
+                "ORDER BY local_id DESC"
         } else {
             "SELECT $outboxColumns FROM chat_outbox WHERE account_id = ? AND peer_key = ? AND state IN ('PENDING', 'SENDING') " +
-                "ORDER BY created_epoch_ms, local_id"
+                "ORDER BY local_id DESC"
         }
         conn.prepare(sql).use { st ->
             st.bindText(1, accountId)
