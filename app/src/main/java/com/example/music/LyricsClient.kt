@@ -42,8 +42,8 @@ data class LyricsResult(
 class LyricsClient {
     private val memoryCache = LruCache<String, LyricsResult>(48)
 
-    private val lrcRegex = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]""")
-    private val wordTagRegex = Regex("""<(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?>([^<\r\n]*)""")
+    private val lrcRegex = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,4}))?\]""")
+    private val wordTagRegex = Regex("""<(\d{1,2}):(\d{2})(?:[.:](\d{1,4}))?>([^<\r\n]*)""")
     private val ttmlLineRegex = Regex("""<p\b([^>]*)>([\s\S]*?)</p>""", RegexOption.IGNORE_CASE)
     private val ttmlSpanRegex = Regex("""<span\b([^>]*)>([\s\S]*?)</span>""", RegexOption.IGNORE_CASE)
     private val ttmlAttrRegex = Regex("""\b(begin|end)\s*=\s*"([^"]+)"""", RegexOption.IGNORE_CASE)
@@ -81,7 +81,9 @@ class LyricsClient {
         preferredProvider: LyricsProviderPref = LyricsProviderPref.AUTO,
     ): LyricsResult = withContext(Dispatchers.IO) {
         val baseKey = track.videoId.ifBlank { "${track.title}|${track.artist}" }
-        val cacheKey = "${preferredProvider.name}:$baseKey"
+        // Kunci cache memuat bucket durasi lagu (±5dtk) + versi skema: lagu live/radio-edit
+        // dengan videoId sama tak lagi memakai lirik versi studio dari cache lama.
+        val cacheKey = "${preferredProvider.name}:$baseKey:${track.durationMs / 5000L}:v2"
         if (!forceRefresh) {
             memoryCache.get(cacheKey)?.let { return@withContext it }
             if (cacheDir != null) {
@@ -340,10 +342,8 @@ class LyricsClient {
         return expTokens.isNotEmpty() && expTokens.intersect(candTokens).isNotEmpty()
     }
 
-    private fun isDurationAcceptable(expectedSec: Int?, candidateSec: Int?): Boolean {
-        if (expectedSec == null || expectedSec <= 0 || candidateSec == null || candidateSec <= 0) return true
-        return abs(candidateSec - expectedSec) <= MAX_DURATION_DELTA_SEC
-    }
+    private fun isDurationAcceptable(expectedSec: Int?, candidateSec: Int?): Boolean =
+        durationAcceptable(expectedSec, candidateSec)
 
     private fun queryUnison(videoId: String, durationSec: Int? = null): LyricsResult? {
         val vEnc = URLEncoder.encode(videoId, "UTF-8")
@@ -428,8 +428,7 @@ class LyricsClient {
             val titleSim = titleSimilarity(title, candTitle)
             if (titleSim < 0.5) continue
             if (!artistMatches(artist, candArtists)) continue
-            val durPenalty = if (durationSec != null && durSec != null) abs(durSec - durationSec) * 0.08 else i * 0.05
-            val score = titleSim * 2.0 - durPenalty
+            val score = candidateScore(titleSim, if (durationSec != null && durSec != null) abs(durSec - durationSec) else null, i * 0.05)
             if (score > bestScore) {
                 bestScore = score
                 bestId = id
@@ -472,8 +471,7 @@ class LyricsClient {
             val titleSim = titleSimilarity(title, candTitle)
             if (titleSim < 0.5) continue
             if (!artistMatches(artist, candArtist)) continue
-            val durPenalty = if (durationSec != null && d != null) abs(d - durationSec) * 0.08 else i * 0.05
-            val score = titleSim * 2.0 - durPenalty
+            val score = candidateScore(titleSim, if (durationSec != null && d != null) abs(d - durationSec) else null, i * 0.05)
             if (score > bestScore) {
                 bestScore = score
                 bestHash = hash
@@ -667,8 +665,7 @@ class LyricsClient {
             val titleSim = titleSimilarity(title, candTitle)
             if (titleSim < 0.5) continue
             if (!artistMatches(artist, candArtist)) continue
-            val durPenalty = if (durationSec != null && candDur != null) abs(candDur - durationSec) * 0.1 else 0.0
-            val score = titleSim * 2.0 - durPenalty
+            val score = candidateScore(titleSim, if (durationSec != null && candDur != null) abs(candDur - durationSec) else null, 0.0)
             val synced = obj.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }
             if (synced != null) {
                 syncedCandidates.add(score to obj)
@@ -731,7 +728,7 @@ class LyricsClient {
                 emptyList()
             }
             val cleanText = if (wordMatches.isNotEmpty()) {
-                body.replace(Regex("""<\d{1,2}:\d{2}(?:[.:]\d{1,3})?>"""), "").trim()
+                body.replace(Regex("""<\d{1,2}:\d{2}(?:[.:]\d{1,4})?>"""), "").trim()
             } else {
                 body
             }
@@ -748,10 +745,27 @@ class LyricsClient {
                 )
             }
         }
-        val sorted = result.sortedBy { it.timeMs }
-        return sorted.mapIndexed { i, line ->
+        // Dedup (time,text) persis: file sumber tak rapi sering mengulang baris yang sama;
+        // duplikat membuat highlight berkedip di satu baris.
+        val sorted = result.sortedBy { it.timeMs }.distinctBy { it.timeMs to it.text }
+        val mapped = sorted.mapIndexed { i, line ->
             val fallbackEnd = sorted.getOrNull(i + 1)?.timeMs ?: (line.timeMs + 4000L)
             if (line.endMs > line.timeMs) line else line.copy(endMs = fallbackEnd.coerceAtLeast(line.timeMs + 500L))
+        }
+        // Header [offset:] gaya Aeri: positif memajukan kata. Angka utuh = milidetik
+        // (unit asli tag LRC), desimal = detik; nilai absurd disaturasi, tak pernah overflow.
+        val headerOffsetMs = parseLrcOffsetHeader(raw)
+        if (headerOffsetMs == 0L) return mapped
+        return mapped.map { line ->
+            val newTime = (line.timeMs - headerOffsetMs).coerceAtLeast(0L)
+            line.copy(
+                timeMs = newTime,
+                endMs = (line.endMs - headerOffsetMs).coerceAtLeast(newTime),
+                words = line.words.map { w ->
+                    val ws = (w.startMs - headerOffsetMs).coerceAtLeast(0L)
+                    w.copy(startMs = ws, endMs = (w.endMs - headerOffsetMs).coerceAtLeast(ws + 1L))
+                },
+            )
         }
     }
 
@@ -769,9 +783,13 @@ class LyricsClient {
                     val sAttrs = parseAttrs(sm.groupValues[1])
                     val wStart = parseTtmlTimeMs(sAttrs["begin"]) ?: pBegin
                     val wEnd = parseTtmlTimeMs(sAttrs["end"]) ?: pEnd
+                    // Clamp kata ke jendela barisnya: span nakal ber-end melewati baris
+                    // berikutnya tak boleh mencuri highlight baris lain.
+                    val wStartClamped = wStart.coerceAtLeast(pBegin)
+                    val wEndClamped = maxOf(wStartClamped + 60L, minOf(wEnd, pEnd))
                     val wText = unescapeXml(sm.groupValues[2].replace(Regex("<[^>]+>"), ""))
                     if (wText.isNotEmpty()) {
-                        words.add(LyricWord(startMs = wStart, endMs = wEnd.coerceAtLeast(wStart + 60L), text = wText))
+                        words.add(LyricWord(startMs = wStartClamped, endMs = wEndClamped, text = wText))
                     }
                 }
             }
@@ -826,6 +844,18 @@ class LyricsClient {
         }
     }
 
+    /** Baca tag [offset:] pertama di file LRC; 0 bila tak ada. Lihat konvensi Aeri di parseLrc. */
+    private fun parseLrcOffsetHeader(raw: String): Long {
+        val m = Regex("""(?im)^\s*\[offset:\s*([+-]?\d+(?:\.\d+)?)\s*]""").find(raw) ?: return 0L
+        val v = m.groupValues[1]
+        val ms = if (v.contains('.')) {
+            (v.toDoubleOrNull()?.times(1000.0) ?: 0.0).toLong()
+        } else {
+            v.toLongOrNull() ?: 0L
+        }
+        return ms.coerceIn(-LRC_OFFSET_CLAMP_MS, LRC_OFFSET_CLAMP_MS)
+    }
+
     private fun timestampToMs(minStr: String, secStr: String, fracStr: String): Long {
         val min = minStr.toLongOrNull() ?: 0L
         val sec = secStr.toLongOrNull() ?: 0L
@@ -833,7 +863,8 @@ class LyricsClient {
             1 -> fracStr.toLongOrNull()?.times(100) ?: 0L
             2 -> fracStr.toLongOrNull()?.times(10) ?: 0L
             3 -> fracStr.toLongOrNull() ?: 0L
-            else -> 0L
+            // Fraksi >3 digit (mis. [01:02.3456]) dipotong ke milidetik — bukan dibuang ke 0.
+            else -> fracStr.take(3).toLongOrNull() ?: 0L
         }
         return min * 60_000L + sec * 1000L + ms
     }
@@ -891,7 +922,22 @@ class LyricsClient {
 
         private const val LYRICS_CACHE_SUBDIR = "music_lyrics"
         private const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
-        private const val MAX_DURATION_DELTA_SEC = 10
+        /** Tolak keras kandidat meleset >5 detik dari durasi lagu (pola Aeri: gerbang ±3–4dtk). */
+        private const val MAX_DURATION_DELTA_SEC = 5
+        /** Batas aman header [offset:] LRC (ms) — nilai absurd disaturasi, tak pernah overflow. */
+        internal const val LRC_OFFSET_CLAMP_MS = 30_000L
+
+        /** Gerbang durasi murni: tanpa data durasi di salah satu sisi, kandidat lolos (tak dihukum). */
+        internal fun durationAcceptable(expectedSec: Int?, candidateSec: Int?): Boolean {
+            if (expectedSec == null || expectedSec <= 0 || candidateSec == null || candidateSec <= 0) return true
+            return abs(candidateSec - expectedSec) <= MAX_DURATION_DELTA_SEC
+        }
+
+        /** Skor kandidat murni: kemiripan judul dominan, selisih durasi dihukum 0.15/dtk. */
+        internal fun candidateScore(titleSim: Double, durationDeltaSec: Int?, fallbackPenalty: Double): Double {
+            val penalty = if (durationDeltaSec != null) durationDeltaSec * 0.15 else fallbackPenalty
+            return titleSim * 2.0 - penalty
+        }
         private val KRC_KEY = intArrayOf(
             0x40, 0x47, 0x61, 0x77, 0x5E, 0x32, 0x74, 0x47,
             0x51, 0x36, 0x31, 0x2D, 0xCE, 0xD2, 0x6E, 0x69,
