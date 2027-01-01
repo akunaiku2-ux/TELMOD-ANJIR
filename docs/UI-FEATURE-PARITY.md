@@ -113,3 +113,21 @@ launcher SAF, BackHandler, dan kunci string baseline terverifikasi hadir di HEAD
 **DROPPED: 0 · MISSING: 0 (misi 4).** testTag literal 250 = 250 vs baseline `1fa6f04`
 (himputan identik, terverifikasi terprogram); string EN/ID 1221 = 1221, `music_*` 465 = 465;
 `git diff 1fa6f04..HEAD -- core/` kosong; tidak ada file host non-UI yang tersentuh.
+
+## Baseline overhaul Material 3 Expressive (2027-01-01, pra-edit UI)
+
+Dihitung ulang dari kode hidup sebelum rebuild. Fase 6 wajib membuktikan
+angka yang sama (atau superset yang tercatat) dengan nol DROPPED/MISSING.
+
+| Ukuran | Baseline M3E |
+| --- | --- |
+| testTag literal unik (`app/`) | 250 |
+| string EN (`values`) | 1222 |
+| string ID (`values-in`) | 1222 |
+| `rememberLauncherForActivityResult` | 26 |
+| `BackHandler` | 19 |
+
+Catatan overhaul: perubahan visual yang disengaja hanya pada tema, token,
+komponen permukaan, dan chrome navigasi di lapisan `app/`. Callback,
+route, argumen, launcher, kolektor Snackbar, dan `testTag` tidak boleh
+berubah makna; elemen yang berpindah tempat dicatat RELOCATED di sini.
