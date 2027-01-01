@@ -54,7 +54,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
-import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.ExpressiveRadii
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -906,7 +906,7 @@ private fun VaultlineRoot(
                                                 modifier = Modifier
                                                     .width(if (selected) 24.dp else 0.dp)
                                                     .height(2.dp)
-                                                    .clip(VaultRadii.tag)
+                                                    .clip(ExpressiveRadii.tag)
                                                     .background(MaterialTheme.colorScheme.primary),
                                             )
                                             Box(contentAlignment = Alignment.TopEnd) {
