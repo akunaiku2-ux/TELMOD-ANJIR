@@ -626,6 +626,35 @@ class ChatStore internal constructor(
     fun loadDialog(accountId: String, peerKey: String): ChatDialogRow? =
         loadDialogs(accountId).firstOrNull { it.peerKey == peerKey }
 
+    fun applyReadOutbox(accountId: String, peerKey: String, maxId: Int) {
+        conn.prepare(
+            """
+            UPDATE chat_dialogs SET read_outbox_max_id = MAX(read_outbox_max_id, ?)
+            WHERE account_id = ? AND peer_key = ?
+            """.trimIndent(),
+        ).use { st ->
+            st.bindLong(1, maxId.toLong())
+            st.bindText(2, accountId)
+            st.bindText(3, peerKey)
+            st.step()
+        }
+    }
+
+    fun applyDialogPinnedRemote(accountId: String, peerKey: String, folderId: Int, pinned: Boolean) {
+        conn.prepare(
+            """
+            UPDATE chat_dialogs SET is_pinned_remote = ?, folder_id = ?
+            WHERE account_id = ? AND peer_key = ?
+            """.trimIndent(),
+        ).use { st ->
+            st.bindLong(1, if (pinned) 1L else 0L)
+            st.bindLong(2, folderId.toLong())
+            st.bindText(3, accountId)
+            st.bindText(4, peerKey)
+            st.step()
+        }
+    }
+
     fun applyReadInbox(accountId: String, peerKey: String, maxId: Int, stillUnread: Int) {
         conn.prepare(
             """
@@ -1083,7 +1112,8 @@ class ChatStore internal constructor(
     fun searchMessages(accountId: String, query: String, peerKey: String? = null, limit: Int = 100): List<ChatMessageRow> {
         val trimmed = query.trim()
         if (trimmed.length < 2) return emptyList()
-        if (trimmed.length < 3) {
+        val tokens = trimmed.split(Regex("\\s+")).filter { it.length >= 3 }
+        if (trimmed.length < 3 || tokens.isEmpty()) {
             // Tokenizer trigram FTS5 tidak bisa menjawab query <3 karakter;
             // dua karakter tetap dicari lewat LIKE lokal yang jujur.
             val esc = trimmed.replace("!", "!!").replace("%", "!%").replace("_", "!_")
@@ -1107,7 +1137,7 @@ class ChatStore internal constructor(
             }
             return out.sortedBy { it.msgId }
         }
-        val match = trimmed.split(Regex("\\s+")).joinToString(" AND ") { "\"${escapeFtsPhrase(it)}\"" }
+        val match = tokens.joinToString(" AND ") { "\"${escapeFtsPhrase(it)}\"" }
         val out = ArrayList<ChatMessageRow>()
         val sql = buildString {
             append("SELECT $messageColumnsField FROM chat_messages_fts ")
@@ -1302,6 +1332,34 @@ class ChatStore internal constructor(
                     }
                     applyReadInbox(accountId, update.peer.key, update.maxId, update.stillUnread)
                 }
+                is ChatUpdate.ReadHistoryOutbox -> {
+                    if (loadDialog(accountId, update.peer.key) == null) {
+                        upsertDialog(accountId, ChatDialogRow(peerKey = update.peer.key))
+                    }
+                    applyReadOutbox(accountId, update.peer.key, update.maxId)
+                }
+                is ChatUpdate.ReadChannelInbox -> {
+                    val peerKey = "ch${update.channelId}"
+                    if (loadDialog(accountId, peerKey) == null) {
+                        upsertDialog(accountId, ChatDialogRow(peerKey = peerKey))
+                    }
+                    applyReadInbox(accountId, peerKey, update.maxId, update.stillUnreadCount)
+                }
+                is ChatUpdate.ReadChannelOutbox -> {
+                    val peerKey = "ch${update.channelId}"
+                    if (loadDialog(accountId, peerKey) == null) {
+                        upsertDialog(accountId, ChatDialogRow(peerKey = peerKey))
+                    }
+                    applyReadOutbox(accountId, peerKey, update.maxId)
+                }
+                is ChatUpdate.DialogPinned -> {
+                    if (loadDialog(accountId, update.peer.key) == null) {
+                        upsertDialog(accountId, ChatDialogRow(peerKey = update.peer.key))
+                    }
+                    applyDialogPinnedRemote(accountId, update.peer.key, update.folderId, update.pinned)
+                }
+                is ChatUpdate.PinnedMessages -> Unit
+                is ChatUpdate.WebPage -> Unit
                 is ChatUpdate.ChannelTooLong -> Unit
                 is ChatUpdate.Other -> Unit
             }
