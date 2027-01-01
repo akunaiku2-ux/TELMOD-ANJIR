@@ -223,7 +223,7 @@ fun DockedMusicMiniPlayer(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         onTextLayout = { miniTitleOverflow = it.hasVisualOverflow },
-                        modifier = if (miniTitleOverflow) Modifier.basicMarquee(initialDelayMillis = 1400, iterationDelayMillis = 2800) else Modifier,
+                        modifier = if (miniTitleOverflow) Modifier.basicMarquee() else Modifier,
                     )
                     Text(
                         text = track.artist,
@@ -1146,7 +1146,7 @@ private fun SongFullBleedPane(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         onTextLayout = { npTitleOverflow = it.hasVisualOverflow },
-                        modifier = if (npTitleOverflow) Modifier.basicMarquee(initialDelayMillis = 1600, iterationDelayMillis = 3200) else Modifier,
+                        modifier = if (npTitleOverflow) Modifier.basicMarquee() else Modifier,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(

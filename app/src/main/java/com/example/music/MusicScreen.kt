@@ -767,7 +767,6 @@ private fun SleekTonalPill(
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable
 private fun stripShelfEmojiResidue(text: String): String {
     val cleaned = StringBuilder()
     var i = 0
@@ -779,6 +778,8 @@ private fun stripShelfEmojiResidue(text: String): String {
     return cleaned.toString().replace(Regex("\\s{2,}"), " ").trim()
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 private fun FeedTabContent(
     moods: List<MusicMoodChip>,
     selectedMoodParams: String?,
