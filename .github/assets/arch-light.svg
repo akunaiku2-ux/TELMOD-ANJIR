@@ -5,9 +5,9 @@
 <style>
   @keyframes spinCW { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
   @keyframes spinCC { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
-  @keyframes pktA { 0% { transform: translate(0px,0px); opacity:0; } 12%{opacity:1;} 50%{transform:translate(120px,232px); opacity:1;} 62%{opacity:0;} 100%{transform:translate(120px,232px); opacity:0;} }
-  @keyframes pktB { 0% { transform: translate(0px,0px); opacity:0; } 12%{opacity:1;} 50%{transform:translate(-120px,232px); opacity:1;} 62%{opacity:0;} 100%{transform:translate(-120px,232px); opacity:0;} }
-  @keyframes pktC { 0% { transform: translate(0px,0px); opacity:0; } 12%{opacity:1;} 50%{transform:translate(0px,-190px); opacity:1;} 62%{opacity:0;} 100%{transform:translate(0px,-190px); opacity:0;} }
+  @keyframes pktA { 0% { transform: translate(0px,0px); opacity:0; } 12%{opacity:1;} 50%{transform:translate(28px,-14px); opacity:1;} 62%{opacity:0;} 100%{transform:translate(28px,-14px); opacity:0;} }
+  @keyframes pktB { 0% { transform: translate(0px,0px); opacity:0; } 12%{opacity:1;} 50%{transform:translate(-28px,-14px); opacity:1;} 62%{opacity:0;} 100%{transform:translate(-28px,-14px); opacity:0;} }
+  @keyframes pktC { 0% { transform: translate(0px,0px); opacity:0; } 12%{opacity:1;} 50%{transform:translate(-28px,226px); opacity:1;} 62%{opacity:0;} 100%{transform:translate(-28px,226px); opacity:0;} }
   @keyframes burst { 0% { transform: scale(0.3); opacity:0.95; } 55% { opacity:0; } 100% { transform: scale(2.5); opacity:0; } }
   @keyframes breath { 0%,100%{transform:scale(1);opacity:0.8;} 50%{transform:scale(1.34);opacity:1;} }
   @keyframes ripple { 0% { transform: scale(0.5); opacity:0.8; } 70% { opacity:0; } 100% { transform: scale(2.4); opacity:0; } }
@@ -15,8 +15,8 @@
   @keyframes floaty { 0%,100%{transform:translateY(0px);} 50%{transform:translateY(-8px);} }
   @keyframes flowA { from{stroke-dashoffset:0;} to{stroke-dashoffset:-48;} }
   @keyframes nodeGlow { 0%,100%{opacity:0;} 40%,60%{opacity:1;} }
-  .orbA { transform-box: view-box; transform-origin: 480px 382px; animation: spinCW 24s linear infinite; }
-  .orbB { transform-box: view-box; transform-origin: 480px 382px; animation: spinCC 30s linear infinite; }
+  .orbA { transform-box: view-box; transform-origin: 480px 380px; animation: spinCW 24s linear infinite; }
+  .orbB { transform-box: view-box; transform-origin: 480px 380px; animation: spinCC 30s linear infinite; }
   .pktA { animation: pktA 6.5s cubic-bezier(0.37,0,0.63,1) infinite; }
   .pktB { animation: pktB 6.5s cubic-bezier(0.37,0,0.63,1) -2.5s infinite; }
   .pktC { animation: pktC 6.5s cubic-bezier(0.37,0,0.63,1) -5s infinite; }
@@ -39,54 +39,54 @@
 <rect x="14" y="14" width="932" height="692" rx="16" fill="none" stroke="#E2D5C7" stroke-width="1.25"/>
 <text x="480" y="58" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="20" letter-spacing="4" fill="#9A5240">ARSITEKTUR</text>
 <text x="480" y="88" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#756657">satu engine di tengah, semua urusan lewat dia</text>
-<path class="flow" d="M300 152 V382 H360" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
-<path class="flow" d="M300 392 H360" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
-<path class="flow" d="M660 392 H600" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
-<path class="flow" d="M660 152 V382 H600" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
-<path class="flow" d="M300 632 V428 H360" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
-<path class="flow" d="M480 632 V428" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
-<path class="flow" d="M660 632 V428 H600" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
-<circle class="ripple" cx="480" cy="382" r="40" fill="none" stroke="#9A5240" stroke-width="1.5"/>
-<circle class="ripple2" cx="480" cy="382" r="40" fill="none" stroke="#9A5240" stroke-width="1.5"/>
-<circle class="burst" cx="360" cy="382" r="11" fill="none" stroke="#9A5240" stroke-width="2"/>
-<circle class="burst2" cx="600" cy="382" r="11" fill="none" stroke="#9A5240" stroke-width="2"/>
-<circle class="burst3" cx="600" cy="152" r="11" fill="none" stroke="#9A5240" stroke-width="2"/>
-<circle class="home" cx="480" cy="382" r="18" fill="none" stroke="#9A5240" stroke-width="2"/>
-<circle class="home2" cx="600" cy="152" r="15" fill="none" stroke="#9A5240" stroke-width="2"/>
-<circle class="orbA" cx="560" cy="382" r="5" fill="#9A5240"/>
-<circle class="orbB" cx="590" cy="382" r="4" fill="#756657"/>
-<circle class="tick" cx="300" cy="632" r="5" fill="#9A5240"/>
-<circle class="pktA" cx="300" cy="392" r="6" fill="#9A5240"/>
-<circle class="pktB" cx="660" cy="392" r="6" fill="#9A5240"/>
-<circle class="pktC" cx="660" cy="392" r="6" fill="#9A5240"/>
-<rect x="100" y="120" width="200" height="64" rx="14" fill="#F0E8DF" stroke="#E2D5C7" stroke-width="1.25"/>
-<text x="124" y="160" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="600" fill="#4A3F36">Pengguna</text>
-<text x="124" y="182" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" fill="#756657">HP Android kamu</text>
-<rect x="660" y="120" width="200" height="64" rx="14" fill="#F0E8DF" stroke="#E2D5C7" stroke-width="1.25"/>
-<text x="684" y="160" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="600" fill="#4A3F36">Telegram Cloud</text>
-<text x="684" y="182" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" fill="#756657">penyimpanan pesan</text>
-<rect x="100" y="360" width="200" height="64" rx="14" fill="#F0E8DF" stroke="#E2D5C7" stroke-width="1.25"/>
-<text x="124" y="400" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="600" fill="#4A3F36">Antarmuka Compose</text>
-<text x="124" y="422" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" fill="#756657">Home &#183; Berkas &#183; Musik</text>
-<rect x="660" y="360" width="200" height="64" rx="14" fill="#F0E8DF" stroke="#E2D5C7" stroke-width="1.25"/>
-<text x="684" y="400" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="600" fill="#4A3F36">MtprotoClient</text>
-<text x="684" y="422" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" fill="#756657">MTProto 2.0 &#183; TL 237</text>
-<rect x="100" y="600" width="200" height="64" rx="14" fill="#F0E8DF" stroke="#E2D5C7" stroke-width="1.25"/>
-<text x="124" y="640" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="600" fill="#4A3F36">SQLite</text>
-<text x="124" y="662" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" fill="#756657">katalog &#183; offline-first</text>
-<rect x="380" y="600" width="200" height="64" rx="14" fill="#F0E8DF" stroke="#E2D5C7" stroke-width="1.25"/>
-<text x="404" y="640" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="600" fill="#4A3F36">Transfer &#183; Sync</text>
-<text x="404" y="662" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" fill="#756657">HTTP &#183; BT &#183; TG</text>
-<rect x="660" y="600" width="200" height="64" rx="14" fill="#F0E8DF" stroke="#E2D5C7" stroke-width="1.25"/>
-<text x="684" y="640" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="600" fill="#4A3F36">Musik YTM</text>
-<text x="684" y="662" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" fill="#756657">InnerTube &#183; lirik karaoke</text>
-<rect x="360" y="336" width="240" height="92" rx="16" fill="#F0E8DF" stroke="#9A5240" stroke-width="2"/>
-<text x="480" y="378" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="700" fill="#9A5240">DriveEngine</text>
-<text x="480" y="408" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" fill="#756657">akun &#183; operasi drive</text>
-<rect class="ng1" x="100" y="120" width="200" height="64" rx="14" fill="none" stroke="#9A5240" stroke-width="1.5" opacity="0.6"/>
-<rect class="ng2" x="660" y="120" width="200" height="64" rx="14" fill="none" stroke="#9A5240" stroke-width="1.5" opacity="0.6"/>
-<rect class="ng3" x="100" y="600" width="200" height="64" rx="14" fill="none" stroke="#9A5240" stroke-width="1.5" opacity="0.6"/>
-<circle class="f1" cx="480" cy="240" r="4.5" fill="#756657"/><circle class="f2" cx="300" cy="520" r="4.5" fill="#756657"/>
+<path class="flow" d="M332 154 H346 V380 H360" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
+<path class="flow" d="M332 394 H360" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
+<path class="flow" d="M628 394 H600" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
+<path class="flow" d="M628 154 H614 V380 H600" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
+<path class="flow" d="M332 634 H346 V426 H360" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
+<path class="flow" d="M480 634 V426" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
+<path class="flow" d="M628 634 H614 V426 H600" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
+<circle class="ripple" cx="480" cy="380" r="40" fill="none" stroke="#9A5240" stroke-width="1.5"/>
+<circle class="ripple2" cx="480" cy="380" r="40" fill="none" stroke="#9A5240" stroke-width="1.5"/>
+<circle class="burst" cx="360" cy="380" r="11" fill="none" stroke="#9A5240" stroke-width="2"/>
+<circle class="burst2" cx="600" cy="380" r="11" fill="none" stroke="#9A5240" stroke-width="2"/>
+<circle class="burst3" cx="600" cy="154" r="11" fill="none" stroke="#9A5240" stroke-width="2"/>
+<circle class="home" cx="480" cy="380" r="18" fill="none" stroke="#9A5240" stroke-width="2"/>
+<circle class="home2" cx="600" cy="154" r="15" fill="none" stroke="#9A5240" stroke-width="2"/>
+<circle class="orbA" cx="560" cy="380" r="5" fill="#9A5240"/>
+<circle class="orbB" cx="590" cy="380" r="4" fill="#756657"/>
+<circle class="tick" cx="480" cy="540" r="5" fill="#9A5240"/>
+<circle class="pktA" cx="332" cy="394" r="6" fill="#9A5240"/>
+<circle class="pktB" cx="628" cy="394" r="6" fill="#9A5240"/>
+<circle class="pktC" cx="628" cy="154" r="6" fill="#9A5240"/>
+<rect x="72" y="118" width="260" height="72" rx="14" fill="#F0E8DF" stroke="#E2D5C7" stroke-width="1.25"/>
+<text x="92" y="160" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#4A3F36">Pengguna</text>
+<text x="92" y="182" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" fill="#756657">HP Android kamu</text>
+<rect x="628" y="118" width="260" height="72" rx="14" fill="#F0E8DF" stroke="#E2D5C7" stroke-width="1.25"/>
+<text x="648" y="160" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#4A3F36">Telegram Cloud</text>
+<text x="648" y="182" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" fill="#756657">penyimpanan pesan</text>
+<rect x="72" y="358" width="260" height="72" rx="14" fill="#F0E8DF" stroke="#E2D5C7" stroke-width="1.25"/>
+<text x="92" y="400" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#4A3F36">Antarmuka Compose</text>
+<text x="92" y="422" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" fill="#756657">Home &#183; Berkas &#183; Musik</text>
+<rect x="628" y="358" width="260" height="72" rx="14" fill="#F0E8DF" stroke="#E2D5C7" stroke-width="1.25"/>
+<text x="648" y="400" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#4A3F36">MtprotoClient</text>
+<text x="648" y="422" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" fill="#756657">MTProto 2.0 &#183; TL 237</text>
+<rect x="72" y="598" width="260" height="72" rx="14" fill="#F0E8DF" stroke="#E2D5C7" stroke-width="1.25"/>
+<text x="92" y="640" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#4A3F36">SQLite</text>
+<text x="92" y="662" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" fill="#756657">katalog &#183; offline-first</text>
+<rect x="360" y="598" width="240" height="72" rx="14" fill="#F0E8DF" stroke="#E2D5C7" stroke-width="1.25"/>
+<text x="380" y="640" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#4A3F36">Transfer &#183; Sync</text>
+<text x="380" y="662" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" fill="#756657">HTTP &#183; BT &#183; TG</text>
+<rect x="628" y="598" width="260" height="72" rx="14" fill="#F0E8DF" stroke="#E2D5C7" stroke-width="1.25"/>
+<text x="648" y="640" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#4A3F36">Musik YTM</text>
+<text x="648" y="662" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" fill="#756657">InnerTube &#183; lirik</text>
+<rect x="360" y="334" width="240" height="92" rx="16" fill="#F0E8DF" stroke="#9A5240" stroke-width="2"/>
+<text x="480" y="380" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="700" fill="#9A5240">DriveEngine</text>
+<text x="480" y="410" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" fill="#756657">akun &#183; operasi drive</text>
+<rect class="ng1" x="72" y="118" width="260" height="72" rx="14" fill="none" stroke="#9A5240" stroke-width="1.5" opacity="0.6"/>
+<rect class="ng2" x="628" y="118" width="260" height="72" rx="14" fill="none" stroke="#9A5240" stroke-width="1.5" opacity="0.6"/>
+<rect class="ng3" x="72" y="598" width="260" height="72" rx="14" fill="none" stroke="#9A5240" stroke-width="1.5" opacity="0.6"/>
+<circle class="f1" cx="480" cy="240" r="4.5" fill="#756657"/><circle class="f2" cx="614" cy="520" r="4.5" fill="#756657"/>
 <circle cx="40" cy="690" r="5" fill="#9A5240"/>
 <text x="56" y="695" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" fill="#756657">aliran data</text>
 <path class="flow" d="M150 690 H184" stroke="#E2D5C7" stroke-width="1.5" stroke-dasharray="7 5"/>
