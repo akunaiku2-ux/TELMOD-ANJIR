@@ -77,7 +77,7 @@ class ChatMediaDownloadTest {
                     fileHashes = emptyList(),
                 )
             } else {
-                UploadFileResult.Data(payload.copyOfRange(0, payload.size))
+                UploadFileResult.Data(fileTypeId = 0, mtime = 0, bytes = payload.copyOfRange(0, payload.size))
             }
         }
 
