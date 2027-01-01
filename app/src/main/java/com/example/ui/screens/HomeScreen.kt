@@ -624,7 +624,7 @@ fun HomeScreen(
                                             }
                                             LinearProgressIndicator(
                                                 progress = { progress },
-                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(VaultRadii.xs),
+                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(VaultRadii.tag),
                                                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                             )
                                             Text(

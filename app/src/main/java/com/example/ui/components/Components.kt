@@ -260,7 +260,7 @@ fun <T> DockedBottomNavBar(
                                         .width(indicatorWidth)
                                         .height(2.dp)
                                         .graphicsLayer { alpha = indicatorAlpha }
-                                        .clip(VaultRadii.xs)
+                                        .clip(VaultRadii.tag)
                                         .background(MaterialTheme.colorScheme.primary),
                                 )
                                 Box(contentAlignment = Alignment.TopEnd) {
