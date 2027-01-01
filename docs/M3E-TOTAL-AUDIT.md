@@ -80,3 +80,14 @@ Baseline terprogram sebelum edit (dihitung ulang di Phase 6):
 Rincian per fitur hidup di `docs/UI-FEATURE-PARITY.md` dan
 `docs/YTM-FEATURE-PARITY.md`. Setiap elemen yang berpindah wajib berstatus
 RELOCATED dengan jalur baru; DROPPED/MISSING wajib nol.
+
+## Hasil pasca-overhaul (terprogram, sebelum PR)
+
+- Referensi istilah sistem lama di `app/`, `docs/`, `.agents/`, `AGENTS.md`: **0**
+- `BorderStroke` di seluruh `app/src`: **0** (sebelumnya 47 kemunculan)
+- testTag: 250 = baseline (himpunan identik, diff kosong)
+- String EN/ID 1222 = 1222; `music_*` 465 = 465; launcher 26; BackHandler 19
+- Diff `core/` terhadap basis: hanya default `dynamicColor` (1 baris)
+- `Color(0xFF…)` di luar `ui/theme/`: 45 kemunculan, tidak berubah dari
+  baseline — seluruhnya math scrim/artwork media dan lirik yang sudah ada
+  sebelum overhaul, tidak ada penambahan dari pekerjaan ini.

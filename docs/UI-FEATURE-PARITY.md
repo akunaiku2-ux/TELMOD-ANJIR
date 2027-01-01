@@ -131,3 +131,20 @@ Catatan overhaul: perubahan visual yang disengaja hanya pada tema, token,
 komponen permukaan, dan chrome navigasi di lapisan `app/`. Callback,
 route, argumen, launcher, kolektor Snackbar, dan `testTag` tidak boleh
 berubah makna; elemen yang berpindah tempat dicatat RELOCATED di sini.
+
+## Hasil overhaul Material 3 Expressive (2027-01-01, terprogram)
+
+| Ukuran | Baseline M3E | HEAD overhaul | Hilang | Baru |
+| --- | --- | --- | --- | --- |
+| testTag literal unik | 250 | 250 (himpunan identik) | 0 | 0 |
+| string EN/ID | 1222 = 1222 | 1222 = 1222 | 0 | 0 |
+| `rememberLauncherForActivityResult` | 26 | 26 | 0 | 0 |
+| `BackHandler` | 19 | 19 | 0 | 0 |
+
+RELOCATED (visual saja, kontrak identik): breakdown Beranda kini
+`ExpressiveSegmentedBar` + `ExpressiveGroupedList` konsentris; ringkasan
+Transfers kini `ExpressiveHeroCard` + `ExpressiveLiveSpeedChart`; daftar
+Berkas memakai `ExpressiveAZRail` overlay saat nama terurut naik.
+Diff `core/` terhadap basis overhaul hanya satu baris default preferensi
+`dynamicColor` di `AppSettingsSnapshot` (false → true); nol perubahan
+engine, skema, crypto, importer, atau write gate.
