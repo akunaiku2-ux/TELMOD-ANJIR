@@ -1,0 +1,118 @@
+# @license
+# Copyright 2027 Sikik AAAA x CPPxCBBxADB
+# SPDX-License-Identifier: Apache-2.0
+#
+# Penjaga README Vaultline: audit SVG + drift klaim, sengaja non-blocking.
+# Semua temuan muncul sebagai warning (::warning::) dan workflow tetap hijau,
+# supaya jalur CI utama dan rilis tidak pernah tertahan gara-gara README.
+
+name: README Guard
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'README.md'
+      - '.github/assets/**'
+      - '.agents/skills/repo-readme/**'
+      - '.github/workflows/readme-guard.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: readme-guard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  readme-audit:
+    name: Audit README & SVG (non-blocking)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Audit aset SVG dan klaim README
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+          import xml.etree.ElementTree as ET
+
+          warnings = []
+          def warn(msg):
+              warnings.append(msg)
+              print(f"::warning title=README Guard::{msg}")
+
+          assets = pathlib.Path(".github/assets")
+          svgs = sorted(assets.glob("*.svg")) if assets.exists() else []
+          if not svgs:
+              warn(".github/assets belum berisi SVG sama sekali")
+
+          def variant(p):
+              return p.name.rsplit("-", 1)[-1].removesuffix(".svg")
+
+          for p in svgs:
+              text = p.read_text(encoding="utf-8", errors="replace")
+              try:
+                  ET.fromstring(text)
+              except ET.ParseError as e:
+                  warn(f"{p}: XML tidak well-formed ({e})")
+              low = text.lower()
+              for bad, why in [
+                  ("<script", "mengandung <script>"),
+                  ("foreignobject", "mengandung foreignObject"),
+                  ("<image", "mengandung <image> (screenshot tersusup?)"),
+                  ("url(http", "referensi eksternal url(http"),
+              ]:
+                  if bad in low:
+                      warn(f"{p}: {why} — SVG README wajib pure SVG mandiri")
+              if re.search(r'\son[a-z]+\s*=', text, re.I):
+                  warn(f"{p}: mengandung handler on* — dilarang di SVG README")
+              if 'href="http' in low or "href='http" in low:
+                  warn(f"{p}: href eksternal — dilarang di SVG README")
+              if "@keyframes" in text and "prefers-reduced-motion" not in text:
+                  warn(f"{p}: animasi tanpa prefers-reduced-motion")
+              size = p.stat().st_size
+              if size > 25_000:
+                  warn(f"{p}: ukuran {size} byte melebihi budget 25 KB")
+              # pasangan dark/light harus selalu lengkap
+              stem = p.name.rsplit("-", 1)[0]
+              pair = assets / f"{stem}-{'dark' if variant(p) == 'light' else 'light'}.svg"
+              if not pair.exists():
+                  warn(f"{p}: pasangan {pair.name} tidak ditemukan")
+
+          readme = pathlib.Path("README.md")
+          if readme.exists():
+              text = readme.read_text(encoding="utf-8", errors="replace")
+              for ext in (".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp4"):
+                  if ext in text.lower():
+                      warn(f"README.md: referensi {ext} ditemukan — screenshot/GIF/video dilarang, pakai SVG")
+              banned = ["yang mana", "sehubungan dengan itu", "dalam rangka",
+                        "guna mewujudkan", "kendati demikian", "berkenaan dengan",
+                        "terlepas dari hal tersebut", "seamless", "sleek", "delve"]
+              low = text.lower()
+              for b in banned:
+                  if b in low:
+                      warn(f"README.md: frasa terlarang '{b}' (lihat skill repo-readme)")
+              if "<picture>" not in text and (assets / "hero-dark.svg").exists():
+                  warn("README.md: aset hero ada tapi tidak direferensikan lewat <picture>")
+              # drift versi: versionName di gradle harus muncul di README
+              gradle = pathlib.Path("app/build.gradle.kts").read_text(encoding="utf-8", errors="replace")
+              m = re.search(r'versionName\s*=\s*"([^"]+)"', gradle)
+              if m and m.group(1) not in text:
+                  warn(f"README.md: versionName gradle {m.group(1)} tidak muncul di README (drift versi?)")
+              if ":app:testDebugUnitTest" not in text:
+                  warn("README.md: perintah test persis CI (:app:testDebugUnitTest) tidak ditemukan")
+          else:
+              warn("README.md tidak ditemukan")
+
+          print(f"README Guard selesai: {len(warnings)} warning (non-blocking).")
+          PY
+
+      - name: Ringkasan
+        if: always()
+        run: echo "README Guard berjalan non-blocking — warning di atas bersifat advisori; gate merge tetap CI utama dan release-apk."
