@@ -182,3 +182,26 @@ diff `core/*` sesi = kosong.
 sebelum edit (angka Fase 1 misi sebelumnya masih berlaku untuk testTag/string; entri
 RELOCATED/FIXED baru ditambahkan pada Phase 3 mengikuti perubahan nyata). Migrasi teks:
 tidak ada string key baru yang direncanakan — semua label memakai key existing EN/ID.
+
+
+## 6. Hasil Pasca-Remediasi (Fase 3, terprogram)
+
+| Bukti | Sebelum | Sesudah |
+|---|---|---|
+| `MaterialTheme.shapes` | 6/12/16/22/28.dp | **4/6/10/14/14.dp** (jembatan `VaultRadii`, Theme.kt) |
+| `VaultlineExpressiveShapes` maks | 28.dp (+`pill` 999) | **14.dp**, `pill` dihapus |
+| `CircleShape` tombol/chip/kartu utilitas (non-YTM) | ~67 titik `shape = CircleShape` | **0** (sisa hanya pengecualian terdokumentasi: dot status 7–10.dp, avatar 48.dp, swatch palet ≤22.dp, lencana centang galeri, indikator pull-refresh 44.dp, bar komposisi 6.dp, kontrol transport media) |
+| `RoundedCornerShape(20–32.dp)` non-YTM | 7 | **1** (poster audio 188.dp di pemutar media — media hero, pengecualian terdokumentasi) |
+| Warna kategori pelangi | 5 nilai `Category*Color` + pemakaian Beranda/Cleaner/ikon | **0 referensi** (dihapus dari Color.kt) |
+| `Color(0x…)` di luar `ui/theme/` (non-YTM) | 0 (sudah bersih) | **0** |
+| Komponen `Vault*` mati | 8 nama 0 call-site | **0** (7 dihapus, sisanya di-wire: `VaultPanel` katalog, `VaultSearchBar` Kanal, `VaultDangerButton`, `VaultSecondaryButton`, `VaultStatusBadge`, `VaultTextField`, `VaultIconButton`, `VaultLoadingState`) |
+| testTag literal | 250 | **250 = 250, himpunan identik** vs `1fa6f04` (DROPPED 0, ADDED 0) |
+| String EN/ID · `music_*` | 1221 · 465 | **1221 = 1221 · 465 = 465** |
+| Diff `core/*` sesi ini | — | **kosong** (`git diff 1fa6f04..HEAD -- core/`) |
+| Default dynamic color | kode false, tak teruji | false + terkunci `PrecisionThemeDefaultsTest` (model + radii + `tnum`) |
+| YTM Zone A radius 16–24.dp | 41 titik | **0** (ke `VaultRadii.card/sheet/control`) |
+| Mini-player | tanpa border, progress per-tick komposisi | border 1.dp + `VaultProgressBar {}` draw-phase |
+| Scrim Now Playing DEFAULT | lerp 0.36 | **0.55** (mid 0.58, bottom 0.70) |
+
+Render visual: sandbox tanpa JDK/emulator — kebenaran visual dititipkan ke CI (Robolectric/lint)
++ smoke test fisik pengguna (daftar di laporan akhir PR). Tidak ada klaim screenshot palsu.

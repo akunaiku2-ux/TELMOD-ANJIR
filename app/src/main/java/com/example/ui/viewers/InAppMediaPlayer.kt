@@ -163,6 +163,7 @@ import com.example.ui.Formatters
 import com.example.ui.components.DiskThumbnail
 import com.example.ui.components.ExtraFileProperty
 import com.example.ui.components.FilePropertiesSheet
+import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.MediaPosterCanvas
 import com.example.ui.theme.MonoNumericStyle
 import kotlinx.coroutines.Dispatchers
@@ -1059,7 +1060,7 @@ fun InAppMediaPlayer(
             val isFwd = doubleTapBadge?.first == true
             Surface(
                 color = Color.Black.copy(alpha = 0.65f),
-                shape = RoundedCornerShape(28.dp),
+                shape = VaultRadii.control,
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
@@ -1158,7 +1159,7 @@ fun InAppMediaPlayer(
         if (playbackError != null && !isInPipMode) {
             Surface(
                 color = Color.Black.copy(alpha = 0.85f),
-                shape = RoundedCornerShape(20.dp),
+                shape = VaultRadii.sheet,
                 modifier = Modifier.align(Alignment.Center).padding(24.dp),
             ) {
                 Column(

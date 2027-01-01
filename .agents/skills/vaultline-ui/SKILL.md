@@ -67,3 +67,8 @@ allowed-tools: Read, Write, Edit, Glob, Grep
 - [ ] IconButton berlabel; status tidak warna-saja; kontras terang/gelap masuk akal
 - [ ] `git diff -- core/` kosong; tidak ada dependensi baru; tidak ada unduhan font runtime
 - [ ] `docs/UI-FEATURE-PARITY.md` diperbarui bila ada kontrol berubah/pindah/tambah
+
+- **Kunci Misi 4 (dual audit):** `dynamicColor` default false terkunci tes; `MaterialTheme.shapes`
+  = jembatan `VaultRadii` 4/6/10/14; nol `CircleShape` pada tombol/chip/kartu utilitas (dot/avatar/
+  swatch/transport media saja pengecualian); nol kotak pelangi kategori; nol komponen `Vault*` mati
+  (wire atau hapus). Detail: `docs/FULL-DUAL-AUDIT-REPORT.md`.

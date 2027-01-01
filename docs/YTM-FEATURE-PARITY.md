@@ -51,3 +51,16 @@ Total literal unik: 68.
 | Songs/Video toggle | pilih format video vs audio | — | — | tidak ada di baseline | MISSING (blueprint) | Gap terdokumentasi; lihat P2-3 |
 
 **DROPPED: 0 · MISSING (regresi): 0.** Dua baris MISSING di atas adalah fitur yang *tidak pernah ada* di Vaultline (bukan regresi overhaul) dan hanya didokumentasikan sebagai blueprint — tidak ada toggle palsu yang ditambahkan.
+
+## Misi 4 — Dual Audit (2026-12-31): entri baru
+
+| Area | Perubahan | Status |
+|---|---|---|
+| Mini-Player | wadah tanpa border radius 14 → `VaultRadii.card` + border 1.dp; artwork 9 → `control`; progress komposisi per-tick → `VaultProgressBar {}` draw-phase | FIXED (visual/perf; `music_mini_player`, `music_mini_play_pause`, `music_mini_next` identik) |
+| Scrim Now Playing | lerp DEFAULT 0.36/0.44/0.66 → 0.55/0.58/0.70 (teks putih kontras di atas art terang) | FIXED (visual) |
+| Badge sumber & cover | pil `CircleShape` → `VaultRadii.control`; cover 18.dp → `VaultRadii.sheet` | FIXED (visual; `music_source_badge` identik) |
+| Zone A (Home/Cari/Pustaka/Settings/Auth) | radius utilitas 16/18/22/24.dp (41 titik) → `VaultRadii.card/sheet/control`; tombol playlist baru pil → `control`; tab lirik pil → `control`; kartu Stats `tnum` | FIXED (visual; seluruh tag `music_*` identik) |
+| Proxy / Songs-Video / Smart Shuffle | tetap tidak ada | MISSING (blueprint, tidak berubah; tidak ada toggle palsu ditambahkan) |
+
+**DROPPED: 0 · MISSING (regresi): 0 (misi 4).** Backend YTM tidak disentuh sesi ini di luar
+presentasi + satu konstanta scrim; string `music_*` 465 = 465.

@@ -97,3 +97,19 @@ launcher SAF, BackHandler, dan kunci string baseline terverifikasi hadir di HEAD
   (tab hitungan + filter Active/Queued/Errors, sparkline batang, banner kontekstual
   Settings, dialog purge `VaultConfirmDialog`, `contentType` Files/Gallery).
 - `git diff c8ee7b6..HEAD -- core/` kosong.
+
+## Misi 4 — Dual Audit (2026-12-31): entri baru
+
+| Item | Jenis | Dari → Ke | Status |
+|---|---|---|---|
+| Beranda header/status/katalog/CTA/chip | Presentasi | `Surface(CircleShape)` + `VaultlineExpressiveShapes.cardHero` + tile 16.dp → `VaultPanel` `VaultRadii.card`, tag akun `control` berborder, refresh kotak `control`, strip statistik hairline, baris Perjenis hairline monokrom, `VaultPrimary/SecondaryButton`, tile status `control` | FIXED (visual; semua testTag & callback identik) |
+| Indikator nav bawah | Presentasi | Pil `CircleShape` `primaryContainer` 52.dp → hairline atas 24×2.dp `primary` + garis atas 1.dp `outlineVariant` | FIXED (visual) |
+| `MaterialTheme.shapes` | Tema | 6/12/16/22/28.dp → jembatan `VaultRadii` 4/6/10/14/14.dp | FIXED (tema) |
+| Bentuk kartu/sheet/dialog expressive | Tema | 22–28.dp → maks 14.dp (`VaultlineExpressiveShapes` dirapatkan, nama dipertahankan) | FIXED (tema) |
+| Tombol/chip/kartu utilitas layar sekunder | Presentasi | `shape = CircleShape` (~67 titik) → `VaultRadii.control`/`tag`; dot/avatar/swatch/penanda tarik tetap sebagai pengecualian terdokumentasi | FIXED (visual) |
+| Komponen `Vault*` mati | Dead code | `VaultListRow/VaultGhostButton/VaultErrorState/VaultClickablePanel/VaultElevation/VaultTypography/VaultMotion/VaultMetricLarge` → dihapus; yang hidup di-wire (`VaultSearchBar` Kanal, `VaultDangerButton` hapus bot, `VaultSecondaryButton` bersihkan cache, `VaultStatusBadge` ringkasan tema, `VaultTextField` folder baru, `VaultIconButton` sort Berkas, `VaultLoadingState` Beranda) | REMOVED_STUB/WIRED |
+| Warna kategori pelangi | Presentasi | `Category*Color` (5 nilai) → dihapus; ikon berkas satu aksen + `onSurfaceVariant`, batang komposisi tangga monokrom | FIXED (visual) |
+
+**DROPPED: 0 · MISSING: 0 (misi 4).** testTag literal 250 = 250 vs baseline `1fa6f04`
+(himputan identik, terverifikasi terprogram); string EN/ID 1221 = 1221, `music_*` 465 = 465;
+`git diff 1fa6f04..HEAD -- core/` kosong; tidak ada file host non-UI yang tersentuh.
