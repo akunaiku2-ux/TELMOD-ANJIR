@@ -185,6 +185,7 @@ fun FilesScreen(
     val fileGridState = rememberSaveable(key = "files_grid_$folderScrollKey", saver = LazyGridState.Saver) { LazyGridState() }
     val coroutineScope = rememberCoroutineScope()
     var showSortMenu by remember { mutableStateOf(false) }
+    var searchExpanded by rememberSaveable { mutableStateOf(state.searchQuery.isNotBlank()) }
     var showFabMenu by remember { mutableStateOf(false) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var showTrashConfirm by remember { mutableStateOf(false) }
@@ -217,78 +218,110 @@ fun FilesScreen(
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp)) {
-            // Borderless tonal search bar
-            OutlinedTextField(
-                value = state.searchQuery,
-                onValueChange = onSearchChanged,
-                placeholder = { Text(stringResource(R.string.files_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                shape = ExpressiveRadii.control,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                    unfocusedBorderColor = Color.Transparent,
-                ),
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.cd_search), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                trailingIcon = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+            // Top bar ramping ala TeleDrive File: judul + Search / Folder baru / Sort / View (sentuh >=48dp).
+            // Search meluas inline saat diketuk, bukan kotak tinggi permanen.
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.nav_files),
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = { searchExpanded = !searchExpanded },
+                    modifier = Modifier.testTag("files_search_toggle_button"),
+                ) {
+                    Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.cd_search), tint = if (searchExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(
+                    onClick = { showNewFolderDialog = true },
+                    modifier = Modifier.testTag("files_new_folder_button"),
+                ) {
+                    Icon(Icons.Outlined.CreateNewFolder, contentDescription = stringResource(R.string.action_new_folder), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Box {
+                    ExpressiveIconButton(
+                        icon = Icons.AutoMirrored.Outlined.Sort,
+                        contentDescription = stringResource(R.string.files_sort_name),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        onClick = { showSortMenu = true },
+                        modifier = Modifier.testTag("files_sort_button"),
+                    )
+                    DropdownMenu(
+                        expanded = showSortMenu,
+                        onDismissRequest = { showSortMenu = false },
+                        shape = ExpressiveRadii.sheet,
+                    ) {
+                        listOf(
+                            SortField.NAME to R.string.files_sort_name,
+                            SortField.SIZE to R.string.files_sort_size,
+                            SortField.MODIFIED to R.string.files_sort_modified,
+                            SortField.TYPE to R.string.files_sort_type,
+                        ).forEach { (field, resId) ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(resId)) },
+                                onClick = {
+                                    val dir = if (state.sortSpec.field == field && state.sortSpec.direction == SortDirection.ASC) {
+                                        SortDirection.DESC
+                                    } else {
+                                        SortDirection.ASC
+                                    }
+                                    onSortChanged(SortSpec(field, dir))
+                                    showSortMenu = false
+                                },
+                            )
+                        }
+                    }
+                }
+                IconButton(
+                    onClick = onToggleView,
+                    modifier = Modifier.testTag("files_toggle_view_button"),
+                ) {
+                    Icon(
+                        imageVector = if (state.isGridView) Icons.Outlined.ViewList else Icons.Outlined.GridView,
+                        contentDescription = stringResource(R.string.cd_toggle_view),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = searchExpanded,
+                enter = fadeIn(tween(160)) + slideInVertically(VaultlineMotion.fastSpatialSpring()) { -it / 2 },
+                exit = fadeOut(tween(120)) + slideOutVertically(tween(120)) { -it / 2 },
+            ) {
+                OutlinedTextField(
+                    value = state.searchQuery,
+                    onValueChange = onSearchChanged,
+                    placeholder = { Text(stringResource(R.string.files_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    shape = ExpressiveRadii.control,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                        unfocusedBorderColor = Color.Transparent,
+                    ),
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.cd_search), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    trailingIcon = {
                         if (state.searchQuery.isNotEmpty()) {
                             IconButton(onClick = { onSearchChanged("") }) {
                                 Icon(Icons.Outlined.Clear, contentDescription = stringResource(R.string.action_close), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        Box {
-                            ExpressiveIconButton(
-                                icon = Icons.AutoMirrored.Outlined.Sort,
-                                contentDescription = stringResource(R.string.files_sort_name),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                onClick = { showSortMenu = true },
-                                modifier = Modifier.testTag("files_sort_button"),
-                            )
-                            DropdownMenu(
-                                expanded = showSortMenu,
-                                onDismissRequest = { showSortMenu = false },
-                                shape = ExpressiveRadii.sheet,
-                            ) {
-                                listOf(
-                                    SortField.NAME to R.string.files_sort_name,
-                                    SortField.SIZE to R.string.files_sort_size,
-                                    SortField.MODIFIED to R.string.files_sort_modified,
-                                    SortField.TYPE to R.string.files_sort_type,
-                                ).forEach { (field, resId) ->
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(resId)) },
-                                        onClick = {
-                                            val dir = if (state.sortSpec.field == field && state.sortSpec.direction == SortDirection.ASC) {
-                                                SortDirection.DESC
-                                            } else {
-                                                SortDirection.ASC
-                                            }
-                                            onSortChanged(SortSpec(field, dir))
-                                            showSortMenu = false
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                        IconButton(
-                            onClick = onToggleView,
-                            modifier = Modifier.testTag("files_toggle_view_button"),
-                        ) {
-                            Icon(
-                                imageVector = if (state.isGridView) Icons.Outlined.ViewList else Icons.Outlined.GridView,
-                                contentDescription = stringResource(R.string.cd_toggle_view),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 10.dp)
-                    .testTag("files_search_input"),
-            )
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .testTag("files_search_input"),
+                )
+            }
 
             // Full-bleed breadcrumbs
             if (state.breadcrumbs.size > 1 || state.filesQuickMode == FilesQuickMode.FOLDER) {
@@ -496,14 +529,14 @@ fun FilesScreen(
                                         shape = shape,
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             if (selected) {
                                                 ExpressiveIconBadge(
                                                     icon = Icons.Outlined.CheckCircle,
                                                     tint = MaterialTheme.colorScheme.primary,
-                                                    sizeDp = 40,
+                                                    sizeDp = 44,
                                                 )
                                             } else {
                                                 androidx.compose.runtime.key(state.thumbnailVersion) {
@@ -513,10 +546,10 @@ fun FilesScreen(
                                                         category = item.category,
                                                         tint = categoryTint(item.isFolder, item.category),
                                                         isFolder = item.isFolder,
-                                                        iconSize = 20.dp,
+                                                        iconSize = 22.dp,
                                                         targetPx = 128,
                                                         modifier = Modifier
-                                                            .size(40.dp)
+                                                            .size(44.dp)
                                                             .clip(ExpressiveRadii.control),
                                                     )
                                                 }
@@ -546,6 +579,7 @@ fun FilesScreen(
                                                     imageVector = Icons.Outlined.Info,
                                                     contentDescription = stringResource(R.string.action_info),
                                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(20.dp),
                                                 )
                                             }
                                         }

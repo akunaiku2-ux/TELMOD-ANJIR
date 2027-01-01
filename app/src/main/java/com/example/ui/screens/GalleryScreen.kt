@@ -80,7 +80,8 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.VaultIcons
 import com.example.ui.components.VaultPullToRefreshBox
 import com.example.ui.components.VaultlineEmptyState
-import com.example.ui.components.VaultlineFilterChipRow
+import androidx.compose.ui.platform.LocalConfiguration
+import com.example.ui.components.VaultSegmentedFilter
 import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.components.categoryTint
 import com.example.ui.components.expressiveGroupShape
@@ -103,7 +104,7 @@ fun GalleryScreen(
     onRefresh: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    var gridColumns by rememberSaveable { mutableIntStateOf(3) }
+    var gridColumns by rememberSaveable { mutableIntStateOf(4) }
     var isListMode by rememberSaveable { mutableStateOf(false) }
 
     val gridStateSaver = remember {
@@ -127,8 +128,9 @@ fun GalleryScreen(
     val totalCount = remember(state.galleryItems.size, state.galleryTotalCount) {
         maxOf(state.galleryTotalCount, state.galleryItems.size.toLong())
     }
+    val galleryLocale = LocalConfiguration.current.locales.get(0)
     val subtitleText = if (state.galleryHasMore && totalCount > state.galleryItems.size) {
-        "${state.galleryItems.size} / $totalCount"
+        "${Formatters.formatCount(state.galleryItems.size, galleryLocale)} / ${Formatters.formatCount(totalCount, galleryLocale)}"
     } else {
         stringResource(R.string.gallery_media_count, totalCount.toInt())
     }
@@ -184,7 +186,7 @@ fun GalleryScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -210,17 +212,17 @@ fun GalleryScreen(
                                 IconButton(
                                     onClick = {
                                         gridColumns = when (gridColumns) {
-                                            2 -> 3
                                             3 -> 4
-                                            else -> 2
+                                            4 -> 5
+                                            else -> 3
                                         }
                                     },
                                     modifier = Modifier.testTag("gallery_grid_size_button"),
                                 ) {
                                     Icon(
                                         imageVector = when (gridColumns) {
-                                            2 -> Icons.Outlined.ViewAgenda
-                                            3 -> Icons.Outlined.ViewModule
+                                            3 -> Icons.Outlined.ViewAgenda
+                                            4 -> Icons.Outlined.ViewModule
                                             else -> Icons.Outlined.ViewComfy
                                         },
                                         contentDescription = stringResource(R.string.gallery_grid_size_cd, gridColumns),
@@ -242,11 +244,12 @@ fun GalleryScreen(
                     }
                 }
 
-                // Full-bleed filter chip row
-                VaultlineFilterChipRow(
+                // Kapsul filter tersegmentasi menyatu ala TeleDrive (visual 40dp, sentuh 48dp)
+                VaultSegmentedFilter(
                     items = filterItems,
                     selected = state.galleryFilter,
                     onSelect = onFilterChange,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                 )
             }
 
@@ -285,7 +288,7 @@ fun GalleryScreen(
                         item(key = "hdr_$date") {
                             SectionHeader(
                                 title = date,
-                                trailing = items.size.toString(),
+                                trailing = Formatters.formatCount(items.size, galleryLocale),
                                 modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
                             )
                         }
@@ -308,13 +311,13 @@ fun GalleryScreen(
                     }
                 }
             } else {
-                val showCaptions = gridColumns <= 2
-                val spacing = if (gridColumns >= 4) 3.dp else 6.dp
+                val showCaptions = gridColumns <= 3
+                val spacing = 4.dp
                 LazyVerticalGrid(
                     state = gridState,
                     columns = GridCells.Fixed(gridColumns),
                     modifier = Modifier.weight(1f).fillMaxWidth().widthIn(max = 1000.dp),
-                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 28.dp),
+                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 28.dp),
                     horizontalArrangement = Arrangement.spacedBy(spacing),
                     verticalArrangement = Arrangement.spacedBy(spacing),
                 ) {
@@ -322,7 +325,7 @@ fun GalleryScreen(
                         item(key = "hdr_$date", span = { GridItemSpan(maxLineSpan) }) {
                             SectionHeader(
                                 title = date,
-                                trailing = items.size.toString(),
+                                trailing = Formatters.formatCount(items.size, galleryLocale),
                                 modifier = Modifier.padding(top = 12.dp, start = 4.dp, end = 4.dp, bottom = 4.dp),
                             )
                         }
@@ -362,7 +365,7 @@ private fun MediaTile(
     val tint = categoryTint(false, item.category)
     val isVideo = item.category == FileCategory.VIDEO
     val interactionSource = remember { MutableInteractionSource() }
-    val corner = if (compact) 8.dp else ExpressiveRadii.lg
+    val corner = if (compact) 10.dp else ExpressiveRadii.lg
     Surface(
         modifier = Modifier
             .fillMaxWidth()

@@ -769,6 +769,7 @@ private fun VaultlineRoot(
 
     BackHandler(
         enabled = state.destination != AppDestination.HOME ||
+            state.activeViewer != null ||
             state.selectedDetail != null ||
             state.pendingOpenChooser != null ||
             state.selectedIds.isNotEmpty() ||
@@ -823,6 +824,7 @@ private fun VaultlineRoot(
                                 onTogglePlayPause = musicVm::togglePlayPause,
                                 onSkipNext = musicVm::skipNext,
                                 onSkipPrevious = musicVm::skipPrevious,
+                                onClose = { musicVm.stopAndClearPlayback() },
                             )
                         }
                         DockedBottomNavBar(
@@ -1195,12 +1197,12 @@ private fun VaultlineRoot(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .height(72.dp)
+                                .height(36.dp)
                                 .background(
                                     Brush.verticalGradient(
                                         listOf(
                                             Color.Transparent,
-                                            MaterialTheme.colorScheme.background.copy(alpha = 0.92f),
+                                            MaterialTheme.colorScheme.background.copy(alpha = 0.80f),
                                         ),
                                     ),
                                 ),
@@ -1212,6 +1214,7 @@ private fun VaultlineRoot(
                                 onTogglePlayPause = musicVm::togglePlayPause,
                                 onSkipNext = musicVm::skipNext,
                                 onSkipPrevious = musicVm::skipPrevious,
+                                onClose = { musicVm.stopAndClearPlayback() },
                                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
                             )
                         }

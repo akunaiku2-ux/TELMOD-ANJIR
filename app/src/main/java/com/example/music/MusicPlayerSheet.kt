@@ -38,6 +38,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -71,6 +72,7 @@ import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
@@ -146,6 +148,7 @@ fun DockedMusicMiniPlayer(
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit = {},
+    onClose: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val track = state.currentTrack ?: return
@@ -165,7 +168,9 @@ fun DockedMusicMiniPlayer(
         label = "mini_bot",
     )
 
+    val haptic = LocalHapticFeedback.current
     var dragAccumPx by remember { mutableFloatStateOf(0f) }
+    var dragAccumYPx by remember { mutableFloatStateOf(0f) }
     var dragFromSystemEdge by remember { mutableStateOf(false) }
     val systemEdgeZonePx = with(LocalDensity.current) { 24.dp.toPx() }
     val swipeThresholdPx = with(LocalDensity.current) { 52.dp.toPx() }
@@ -177,20 +182,38 @@ fun DockedMusicMiniPlayer(
             .clip(ExpressiveRadii.card)
             .background(Brush.verticalGradient(listOf(bgTop, bgBot)))
             .pointerInput(track.videoId) {
-                detectHorizontalDragGestures(
+                // Satu detektor dua sumbu: horizontal = next/prev (hormati zona tepi sistem
+                // 24dp supaya predictive back tak pernah dibajak), vertikal ke bawah = tutup.
+                detectDragGestures(
                     onDragStart = { start ->
                         dragAccumPx = 0f
+                        dragAccumYPx = 0f
                         dragFromSystemEdge = start.x < systemEdgeZonePx || start.x > size.width - systemEdgeZonePx
                     },
                     onDragEnd = {
+                        val ax = kotlin.math.abs(dragAccumPx)
                         when {
+                            dragAccumYPx > swipeThresholdPx && dragAccumYPx >= ax -> {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onClose()
+                            }
                             dragAccumPx <= -swipeThresholdPx -> onSkipNext()
                             dragAccumPx >= swipeThresholdPx -> onSkipPrevious()
                         }
                         dragAccumPx = 0f
+                        dragAccumYPx = 0f
                     },
-                    onDragCancel = { dragAccumPx = 0f },
-                    onHorizontalDrag = { _, dragAmount -> if (!dragFromSystemEdge) dragAccumPx += dragAmount },
+                    onDragCancel = {
+                        dragAccumPx = 0f
+                        dragAccumYPx = 0f
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        if (!dragFromSystemEdge) {
+                            dragAccumPx += dragAmount.x
+                            dragAccumYPx += dragAmount.y
+                        }
+                    },
                 )
             }
             .clickable(onClick = onExpand)
@@ -265,6 +288,17 @@ fun DockedMusicMiniPlayer(
                         contentDescription = stringResource(R.string.music_action_next),
                         tint = Color.White.copy(alpha = 0.90f),
                         modifier = Modifier.size(26.dp),
+                    )
+                }
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.testTag("music_mini_close"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.action_close),
+                        tint = Color.White.copy(alpha = 0.90f),
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }

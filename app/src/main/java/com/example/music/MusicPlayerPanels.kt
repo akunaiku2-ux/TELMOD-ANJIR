@@ -129,6 +129,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -205,37 +206,35 @@ internal fun LyricsPane(
     val track = state.currentTrack
     val offsetMs = track?.let { state.library.lyricOffsets[it.videoId] } ?: 0L
     val effectivePosMs = (state.positionMs + offsetMs).coerceAtLeast(0L)
-    // Jam frame kontinu ala Aeri: ticker ViewModel hanya 80-350ms per update, jauh
-    // terlalu kasar untuk karaoke yang mulus. Di sini posisi diekstrapolasi per frame
-    // dari anchor tick terakhir (dengan kecepatan FX), sehingga progres kata/baris
-    // bergerak 60fps mengikuti lagu; tiap tick baru menyelaraskan ulang anchor.
-    // Disimpan sebagai posisi mentah tanpa offset: offsetMs ditambahkan sekali
-    // di tiap konsumen (activeIdx/karaoke) mengikuti effectivePosMs di atas.
+    // Jam lirik monotonik (LyricsClock, pola Aeri): anchor hanya diselaraskan ulang
+    // bila drift dari posisi player > 50ms — noise baca posisi ticker 80-350ms tak lagi
+    // membuat sweep kata lompat maju-mundur (sawtooth). Freeze total saat pause/buffering;
+    // seek manual tetap snap keras karena drift-nya besar. Disimpan sebagai posisi mentah
+    // tanpa offset: offsetMs ditambahkan sekali di tiap konsumen mengikuti effectivePosMs.
     val framePosState = remember(track?.videoId) { mutableLongStateOf(state.positionMs) }
-    val latestRawPos = rememberUpdatedState(state.positionMs)
-    val latestSpeed = rememberUpdatedState(state.fxPreset.speed)
-    // Saat pause, loop frame mati: seek manual (tap baris/scrubber) harus tetap
-    // memindahkan jam frame, kalau tidak highlight baris basi sampai di-play lagi.
-    LaunchedEffect(state.isPlaying, state.positionMs) {
-        if (!state.isPlaying) framePosState.longValue = state.positionMs
+    val lyricsClock = remember(track?.videoId) { LyricsClock() }
+    // Param state langsung dipakai sebagai key effect — tak perlu rememberUpdatedState
+    // (lint melarang baca .value StateFlow/State di dalam komposisi).
+    LaunchedEffect(state.positionMs, state.isPlaying, state.isBuffering) {
+        lyricsClock.sync(
+            playerPosMs = state.positionMs,
+            elapsedRealtimeMs = SystemClock.elapsedRealtime(),
+            isPlaying = state.isPlaying,
+            isBuffering = state.isBuffering,
+            playbackSpeed = state.fxPreset.speed,
+        )
+        if (!state.isPlaying || state.isBuffering) {
+            framePosState.longValue = lyricsClock.interpolated(SystemClock.elapsedRealtime())
+        }
     }
     LaunchedEffect(track?.videoId, state.isPlaying) {
         if (!state.isPlaying) {
-            framePosState.longValue = latestRawPos.value
+            framePosState.longValue = state.positionMs
             return@LaunchedEffect
         }
-        var anchorPosMs = latestRawPos.value
-        var anchorTimeMs = SystemClock.elapsedRealtime()
-        framePosState.longValue = anchorPosMs
         while (true) {
             withFrameMillis {
-                val latest = latestRawPos.value
-                if (latest != anchorPosMs) {
-                    anchorPosMs = latest
-                    anchorTimeMs = SystemClock.elapsedRealtime()
-                }
-                val elapsedMs = (SystemClock.elapsedRealtime() - anchorTimeMs).coerceAtLeast(0L)
-                framePosState.longValue = anchorPosMs + (elapsedMs * latestSpeed.value).toLong()
+                framePosState.longValue = lyricsClock.interpolated(SystemClock.elapsedRealtime())
             }
         }
     }
@@ -614,6 +613,33 @@ internal fun LyricsPane(
             }
         }
 
+        // Jalan kembali yang terlihat saat auto-scroll mati karena drag manual: satu tap
+        // mengembalikan follow ke baris aktif (sebelumnya hanya tap baris yang bisa).
+        AnimatedVisibility(
+            visible = !followActive && state.lyrics.isNotEmpty() && !state.isLoadingLyrics,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = if (showSyncBar && !isFullscreen) 136.dp else 72.dp),
+        ) {
+            Surface(
+                shape = ExpressiveRadii.tag,
+                color = Color(0xFF1A1A20).copy(alpha = 0.92f),
+                modifier = Modifier
+                    .clip(ExpressiveRadii.tag)
+                    .clickable { followActive = true }
+                    .testTag("music_lyrics_follow_btn"),
+            ) {
+                Text(
+                    text = stringResource(R.string.music_lyrics_resume_follow),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                )
+            }
+        }
+
         // Inline sync/display strip when right floating button is toggled
         AnimatedVisibility(
             visible = !isFullscreen && showSyncBar,
@@ -634,11 +660,11 @@ internal fun LyricsPane(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val offsetLabel = String.format(Locale.US, "%+.1fs", offsetMs / 1000f)
+                    val offsetLabel = String.format(LocalConfiguration.current.locales.get(0), "%+.1fs", offsetMs / 1000f)
                     TonalPillChip(
                         label = stringResource(R.string.music_lyrics_offset_minus),
                         active = false,
-                        onClick = { vm.adjustLyricOffset(-500L) },
+                        onClick = { vm.adjustLyricOffset(-100L) },
                         testTag = "music_lyrics_offset_minus",
                     )
                     Text(
@@ -650,7 +676,7 @@ internal fun LyricsPane(
                     TonalPillChip(
                         label = stringResource(R.string.music_lyrics_offset_plus),
                         active = false,
-                        onClick = { vm.adjustLyricOffset(500L) },
+                        onClick = { vm.adjustLyricOffset(100L) },
                         testTag = "music_lyrics_offset_plus",
                     )
                     if (offsetMs != 0L) {

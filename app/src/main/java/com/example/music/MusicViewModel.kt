@@ -30,6 +30,7 @@ import com.example.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -62,6 +63,12 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     private var sleepJob: Job? = null
     private var suggestionsJob: Job? = null
     private var playJob: Job? = null
+    /**
+     * ID generasi playback monotonik: naik tiap lagu baru / stop. Async lama (lirik,
+     * SponsorBlock) yang selesai dari generasi sebelumnya dibuang — menutup balapan
+     * skip-cepat A->B->A yang tak tertangkap cek videoId saja.
+     */
+    private val playGeneration = AtomicLong(0L)
     private var lyricsJob: Job? = null
     private var sponsorJob: Job? = null
     private var radioJob: Job? = null
@@ -1525,6 +1532,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         isFailover: Boolean = false,
     ) {
         playJob?.cancel()
+        val thisGeneration = if (isFailover) playGeneration.get() else playGeneration.incrementAndGet()
         if (!isFailover) {
             lastRequestedSeekMs = startPositionMs.takeIf { it > 0L }
             failedClientsByTrack.remove(track.videoId)
@@ -1573,8 +1581,8 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             lastSkippedSegmentKey = null
             recordHistoryAndPlayCount(track)
             if (track.localUri == null) {
-                loadLyricsFor(track)
-                loadSponsorSegmentsFor(track)
+                loadLyricsFor(track, expectedGeneration = thisGeneration)
+                loadSponsorSegmentsFor(track, expectedGeneration = thisGeneration)
                 if (fetchRadioIfNeeded && _state.value.library.autoplayEnabled) {
                     loadRadioFor(track.videoId, _state.value.radioMode)
                 }
@@ -1787,7 +1795,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         loadLyricsFor(cur, forceRefresh = true)
     }
 
-    private fun loadLyricsFor(track: MusicTrack, forceRefresh: Boolean = false) {
+    private fun loadLyricsFor(track: MusicTrack, forceRefresh: Boolean = false, expectedGeneration: Long = playGeneration.get()) {
         lyricsJob?.cancel()
         lyricsJob = viewModelScope.launch {
             _state.update {
@@ -1809,7 +1817,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                 )
             }.getOrDefault(LyricsResult())
             val lyricsBytes = withContext(Dispatchers.IO) { lyricsClient.getCacheBytes(app.cacheDir) }
-            if (_state.value.currentTrack?.videoId == track.videoId) {
+            if (expectedGeneration == playGeneration.get() && _state.value.currentTrack?.videoId == track.videoId) {
                 _state.update {
                     it.copy(
                         isLoadingLyrics = false,
@@ -1823,7 +1831,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun loadSponsorSegmentsFor(track: MusicTrack) {
+    private fun loadSponsorSegmentsFor(track: MusicTrack, expectedGeneration: Long = playGeneration.get()) {
         sponsorJob?.cancel()
         val lib = _state.value.library
         if (!lib.sponsorBlockEnabled || track.localUri != null) {
@@ -1832,7 +1840,7 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
         }
         sponsorJob = viewModelScope.launch {
             val segments = SponsorBlockClient.fetchSegments(track.videoId, lib.sponsorBlockCategories)
-            if (_state.value.currentTrack?.videoId == track.videoId) {
+            if (expectedGeneration == playGeneration.get() && _state.value.currentTrack?.videoId == track.videoId) {
                 _state.update { it.copy(sponsorSegments = segments) }
             }
         }
@@ -3195,6 +3203,9 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun stopAndClearPlayback() {
+        // Gagalkan semua hasil async generasi lama (lirik/SponsorBlock yang baru selesai
+        // setelah Close tidak boleh menghidupkan kembali state lagu lama).
+        playGeneration.incrementAndGet()
         playJob?.cancel()
         lyricsJob?.cancel()
         sponsorJob?.cancel()

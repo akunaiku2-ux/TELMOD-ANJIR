@@ -65,7 +65,7 @@ Baris atas bercerita tentang perjalanan pulang yang panjang dan sunyi. Tugas mas
 | JDK | 21 |
 | Gradle Wrapper | 9.3.1 |
 | Android build tools (dipasang CI) | 37.0.0 |
-| Versi aplikasi | 1.0.16, version code 17 |
+| Versi aplikasi | 1.0.17, version code 18 |
 
 Paketnya berbasis `arm64-v8a` dan disiapkan untuk ukuran halaman 16 KB. Kredensial Telegram dijaga langsung oleh aplikasi lewat Android Keystore, seperti kunci rumah yang tidak ikut dititipkan ke tetangga.
 

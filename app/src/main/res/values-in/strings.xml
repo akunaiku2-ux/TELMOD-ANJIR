@@ -574,7 +574,7 @@
 
     <string name="files_fab_create_cd">Buat atau unggah</string>
     <string name="files_empty_cta">Unggah Berkas</string>
-    <string name="gallery_media_count">%1$d foto &amp; video</string>
+    <string name="gallery_media_count">%1$,d foto &amp; video</string>
     <string name="gallery_filter_all">Semua</string>
     <string name="gallery_filter_photo">Foto</string>
     <string name="gallery_filter_video">Video</string>
@@ -748,7 +748,7 @@
 
     <string name="home_storage_breakdown_title">Per jenis berkas</string>
     <string name="home_storage_empty_breakdown">Belum ada berkas aktif terindeks</string>
-    <string name="home_storage_file_count">%1$d berkas</string>
+    <string name="home_storage_file_count">%1$,d berkas</string>
     <string name="home_category_video">Video</string>
     <string name="home_category_image">Gambar</string>
     <string name="home_category_audio">Audio</string>
@@ -756,7 +756,7 @@
     <string name="home_category_archive">Arsip</string>
     <string name="home_category_other">Lainnya</string>
     <string name="home_primary_channel_label">Channel unggah utama</string>
-    <string name="home_encrypted_files_note">%1$d berkas terenkripsi</string>
+    <string name="home_encrypted_files_note">%1$,d berkas terenkripsi</string>
     <string name="home_unencrypted_files_note">Penyimpanan biner standar tanpa enkripsi</string>
 
     <string name="msg_channel_selected">Channel unggah utama diperbarui</string>
@@ -1281,4 +1281,5 @@
     <string name="music_state_off">NONAKTIF</string>
     <string name="music_seek_back_10s">Mundur 10 detik</string>
     <string name="music_seek_forward_10s">Maju 10 detik</string>
+    <string name="music_lyrics_resume_follow">Lanjut ikuti</string>
 </resources>

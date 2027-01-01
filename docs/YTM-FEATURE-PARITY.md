@@ -106,3 +106,26 @@ unduhan, dan redaksi tidak berubah perilaku.
   ulang maks 3x sebelum placeholder permanen.
 - Marquee tersisa hanya pada judul mini-player/Now Playing saat teks
   benar-benar overflow, dengan jeda awal + iterasi; feed tetap ellipsis.
+
+## Bukti paritas total repair (2027-01-01, v1.0.17) — lihat docs/TOTAL-REPAIR-AUDIT.md
+
+- `music_*` EN=ID 466 → 467 (baru: `music_lyrics_resume_follow` =
+  "Resume follow" / "Lanjut ikuti").
+- Mini-player kini punya tombol Close eksplisit 48dp (`music_mini_close`)
+  + swipe-down; close memanggil `stopAndClearPlayback()` yang sudah ada
+  (cancel job → engine stop → snapshot null → service stopForeground +
+  stopSelf). Layanan media tidak diubah perilakunya.
+- Guard generasi monotonik `playGeneration` di `MusicViewModel`
+  membuang hasil lirik/SponsorBlock basi saat skip cepat A→B→A;
+  `stopAndClearPlayback` ikut menaikkan generasi.
+- Lirik: `LyricsClock` monotonik (ekuivalen clean-room pola aeri)
+  menggantikan re-anchor tiap tick; gerbang durasi kandidat diperketat
+  ke ±5dtk dengan helper murni `durationAcceptable`/`candidateScore`;
+  parser LRC kini membaca header `[offset:]` (utuh=ms, desimal=detik,
+  saturasi ±30dtk), fraksi 4 digit, dan dedup baris; kata TTML di-clamp
+  ke jendela barisnya; kunci cache lirik memuat bucket durasi+versi.
+- Label jenis di `HeroFeaturedCard` menjadi pill gelap translusen
+  (sebelumnya teks aksen merah-di-atas-merah); kartu feed tetap tanpa
+  marquee (dikunci test sumber `feedCardsNeverMarquee`).
+- Test baru: `LyricsClockTotalRepairTest`,
+  `TotalRepairLyricsPlayerTest` (durasi/skor/parser/spec-line).

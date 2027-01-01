@@ -440,6 +440,79 @@ fun <T> VaultlineFilterChipRow(
     }
 }
 
+/** Kapsul filter tersegmentasi ala TeleDrive: satu wadah tonal, segmen aktif primaryContainer. Tinggi visual 40dp, area sentuh tetap 48dp. */
+@Composable
+fun <T> VaultSegmentedFilter(
+    items: List<FilterPillItem<T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = ExpressiveRadii.tag,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shadowElevation = 0.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items.forEach { item ->
+                val isSelected = item.value == selected
+                val bg by animateColorAsState(
+                    targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                    animationSpec = VaultlineMotion.effectsSpring(),
+                    label = "segmented_bg",
+                )
+                val fg by animateColorAsState(
+                    targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = VaultlineMotion.effectsSpring(),
+                    label = "segmented_fg",
+                )
+                val interactionSource = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .pressScale(interactionSource, pressedScale = 0.96f)
+                        .clip(ExpressiveRadii.tag)
+                        .semantics {
+                            this.role = Role.Tab
+                            this.selected = isSelected
+                        }
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = ripple(),
+                            onClick = { onSelect(item.value) },
+                        )
+                        .then(if (item.testTag != null) Modifier.testTag(item.testTag) else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp)
+                            .clip(ExpressiveRadii.tag)
+                            .background(bg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = fg,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 data class FabMenuAction(
     val label: String,
     val icon: ImageVector,
@@ -457,8 +530,8 @@ fun VaultlineFabMenu(
     toggleContentDescription: String,
     modifier: Modifier = Modifier,
     toggleTestTag: String = "fab_menu_toggle",
-    iconTint: Color = MaterialTheme.colorScheme.onPrimaryContainer,
-    containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    iconTint: Color = MaterialTheme.colorScheme.onPrimary,
+    containerColor: Color = MaterialTheme.colorScheme.primary,
 ) {
     if (expanded) {
         BackHandler { onExpandedChange(false) }

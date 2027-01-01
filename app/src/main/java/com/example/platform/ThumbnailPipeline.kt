@@ -21,7 +21,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.LruCache
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -53,10 +56,13 @@ object ThumbnailPipeline {
     private const val JPEG_QUALITY = 82
     private const val EVICT_INTERVAL_MS = 15_000L
     private const val MISS_TTL_MS = 60_000L
-    private const val REMOTE_MISS_TTL_MS = 5 * 60_000L
+    private const val REMOTE_MISS_TTL_MS = 60_000L
 
     private val decodeSemaphore = Semaphore(4)
     private val autoFetchSemaphore = Semaphore(3)
+    // Scope pipeline sendiri: fetch thumbnail TIDAK boleh mati hanya karena tile keluar
+    // komposisi saat user scroll cepat (akar kotak abu permanen di Galeri).
+    private val fetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lastEvictAtMs = AtomicLong(0L)
     private val inFlightAutoFetch: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
     private val remoteMissCache = LruCache<String, Long>(2_048)
@@ -274,6 +280,23 @@ object ThumbnailPipeline {
         }
 
     fun isSameThumbId(a: String, b: String): Boolean = normalizedId(a) == normalizedId(b)
+
+    /** True bila fetch remote terakhir gagal dalam jendela TTL — dipakai UI untuk state gagal jujur. */
+    fun isRemoteMissed(fileId: String): Boolean {
+        val missedAt = remoteMissCache.get(normalizedId(fileId)) ?: return false
+        return System.currentTimeMillis() - missedAt < REMOTE_MISS_TTL_MS
+    }
+
+    /**
+     * Antrekan fetch thumbnail di scope pipeline (detached dari komposisi tile).
+     * Dedupe in-flight tetap berlaku; dispose tile tidak membatalkan download.
+     * Hasil tetap lewat [ensureAutoThumb] — semaphore 3 & TTL negatif sama.
+     */
+    fun enqueueAutoThumb(engine: DriveEngine, fileId: String, category: FileCategory) {
+        if (getCachedThumbFile(engine, fileId) != null) return
+        if (isRemoteMissed(fileId)) return
+        fetchScope.launch { runCatching { ensureAutoThumb(engine, fileId, category) } }
+    }
 
     /**
      * Automatically fetches a thumbnail for gallery/list tiles when missing from disk cache.
