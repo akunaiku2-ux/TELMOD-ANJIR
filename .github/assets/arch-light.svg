@@ -3,14 +3,20 @@
 <desc id="d">Diagram arsitektur Vaultline. Pengguna dan antarmuka Compose bertemu DriveEngine di tengah, lalu ke MtprotoClient dan Telegram Cloud, katalog SQLite, transfer dan sync, serta musik YTM.</desc>
 <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FAF5EF"/><stop offset="1" stop-color="#F2E9DF"/></linearGradient><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#E2D5C7"/></marker></defs>
 <style>
+  @keyframes spinCW { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes spinCC { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
   @keyframes pktA { 0% { transform: translate(0px,0px); opacity:0; } 12%{opacity:1;} 50%{transform:translate(120px,232px); opacity:1;} 62%{opacity:0;} 100%{transform:translate(120px,232px); opacity:0;} }
   @keyframes pktB { 0% { transform: translate(0px,0px); opacity:0; } 12%{opacity:1;} 50%{transform:translate(-120px,232px); opacity:1;} 62%{opacity:0;} 100%{transform:translate(-120px,232px); opacity:0;} }
   @keyframes pktC { 0% { transform: translate(0px,0px); opacity:0; } 12%{opacity:1;} 50%{transform:translate(0px,-190px); opacity:1;} 62%{opacity:0;} 100%{transform:translate(0px,-190px); opacity:0;} }
-  @keyframes burst { 0% { transform: scale(0.3); opacity:0.95; } 55% { opacity:0; } 100% { transform: scale(2.4); opacity:0; } }
-  @keyframes breath { 0%,100%{transform:scale(1);opacity:0.8;} 50%{transform:scale(1.3);opacity:1;} }
+  @keyframes burst { 0% { transform: scale(0.3); opacity:0.95; } 55% { opacity:0; } 100% { transform: scale(2.5); opacity:0; } }
+  @keyframes breath { 0%,100%{transform:scale(1);opacity:0.8;} 50%{transform:scale(1.34);opacity:1;} }
+  @keyframes ripple { 0% { transform: scale(0.5); opacity:0.8; } 70% { opacity:0; } 100% { transform: scale(2.4); opacity:0; } }
   @keyframes tick { 0%,100%{opacity:1;} 50%{opacity:0.2;} }
-  @keyframes floaty { 0%,100%{transform:translateY(0px);} 50%{transform:translateY(-7px);} }
-  @keyframes drift { from{stroke-dashoffset:0;} to{stroke-dashoffset:-140;} }
+  @keyframes floaty { 0%,100%{transform:translateY(0px);} 50%{transform:translateY(-8px);} }
+  @keyframes flowA { from{stroke-dashoffset:0;} to{stroke-dashoffset:-48;} }
+  @keyframes nodeGlow { 0%,100%{opacity:0;} 40%,60%{opacity:1;} }
+  .orbA { transform-box: view-box; transform-origin: 480px 382px; animation: spinCW 24s linear infinite; }
+  .orbB { transform-box: view-box; transform-origin: 480px 382px; animation: spinCC 30s linear infinite; }
   .pktA { animation: pktA 6.5s cubic-bezier(0.37,0,0.63,1) infinite; }
   .pktB { animation: pktB 6.5s cubic-bezier(0.37,0,0.63,1) -2.5s infinite; }
   .pktC { animation: pktC 6.5s cubic-bezier(0.37,0,0.63,1) -5s infinite; }
@@ -19,27 +25,36 @@
   .burst3 { transform-box: fill-box; transform-origin: center; animation: burst 3.1s ease-out -3.1s infinite; }
   .home { transform-box: fill-box; transform-origin: center; animation: breath 3.8s cubic-bezier(0.37,0,0.63,1) infinite; }
   .home2 { transform-box: fill-box; transform-origin: center; animation: breath 3.8s cubic-bezier(0.37,0,0.63,1) -1.9s infinite; }
+  .ripple { transform-box: fill-box; transform-origin: center; animation: ripple 4.4s ease-out infinite; }
+  .ripple2 { transform-box: fill-box; transform-origin: center; animation: ripple 4.4s ease-out -2.2s infinite; }
   .tick { transform-box: fill-box; transform-origin: center; animation: tick 2.4s ease-in-out infinite; }
   .f1 { animation: floaty 4.6s cubic-bezier(0.37,0,0.63,1) infinite; } .f2 { animation: floaty 6s ease-in-out -2s infinite; }
-  .dash { stroke-dasharray: 6 4; animation: drift 10s linear infinite; }
-  @media (prefers-reduced-motion: reduce) { .pktA,.pktB,.pktC,.burst,.burst2,.burst3,.home,.home2,.tick,.f1,.f2,.dash { animation: none; } }
+  .flow { stroke-dasharray: 7 5; animation: flowA 9s linear infinite; }
+  .ng1 { transform-box: fill-box; transform-origin: center; animation: nodeGlow 6s ease-in-out infinite; }
+  .ng2 { transform-box: fill-box; transform-origin: center; animation: nodeGlow 6s ease-in-out -2s infinite; }
+  .ng3 { transform-box: fill-box; transform-origin: center; animation: nodeGlow 6s ease-in-out -4s infinite; }
+  @media (prefers-reduced-motion: reduce) { .orbA,.orbB,.pktA,.pktB,.pktC,.burst,.burst2,.burst3,.home,.home2,.ripple,.ripple2,.tick,.f1,.f2,.flow,.ng1,.ng2,.ng3 { animation: none; } }
 </style>
 <rect x="0" y="0" width="960" height="720" rx="20" fill="url(#bg)"/>
 <rect x="14" y="14" width="932" height="692" rx="16" fill="none" stroke="#E2D5C7" stroke-width="1.25"/>
 <text x="480" y="58" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="20" letter-spacing="4" fill="#9A5240">ARSITEKTUR</text>
 <text x="480" y="88" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#756657">satu engine di tengah, semua urusan lewat dia</text>
-<path d="M300 152 V382 H360" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
-<path d="M300 392 H360" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
-<path d="M660 392 H600" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
-<path d="M660 152 V382 H600" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
-<path d="M300 632 V428 H360" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
-<path d="M480 632 V428" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
-<path d="M660 632 V428 H600" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
+<path class="flow" d="M300 152 V382 H360" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
+<path class="flow" d="M300 392 H360" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
+<path class="flow" d="M660 392 H600" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
+<path class="flow" d="M660 152 V382 H600" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
+<path class="flow" d="M300 632 V428 H360" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
+<path class="flow" d="M480 632 V428" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
+<path class="flow" d="M660 632 V428 H600" fill="none" stroke="#E2D5C7" stroke-width="1.5" marker-end="url(#arr)"/>
+<circle class="ripple" cx="480" cy="382" r="40" fill="none" stroke="#9A5240" stroke-width="1.5"/>
+<circle class="ripple2" cx="480" cy="382" r="40" fill="none" stroke="#9A5240" stroke-width="1.5"/>
 <circle class="burst" cx="360" cy="382" r="11" fill="none" stroke="#9A5240" stroke-width="2"/>
 <circle class="burst2" cx="600" cy="382" r="11" fill="none" stroke="#9A5240" stroke-width="2"/>
 <circle class="burst3" cx="600" cy="152" r="11" fill="none" stroke="#9A5240" stroke-width="2"/>
 <circle class="home" cx="480" cy="382" r="18" fill="none" stroke="#9A5240" stroke-width="2"/>
 <circle class="home2" cx="600" cy="152" r="15" fill="none" stroke="#9A5240" stroke-width="2"/>
+<circle class="orbA" cx="560" cy="382" r="5" fill="#9A5240"/>
+<circle class="orbB" cx="590" cy="382" r="4" fill="#756657"/>
 <circle class="tick" cx="300" cy="632" r="5" fill="#9A5240"/>
 <circle class="pktA" cx="300" cy="392" r="6" fill="#9A5240"/>
 <circle class="pktB" cx="660" cy="392" r="6" fill="#9A5240"/>
@@ -68,9 +83,12 @@
 <rect x="360" y="336" width="240" height="92" rx="16" fill="#F0E8DF" stroke="#9A5240" stroke-width="2"/>
 <text x="480" y="378" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="700" fill="#9A5240">DriveEngine</text>
 <text x="480" y="408" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" fill="#756657">akun &#183; operasi drive</text>
+<rect class="ng1" x="100" y="120" width="200" height="64" rx="14" fill="none" stroke="#9A5240" stroke-width="1.5" opacity="0.6"/>
+<rect class="ng2" x="660" y="120" width="200" height="64" rx="14" fill="none" stroke="#9A5240" stroke-width="1.5" opacity="0.6"/>
+<rect class="ng3" x="100" y="600" width="200" height="64" rx="14" fill="none" stroke="#9A5240" stroke-width="1.5" opacity="0.6"/>
 <circle class="f1" cx="480" cy="240" r="4.5" fill="#756657"/><circle class="f2" cx="300" cy="520" r="4.5" fill="#756657"/>
 <circle cx="40" cy="690" r="5" fill="#9A5240"/>
 <text x="56" y="695" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" fill="#756657">aliran data</text>
-<path class="dash" d="M150 690 H184" stroke="#E2D5C7" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path class="flow" d="M150 690 H184" stroke="#E2D5C7" stroke-width="1.5" stroke-dasharray="7 5"/>
 <text x="196" y="695" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" fill="#756657">katalog offline</text>
 </svg>
