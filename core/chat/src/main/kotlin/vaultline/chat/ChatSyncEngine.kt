@@ -101,7 +101,7 @@ class ChatSyncEngine(
     private val updateListener: (ByteArray) -> Unit = { raw ->
         if (!closed) {
             val copy = raw.copyOf()
-            if (!incoming.trySend(copy)) {
+            if (incoming.trySend(copy).isFailure) {
                 scope.launch { runCatching { syncDifference() } }
             }
         }
