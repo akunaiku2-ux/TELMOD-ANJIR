@@ -17,7 +17,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -36,6 +35,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -89,6 +89,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -121,10 +122,11 @@ import com.example.ui.components.VaultlineFilterChipRow
 import com.example.ui.components.VaultlineHorizontalFloatingToolbar
 import com.example.ui.components.categoryTint
 import com.example.ui.components.expressiveGroupShape
-import com.example.ui.components.VaultTextField
-import com.example.ui.components.VaultIconButton
+import com.example.ui.components.ExpressiveTextField
+import com.example.ui.components.ExpressiveAZRail
+import com.example.ui.components.ExpressiveIconButton
 import com.example.ui.theme.MonoCodeStyle
-import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.VaultlineExpressiveShapes
 import com.example.ui.theme.VaultlineMotion
@@ -134,6 +136,8 @@ import vaultline.model.SortDirection
 import vaultline.model.SortField
 import vaultline.model.SortSpec
 import java.io.File
+
+import kotlinx.coroutines.launch
 
 private enum class FileFilterChipKey {
     ALL, VIDEO, AUDIO, IMAGE, DOCUMENT, ARCHIVE, BOOKMARKS, OFFLINE
@@ -174,6 +178,8 @@ fun FilesScreen(
     onRefresh: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val fileListState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
     var showSortMenu by remember { mutableStateOf(false) }
     var showFabMenu by remember { mutableStateOf(false) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
@@ -212,7 +218,7 @@ fun FilesScreen(
                 value = state.searchQuery,
                 onValueChange = onSearchChanged,
                 placeholder = { Text(stringResource(R.string.files_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                shape = VaultRadii.control,
+                shape = ExpressiveRadii.control,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -228,7 +234,7 @@ fun FilesScreen(
                             }
                         }
                         Box {
-                            VaultIconButton(
+                            ExpressiveIconButton(
                                 icon = Icons.AutoMirrored.Outlined.Sort,
                                 contentDescription = stringResource(R.string.files_sort_name),
                                 onClick = { showSortMenu = true },
@@ -237,7 +243,7 @@ fun FilesScreen(
                             DropdownMenu(
                                 expanded = showSortMenu,
                                 onDismissRequest = { showSortMenu = false },
-                                shape = VaultRadii.sheet,
+                                shape = ExpressiveRadii.sheet,
                             ) {
                                 listOf(
                                     SortField.NAME to R.string.files_sort_name,
@@ -399,7 +405,7 @@ fun FilesScreen(
                                     Surface(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(VaultRadii.card)
+                                            .clip(ExpressiveRadii.card)
                                             .combinedClickable(
                                                 onClick = {
                                                     if (state.selectedIds.isNotEmpty()) onToggleSelect(item.id)
@@ -413,8 +419,7 @@ fun FilesScreen(
                                         } else {
                                             MaterialTheme.colorScheme.surfaceContainerLow
                                         },
-                                        shape = VaultRadii.card,
-                                        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                                        shape = ExpressiveRadii.card,
                                     ) {
                                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             if (selected) {
@@ -435,7 +440,7 @@ fun FilesScreen(
                                                         targetPx = 192,
                                                         modifier = Modifier
                                                             .size(44.dp)
-                                                            .clip(VaultRadii.control),
+                                                            .clip(ExpressiveRadii.control),
                                                     )
                                                 }
                                             }
@@ -456,6 +461,7 @@ fun FilesScreen(
                             }
                         } else {
                             LazyColumn(
+                                state = fileListState,
                                 contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 104.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                                 modifier = Modifier.fillMaxSize(),
@@ -481,7 +487,6 @@ fun FilesScreen(
                                             MaterialTheme.colorScheme.surfaceContainerLow
                                         },
                                         shape = shape,
-                                        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
@@ -505,7 +510,7 @@ fun FilesScreen(
                                                         targetPx = 128,
                                                         modifier = Modifier
                                                             .size(40.dp)
-                                                            .clip(VaultRadii.control),
+                                                            .clip(ExpressiveRadii.control),
                                                     )
                                                 }
                                             }
@@ -544,6 +549,40 @@ fun FilesScreen(
                     }
                 }
             }
+        }
+
+        // A-Z rail expressive: hanya untuk daftar nama terurut naik yang panjang.
+        val showAZRail = !state.isGridView &&
+            state.sortSpec.field == SortField.NAME &&
+            state.sortSpec.direction == SortDirection.ASC &&
+            state.files.size > 24
+        if (showAZRail) {
+            val azLetters = remember(state.files) {
+                state.files.mapNotNull { item ->
+                    item.name.firstOrNull()?.uppercaseChar()?.takeIf { it.isLetterOrDigit() }?.toString()
+                }.distinct().sorted()
+            }
+            val azSelected = state.files
+                .getOrNull(fileListState.firstVisibleItemIndex)
+                ?.name
+                ?.firstOrNull()
+                ?.uppercaseChar()
+                ?.toString()
+            ExpressiveAZRail(
+                letters = azLetters,
+                selectedLetter = azSelected,
+                onSelect = { letter ->
+                    val target = state.files.indexOfFirst { item ->
+                        item.name.firstOrNull()?.uppercaseChar()?.toString() == letter
+                    }
+                    if (target >= 0) {
+                        coroutineScope.launch { fileListState.animateScrollToItem(target) }
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 4.dp, top = 72.dp),
+            )
         }
 
         // Contextual floating horizontal toolbar for multi-select
@@ -622,7 +661,7 @@ fun FilesScreen(
             shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
             title = { Text(stringResource(R.string.dialog_new_folder_title)) },
             text = {
-                VaultTextField(
+                ExpressiveTextField(
                     value = folderName,
                     onValueChange = { folderName = it },
                     modifier = Modifier.fillMaxWidth().testTag("new_folder_input"),
@@ -682,7 +721,7 @@ fun FilesScreen(
                     value = updated,
                     onValueChange = { updated = it },
                     singleLine = true,
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     modifier = Modifier.fillMaxWidth().testTag("rename_input"),
                 )
             },
@@ -745,7 +784,7 @@ fun FilesScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Surface(
-                    shape = VaultRadii.card,
+                    shape = ExpressiveRadii.card,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -824,7 +863,7 @@ fun FilesScreen(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { onOpenInApp(detail.item) },
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("detail_open_in_app_button"),
                         ) {
                             Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -833,7 +872,7 @@ fun FilesScreen(
                         }
                         FilledTonalButton(
                             onClick = { onLoadPreview(detail.item) },
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("detail_load_preview_button"),
                         ) {
                             Icon(Icons.Outlined.Preview, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -844,7 +883,7 @@ fun FilesScreen(
                     if (isTextNote) {
                         FilledTonalButton(
                             onClick = { onOpenNote(detail.item) },
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
                             Icon(Icons.Outlined.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -855,7 +894,7 @@ fun FilesScreen(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(
                             onClick = { onDownload(detail.item) },
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         ) {
                             Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))

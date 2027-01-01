@@ -6,18 +6,19 @@
 package com.example
 
 /**
- * Bukti terprogram misi audit ganda: dynamic color mati secara default (jalur sistem
- * hanya opt-in eksplisit pengguna), skala radius presisi terkunci 4/6/10/14, tidak ada
- * radius expressive yang melebihi 14.dp, dan gaya metrik wajib membawa `tnum`.
+ * Bukti terprogram overhaul Material 3 Expressive: dynamic color hidup secara
+ * default, skala radius konsentris terkunci (grup luar 24, celah dalam 4,
+ * kartu 20, kontrol 16, sheet/hero 28), outlineVariant tetap terbaca di
+ * permukaan tetangga, dan gaya metrik wajib membawa `tnum`.
  */
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoNumericStyle
-import com.example.ui.theme.VaultMetricMedium
-import com.example.ui.theme.VaultMetricSmall
-import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.ExpressiveMetricMedium
+import com.example.ui.theme.ExpressiveMetricSmall
+import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.theme.VaultlineExpressiveShapes
 import com.example.ui.theme.AmoledOutlineVariant
 import com.example.ui.theme.AmoledSurfaceContainer
@@ -35,11 +36,11 @@ import org.junit.Test
 import kotlin.math.pow
 import vaultline.model.AppSettingsSnapshot
 
-class PrecisionThemeDefaultsTest {
+class ExpressiveThemeDefaultsTest {
 
     @Test
-    fun dynamicColorDefaultsOffInPersistedSettings() {
-        assertFalse(AppSettingsSnapshot().dynamicColor)
+    fun dynamicColorDefaultsOnInPersistedSettings() {
+        assertTrue(AppSettingsSnapshot().dynamicColor)
     }
 
     @Test
@@ -59,9 +60,10 @@ class PrecisionThemeDefaultsTest {
     }
 
     @Test
-    fun hairlineBordersStayVisibleOnAdjacentSurfaces() {
-        // Border 1.dp hanya berarti bila terlihat terhadap permukaan tetangga:
-        // outlineVariant tiap mode wajib kontras >= 1.6:1 terhadap kontainer utama.
+    fun outlineVariantsStayVisibleOnAdjacentSurfaces() {
+        // outlineVariant jarang tampil sebagai garis lagi, tetapi tetap menjadi
+        // warna pemisah halus untuk field dan divider; kontras terhadap
+        // kontainer tetangga wajib tetap terbaca (>= 1.6:1) di semua mode.
         assertTrue(contrast(LightOutlineVariant, LightSurfaceContainerLow) >= 1.6)
         assertTrue(contrast(LightOutlineVariant, LightSurfaceContainer) >= 1.6)
         assertTrue(contrast(DarkOutlineVariant, DarkSurfaceContainerLow) >= 1.6)
@@ -71,40 +73,35 @@ class PrecisionThemeDefaultsTest {
     }
 
     @Test
-    fun precisionRadiiScaleIsLocked() {
-        assertEquals(4.dp, VaultRadii.xs)
-        assertEquals(6.dp, VaultRadii.sm)
-        assertEquals(10.dp, VaultRadii.md)
-        assertEquals(14.dp, VaultRadii.lg)
-        assertEquals(RoundedCornerShape(4.dp), VaultRadii.tag)
-        assertEquals(RoundedCornerShape(6.dp), VaultRadii.control)
-        assertEquals(RoundedCornerShape(10.dp), VaultRadii.card)
-        assertEquals(RoundedCornerShape(14.dp), VaultRadii.sheet)
+    fun expressiveRadiiScaleIsLocked() {
+        assertEquals(4.dp, ExpressiveRadii.xs)
+        assertEquals(16.dp, ExpressiveRadii.sm)
+        assertEquals(20.dp, ExpressiveRadii.md)
+        assertEquals(28.dp, ExpressiveRadii.lg)
+        assertEquals(24.dp, ExpressiveRadii.groupedOuter)
+        assertEquals(4.dp, ExpressiveRadii.groupedInner)
+        assertEquals(RoundedCornerShape(50), ExpressiveRadii.tag)
+        assertEquals(RoundedCornerShape(16.dp), ExpressiveRadii.control)
+        assertEquals(RoundedCornerShape(20.dp), ExpressiveRadii.card)
+        assertEquals(RoundedCornerShape(28.dp), ExpressiveRadii.sheet)
     }
 
     @Test
-    fun expressiveRadiiNeverExceedPrecisionMax() {
-        val all = listOf(
-            VaultlineExpressiveShapes.segmentedOuter,
-            VaultlineExpressiveShapes.segmentedInner,
-            VaultlineExpressiveShapes.connectedOuter,
-            VaultlineExpressiveShapes.connectedInner,
-            VaultlineExpressiveShapes.cardHero,
-            VaultlineExpressiveShapes.cardStandard,
-            VaultlineExpressiveShapes.sheetTop,
-            VaultlineExpressiveShapes.dialog,
-        )
-        assertTrue(all.all { it <= 14.dp })
-        assertEquals(14.dp, VaultlineExpressiveShapes.cardHero)
-        assertEquals(14.dp, VaultlineExpressiveShapes.dialog)
-        assertEquals(14.dp, VaultlineExpressiveShapes.sheetTop)
-        assertEquals(10.dp, VaultlineExpressiveShapes.cardStandard)
+    fun concentricRadiiKeepOuterGreaterThanInner() {
+        assertEquals(24.dp, VaultlineExpressiveShapes.segmentedOuter)
+        assertEquals(4.dp, VaultlineExpressiveShapes.segmentedInner)
+        assertEquals(28.dp, VaultlineExpressiveShapes.cardHero)
+        assertEquals(20.dp, VaultlineExpressiveShapes.cardStandard)
+        assertEquals(28.dp, VaultlineExpressiveShapes.sheetTop)
+        assertEquals(28.dp, VaultlineExpressiveShapes.dialog)
+        assertTrue(VaultlineExpressiveShapes.segmentedOuter > VaultlineExpressiveShapes.segmentedInner)
+        assertTrue(VaultlineExpressiveShapes.connectedOuter > VaultlineExpressiveShapes.connectedInner)
     }
 
     @Test
     fun metricStylesCarryTabularNumerals() {
-        assertTrue(VaultMetricMedium.fontFeatureSettings.orEmpty().contains("tnum"))
-        assertTrue(VaultMetricSmall.fontFeatureSettings.orEmpty().contains("tnum"))
+        assertTrue(ExpressiveMetricMedium.fontFeatureSettings.orEmpty().contains("tnum"))
+        assertTrue(ExpressiveMetricSmall.fontFeatureSettings.orEmpty().contains("tnum"))
         assertTrue(MonoNumericStyle.fontFeatureSettings.orEmpty().contains("tnum"))
         assertTrue(MonoCodeStyle.fontFeatureSettings.orEmpty().contains("tnum"))
     }

@@ -13,7 +13,8 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -59,26 +60,25 @@ fun statusForegroundFor(base: Color): Color = when (base) {
 }
 
 object VaultlineExpressiveShapes {
-    // Skala radius dirapatkan ke presisi utilitas (maks 14.dp) — nama lama dipertahankan
-    // agar semua call-site kartu/sheet/dialog otomatis ikut rapat tanpa churn impor.
-    val segmentedOuter = 10.dp
-    val segmentedInner = 6.dp
-    val connectedOuter = 10.dp
-    val connectedInner = 6.dp
-    val cardHero = 14.dp
-    val cardStandard = 10.dp
-    val sheetTop = 14.dp
-    val dialog = 14.dp
+    // Skala konsentris expressive: luar grup besar, celah dalam rapat, hero dan sheet lega.
+    val segmentedOuter = 24.dp
+    val segmentedInner = 4.dp
+    val connectedOuter = 28.dp
+    val connectedInner = 16.dp
+    val cardHero = 28.dp
+    val cardStandard = 20.dp
+    val sheetTop = 28.dp
+    val dialog = 28.dp
 }
 
 private val VaultlineShapes = Shapes(
-    // Jembatan MaterialTheme.shapes ke skala VaultRadii: komponen M3 tanpa shape
-    // eksplisit kini mewarisi radius presisi alih-alih bantal lunak 6/12/16/22/28.
+    // Jembatan MaterialTheme.shapes ke skala konsentris expressive agar komponen M3
+    // bawaan berbagi lidah desain yang sama dengan komponen Vaultline.
     extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(10.dp),
-    large = RoundedCornerShape(14.dp),
-    extraLarge = RoundedCornerShape(14.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 private fun buildLightScheme(palette: AccentPalette, style: ColorStyle): ColorScheme {
@@ -226,7 +226,7 @@ fun VaultlineTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
     accentPalette: AccentPalette = AccentPalette.BLUE,
     colorStyle: ColorStyle = ColorStyle.TONAL_SPOT,
-    dynamicColor: Boolean = false,
+    dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -260,12 +260,13 @@ fun VaultlineTheme(
     CompositionLocalProvider(
         LocalIsAmoled provides isAmoled,
         LocalIsDarkTheme provides useDark,
-        LocalVaultColors provides if (useDark) VaultColors.dark else VaultColors.light,
+        LocalExpressiveColors provides if (useDark) ExpressiveColors.dark else ExpressiveColors.light,
     ) {
-        MaterialTheme(
+        MaterialExpressiveTheme(
             colorScheme = scheme,
             typography = VaultlineTypography,
             shapes = VaultlineShapes,
+            motionScheme = MotionScheme.expressive(),
             content = content,
         )
     }

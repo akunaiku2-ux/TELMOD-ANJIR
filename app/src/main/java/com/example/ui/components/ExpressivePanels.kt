@@ -6,14 +6,14 @@
 package com.example.ui.components
 
 /**
- * Primitif Precision Utility Vaultline: panel berbingkai 1dp tanpa bayangan, tile metrik
- * tabular, sparkline kecepatan yang digambar di draw phase, progress bar yang baca nilai
- * pas menggambar, chip protokol, sama banner gerbang tulis. Kontraknya ala component-design:
- * modifier dari pemanggil ditempel sekali di root, isi variabel lewat slot, ukuran layout
- * persuasi caller — file ini nggak maksa ukuran dari dalam komponen.
+ * Primitif expressive Vaultline: panel tonal tanpa bingkai, tile metrik tabular,
+ * bar chart kecepatan yang digambar di draw phase, progress tebal yang baca nilai
+ * pas menggambar, chip protokol pill, sama banner gerbang tulis. Kontraknya ala
+ * component-design: modifier dari pemanggil ditempel sekali di root, isi variabel
+ * lewat slot, ukuran layout persuasi caller — file ini nggak maksa ukuran dari dalam komponen.
  */
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -67,23 +67,22 @@ import com.example.ui.theme.statusWarnForeground
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.StatusWarnColor
-import com.example.ui.theme.VaultMetricMedium
-import com.example.ui.theme.VaultMetricSmall
-import com.example.ui.theme.VaultRadii
-import com.example.ui.theme.VaultSpacing
-import com.example.ui.theme.vaultReadOnlyTone
-import com.example.ui.theme.vaultSourceBtTone
-import com.example.ui.theme.vaultSourceHttpTone
-import com.example.ui.theme.vaultSourceTgTone
-import com.example.ui.theme.vaultWriteEnabledTone
+import com.example.ui.theme.ExpressiveMetricMedium
+import com.example.ui.theme.ExpressiveMetricSmall
+import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.theme.ExpressiveSpacing
+import com.example.ui.theme.expressiveReadOnlyTone
+import com.example.ui.theme.expressiveSourceBtTone
+import com.example.ui.theme.expressiveSourceHttpTone
+import com.example.ui.theme.expressiveSourceTgTone
+import com.example.ui.theme.expressiveWriteEnabledTone
 
-/** Panel utilitas tenang: permukaan datar + border 1.dp hairline, elevation nol. */
+/** Panel tonal tenang: hierarki dari surfaceContainer, tanpa bingkai, elevation nol. */
 @Composable
-fun VaultPanel(
+fun ExpressivePanel(
     modifier: Modifier = Modifier,
-    shape: Shape = VaultRadii.card,
+    shape: Shape = ExpressiveRadii.card,
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
@@ -91,15 +90,14 @@ fun VaultPanel(
         shape = shape,
         color = color,
         shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, borderColor),
     ) {
         Column(content = content)
     }
 }
 
-/** Tile metrik presisi: nilai besar `tnum`, label kecil, sublabel opsional buat konteks. */
+/** Tile metrik expressive: nilai besar `tnum`, label kecil, sublabel opsional buat konteks. */
 @Composable
-fun VaultMetricTile(
+fun ExpressiveMetricTile(
     value: String,
     label: String,
     modifier: Modifier = Modifier,
@@ -107,25 +105,28 @@ fun VaultMetricTile(
     sublabel: String? = null,
 ) {
     val container = if (highlight) {
-        MaterialTheme.colorScheme.surfaceContainerHighest
+        MaterialTheme.colorScheme.primaryContainer
     } else {
         MaterialTheme.colorScheme.surfaceContainer
     }
-    val contentColor = MaterialTheme.colorScheme.onSurface
+    val contentColor = if (highlight) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
     Surface(
         modifier = modifier,
         color = container,
-        shape = VaultRadii.card,
+        shape = ExpressiveRadii.card,
         shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = VaultSpacing.md, vertical = VaultSpacing.sm + 2.dp),
-            verticalArrangement = Arrangement.spacedBy(VaultSpacing.xs - 2.dp),
+            modifier = Modifier.padding(horizontal = ExpressiveSpacing.md, vertical = ExpressiveSpacing.sm + 2.dp),
+            verticalArrangement = Arrangement.spacedBy(ExpressiveSpacing.xs - 2.dp),
         ) {
             Text(
                 text = value,
-                style = VaultMetricMedium,
+                style = ExpressiveMetricMedium,
                 color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -151,18 +152,17 @@ fun VaultMetricTile(
 }
 
 /**
- * Sparkline kecepatan ringan idiom BoltTorrent: batang vertikal yang digambar di draw
- * phase, dinormalisasi ke sampel maksimum. Batang terakhir memakai warna penuh sebagai
- * penanda "sekarang"; sisanya alpha penuh juga — refleksi referensi gelap & terang.
- * Keadaan kosong (kurang dari 2 sampel) digambar baseline hairline yang jujur.
+ * Bar chart kecepatan expressive: batang kapsul vertikal yang digambar di draw
+ * phase, dinormalisasi ke sampel maksimum. Semua batang memakai warna penuh;
+ * keadaan kosong (kurang dari 2 sampel) digambar baseline hairline yang jujur.
  */
 @Composable
-fun VaultSpeedSparkline(
+fun ExpressiveSpeedBars(
     samples: List<Long>,
     modifier: Modifier = Modifier,
     lineColor: Color = MaterialTheme.colorScheme.primary,
 ) {
-    Canvas(modifier = modifier.fillMaxWidth().height(36.dp)) {
+    Canvas(modifier = modifier.fillMaxWidth().height(52.dp)) {
         val maxSample = (samples.maxOrNull() ?: 0L).coerceAtLeast(1L).toFloat()
         val horizontalPad = 2.dp.toPx()
         val baselineY = size.height - 2.dp.toPx()
@@ -179,7 +179,7 @@ fun VaultSpeedSparkline(
         val usableWidth = (size.width - horizontalPad * 2f).coerceAtLeast(0f)
         val slot = usableWidth / samples.size
         val barWidth = (slot * 0.62f).coerceAtLeast(2.dp.toPx())
-        val corner = 2.dp.toPx()
+        val corner = barWidth / 2f
         samples.forEachIndexed { index, sample ->
             val fraction = (sample.toFloat() / maxSample).coerceIn(0f, 1f)
             val barHeight = ((baselineY - topY) * fraction).coerceAtLeast(2.dp.toPx())
@@ -196,12 +196,12 @@ fun VaultSpeedSparkline(
 
 
 /**
- * Progress bar presisi: nilai dibaca dari lambda di dalam draw phase, jadi `Box` ini
+ * Progress bar expressive: nilai dibaca dari lambda di dalam draw phase, jadi `Box` ini
  * tidak perlu recomposition tiap tick — yang berubah cukup gambarannya. Nilai pada
  * layar tetap disampaikan juga lewat teks byte di sebelahnya.
  */
 @Composable
-fun VaultProgressBar(
+fun ExpressiveProgressBar(
     progress: () -> Float,
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
@@ -210,7 +210,7 @@ fun VaultProgressBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(4.dp)
+            .height(8.dp)
             .drawBehind {
                 val radius = size.height / 2f
                 drawRoundRect(
@@ -230,37 +230,36 @@ fun VaultProgressBar(
 }
 
 /** Protokol transfer buat chip: HTTP (unduhan web), BT (torrent), TG (lane Telegram). */
-enum class VaultProtocol { HTTP, BT, TG }
+enum class ExpressiveProtocol { HTTP, BT, TG }
 
-/** Chip protokol ringkas berbingkai 1.dp; makna selalu dari label teks, bukan warna saja. */
+/** Chip protokol pill tonal; makna selalu dari label teks, bukan warna saja. */
 @Composable
-fun VaultProtocolChip(
-    protocol: VaultProtocol,
+fun ExpressiveProtocolChip(
+    protocol: ExpressiveProtocol,
     modifier: Modifier = Modifier,
 ) {
     val tone = when (protocol) {
-        VaultProtocol.HTTP -> vaultSourceHttpTone()
-        VaultProtocol.BT -> vaultSourceBtTone()
-        VaultProtocol.TG -> vaultSourceTgTone()
+        ExpressiveProtocol.HTTP -> expressiveSourceHttpTone()
+        ExpressiveProtocol.BT -> expressiveSourceBtTone()
+        ExpressiveProtocol.TG -> expressiveSourceTgTone()
     }
     val label = when (protocol) {
-        VaultProtocol.HTTP -> stringResource(R.string.transfers_source_http)
-        VaultProtocol.BT -> stringResource(R.string.transfers_source_bt)
-        VaultProtocol.TG -> stringResource(R.string.transfers_source_tg)
+        ExpressiveProtocol.HTTP -> stringResource(R.string.transfers_source_http)
+        ExpressiveProtocol.BT -> stringResource(R.string.transfers_source_bt)
+        ExpressiveProtocol.TG -> stringResource(R.string.transfers_source_tg)
     }
     Surface(
         modifier = modifier,
-        shape = VaultRadii.tag,
+        shape = CircleShape,
         color = tone.container,
         shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, tone.border),
     ) {
         Text(
             text = label,
             style = MonoNumericStyle,
             color = tone.foreground,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = VaultSpacing.sm - 2.dp, vertical = VaultSpacing.xs - 2.dp),
+            modifier = Modifier.padding(horizontal = ExpressiveSpacing.sm - 2.dp, vertical = ExpressiveSpacing.xs - 2.dp),
         )
     }
 }
@@ -271,24 +270,23 @@ fun VaultProtocolChip(
  * keamanan palsu lebih berbahaya daripada tidak ada indikator sama sekali.
  */
 @Composable
-fun VaultWriteGateBanner(
+fun ExpressiveWriteGateCard(
     readOnly: Boolean,
     modifier: Modifier = Modifier,
     title: String? = null,
     body: String? = null,
 ) {
-    val tone = if (readOnly) vaultReadOnlyTone() else vaultWriteEnabledTone()
+    val tone = if (readOnly) expressiveReadOnlyTone() else expressiveWriteEnabledTone()
     Surface(
         modifier = modifier,
-        shape = VaultRadii.card,
+        shape = ExpressiveRadii.card,
         color = tone.container,
         shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, tone.border),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = VaultSpacing.md, vertical = VaultSpacing.sm),
+            modifier = Modifier.padding(horizontal = ExpressiveSpacing.md, vertical = ExpressiveSpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(VaultSpacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(ExpressiveSpacing.sm),
         ) {
             Icon(
                 imageVector = if (readOnly) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
@@ -304,7 +302,7 @@ fun VaultWriteGateBanner(
                     text = title ?: stringResource(
                         if (readOnly) R.string.write_gate_readonly_title else R.string.write_gate_enabled_title,
                     ),
-                    style = VaultMetricSmall,
+                    style = ExpressiveMetricSmall,
                     color = tone.foreground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -325,15 +323,15 @@ fun VaultWriteGateBanner(
 
 /** State loading awal yang tenang: satu indikator di tengah, tanpa shimmer dekoratif. */
 @Composable
-fun VaultLoadingState(modifier: Modifier = Modifier) {
+fun ExpressiveLoadingState(modifier: Modifier = Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         VaultlineLoadingIndicator()
     }
 }
 
-/** Header seksi presisi: judul + hitungan `tnum` opsional + aksi trailing opsional. */
+/** Header seksi expressive: judul + hitungan `tnum` opsional + aksi trailing opsional. */
 @Composable
-fun VaultSectionHeader(
+fun ExpressiveSectionHeader(
     title: String,
     modifier: Modifier = Modifier,
     countText: String? = null,
@@ -342,7 +340,7 @@ fun VaultSectionHeader(
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(VaultSpacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(ExpressiveSpacing.sm),
     ) {
         Text(
             text = title,
@@ -365,37 +363,37 @@ fun VaultSectionHeader(
 }
 
 /** Nada badge status: netral secara default; semantik hanya untuk state nyata. */
-enum class VaultBadgeTone { NEUTRAL, OK, WARN, FAIL, INFO }
+enum class ExpressiveBadgeTone { NEUTRAL, OK, WARN, FAIL, INFO }
 
-/** Badge status berbingkai 1.dp isi muted; makna selalu dari teks, bukan warna saja. */
+/** Pill status tonal; makna selalu dari teks, bukan warna saja. */
 @Composable
-fun VaultStatusBadge(
+fun ExpressiveStatusPill(
     text: String,
     modifier: Modifier = Modifier,
-    toneKind: VaultBadgeTone = VaultBadgeTone.NEUTRAL,
+    toneKind: ExpressiveBadgeTone = ExpressiveBadgeTone.NEUTRAL,
 ) {
     val (foreground, container, border) = when (toneKind) {
-        VaultBadgeTone.NEUTRAL -> Triple(
+        ExpressiveBadgeTone.NEUTRAL -> Triple(
             MaterialTheme.colorScheme.onSurfaceVariant,
             MaterialTheme.colorScheme.surfaceContainer,
             MaterialTheme.colorScheme.outlineVariant,
         )
-        VaultBadgeTone.OK -> Triple(
+        ExpressiveBadgeTone.OK -> Triple(
             statusOkForeground(),
             StatusOkColor.copy(alpha = 0.12f),
             StatusOkColor.copy(alpha = 0.45f),
         )
-        VaultBadgeTone.WARN -> Triple(
+        ExpressiveBadgeTone.WARN -> Triple(
             statusWarnForeground(),
             StatusWarnColor.copy(alpha = 0.12f),
             StatusWarnColor.copy(alpha = 0.45f),
         )
-        VaultBadgeTone.FAIL -> Triple(
+        ExpressiveBadgeTone.FAIL -> Triple(
             statusFailForeground(),
             StatusFailColor.copy(alpha = 0.12f),
             StatusFailColor.copy(alpha = 0.45f),
         )
-        VaultBadgeTone.INFO -> Triple(
+        ExpressiveBadgeTone.INFO -> Triple(
             MaterialTheme.colorScheme.primary,
             MaterialTheme.colorScheme.surfaceContainerHigh,
             MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
@@ -403,10 +401,9 @@ fun VaultStatusBadge(
     }
     Surface(
         modifier = modifier,
-        shape = VaultRadii.tag,
+        shape = CircleShape,
         color = container,
         shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, border),
     ) {
         Text(
             text = text,
@@ -414,20 +411,20 @@ fun VaultStatusBadge(
             color = foreground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = VaultSpacing.sm - 2.dp, vertical = VaultSpacing.xs - 2.dp),
+            modifier = Modifier.padding(horizontal = ExpressiveSpacing.sm - 2.dp, vertical = ExpressiveSpacing.xs - 2.dp),
         )
     }
 }
 
-/** Tombol utama presisi: radius `control`, target ≥48.dp, loading tanpa lompatan layout. */
+/** Tombol utama expressive: radius `control`, target ≥48.dp, loading tanpa lompatan layout. */
 @Composable
-fun VaultPrimaryButton(
+fun ExpressivePrimaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     loading: Boolean = false,
-    shape: Shape = VaultRadii.control,
+    shape: Shape = ExpressiveRadii.control,
 ) {
     Button(
         onClick = onClick,
@@ -441,7 +438,7 @@ fun VaultPrimaryButton(
                 color = LocalContentColor.current,
                 strokeWidth = 2.dp,
             )
-            Box(modifier = Modifier.size(VaultSpacing.sm))
+            Box(modifier = Modifier.size(ExpressiveSpacing.sm))
         }
         Text(text = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -449,13 +446,13 @@ fun VaultPrimaryButton(
 
 /** Tombol sekunder tonal untuk aksi pendukung yang tetap menonjol fisiknya. */
 @Composable
-fun VaultSecondaryButton(
+fun ExpressiveTonalButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     loading: Boolean = false,
-    shape: Shape = VaultRadii.control,
+    shape: Shape = ExpressiveRadii.control,
 ) {
     FilledTonalButton(
         onClick = onClick,
@@ -469,7 +466,7 @@ fun VaultSecondaryButton(
                 color = LocalContentColor.current,
                 strokeWidth = 2.dp,
             )
-            Box(modifier = Modifier.size(VaultSpacing.sm))
+            Box(modifier = Modifier.size(ExpressiveSpacing.sm))
         }
         Text(text = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -477,7 +474,7 @@ fun VaultSecondaryButton(
 
 /** Tombol destruktif: merah lembut dari token error, bukan merah neon. */
 @Composable
-fun VaultDangerButton(
+fun ExpressiveDangerButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -487,7 +484,7 @@ fun VaultDangerButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
         enabled = enabled,
-        shape = VaultRadii.control,
+        shape = ExpressiveRadii.control,
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.error,
             contentColor = MaterialTheme.colorScheme.onError,
@@ -497,9 +494,9 @@ fun VaultDangerButton(
     }
 }
 
-/** IconButton presisi: contentDescription wajib (non-null) agar tak pernah bisu di TalkBack. */
+/** IconButton expressive: contentDescription wajib (non-null) agar tak pernah bisu di TalkBack. */
 @Composable
-fun VaultIconButton(
+fun ExpressiveIconButton(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
@@ -511,9 +508,9 @@ fun VaultIconButton(
     }
 }
 
-/** Chip filter presisi: radius `control`, label tahan panjang EN/ID, target sentuh M3. */
+/** Chip filter expressive: radius `control`, label tahan panjang EN/ID, target sentuh M3. */
 @Composable
-fun VaultFilterChip(
+fun ExpressiveFilterChip(
     selected: Boolean,
     onClick: () -> Unit,
     label: String,
@@ -525,17 +522,17 @@ fun VaultFilterChip(
         onClick = onClick,
         enabled = enabled,
         label = { Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        shape = VaultRadii.control,
+        shape = CircleShape,
         modifier = modifier,
     )
 }
 
 /**
- * Bidang teks presisi: well `surfaceContainerLow`, border hairline yang menguat ke
+ * Bidang teks expressive: well `surfaceContainerLow`, border hairline yang menguat ke
  * aksen saat fokus, radius `control`. Pemanggil tetap mengendalikan ukuran lewat modifier.
  */
 @Composable
-fun VaultTextField(
+fun ExpressiveTextField(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -554,10 +551,10 @@ fun VaultTextField(
         singleLine = singleLine,
         isError = isError,
         supportingText = supportingText?.let { { Text(it) } },
-        shape = VaultRadii.control,
+        shape = ExpressiveRadii.control,
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
             errorBorderColor = MaterialTheme.colorScheme.error,
             focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -565,9 +562,9 @@ fun VaultTextField(
     )
 }
 
-/** Search bar presisi di atas VaultTextField: ikon cari di kiri, tombol hapus saat terisi. */
+/** Search bar expressive di atas ExpressiveTextField: ikon cari di kiri, tombol hapus saat terisi. */
 @Composable
-fun VaultSearchBar(
+fun ExpressiveSearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -591,10 +588,10 @@ fun VaultSearchBar(
                 }
             }
         },
-        shape = VaultRadii.control,
+        shape = ExpressiveRadii.control,
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
             focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
@@ -602,11 +599,11 @@ fun VaultSearchBar(
 }
 
 /**
- * Dialog konfirmasi presisi. Judul wajib menyebut objek + kata kerja dari pemanggil
+ * Dialog konfirmasi expressive. Judul wajib menyebut objek + kata kerja dari pemanggil
  * (mis. judul purge memuat nama file lewat body) — bukan "Are you sure?" generik.
  */
 @Composable
-fun VaultConfirmDialog(
+fun ExpressiveConfirmDialog(
     title: String,
     body: String,
     confirmLabel: String,
@@ -620,11 +617,11 @@ fun VaultConfirmDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier,
-        shape = VaultRadii.sheet,
+        shape = ExpressiveRadii.sheet,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = { Text(text = title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(VaultSpacing.sm)) {
+            Column(verticalArrangement = Arrangement.spacedBy(ExpressiveSpacing.sm)) {
                 Text(text = body)
                 bodyContent?.invoke()
             }
@@ -633,7 +630,7 @@ fun VaultConfirmDialog(
             if (destructive) {
                 Button(
                     onClick = onConfirm,
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     modifier = Modifier.heightIn(min = 48.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
@@ -645,7 +642,7 @@ fun VaultConfirmDialog(
             } else {
                 androidx.compose.material3.TextButton(
                     onClick = onConfirm,
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(text = confirmLabel, maxLines = 1)
@@ -656,7 +653,7 @@ fun VaultConfirmDialog(
             if (cancelLabel != null) {
                 androidx.compose.material3.TextButton(
                     onClick = onDismiss,
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(text = cancelLabel, maxLines = 1)

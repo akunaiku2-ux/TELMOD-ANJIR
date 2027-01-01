@@ -20,7 +20,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,7 +80,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusWarnColor
-import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.theme.VaultlineMotion
 import com.example.ui.theme.pressScale
 import com.example.ui.theme.statusForeground
@@ -95,8 +94,8 @@ import vaultline.model.FileCategory
 import vaultline.model.SelfCheckStatus
 
 fun expressiveGroupShape(index: Int, count: Int): Shape {
-    val outer = 10.dp
-    val inner = 4.dp
+    val outer = ExpressiveRadii.groupedOuter
+    val inner = ExpressiveRadii.groupedInner
     return when {
         count <= 1 -> RoundedCornerShape(outer)
         index == 0 -> RoundedCornerShape(topStart = outer, topEnd = outer, bottomStart = inner, bottomEnd = inner)
@@ -116,7 +115,7 @@ fun ExpressiveIconBadge(
     Box(
         modifier = modifier
             .size(sizeDp.dp)
-            .clip(VaultRadii.card)
+            .clip(ExpressiveRadii.card)
             .background(containerColor ?: tint.copy(alpha = 0.13f)),
         contentAlignment = Alignment.Center,
     ) {
@@ -159,7 +158,6 @@ fun ExpressiveGroupCard(
         shape = shape,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         content()
     }
@@ -181,24 +179,33 @@ fun <T> DockedBottomNavBar(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Bar navigasi melayang expressive: kapsul tonal mengambang di atas konten,
+    // indikator aktif berupa kapsul pill di belakang ikon (bukan garis atas).
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = Color.Transparent,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
-            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
-            Box(
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
                 modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
             ) {
                 Row(
                     modifier = Modifier
                         .widthIn(max = 640.dp)
                         .fillMaxWidth()
                         .height(66.dp)
-                        .padding(horizontal = 4.dp),
+                        .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     items.forEach { item ->
@@ -210,21 +217,11 @@ fun <T> DockedBottomNavBar(
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            animationSpec = tween(160),
+                            animationSpec = tween(180),
                             label = "dock_nav_fg",
                         )
-                        val indicatorWidth by animateDpAsState(
-                            targetValue = if (active) 24.dp else 0.dp,
-                            animationSpec = VaultlineMotion.snappySpring(),
-                            label = "dock_nav_indicator_w",
-                        )
-                        val indicatorAlpha by animateFloatAsState(
-                            targetValue = if (active) 1f else 0f,
-                            animationSpec = tween(150),
-                            label = "dock_nav_indicator_a",
-                        )
                         val iconScale by animateFloatAsState(
-                            targetValue = if (active) 1.04f else 1f,
+                            targetValue = if (active) 1.06f else 1f,
                             animationSpec = VaultlineMotion.snappySpring(),
                             label = "dock_nav_icon_scale",
                         )
@@ -246,37 +243,41 @@ fun <T> DockedBottomNavBar(
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(indicatorWidth)
-                                        .height(2.dp)
-                                        .graphicsLayer { alpha = indicatorAlpha }
-                                        .clip(VaultRadii.tag)
-                                        .background(MaterialTheme.colorScheme.primary),
-                                )
                                 Box(contentAlignment = Alignment.TopEnd) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(56.dp)
+                                            .height(32.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (active) MaterialTheme.colorScheme.primaryContainer
+                                                else Color.Transparent,
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
                                         Icon(
                                             imageVector = if (active) item.selectedIcon else item.icon,
                                             contentDescription = item.label,
                                             tint = fg,
                                             modifier = Modifier
-                                                .size(21.dp)
+                                                .size(22.dp)
                                                 .graphicsLayer {
                                                     scaleX = iconScale
                                                     scaleY = iconScale
                                                 },
                                         )
-                                        if (item.badgeCount > 0) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .offset(x = 4.dp, y = (-2).dp)
-                                                    .size(7.dp)
-                                                    .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.primary),
-                                            )
-                                        }
+                                    }
+                                    if (item.badgeCount > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .offset(x = 6.dp, y = (-1).dp)
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary),
+                                        )
+                                    }
                                 }
                                 Text(
                                     text = item.label,
@@ -333,8 +334,8 @@ fun CategoryBreakdownBar(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(6.dp)
-            .clip(VaultRadii.tag)
+            .height(16.dp)
+            .clip(ExpressiveRadii.tag)
             .drawBehind {
                 drawRoundRect(
                     color = trackColor,
@@ -401,7 +402,7 @@ fun StatusPill(text: String, status: SelfCheckStatus, modifier: Modifier = Modif
     Surface(
         modifier = modifier,
         color = bgBase.copy(alpha = 0.14f),
-        shape = VaultRadii.tag,
+        shape = ExpressiveRadii.tag,
     ) {
         Text(
             text = text,
@@ -448,8 +449,7 @@ fun QrCodeMatrix(payload: String, description: String, modifier: Modifier = Modi
     Surface(
         modifier = modifier.semantics { contentDescription = description },
         color = if (matrix != null) Color.White else MaterialTheme.colorScheme.errorContainer,
-        shape = VaultRadii.sheet,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = ExpressiveRadii.sheet,
     ) {
         if (matrix != null) {
             Canvas(modifier = Modifier.padding(12.dp).size(220.dp)) {
@@ -547,8 +547,7 @@ private fun VaultRefreshIndicator(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
+            ) {
             Box(contentAlignment = Alignment.Center) {
                 if (isRefreshing) {
                     VaultlineLoadingIndicator(

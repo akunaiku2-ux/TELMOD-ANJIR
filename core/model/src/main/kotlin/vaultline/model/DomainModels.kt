@@ -545,7 +545,7 @@ data class AppSettingsSnapshot(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val accentPalette: AccentPalette = AccentPalette.BLUE,
     val colorStyle: ColorStyle = ColorStyle.TONAL_SPOT,
-    val dynamicColor: Boolean = false,
+    val dynamicColor: Boolean = true,
     val languageTag: String = "in",
     val biometricLockEnabled: Boolean = false,
     val flagSecureEnabled: Boolean = false,

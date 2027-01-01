@@ -78,9 +78,9 @@ This skill teaches an agent to make deliberate, system-level icon decisions — 
 - **Site:** [heroicons.com](https://heroicons.com)
 
 ### Radix Icons
-- **Style:** 15px grid, minimal stroke, designed for Radix UI / shadcn contexts.
+- **Style:** 15px grid, minimal stroke, designed for clean web and Compose contexts.
 - **Mood:** Ultra-minimal, developer-adjacent, invisible system.
-- **Best for:** shadcn/ui projects, Radix-based design systems, minimal admin UI.
+- **Best for:** minimal web admin UI, Radix-based design systems.
 - **Weight options:** One weight only.
 - **React:** `@radix-ui/react-icons`.
 - **Site:** [radix-ui.com/icons](https://www.radix-ui.com/icons)

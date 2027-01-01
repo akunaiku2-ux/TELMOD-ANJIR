@@ -1,6 +1,6 @@
 # UI Feature Parity — Kontrak 1-ke-1 Vaultline
 
-Tanggal: 2026-12-31 · Baseline pembanding: `c8ee7b6` (pra-overhaul Precision Utility)
+Tanggal: 2026-12-31 · Baseline pembanding: `c8ee7b6` (pra-overhaul sistem desain lama)
 dan `46a5c3e` (`main`, merge PR #3) · Keadaan ini: HEAD branch overhaul.
 Dokumen ini adalah kontrak anti-regresi: nol baris boleh berstatus DROPPED/MISSING.
 Setiap elemen yang dipindah harus RELOCATED dengan jalur baru yang eksplisit.
@@ -113,3 +113,38 @@ launcher SAF, BackHandler, dan kunci string baseline terverifikasi hadir di HEAD
 **DROPPED: 0 · MISSING: 0 (misi 4).** testTag literal 250 = 250 vs baseline `1fa6f04`
 (himputan identik, terverifikasi terprogram); string EN/ID 1221 = 1221, `music_*` 465 = 465;
 `git diff 1fa6f04..HEAD -- core/` kosong; tidak ada file host non-UI yang tersentuh.
+
+## Baseline overhaul Material 3 Expressive (2027-01-01, pra-edit UI)
+
+Dihitung ulang dari kode hidup sebelum rebuild. Fase 6 wajib membuktikan
+angka yang sama (atau superset yang tercatat) dengan nol DROPPED/MISSING.
+
+| Ukuran | Baseline M3E |
+| --- | --- |
+| testTag literal unik (`app/`) | 250 |
+| string EN (`values`) | 1222 |
+| string ID (`values-in`) | 1222 |
+| `rememberLauncherForActivityResult` | 26 |
+| `BackHandler` | 19 |
+
+Catatan overhaul: perubahan visual yang disengaja hanya pada tema, token,
+komponen permukaan, dan chrome navigasi di lapisan `app/`. Callback,
+route, argumen, launcher, kolektor Snackbar, dan `testTag` tidak boleh
+berubah makna; elemen yang berpindah tempat dicatat RELOCATED di sini.
+
+## Hasil overhaul Material 3 Expressive (2027-01-01, terprogram)
+
+| Ukuran | Baseline M3E | HEAD overhaul | Hilang | Baru |
+| --- | --- | --- | --- | --- |
+| testTag literal unik | 250 | 250 (himpunan identik) | 0 | 0 |
+| string EN/ID | 1222 = 1222 | 1222 = 1222 | 0 | 0 |
+| `rememberLauncherForActivityResult` | 26 | 26 | 0 | 0 |
+| `BackHandler` | 19 | 19 | 0 | 0 |
+
+RELOCATED (visual saja, kontrak identik): breakdown Beranda kini
+`ExpressiveSegmentedBar` + `ExpressiveGroupedList` konsentris; ringkasan
+Transfers kini `ExpressiveHeroCard` + `ExpressiveLiveSpeedChart`; daftar
+Berkas memakai `ExpressiveAZRail` overlay saat nama terurut naik.
+Diff `core/` terhadap basis overhaul hanya satu baris default preferensi
+`dynamicColor` di `AppSettingsSnapshot` (false → true); nol perubahan
+engine, skema, crypto, importer, atau write gate.

@@ -1,6 +1,6 @@
 ---
 name: vaultline-ytm
-description: "Vaultline Embedded YouTube Music (YTM) skill. Load whenever creating, modifying, refactoring, or reviewing anything under music/ (InnerTube client, stream resolver, playback engine/service, queue, lyrics, offline downloads, auth, music UI) or shared host integration points for music. Mandates GPL clean-room rules, Keystore/Tink sealing + secret redaction, rapid-skip/MediaSession invariants, Hybrid 2-Zone UI (Precision Utility + Calm Music-First), and YTM parity sync."
+description: "Vaultline Embedded YouTube Music (YTM) skill. Load whenever creating, modifying, refactoring, or reviewing anything under music/ (InnerTube client, stream resolver, playback engine/service, queue, lyrics, offline downloads, auth, music UI) or shared host integration points for music. Mandates GPL clean-room rules, Keystore/Tink sealing + secret redaction, rapid-skip/MediaSession invariants, Material 3 Expressive music-first surfaces (artwork-tinted tonal decks with solid fallback), and YTM parity sync."
 allowed-tools: Read, Write, Edit, Glob, Grep
 ---
 
@@ -9,7 +9,7 @@ allowed-tools: Read, Write, Edit, Glob, Grep
 > Skill permanen proyek Vaultline untuk subsistem YTM. Berlaku untuk semua pekerjaan
 > pada `app/src/main/java/com/example/music/` dan titik integrasi host-nya.
 > Sumber kebenaran: `docs/YTM-AUDIT-AND-BLUEPRINT.md` (audit+blueprint),
-> `docs/YTM-FEATURE-PARITY.md` (kontrak 1-ke-1), `docs/DESIGN.md` §15 (Zone B Calm Music-First).
+> `docs/YTM-FEATURE-PARITY.md` (kontrak 1-ke-1), `docs/DESIGN.md` (sistem M3 Expressive).
 > Aturan UI umum tetap `docs/DESIGN.md` + skill `vaultline-ui`.
 
 ## Wajib sebelum menulis kode YTM
@@ -53,10 +53,12 @@ allowed-tools: Read, Write, Edit, Glob, Grep
   dihapus dengan disclosure. Dilarang toggle proxy/EQ/speed yang tidak mengubah jalur nyata mana pun.
 - **Bilingual + tnum.** String baru selalu EN+ID berpasangan; angka hidup (durasi, bitrate,
   sample rate, offset lirik, hitungan) memakai style `tnum`; codec/MIME/videoId memakai `codeMono`.
-- **Zone B untuk permukaan imersif.** Mini-player, Now Playing, dan lirik layar penuh memakai
-  Calm Music-First dari DESIGN.md §15: scrim artwork teredam berat (kontras teks ≥4.5:1 di art
-  terang maupun gelap), hairline 1dp, radius artwork 10–14dp, target ≥48.dp, tanpa blur bertumpuk
-  mahal dan tanpa box-di-dalam-box di baris lirik. Permukaan utilitas YTM tetap Zone A Precision Utility.
+- **Permukaan musik M3 Expressive.** Mini-player, Now Playing, dan lirik layar penuh memakai
+  bahasa yang sama dengan DESIGN.md: scrim artwork teredam berat (kontras teks ≥4.5:1 di art
+  terang maupun gelap), radius artwork 16–24.dp, deck dan dock tonal membulat, target ≥48.dp,
+  tanpa blur bertumpuk mahal dan tanpa box-di-dalam-box di baris lirik. Bila blur tidak aman
+  (API 26–30, GPU lemah, reduced-motion), fallback selalu solid tonal. Permukaan utilitas YTM
+  (EQ, sources, proxy, stats) memakai grouped tonal cards yang sama.
 - **Header file.** File `.kt` baru wajib header lisensi AGENTS.md §4.
 
 ## Checklist pra-serah (wajib lulus semua)
@@ -71,6 +73,7 @@ allowed-tools: Read, Write, Edit, Glob, Grep
 - [ ] `git diff --stat <base>...HEAD` tidak menyentuh modul non-YTM yang dilarang
 - [ ] `docs/YTM-FEATURE-PARITY.md` sinkron; test terkait ditambahkan untuk logika yang diubah
 
-- **Kunci Misi 4:** Zone A YTM memakai token `VaultRadii` (tidak ada radius utilitas 16–24.dp baru);
-  mini-player berborder 1.dp + `VaultProgressBar {}` draw-phase; scrim Now Playing DEFAULT lerp
-  ≥0.55; toggle tanpa jalur nyata (proxy/Songs-Video/Smart Shuffle) tetap dilarang sebagai stub.
+- **Kunci M3 Expressive:** permukaan YTM memakai token `ExpressiveRadii`; mini-player adalah
+  floating dock tonal membulat + `ExpressiveProgressBar {}` draw-phase; scrim Now Playing DEFAULT
+  lerp ≥0.55 dari artwork; toggle tanpa jalur nyata (proxy/Songs-Video/Smart Shuffle) tetap
+  dilarang sebagai stub.

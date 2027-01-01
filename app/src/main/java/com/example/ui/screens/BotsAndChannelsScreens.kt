@@ -9,7 +9,6 @@ package com.example.ui.screens
  * Pool multi-bot, channel penyimpanan + auto-rollover, sama daftar tautan berbagi yang sekarang tampil lebih tenang tanpa border berisik. Tombol preset bot pake connected button group, slider kecepatan ngumpet rapi di accordion lanjutan, input token aman dari keyboard clipping, dan semua status udah terlokalisasi penuh.
  */
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -98,10 +97,10 @@ import com.example.ui.components.VaultlineFilterChipRow
 import com.example.ui.components.VaultlineSegmentedItem
 import com.example.ui.components.VaultlineTonalBadge
 import com.example.ui.components.VaultlineWavyLinearProgressIndicator
-import com.example.ui.components.VaultSearchBar
-import com.example.ui.components.VaultDangerButton
+import com.example.ui.components.ExpressiveSearchBar
+import com.example.ui.components.ExpressiveDangerButton
 import com.example.ui.theme.MonoCodeStyle
-import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.VaultlineExpressiveShapes
 import vaultline.model.BotItem
@@ -276,7 +275,7 @@ fun BotsScreen(
                             onUpdateRate(iv, br, mp)
                         },
                         enabled = isRateDirty,
-                        shape = VaultRadii.control,
+                        shape = ExpressiveRadii.control,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) {
                         Text(stringResource(R.string.action_save))
@@ -304,7 +303,7 @@ fun BotsScreen(
                                 autoCorrectEnabled = false,
                             ),
                             singleLine = true,
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("bot_token_input"),
@@ -321,7 +320,7 @@ fun BotsScreen(
                                     }
                                 },
                                 enabled = token.isNotBlank(),
-                                shape = VaultRadii.control,
+                                shape = ExpressiveRadii.control,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -335,7 +334,7 @@ fun BotsScreen(
                             }
                             FilledTonalButton(
                                 onClick = onHealthCheck,
-                                shape = VaultRadii.control,
+                                shape = ExpressiveRadii.control,
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -425,7 +424,7 @@ fun BotsScreen(
             title = { Text(stringResource(R.string.dialog_remove_bot_title)) },
             text = { Text(stringResource(R.string.dialog_remove_bot_body, bot.username ?: "bot_${bot.botId}")) },
             confirmButton = {
-                VaultDangerButton(
+                ExpressiveDangerButton(
                     text = stringResource(R.string.action_delete),
                     onClick = {
                         onRemoveBot(bot.botId)
@@ -535,7 +534,7 @@ fun ChannelsScreen(
                             Button(
                                 onClick = onSyncChannels,
                                 enabled = !isBusy,
-                                shape = VaultRadii.control,
+                                shape = ExpressiveRadii.control,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -553,7 +552,7 @@ fun ChannelsScreen(
                             FilledTonalButton(
                                 onClick = onScanAllChannels,
                                 enabled = !isBusy,
-                                shape = VaultRadii.control,
+                                shape = ExpressiveRadii.control,
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -575,7 +574,7 @@ fun ChannelsScreen(
                         }
                         FilledTonalButton(
                             onClick = { showCreateSheet = true },
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
@@ -597,7 +596,7 @@ fun ChannelsScreen(
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = MaterialTheme.colorScheme.errorContainer,
-                                shape = VaultRadii.card,
+                                shape = ExpressiveRadii.card,
                             ) {
                                 Text(
                                     text = err,
@@ -670,7 +669,7 @@ fun ChannelsScreen(
             if (state.channels.isNotEmpty()) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        VaultSearchBar(
+                        ExpressiveSearchBar(
                             query = searchQuery,
                             onQueryChange = { searchQuery = it },
                             placeholder = stringResource(R.string.channels_search_hint),
@@ -815,7 +814,7 @@ fun ChannelsScreen(
                                                 onSelectChannel(ch.channelId)
                                             }
                                         },
-                                        shape = VaultRadii.control,
+                                        shape = ExpressiveRadii.control,
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 48.dp)
@@ -831,7 +830,7 @@ fun ChannelsScreen(
                                 if (!ch.isIndexChannel) {
                                     FilledTonalButton(
                                         onClick = { onSetIndexChannel(ch.channelId) },
-                                        shape = VaultRadii.control,
+                                        shape = ExpressiveRadii.control,
                                         colors = ButtonDefaults.filledTonalButtonColors(
                                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -850,7 +849,7 @@ fun ChannelsScreen(
                                 }
                                 Button(
                                     onClick = { onOpenScanner(ch.channelId) },
-                                    shape = VaultRadii.control,
+                                    shape = ExpressiveRadii.control,
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 48.dp)
@@ -963,7 +962,7 @@ fun ChannelsScreen(
                     onValueChange = { title = it },
                     label = { Text(stringResource(R.string.channels_title_label)) },
                     singleLine = true,
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -971,7 +970,7 @@ fun ChannelsScreen(
                     onValueChange = { prefix = it },
                     label = { Text(stringResource(R.string.channels_prefix_label)) },
                     singleLine = true,
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
@@ -1010,7 +1009,7 @@ fun ChannelsScreen(
                         }
                     },
                     enabled = title.isNotBlank(),
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                 ) {
                     Text(stringResource(R.string.action_add_channel))
@@ -1038,8 +1037,7 @@ fun SharesScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    shape = VaultRadii.sheet,
+                    shape = ExpressiveRadii.sheet,
                 ) {
                     Text(
                         stringResource(R.string.shares_v1_notice),

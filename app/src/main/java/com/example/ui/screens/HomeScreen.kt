@@ -16,7 +16,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -82,7 +81,9 @@ import com.example.ui.AppDestination
 import com.example.ui.Formatters
 import com.example.ui.MainUiState
 import com.example.ui.components.AnimatedMetricText
-import com.example.ui.components.CategoryBreakdownBar
+import com.example.ui.components.ExpressiveGroupedItem
+import com.example.ui.components.ExpressiveGroupedList
+import com.example.ui.components.ExpressiveSegmentedBar
 import com.example.ui.components.DiskThumbnail
 import com.example.ui.components.ExpressiveGroupCard
 import com.example.ui.components.ExpressiveIconBadge
@@ -94,14 +95,14 @@ import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.components.VaultlineWavyLinearProgressIndicator
 import com.example.ui.components.categoryTint
 import com.example.ui.components.expressiveGroupShape
-import com.example.ui.components.VaultLoadingState
-import com.example.ui.components.VaultPanel
-import com.example.ui.components.VaultPrimaryButton
-import com.example.ui.components.VaultSecondaryButton
-import com.example.ui.components.VaultSectionHeader
+import com.example.ui.components.ExpressiveLoadingState
+import com.example.ui.components.ExpressivePanel
+import com.example.ui.components.ExpressivePrimaryButton
+import com.example.ui.components.ExpressiveTonalButton
+import com.example.ui.components.ExpressiveSectionHeader
 import com.example.ui.theme.MonoNumericStyle
-import com.example.ui.theme.VaultMetricSmall
-import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.ExpressiveMetricSmall
+import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.StatusWarnColor
 import com.example.ui.theme.VaultlineMotion
@@ -228,18 +229,17 @@ fun HomeScreen(
                             stringResource(R.string.home_sign_in_chip)
                         }
                         Surface(
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             color = if (isSignedIn) {
                                 StatusOkColor.copy(alpha = 0.14f)
                             } else {
                                 MaterialTheme.colorScheme.surfaceContainerHigh
                             },
                             shadowElevation = 0.dp,
-                            border = BorderStroke(1.dp, if (isSignedIn) StatusOkColor.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .widthIn(max = 156.dp)
-                                .clip(VaultRadii.control)
+                                .clip(ExpressiveRadii.control)
                                 .clickable {
                                     onNavigate(if (isSignedIn) AppDestination.ACCOUNTS else AppDestination.AUTH)
                                 }
@@ -267,10 +267,9 @@ fun HomeScreen(
                         }
                         Spacer(modifier = Modifier.width(6.dp))
                         Surface(
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             shadowElevation = 0.dp,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         ) {
                             IconButton(
                                 onClick = {
@@ -292,12 +291,12 @@ fun HomeScreen(
 
                 // Hero Catalog Size Card (TeleDrive-inspired full-DB breakdown with tappable categories)
                 item {
-                    VaultPanel(
+                    ExpressivePanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 4.dp)
                             .staggeredEntrance(0),
-                        shape = VaultRadii.card,
+                        shape = ExpressiveRadii.card,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         Column(
@@ -329,14 +328,13 @@ fun HomeScreen(
                                 Column(horizontalAlignment = Alignment.End) {
                                     Surface(
                                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        shape = VaultRadii.control,
+                                        shape = ExpressiveRadii.control,
                                         shadowElevation = 0.dp,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                         modifier = Modifier
                                             .heightIn(min = 48.dp)
                                             .widthIn(max = 172.dp)
                                             .pressScale(channelInteraction, pressedScale = 0.96f)
-                                            .clip(VaultRadii.control)
+                                            .clip(ExpressiveRadii.control)
                                             .clickable(
                                                 interactionSource = channelInteraction,
                                                 indication = ripple(),
@@ -376,9 +374,8 @@ fun HomeScreen(
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
-                                shape = VaultRadii.control,
+                                shape = ExpressiveRadii.control,
                                 shadowElevation = 0.dp,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -423,26 +420,29 @@ fun HomeScreen(
                                         )
                                     }
                                 }
-                                CategoryBreakdownBar(
+                                ExpressiveSegmentedBar(
                                     segments = segments,
                                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                 )
-                                Column {
+                                ExpressiveGroupedList(modifier = Modifier.fillMaxWidth()) {
                                     breakdown.forEachIndexed { idx, stat ->
-                                        if (idx > 0) {
-                                            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)))
-                                        }
                                         val pct = if (breakdownTotalBytes > 0L) {
                                             (stat.totalBytes.toDouble() / breakdownTotalBytes.toDouble()) * 100.0
                                         } else {
                                             0.0
                                         }
-                                        StorageCategoryTile(
-                                            stat = stat,
-                                            sharePercent = pct,
-                                            onClick = { onOpenCategory(stat.category) },
+                                        ExpressiveGroupedItem(
+                                            index = idx,
+                                            count = breakdown.size,
                                             modifier = Modifier.fillMaxWidth(),
-                                        )
+                                        ) {
+                                            StorageCategoryTile(
+                                                stat = stat,
+                                                sharePercent = pct,
+                                                onClick = { onOpenCategory(stat.category) },
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -484,21 +484,21 @@ fun HomeScreen(
                             .staggeredEntrance(1),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        VaultPrimaryButton(
+                        ExpressivePrimaryButton(
                             shape = RoundedCornerShape(8.dp),
                             text = stringResource(R.string.home_quick_import),
                             onClick = { onNavigate(AppDestination.IMPORTER) },
                             modifier = Modifier.weight(1f).testTag("home_import_button"),
                         )
                         if (!isSignedIn) {
-                            VaultSecondaryButton(
+                            ExpressiveTonalButton(
                                 shape = RoundedCornerShape(8.dp),
                                 text = stringResource(R.string.home_quick_connect),
                                 onClick = { onNavigate(AppDestination.AUTH) },
                                 modifier = Modifier.weight(1f).testTag("home_auth_button"),
                             )
                         } else {
-                            VaultSecondaryButton(
+                            ExpressiveTonalButton(
                                 shape = RoundedCornerShape(8.dp),
                                 text = stringResource(R.string.home_quick_channels),
                                 onClick = { onNavigate(AppDestination.CHANNELS) },
@@ -568,7 +568,7 @@ fun HomeScreen(
                 if (state.continueWatching.isNotEmpty()) {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            VaultSectionHeader(
+                            ExpressiveSectionHeader(
                                 title = stringResource(R.string.home_continue_watching),
                                 modifier = Modifier.padding(horizontal = 8.dp),
                             )
@@ -587,7 +587,7 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .width(236.dp)
                                             .pressScale(cardInteraction, pressedScale = 0.97f)
-                                            .clip(VaultRadii.card)
+                                            .clip(ExpressiveRadii.card)
                                             .clickable(
                                                 interactionSource = cardInteraction,
                                                 indication = ripple(),
@@ -595,9 +595,8 @@ fun HomeScreen(
                                             )
                                             .testTag("continue_watching_card"),
                                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        shape = VaultRadii.card,
+                                        shape = ExpressiveRadii.card,
                                         shadowElevation = 0.dp,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(14.dp),
@@ -614,7 +613,7 @@ fun HomeScreen(
                                                         targetPx = 128,
                                                         modifier = Modifier
                                                             .size(42.dp)
-                                                            .clip(VaultRadii.control),
+                                                            .clip(ExpressiveRadii.control),
                                                     )
                                                 }
                                                 Spacer(modifier = Modifier.width(10.dp))
@@ -628,7 +627,7 @@ fun HomeScreen(
                                             }
                                             LinearProgressIndicator(
                                                 progress = { progress },
-                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(VaultRadii.tag),
+                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(ExpressiveRadii.tag),
                                                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                             )
                                             Text(
@@ -645,7 +644,7 @@ fun HomeScreen(
                 }
 
                 item {
-                    VaultSectionHeader(
+                    ExpressiveSectionHeader(
                         title = stringResource(R.string.home_recent),
                         countText = recentSlice.size.toString(),
                         modifier = Modifier.padding(horizontal = 8.dp),
@@ -654,7 +653,7 @@ fun HomeScreen(
 
                 if (state.homeInitialLoading && recentSlice.isEmpty()) {
                     item {
-                        VaultLoadingState(
+                        ExpressiveLoadingState(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
                         )
                     }
@@ -757,7 +756,7 @@ private fun StorageCategoryTile(
         modifier = modifier
             .heightIn(min = 52.dp)
             .pressScale(interaction, pressedScale = 0.98f)
-            .clip(VaultRadii.tag)
+            .clip(ExpressiveRadii.tag)
             .clickable(
                 interactionSource = interaction,
                 indication = ripple(),
@@ -795,7 +794,7 @@ private fun StorageCategoryTile(
         }
         Text(
             text = pctLabel,
-            style = VaultMetricSmall,
+            style = ExpressiveMetricSmall,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
         )
@@ -816,16 +815,15 @@ private fun HomeStatusTile(
         modifier = modifier
             .heightIn(min = 48.dp)
             .pressScale(interactionSource, pressedScale = 0.97f)
-            .clip(VaultRadii.control)
+            .clip(ExpressiveRadii.control)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
                 onClick = onClick,
             ),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = VaultRadii.control,
+        shape = ExpressiveRadii.control,
         shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, if (highlight) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
@@ -846,7 +844,7 @@ private fun HomeStatusTile(
             )
             Text(
                 text = count.toString(),
-                style = VaultMetricSmall,
+                style = ExpressiveMetricSmall,
                 color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )
@@ -861,7 +859,7 @@ fun CompactFileRow(
     modifier: Modifier = Modifier,
     thumbsDir: File? = null,
     thumbnailVersion: Int = 0,
-    shape: androidx.compose.ui.graphics.Shape = VaultRadii.card,
+    shape: androidx.compose.ui.graphics.Shape = ExpressiveRadii.card,
 ) {
     ExpressiveGroupCard(shape = shape, onClick = onClick, modifier = modifier) {
         Row(
@@ -879,7 +877,7 @@ fun CompactFileRow(
                     targetPx = 128,
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(VaultRadii.control),
+                        .clip(ExpressiveRadii.control),
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))

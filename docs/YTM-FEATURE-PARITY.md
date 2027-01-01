@@ -64,3 +64,29 @@ Total literal unik: 68.
 
 **DROPPED: 0 · MISSING (regresi): 0 (misi 4).** Backend YTM tidak disentuh sesi ini di luar
 presentasi + satu konstanta scrim; string `music_*` 465 = 465.
+
+## Baseline overhaul Material 3 Expressive (2027-01-01, pra-edit UI)
+
+| Ukuran | Baseline M3E |
+| --- | --- |
+| string `music_*` EN/ID | 465 = 465 |
+| `rememberLauncherForActivityResult` di `music/` | 12 |
+| `BackHandler` di `music/` | 4 |
+
+Overhaul hanya boleh menyentuh lapisan presentasi YTM (tema, bentuk,
+tonal container, chrome player). Engine playback, resolver stream,
+persistensi antrean, lirik, unduhan offline, redaksi cookie/URL, dan
+kontrak `MusicViewModel`/`MediaSession` tidak boleh berubah perilaku.
+
+## Hasil overhaul Material 3 Expressive (2027-01-01, terprogram)
+
+| Ukuran | Baseline M3E | HEAD overhaul | Hilang | Baru |
+| --- | --- | --- | --- | --- |
+| string `music_*` EN/ID | 465 = 465 | 465 = 465 | 0 | 0 |
+| `rememberLauncherForActivityResult` di `music/` | 12 | 12 | 0 | 0 |
+| `BackHandler` di `music/` | 4 | 4 | 0 | 0 |
+
+Perubahan YTM hanya pada presentasi: border hairline pada mini-player dan
+badge sumber dihapus (tonal artwork tetap menjadi hierarki), radius
+mengikuti token konsentris baru. Engine, resolver, antrean, lirik,
+unduhan, dan redaksi tidak berubah perilaku.

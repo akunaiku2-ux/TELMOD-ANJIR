@@ -81,16 +81,17 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.VaultIcons
 import com.example.ui.components.VaultPullToRefreshBox
 import com.example.ui.components.VaultlineEmptyState
-import com.example.ui.components.VaultFilterChip
-import com.example.ui.components.VaultMetricTile
-import com.example.ui.components.VaultProgressBar
-import com.example.ui.components.VaultProtocol
-import com.example.ui.components.VaultProtocolChip
-import com.example.ui.components.VaultSpeedSparkline
+import com.example.ui.components.ExpressiveFilterChip
+import com.example.ui.components.ExpressiveMetricTile
+import com.example.ui.components.ExpressiveProgressBar
+import com.example.ui.components.ExpressiveProtocol
+import com.example.ui.components.ExpressiveProtocolChip
+import com.example.ui.components.ExpressiveHeroCard
+import com.example.ui.components.ExpressiveLiveSpeedChart
 import com.example.ui.components.expressiveGroupShape
 import com.example.ui.theme.MonoNumericStyle
-import com.example.ui.theme.VaultRadii
-import com.example.ui.theme.VaultSpacing
+import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.theme.ExpressiveSpacing
 import com.example.ui.theme.VaultlineExpressiveShapes
 import vaultline.model.DownloadTaskItem
 import vaultline.model.DownloadTaskState
@@ -220,7 +221,7 @@ fun HomeTransfersHub(
         speedSamples = (speedSamples + (downSpeed + upSpeed)).takeLast(40)
     }
 
-    // Label tab membawa hitungan (idiom BoltTorrent "All 8"): murni turunan state existing.
+    // Label tab membawa hitungan (label ala tab presentasi data): murni turunan state existing.
     val uploadCount = state.transferJobs.count { it.kind == TransferKind.UPLOAD }
     val downloadCount = state.transferJobs.count { it.kind == TransferKind.DOWNLOAD }
     val totalCount = state.transferJobs.size + state.downloadTasks.size + state.torrents.size
@@ -311,7 +312,7 @@ fun HomeTransfersHub(
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = onOpenAddDownload,
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -334,19 +335,19 @@ fun HomeTransfersHub(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                VaultMetricTile(
+                ExpressiveMetricTile(
                     value = activeCount.toString(),
                     label = stringResource(R.string.home_transfers_active),
                     highlight = activeCount > 0,
                     modifier = Modifier.weight(1f),
                 )
-                VaultMetricTile(
+                ExpressiveMetricTile(
                     value = queuedCount.toString(),
                     label = stringResource(R.string.home_transfers_queued),
                     highlight = false,
                     modifier = Modifier.weight(1f),
                 )
-                VaultMetricTile(
+                ExpressiveMetricTile(
                     value = doneCount.toString(),
                     label = stringResource(R.string.home_transfers_done),
                     highlight = false,
@@ -354,40 +355,16 @@ fun HomeTransfersHub(
                 )
             }
 
-            // Strip kecepatan agregat Tablo: angka hidup, tabular lewat MonoNumericStyle.
-            Row(
+            // Ringkasan kecepatan agregat expressive: angka unduh sebagai hero,
+            // kecepatan unggah sebagai konteks tabular di bawahnya.
+            ExpressiveHeroCard(
+                value = Formatters.formatSpeed(downSpeed),
+                label = stringResource(R.string.transfers_speed_down),
+                sublabel = "${stringResource(R.string.transfers_speed_up)} ${Formatters.formatSpeed(upSpeed)}",
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(VaultSpacing.sm),
-            ) {
-                Icon(
-                    Icons.Outlined.Download,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = "${stringResource(R.string.transfers_speed_down)} ${Formatters.formatSpeed(downSpeed)}",
-                    style = MonoNumericStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                Icon(
-                    Icons.Outlined.Upload,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = "${stringResource(R.string.transfers_speed_up)} ${Formatters.formatSpeed(upSpeed)}",
-                    style = MonoNumericStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
+            )
             if (speedSamples.size >= 2) {
-                VaultSpeedSparkline(samples = speedSamples, modifier = Modifier.fillMaxWidth())
+                ExpressiveLiveSpeedChart(samples = speedSamples, modifier = Modifier.fillMaxWidth())
             }
 
             // Interactive filter pills
@@ -396,7 +373,7 @@ fun HomeTransfersHub(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(tabSpecs, key = { it.first }) { (idx, label, count) ->
-                    VaultFilterChip(
+                    ExpressiveFilterChip(
                         selected = selectedTab == idx,
                         onClick = { selectedTab = idx },
                         label = "$label $count",
@@ -411,7 +388,7 @@ fun HomeTransfersHub(
             if (isEmpty) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = VaultRadii.sheet,
+                    shape = ExpressiveRadii.sheet,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
                     VaultlineEmptyState(
@@ -533,11 +510,11 @@ private fun TransferJobCard(
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                VaultProtocolChip(VaultProtocol.TG)
+                ExpressiveProtocolChip(ExpressiveProtocol.TG)
                 Spacer(modifier = Modifier.width(6.dp))
                 StatusPill(text = stringResource(labelRes), status = pillStatus)
             }
-            VaultProgressBar(progress = {
+            ExpressiveProgressBar(progress = {
                 if (job.sizeBytes > 0L) (job.doneBytes.toFloat() / job.sizeBytes.toFloat()).coerceIn(0f, 1f) else 0f
             })
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -612,11 +589,11 @@ private fun HttpTaskCard(
                     Text("${task.connections} seg · ${task.folderTemplate}", style = MonoNumericStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(modifier = Modifier.width(6.dp))
-                VaultProtocolChip(VaultProtocol.HTTP)
+                ExpressiveProtocolChip(ExpressiveProtocol.HTTP)
                 Spacer(modifier = Modifier.width(6.dp))
                 StatusPill(text = label, status = status)
             }
-            VaultProgressBar(progress = {
+            ExpressiveProgressBar(progress = {
                 if (task.totalBytes > 0L) (task.doneBytes.toFloat() / task.totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
             })
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -697,11 +674,11 @@ private fun TorrentCard(
                     StatusPill(text = stringResource(R.string.downloads_private_badge), status = SelfCheckStatus.WARN)
                     Spacer(modifier = Modifier.width(6.dp))
                 }
-                VaultProtocolChip(VaultProtocol.BT)
+                ExpressiveProtocolChip(ExpressiveProtocol.BT)
                 Spacer(modifier = Modifier.width(6.dp))
                 StatusPill(text = label, status = status)
             }
-            VaultProgressBar(progress = {
+            ExpressiveProgressBar(progress = {
                 if (torrent.totalPieces > 0) (torrent.completedPieces.toFloat() / torrent.totalPieces.toFloat()).coerceIn(0f, 1f) else 0f
             })
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -713,7 +690,7 @@ private fun TorrentCard(
                 )
                 FilledTonalButton(
                     onClick = onOpenFiles,
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -816,7 +793,7 @@ fun TorrentFilesBottomSheet(
 
             if (torrent.files.isEmpty()) {
                 Surface(
-                    shape = VaultRadii.card,
+                    shape = ExpressiveRadii.card,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {

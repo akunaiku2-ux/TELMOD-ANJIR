@@ -9,7 +9,7 @@ package com.example.music
  * Sheet login WebView & pengelola multi-akun Google YouTube Music: bersihin token "; wv" & "Version/x.x" biar 2FA lancar, batasi navigasi cuma ke host resmi Google/YouTube HTTPS, dukung mode Tambah Akun baru (bersihin cookie WebView sementara tanpa ngehapus akun tersimpan!), daftar ganti akun satu ketukan, hapus akun per item, maupun keluar semua akun.
  */
 
-import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.ExpressiveRadii
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
@@ -23,7 +23,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -556,7 +555,7 @@ fun MusicAccountSheet(
 
             // Active Account Hero Card
             Surface(
-                shape = VaultRadii.card,
+                shape = ExpressiveRadii.card,
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -621,16 +620,15 @@ fun MusicAccountSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     savedAccounts.forEach { saved ->
                         Surface(
-                            shape = VaultRadii.card,
+                            shape = ExpressiveRadii.card,
                             color = if (saved.isActive) {
                                 MaterialTheme.colorScheme.surfaceContainerHigh
                             } else {
                                 MaterialTheme.colorScheme.surfaceContainerLow
                             },
-                            border = BorderStroke(1.dp, if (saved.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(VaultRadii.card)
+                                .clip(ExpressiveRadii.card)
                                 .clickable {
                                     if (!saved.isActive) {
                                         onSwitchAccount(saved.id)
