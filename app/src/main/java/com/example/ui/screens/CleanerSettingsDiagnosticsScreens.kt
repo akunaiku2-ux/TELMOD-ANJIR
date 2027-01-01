@@ -121,11 +121,7 @@ import com.example.ui.components.VaultWriteGateBanner
 import com.example.ui.components.VaultlineExpandableSection
 import com.example.ui.components.VaultlineHorizontalFloatingToolbar
 import com.example.ui.components.VaultlineSegmentedItem
-import com.example.ui.theme.CategoryArchiveColor
 import com.example.ui.theme.VaultRadii
-import com.example.ui.theme.CategoryDocColor
-import com.example.ui.theme.CategoryImageColor
-import com.example.ui.theme.CategoryVideoColor
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusWarnColor
@@ -228,11 +224,11 @@ fun CleanerPermissionsScreen(
 
                         CategoryBreakdownBar(
                             segments = listOf(
-                                StorageSegment(mediaBytes.toFloat() / barTotal, CategoryVideoColor),
-                                StorageSegment(thumbBytes.toFloat() / barTotal, CategoryImageColor),
-                                StorageSegment(docsBytes.toFloat() / barTotal, CategoryDocColor),
+                                StorageSegment(mediaBytes.toFloat() / barTotal, MaterialTheme.colorScheme.primary),
+                                StorageSegment(thumbBytes.toFloat() / barTotal, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)),
+                                StorageSegment(docsBytes.toFloat() / barTotal, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)),
                                 StorageSegment(partialBytes.toFloat() / barTotal, StatusWarnColor),
-                                StorageSegment(logBytes.toFloat() / barTotal, CategoryArchiveColor),
+                                StorageSegment(logBytes.toFloat() / barTotal, MaterialTheme.colorScheme.outline),
                             ),
                             trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         )
@@ -248,21 +244,21 @@ fun CleanerPermissionsScreen(
                         CacheCategoryRow(
                             label = stringResource(R.string.cache_cat_media),
                             bytes = mediaBytes,
-                            color = CategoryVideoColor,
+                            color = MaterialTheme.colorScheme.primary,
                             onClear = { onClearCache(setOf(CacheCategory.MEDIA)) },
                             testTag = "cache_clear_media",
                         )
                         CacheCategoryRow(
                             label = stringResource(R.string.cache_cat_thumb),
                             bytes = thumbBytes,
-                            color = CategoryImageColor,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                             onClear = { onClearCache(setOf(CacheCategory.THUMBNAIL)) },
                             testTag = "cache_clear_thumb",
                         )
                         CacheCategoryRow(
                             label = stringResource(R.string.cache_cat_docs),
                             bytes = docsBytes,
-                            color = CategoryDocColor,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                             onClear = { onClearCache(setOf(CacheCategory.DOCS)) },
                             testTag = "cache_clear_docs",
                         )
@@ -276,7 +272,7 @@ fun CleanerPermissionsScreen(
                         CacheCategoryRow(
                             label = stringResource(R.string.cache_cat_logs),
                             bytes = logBytes,
-                            color = CategoryArchiveColor,
+                            color = MaterialTheme.colorScheme.outline,
                             onClear = { onClearCache(setOf(CacheCategory.LOG)) },
                             testTag = "cache_clear_logs",
                         )
@@ -580,7 +576,7 @@ private fun CacheCategoryRow(
         FilledTonalButton(
             onClick = onClear,
             enabled = bytes > 0L,
-            shape = CircleShape,
+            shape = VaultRadii.control,
             colors = ButtonDefaults.filledTonalButtonColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentColor = MaterialTheme.colorScheme.onSurface,

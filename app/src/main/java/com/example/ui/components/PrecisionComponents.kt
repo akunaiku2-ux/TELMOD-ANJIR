@@ -62,12 +62,9 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.MonoNumericStyle
-import com.example.ui.theme.StatusOkLightText
-import com.example.ui.theme.StatusOkDarkText
-import com.example.ui.theme.StatusWarnDarkText
-import com.example.ui.theme.StatusWarnLightText
-import com.example.ui.theme.StatusFailDarkText
-import com.example.ui.theme.StatusFailLightText
+import com.example.ui.theme.statusFailForeground
+import com.example.ui.theme.statusOkForeground
+import com.example.ui.theme.statusWarnForeground
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.StatusWarnColor
@@ -430,17 +427,17 @@ fun VaultStatusBadge(
             MaterialTheme.colorScheme.outlineVariant,
         )
         VaultBadgeTone.OK -> Triple(
-            StatusOkLightText,
+            statusOkForeground(),
             StatusOkColor.copy(alpha = 0.12f),
             StatusOkColor.copy(alpha = 0.45f),
         )
         VaultBadgeTone.WARN -> Triple(
-            StatusWarnLightText,
+            statusWarnForeground(),
             StatusWarnColor.copy(alpha = 0.12f),
             StatusWarnColor.copy(alpha = 0.45f),
         )
         VaultBadgeTone.FAIL -> Triple(
-            StatusFailLightText,
+            statusFailForeground(),
             StatusFailColor.copy(alpha = 0.12f),
             StatusFailColor.copy(alpha = 0.45f),
         )

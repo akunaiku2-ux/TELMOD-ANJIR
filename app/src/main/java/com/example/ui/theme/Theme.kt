@@ -69,23 +69,26 @@ fun statusForegroundFor(base: Color): Color = when (base) {
 }
 
 object VaultlineExpressiveShapes {
-    val segmentedOuter = 22.dp
+    // Skala radius dirapatkan ke presisi utilitas (maks 14.dp) — nama lama dipertahankan
+    // agar semua call-site kartu/sheet/dialog otomatis ikut rapat tanpa churn impor.
+    val segmentedOuter = 10.dp
     val segmentedInner = 6.dp
-    val connectedOuter = 24.dp
+    val connectedOuter = 10.dp
     val connectedInner = 6.dp
-    val cardHero = 28.dp
-    val cardStandard = 22.dp
-    val sheetTop = 28.dp
-    val dialog = 28.dp
-    val pill = 999.dp
+    val cardHero = 14.dp
+    val cardStandard = 10.dp
+    val sheetTop = 14.dp
+    val dialog = 14.dp
 }
 
 private val VaultlineShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    // Jembatan MaterialTheme.shapes ke skala VaultRadii: komponen M3 tanpa shape
+    // eksplisit kini mewarisi radius presisi alih-alih bantal lunak 6/12/16/22/28.
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(6.dp),
+    medium = RoundedCornerShape(10.dp),
+    large = RoundedCornerShape(14.dp),
+    extraLarge = RoundedCornerShape(14.dp),
 )
 
 /** Soft organic 8-lobe emblem shape inspired by Material 3 Expressive rounded polygons. */

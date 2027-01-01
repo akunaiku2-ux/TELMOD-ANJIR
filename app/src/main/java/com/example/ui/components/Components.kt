@@ -79,11 +79,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.theme.CategoryArchiveColor
-import com.example.ui.theme.CategoryAudioColor
-import com.example.ui.theme.CategoryDocColor
-import com.example.ui.theme.CategoryImageColor
-import com.example.ui.theme.CategoryVideoColor
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusWarnColor
 import com.example.ui.theme.VaultlineMotion
@@ -99,8 +94,8 @@ import vaultline.model.FileCategory
 import vaultline.model.SelfCheckStatus
 
 fun expressiveGroupShape(index: Int, count: Int): Shape {
-    val outer = 22.dp
-    val inner = 6.dp
+    val outer = 10.dp
+    val inner = 4.dp
     return when {
         count <= 1 -> RoundedCornerShape(outer)
         index == 0 -> RoundedCornerShape(topStart = outer, topEnd = outer, bottomStart = inner, bottomEnd = inner)
@@ -456,12 +451,9 @@ fun categoryIcon(isFolder: Boolean, category: FileCategory): ImageVector = when 
 
 @Composable
 fun categoryTint(isFolder: Boolean, category: FileCategory): Color = when {
+    // Satu aksen tenang untuk semua ikon berkas — makna dibaca dari bentuk ikon + label,
+    // bukan dari warna pelangi per kategori.
     isFolder -> MaterialTheme.colorScheme.primary
-    category == FileCategory.VIDEO -> CategoryVideoColor
-    category == FileCategory.AUDIO -> CategoryAudioColor
-    category == FileCategory.IMAGE -> CategoryImageColor
-    category == FileCategory.DOCUMENT -> CategoryDocColor
-    category == FileCategory.ARCHIVE -> CategoryArchiveColor
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
