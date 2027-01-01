@@ -177,7 +177,9 @@ jobs:
                         "perahu kecil", "menembus hujan", "dada sesak",
                         "tangan yang sabar", "bernapas tenang", "revolusioner",
                         "solusi terbaik", "janji muluk", "bujang lah",
-                        "sikik aaaa", "cak kau tengok"]
+                        "sikik aaaa", "cak kau tengok", "berikut ini",
+                        "selain itu", "dengan demikian", "apa adanya",
+                        "kata-kata manis"]
               low = text.lower()
               for b in banned:
                   if b in low:

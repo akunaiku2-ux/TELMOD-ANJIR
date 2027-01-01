@@ -1,6 +1,6 @@
 ---
 name: repo-readme
-description: "Vaultline repo-readme skill. Load whenever creating, editing, reviewing, or validating README.md, any .github/assets/*.svg figure, or this skill itself. Mandates identity-from-code (no fabricated claims), the Medan tongkrongan voice (blunt, teasing, safe, no heavy profanity or SARA), paired dark/light animated pure-SVG rules (no script, reduced-motion, transform-box, security audit), the locked layout/motif/motion identity, the MUST UPDATE vs SKIP auto-trigger matrix, and the readme-guard checks. Runtime app code is out of scope."
+description: "Vaultline repo-readme skill. Load whenever creating, editing, reviewing, or validating README.md, any .github/assets/*.svg figure, or this skill itself. Mandates identity-from-code (no fabricated claims), the plain-spoken Medan voice and non-formal sentence structure (no literary drama, no stiff report patterns, no heavy profanity or SARA), paired dark/light animated pure-SVG rules (no script, reduced-motion, transform-box, security audit), the locked layout/motif/motion identity, the MUST UPDATE vs SKIP auto-trigger matrix, and the readme-guard checks. Runtime app code is out of scope."
 allowed-tools: Read, Write, Edit, Glob, Grep
 ---
 
@@ -120,15 +120,29 @@ kamus-medan.blogspot.com).
   seruan stiker (`bujang lah`, `sikik aaaa`, `cak kau tengok`, `gas lah`)
   berulang-ulang atau menaruh slang di setiap awal kalimat — itu yang bikin
   terasa dipaksakan dan cringe.
-- **Nada emosional:** tenang, pragmatis, sedikit ngeyel, Humor kering yang
-  nyambung ke fungsi nyata (misal `makannya gak ketemu file rusak di ujung`,
-  `simpan cadangan, siapa tau Telegram berubah sikap`). Dilarang mengubah
-  mekanik jadi kisah sedih — tak usah ada `perahu`, `hujan`, `surat lama`,
-  `tangan sabar`, `janji setia`, `pintu yang terbuka`, `dada sesak`,
-  `menyusul belakangan dengan sabar`, atau `berkas menemukan namanya lagi`.
+- **Sintaksis non-baku (ini yang paling sering terlewat).** Mengganti
+  kosakata saja tidak cukup kalau pola kalimatnya tetap rapi seperti laporan.
+  Tulis seperti orang ngomong langsung — fragmen, kalimat terpotong, tanya
+  jawab sendiri, sisipan pakai `—` atau `(...)`, koma panjang, dan lompatan
+  kecil antar ide. Contoh pola yang dipakai `Hasil render? Ilang, gak tau
+  kapan.`, `Sinyal putus? Daftar berkas masih kebaca kok.`, `Firebase? Gak.
+  Analytics? Juga gak.`, `Kenapa ribet-ribet begini? Biar gak perlu nebak.`,
+  `Ngapain nunggu satu sesi penuh? Tak usah.`, `Gak ada yang tembus, aman
+  lah.`.Variasikan panjang kalimat secara kasar: ada potongan tiga kata, ada
+  kalimat ngomel panjang. Dilarang pola baku `Subjek + predikat + keterangan
+  lengkap` berulang, kalimat topik yang terlalu rapi, ringkasan paralel
+  `A lewat X, B lewat Y, C lewat Z`, dan transisi tulisan `Berikut ini`,
+  `Selain itu`, `Dengan demikian`, `Yang ada hanya`, `Secara bawaan` di
+  prosa. Judul bagian juga ngobrol (`Apa aja sih yang dikerjain`, `Bangun
+  sendiri`), bukan `Fitur Utama` / `Persyaratan Sistem`.
+- **Nada emosional:** tenang, pragmatis, sedikit ngeyel. Humor kering yang
+  nyambung ke fungsi nyata (`makannya gak ketemu file rusak di ujung`,
+  `bikin gondok seminggu`, `gak ikut ngambek`, `gak usah dibujuk`), bukan
+  curhat. Dilarang mengubah mekanik jadi kisah sedih — tak usah ada `perahu`,
+  `hujan`, `surat lama`, `tangan sabar`, `janji setia`, `pintu yang terbuka`,
+  `dada sesak`, `pulang utuh`, atau meta-comentar soal `kata-kata manis`.
   Kata `sobek`, `kepingan`, `gerbang tulis`, dan `katalog` boleh dipakai
-  karena memang istilah mekanik repo, tapi dibahas seperti spesifikasi,
-  bukan syair.
+  karena istilah mekanik repo, tapi dibahas seperti spesifikasi, bukan syair.
 - **Protect list (jangan pernah di-strip):** nama teknis persis apa adanya
   (`DriveEngine`, `writeGateStateProvider`, `WriteGate`, MTProto, TL Layer
   237, `core/chat`), semua perintah shell, nama file, path, URL, angka
@@ -144,13 +158,13 @@ kamus-medan.blogspot.com).
   leverage, blazingly fast*), serta slang Medan yang diulang-ulang tanpa
   fungsi. Emoji dekoratif: nol. Satu alert GitHub maksimal, hanya bila
   benar-benar earned (mis. peringatan data safety).
-- **DO / DON'T suara**
-  - DO — `Foto nyangkut di satu folder, skripsi ketemu di folder lain, hasil render ilang entah ke mana. Ribet kali ya kalau ko cari satu-satu.`
-  - DO — `Bawaan write gate nahan operasi tulis. Drive dan Chat punya gerbang masing-masing, jadi buka yang satu gak ngebuka yang lain.`
-  - DO — `Tiap kepingan dicek hash dan ukurannya sebelum dirakit balik, makannya gak ketemu file rusak di ujung.`
-  - DON'T — `Vaultline datang seperti perahu kecil yang tetap mendayung pelan menembus hujan.`
-  - DON'T — `Bujang lah, cak kau tengok berkas yang tercecer, sikik aaaa, awak nyapu sampai pulang utuh!`
-  - DON'T — `Dia menjaga satu janji kecil dengan tangan yang sabar, seperti surat lama yang menemukan alamat rumahnya.`
+- **DO / DON'T suara & struktur**
+  - DO — `Foto nyangkut di satu folder. Skripsi ketemu di folder lain. Hasil render? Ilang, gak tau kapan. Ribet kali ya kalau ko cari satu-satu.`
+  - DO — `Drive sama Chat punya gerbang masing-masing — buka yang satu gak ngebuka yang lain lah. Kalau tutup, tulisan berhenti duluan.`
+  - DO — `Tiap kepingan dicek hash sama ukurannya sebelum disusun balik, makannya gak ketemu file rusak di ujung.`
+  - DON'T (baku, rapi, berjarak) — `Aplikasi ini menyediakan fitur penyimpanan berkas melalui jaringan Telegram dengan mekanisme pemecahan berkas dan verifikasi integritas.`
+  - DON'T (dramatis) — `Vaultline datang seperti perahu kecil yang tetap mendayung pelan menembus hujan.`
+  - DON'T (stiker slang) — `Bujang lah, cak kau tengok berkas yang tercecer, sikik aaaa, awak nyapu sampai pulang utuh!`
 - Label SVG pendek dan lugas (`Iris`, `Kirim`, `Susun Balik`, `cuma bagian
   berubah`, `udah beres`, `kredensial disegel`) supaya gak meluber keluar
   kotak pada downscale ~0,375× di HP.
@@ -239,7 +253,8 @@ Sebelum commit selalu periksa — XML well-formed; nol `<script>`, SMIL,
 `foreignObject`, `<image>`, handler `on*`, href atau URL eksternal;
 pasangan dark/light lengkap; tiap berkas < 80 KB; teks tidak bertabrakan
 dengan kotak dan panahnya; prosa nol `aku`/`saya`/`kami`, nol titik dua di
-luar zona pengecualian, nol sisa sastra/melankolis, nol makian berat/SARA;
+luar zona pengecualian, nol sisa drama/sastra/melankolis, nol pola laporan
+baku, nol makian berat/SARA;
 label SVG masih muat di kotaknya saat dirender ~360px; versionName README
 sama dengan `app/build.gradle.kts`; perintah test persis CI tetap ada;
 semua path relatif dan aset SVG ada.
@@ -259,9 +274,10 @@ Nilai masing-masing 1–10, hitung sebelum published:
 1. *Nyawa, Karakter & Ketegasan Cakap Medan* — lugas, ngegas tipis, humor
    kering nyambung ke mekanik asli, nol drama dan nol sok gaul.
 2. *Keterikatan Konteks Proyek* — gagal bila nama repo ditukar.
-3. *Kewajaran Cakap Medan* — diksi bervariasi dan proporsional, kata ganti
-   secukupnya, nol kalke, nol kaku, nol `aku`/`saya`/`kami`, nol titik dua
-   prosa, nol makian berat/SARA.
+3. *Kewajaran Cakap Medan & Sintaksis Non-Baku* — diksi bervariasi,
+   kata ganti secukupnya, kalimat terpotong/tanya-jawab alami, nol kalke,
+   nol pola laporan baku, nol `aku`/`saya`/`kami`, nol titik dua prosa,
+   nol makian berat/SARA.
 4. *Kejelasan Teknis & Kejujuran Fakta* — claim ledger 100% terverifikasi.
 5. *Kualitas Gerak & Seni SVG* — `motion-design-skill` +
    `line-art-animation` + `anidiagram` + `transform-box` + Light/Dark.
