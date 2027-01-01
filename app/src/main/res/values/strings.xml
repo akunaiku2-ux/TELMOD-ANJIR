@@ -55,6 +55,10 @@
     <string name="write_gate_enabled_title">Write enabled</string>
     <string name="write_gate_enabled_body">Changes can be sent to the server.</string>
     <string name="transfers_eta">ETA</string>
+    <string name="transfers_tab_active">Active</string>
+    <string name="transfers_tab_queued">Queued</string>
+    <string name="transfers_tab_errors">Errors</string>
+    <string name="action_clear_search">Clear search</string>
     <string name="action_retry">Retry</string>
     <string name="action_rename">Rename</string>
     <string name="action_move">Move</string>

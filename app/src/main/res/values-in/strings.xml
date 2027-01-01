@@ -55,6 +55,10 @@
     <string name="write_gate_enabled_title">Tulis aktif</string>
     <string name="write_gate_enabled_body">Perubahan dapat dikirim ke server.</string>
     <string name="transfers_eta">ETA</string>
+    <string name="transfers_tab_active">Aktif</string>
+    <string name="transfers_tab_queued">Antre</string>
+    <string name="transfers_tab_errors">Gagal</string>
+    <string name="action_clear_search">Hapus pencarian</string>
     <string name="action_retry">Coba Lagi</string>
     <string name="action_rename">Ubah Nama</string>
     <string name="action_move">Pindahkan</string>
