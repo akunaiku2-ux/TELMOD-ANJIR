@@ -105,6 +105,16 @@ jobs:
               m = re.search(r'versionName\s*=\s*"([^"]+)"', gradle)
               if m and m.group(1) not in text:
                   warn(f"README.md: versionName gradle {m.group(1)} tidak muncul di README (drift versi?)")
+              # suara surat — nol kata orang pertama tunggal, nol titik dua prosa
+              if re.search(r"(?i)\b(aku|akupun|akulah|diriku)\b", text):
+                  warn("README.md: kata orang pertama tunggal ditemukan — suara surat memakai orang kedua saja")
+              prose = re.sub(r"```.*?```", " ", text, flags=re.S)
+              prose = re.sub(r"`[^`]*`", " ", prose)
+              prose = re.sub(r"https?://\S+", " ", prose)
+              prose = re.sub(r"<[^>]+>", " ", prose)
+              prose = re.sub(r"\]\([^)]*\)", "] ", prose)
+              if ":" in prose:
+                  warn("README.md: titik dua dalam prosa ditemukan — bebasnya hanya perintah exact, URL, dan atribut picture")
               if ":app:testDebugUnitTest" not in text:
                   warn("README.md: perintah test persis CI (:app:testDebugUnitTest) tidak ditemukan")
           else:

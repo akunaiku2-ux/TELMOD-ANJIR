@@ -82,6 +82,50 @@ Nilai lima dimensi ala stop-slop, masing-masing 1–10: *Directness*
 template), *Density* (tidak ada kalimat yang bisa dibuang tanpa kehilangan
 makna). Di bawah 38: tulis ulang, jangan diterbitkan.
 
+## Arketipe terkunci (jangan diganti tanpa keputusan sadar)
+
+- **Layout** — *Epistolary Letter* ("Surat untuk Berkas yang Jauh"). Urutan
+  hero → badge → surat → fitur → arsitektur → alur → platform → build →
+  rilis → peta modul → verifikasi → dokumen → lisensi → penutup surat
+  terkunci. Arketipe lain (landing brosur, dinding badge, katalog fitur
+  polos, terminal palsu) dilarang.
+- **Motif tunggal** — berkas *sobek → kepingan bersidik jari → berangkat →
+  dirakit → pulang utuh*, dijaga penjaga gerbang `DriveEngine`, dicatat di
+  buku catatan katalog *offline-first*. Semua figur dan metafora prosa
+  memutar satu motif ini.
+- **Suara** — surat orang kedua (*kamu*), bucin-poetik-melankolis yang
+  membumi pada mekanik nyata. Kata ganti orang pertama tunggal
+  dilarang sepenuhnya (termasuk bentuk lekatannya). Titik dua dilarang dalam prosa;
+  pengecualian hanya perintah exact, URL, dan atribut `<picture>`.
+- **Gerak** — napas tenang. Kurva `cubic-bezier(0.37, 0, 0.63, 1)` untuk
+  semua easing ambien, siklus lambat 2–12 detik (packet sekali jalan per
+  loop, drift waveform 12 detik, ring bernapas), undian tinta (*ink-draw*)
+  hanya pada aperture terdalam hero. Setiap selector bergerak wajib
+  `transform-box: fill-box` + `transform-origin: center` (keselamatan
+  Safari), dan `@media (prefers-reduced-motion: reduce)` wajib mematikan
+  semuanya dengan frame statis yang tetap utuh terbaca.
+- **Pemicu tiga lapis** — skill ini, pointer di `AGENTS.md`, dan
+  `.github/workflows/readme-guard.yml` (non-blocking). Pekerjaan README
+  yang menyentuh salah satu lapis wajib memeriksa dua lapis lainnya.
+
+## Cara belajar referensi (clean-room)
+
+Referensi desain luar hanya dipelajari teknik dan bahasanya (komposisi,
+kurva gerak, disiplin geometri, struktur surat), lalu ditulis ulang 100%
+orisinal. Periksa LICENSE tiap repo sebelum mempelajari; tanpa lisensi yang
+jelas, hanya gagasan umum yang boleh diparafrase — tidak ada kode, aset,
+atau teks yang disalin. Clone dan hasil studi tinggal di `/tmp`, tidak
+pernah masuk repository.
+
+## Gerbang validasi lokal
+
+Sebelum commit selalu periksa — XML well-formed; nol `<script>`, SMIL,
+`foreignObject`, `<image>`, handler `on*`, href atau URL eksternal;
+pasangan dark/light lengkap; tiap berkas < 25 KB; teks tidak bertabrakan
+dengan kotak dan panahnya; prosa nol kata orang pertama tunggal dan nol
+titik dua di luar zona pengecualian; versionName README sama dengan
+`app/build.gradle.kts`; perintah test persis CI tetap ada.
+
 ## Penjaga CI
 
 `.github/workflows/readme-guard.yml` menjalankan audit yang sama secara

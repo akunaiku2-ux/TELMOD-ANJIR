@@ -11,27 +11,27 @@
 
 # Vaultline
 
-Buat kamu yang berkasnya sudah berkelana terlalu jauh, foto tertinggal di satu sudut ponselmu, tugas akhir bersembunyi di sudut lain, dan hasil render entah sejak kapan menghilang dari ingatan, Vaultline datang seperti perahu kecil yang sabar menembus hujan. Dia tidak berteriak soal kehebatan. Dia memungut potongan-potongan itu satu per satu, membawanya melintasi awan Telegram, lalu merakitnya lagi sampai utuh dan pulang dengan namanya sendiri.
+Buat kamu yang berkasnya sudah berkelana terlalu jauh, foto yang tertinggal sendirian di satu sudut ponselmu, tugas akhir yang bersembunyi di sudut lain, dan hasil render yang entah sejak kapan hilang dari ingatan, Vaultline datang seperti perahu kecil yang tetap mendayung pelan menembus hujan. Dia tidak berteriak soal kehebatan. Dia memungut potongan-potongan itu satu per satu dengan tangan yang sabar, membawanya menyeberangi awan Telegram yang begitu jauh, lalu merakitnya kembali sampai utuh dan pulang dengan namanya sendiri, seperti surat lama yang akhirnya menemukan alamat rumahnya.
 
-Aplikasi Android ini ditulis dengan Kotlin dan Jetpack Compose. Fondasinya adalah implementasi MTProto 2.0 yang dikerjakan secara *clean-room*, lahir dari spesifikasi resmi Telegram Desktop. Tidak ada jalan pintas meniru kode proyek lain di sana. Yang ada hanya katalog SQLite yang tetap terjaga saat jaringan sedang tidur, perkakas impor dari teldrive dan PostgreSQL, serta streaming berkas langsung yang membuatmu tidak harus menunggu seluruh isi rumah berpindah tempat.
+Aplikasi Android ini ditulis dengan Kotlin dan Jetpack Compose, lahir perlahan dari spesifikasi resmi Telegram Desktop lewat kerja *clean-room* yang dijaga dengan kepala dingin. Tidak ada jalan pintas meniru kode proyek lain di sana. Yang ada hanya katalog SQLite yang tetap setia terjaga saat jaringan sedang tidur jauh, perkakas impor dari teldrive dan PostgreSQL yang membawa berkas lama pulang, serta streaming berkas langsung yang membuatmu tidak harus menunggu seluruh isi rumah berpindah tempat sebelum bisa membuka sepucuk halaman di dalamnya.
 
 ## Yang dia kerjakan untukmu diam-diam
 
 - **Berkasmu berlayar ke awan Telegram, lalu pulang membawa namanya sendiri.** Vaultline berbicara lewat MTProto 2.0 pada TL Layer 237 dan menyimpan berkasmu sebagai pesan-pesan di akunmu sendiri. Rumahnya tetap milikmu, bukan titipan server orang lain.
 - **Gerbang tulisnya bisa kamu kunci.** Secara bawaan, *write gate* menahan operasi tulis ke akun Telegram. Mode read-only di Settings menyalakan penjaga yang lebih tegas lewat `readOnlyProvider` di `DriveEngine`, sehingga panggilan tulis berhenti sebelum sempat mengubah apa pun di akunmu.
 - **Satu brankas untuk banyak wajah.** Multi-akun dan bot-pool dikelola dari satu tempat, jadi perpindahan berkas antaridentitas tidak perlu berubah jadi drama pindah aplikasi.
-- **Potongan kecil untuk perjalanan yang panjang.** HTTP, HTTPS, BitTorrent berbasis tracker, dan Telegram sama-sama bisa menemanimu. Berkas besar diiris per *part*, secara bawaan 512 MiB per potongan, lalu dirakit kembali dan diverifikasi lewat hash serta ukurannya sebelum dinyatakan utuh.
+- **Potongan kecil untuk perjalanan yang sangat panjang.** HTTP, HTTPS, BitTorrent berbasis tracker, dan Telegram sama-sama bisa menemanimu menyeberang. Berkas besar disobek per *part* dengan sabar, secara bawaan 512 MiB per kepingan, lalu setiap kepingan diperiksa sidik jarinya lewat hash dan ukurannya sebelum berani dirakit kembali dan dinyatakan pulang utuh.
 - **Pindahan dari rumah lama tanpa ribet.** Impor teldrive v2 membaca SQL, CSV, dan JSONL. PostgreSQL dan Neon juga bisa diajak pulang secara read-only, tanpa mengubah basis data sumbernya.
 - **Mengintip isi berkas tanpa menunggu unduhan panjang.** Media, gambar, PDF, teks, arsip, dan dokumen Office bisa dibuka langsung dari tempatnya. Galeri, trash, cadangan, sinkronisasi, pemindaian channel, dan penjelajahan dokumen SAF ikut menjaga rumah tetap rapi.
 - **Dua bahasa, satu napas.** Antarmuka tersedia dalam Bahasa Inggris dan Bahasa Indonesia.
 - **Rahasia tidur di brankas kecilnya sendiri.** Kredensial Telegram disegel dengan Android Keystore dan Google Tink. Vaultline tidak butuh Firebase dan tidak memasang analytics.
 
 > [!IMPORTANT]
-> Telegram itu awan milik orang lain yang sangat luas. Luas bukan berarti abadi, apalagi jadi satu-satunya peti untuk berkas yang paling berharga. Simpan salinan kedua untuk hal-hal yang kalau hilang bisa membuat dada sesak berhari-hari. Vaultline menjaga perjalanan pulang dengan rapi, tapi dia tidak bisa berjanji atas nama Telegram.
+> Telegram itu awan milik orang lain yang sangat luas, dan luas bukan berarti abadi. Jangan jadikan dia satu-satunya peti untuk berkas yang paling berharga, sebab awan pun bisa berubah cuaca tanpa berpamitan. Simpan salinan kedua untuk hal-hal yang kalau hilang bisa membuat dada sesak berhari-hari. Vaultline menjaga perjalanan pulangmu dengan setia, kepingan demi kepingan, tapi dia tidak bisa berjanji atas nama Telegram.
 
 ## Penjaga di balik pintu brankas
 
-Semua urusan berkas bermuara di `DriveEngine`. Anggap saja dia penjaga gerbang yang mencatat siapa datang, siapa pergi, dan berkas apa yang sedang dititipkan. Antarmuka tidak langsung mengobrol dengan jaringan. Katalog pun tidak menulis ke awan seenaknya. Urutannya dijaga tetap sama, supaya kepulangan berkasmu tidak berubah jadi teka-teki tengah malam.
+Semua urusan berkas bermuara pelan di `DriveEngine`, penjaga gerbang yang mencatat siapa datang, siapa pergi, dan berkas apa yang sedang dititipkan ke rumahnya. Antarmuka tidak langsung mengobrol dengan jaringan yang jauh, dan katalog pun tidak menulis ke awan seenaknya. Urutannya dijaga tetap sama dari waktu ke waktu, supaya kepulangan berkasmu tidak berubah jadi teka-teki tengah malam yang dingin.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/arch-dark.svg">
@@ -39,7 +39,7 @@ Semua urusan berkas bermuara di `DriveEngine`. Anggap saja dia penjaga gerbang y
   <img alt="Arsitektur Vaultline, pengguna dan antarmuka terhubung ke DriveEngine, lalu ke MtprotoClient dan Telegram Cloud, katalog SQLite, transfer dan sync, serta musik YTM" src=".github/assets/arch-dark.svg">
 </picture>
 
-Katalog SQLite bekerja *offline-first* seperti buku catatan yang tetap bisa dibuka saat sinyal sedang merajuk. Daftar berkasmu tidak ikut lumpuh hanya karena jaringan ngambek. Sinkronisasi menyusul belakangan dengan sabar. Di ruang sebelah, musik YTM berdiam dengan lirik karaoke dari InnerTube dan aturan *clean-room* yang dijaganya sendiri.
+Katalog SQLite bekerja *offline-first* seperti buku catatan tua yang tetap bisa dibuka saat sinyal sedang merajuk dan jaringan pergi jauh. Daftar berkasmu tidak ikut lumpuh hanya karena malam sedang sepi dari sambungan. Sinkronisasi menyusul belakangan dengan sabar, tanpa memaksa siapa pun pulang sebelum waktunya. Di ruang sebelah, musik YTM berdiam tenang dengan lirik karaoke dari InnerTube dan aturan *clean-room* yang dijaganya sendiri seperti janji kecil di dalam rumah.
 
 ## Potongan demi potongan, sampai pulang
 
@@ -49,7 +49,7 @@ Katalog SQLite bekerja *offline-first* seperti buku catatan yang tetap bisa dibu
   <img alt="Alur transfer berkas dalam potongan sampai utuh kembali, dan gerbang tulis yang menahan pemanggilan tulis saat mode read-only aktif" src=".github/assets/flow-dark.svg">
 </picture>
 
-Baris atas bercerita tentang perjalanan pulang yang panjang. Tugas masuk antrean, berkas diiris pelan-pelan, potongan-potongan itu berangkat lewat MTProto, lalu mereka dirakit kembali dan diperiksa lewat hash serta ukuran sebelum pintu rumah dibuka. Baris bawah punya tugas lain yang sama pentingnya. Begitu mode read-only aktif, panggilan tulis berhenti di gerbang dan tidak ada yang menyelinap masuk diam-diam.
+Baris atas bercerita tentang perjalanan pulang yang panjang dan sunyi. Tugas masuk antrean satu per satu, berkas diiris pelan-pelan menjadi kepingan-kepingan utuh, potongan-potongan itu berangkat menyeberangi MTProto seperti surat yang diteruskan dari tangan ke tangan, lalu mereka dirakit kembali dan diperiksa sidik jarinya lewat hash serta ukuran sebelum pintu rumah dibuka untuknya. Baris bawah memikul tugas lain yang sama pentingnya dalam diam yang sama. Begitu mode read-only aktif, panggilan tulis berhenti tepat di gerbang, dan tidak ada satu pun yang menyelinap masuk diam-diam ke dalam rumah.
 
 ## Platform yang dibutuhkan
 
@@ -174,4 +174,4 @@ Asal-usulnya perlu diceritakan dengan kepala dingin. Vaultline adalah implementa
 
 ---
 
-Berkasmu boleh jauh dan terpotong di tengah jalan. Selama Vaultline yang menggandengnya pulang, setiap kepingan akan menemukan namanya lagi, seperti halaman-halaman yang akhirnya kembali ke buku asalnya. Tidak ada janji megah di sini, hanya kesetiaan kecil yang diulang setiap kali potongan terakhir tiba.
+Berkasmu boleh jauh, boleh terpotong di tengah jalan, boleh tertinggal di sudut ponsel yang sudah lama tidak dibuka. Selama Vaultline menggandengnya pulang dengan sabar, setiap kepingan akan menemukan namanya lagi, seperti halaman-halaman yang akhirnya kembali ke buku asalnya setelah perjalanan yang panjang. Tidak ada janji megah di sini, hanya kesetiaan kecil yang diulang diam-diam setiap kali potongan terakhir tiba dan pintu rumah terbuka lagi.
