@@ -51,7 +51,7 @@
 <text x="295" y="322" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="700" fill="#12151A">Sobekan</text>
 <text x="295" y="350" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="19" fill="#5A616E">berkas dipotong</text>
 <text x="295" y="372" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="19" fill="#5A616E">kepingan kecil</text>
-<rect class="glow" x="385" y="196" width="110" height="212" rx="16" fill="none" stroke="#2356B8" stroke-width="1.5" opacity="0.4"/>
+<rect x="385" y="196" width="110" height="212" rx="16" fill="none" stroke="#2356B8" stroke-width="1" opacity="0.25"/>
 <rect x="385" y="196" width="190" height="212" rx="16" fill="#FFFFFF" stroke="#2356B8" stroke-width="1.5"/>
 <path class="dashY" d="M398 218 V286" stroke="#2356B8" stroke-width="1.5" opacity="0.7"/>
 <path d="M400 300 L434 300 M400 318 L418 318 M400 336 L442 336" stroke="#126E68" stroke-width="1.5" stroke-linecap="round"/>
@@ -60,7 +60,7 @@
 <text x="480" y="322" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="700" fill="#12151A">Depart</text>
 <text x="480" y="350" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="19" fill="#5A616E">kepingan berlepas</text>
 <text x="480" y="372" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="19" fill="#5A616E">menuju awan</text>
-<rect class="glow" x="570" y="196" width="110" height="212" rx="16" fill="none" stroke="#1D6E48" stroke-width="1.5" opacity="0.4"/>
+<rect x="570" y="196" width="110" height="212" rx="16" fill="none" stroke="#1D6E48" stroke-width="1" opacity="0.25"/>
 <rect x="570" y="196" width="190" height="212" rx="16" fill="#FFFFFF" stroke="#1D6E48" stroke-width="1.5"/>
 <rect x="606" y="218" width="58" height="40" rx="5" fill="none" stroke="#1D6E48" stroke-width="1.5"/>
 <path d="M618 258 V232 M634 258 V244" stroke="#A13B4D" stroke-width="2" stroke-linecap="round"/>
