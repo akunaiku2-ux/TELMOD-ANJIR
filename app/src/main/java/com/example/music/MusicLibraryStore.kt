@@ -6,7 +6,8 @@
 package com.example.music
 
 /**
- * Penyimpanan atomik JSON lokal (filesDir/music_library.json) buat lagu disukai/dislike, playlist kustom, ekspor/impor JSON & M3U, riwayat pencarian, offset lirik, kualitas streaming, crossfade, preferensi layout pemutar, koleksi akun tersinkron, memori FX/EQ per lagu, serta verifikasi batas folder kanonik buat file audio offline.
+ * Penyimpanan atomik JSON lokal (filesDir/music_library.json) buat lagu disukai/dislike, playlist kustom, ekspor/impor JSON & M3U, riwayat pencarian, offset lirik, kualitas streaming, crossfade, preferensi layout pemutar, koleksi akun tersinkron, memori FX/EQ per lagu, verifikasi batas folder kanonik buat file audio offline, dan snapshot antrean
+ * (music_queue.json) buat restore antrean lintas process-death.
  */
 
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +23,8 @@ import java.util.UUID
 class MusicLibraryStore(private val filesDir: File) {
     private val libraryFile = File(filesDir, "music_library.json")
     private val backupFile = File(filesDir, "music_library.json.bak")
+    private val queueFile = File(filesDir, "music_queue.json")
+    private val queueBackupFile = File(filesDir, "music_queue.json.bak")
     // Semua save diserialisasi lewat mutex ini: ViewModel menembakkan save tanpa antrian,
     // dan dua write bersamaan ke tmp yang sama bikin JSON korup / rename nyangkut setengah.
     private val saveMutex = Mutex()
@@ -471,6 +474,66 @@ class MusicLibraryStore(private val filesDir: File) {
             }
         }
     }
+
+    /**
+     * Persist snapshot antrean secara atomik (pola sama seperti save() library:
+     * tmp unik + fsync + rotasi .bak + rename, terserialisasi di saveMutex). Antrean
+     * dibatasi 500 lagu pertama agar file tidak pernah tumbuh tak terbatas; indeks
+     * dijepit ke rentang valid supaya snapshot basi tak bisa memulihkan indeks liar.
+     */
+    suspend fun saveQueueSnapshot(snapshot: MusicQueueSnapshot) = withContext(Dispatchers.IO) {
+        saveMutex.withLock {
+            runCatching {
+                val cappedQueue = snapshot.queue.take(500)
+                val root = JSONObject().apply {
+                    put("v", 1)
+                    put("queue", cappedQueue.toJsonArray())
+                    put("index", snapshot.index.coerceIn(-1, cappedQueue.lastIndex))
+                    put("shuffleEnabled", snapshot.shuffleEnabled)
+                    put("repeatMode", snapshot.repeatMode.name)
+                    put("positionMs", snapshot.positionMs.coerceAtLeast(0L))
+                }
+                val tmp = File(filesDir, "music_queue.json.${System.nanoTime()}.tmp")
+                try {
+                    FileOutputStream(tmp).use { out ->
+                        out.write(root.toString().toByteArray(Charsets.UTF_8))
+                        out.flush()
+                        runCatching { out.fd.sync() }
+                    }
+                    if (queueFile.exists()) {
+                        runCatching { queueFile.copyTo(queueBackupFile, overwrite = true) }
+                    }
+                    if (!tmp.renameTo(queueFile)) {
+                        tmp.copyTo(queueFile, overwrite = true)
+                        tmp.delete()
+                    }
+                } finally {
+                    runCatching { if (tmp.exists()) tmp.delete() }
+                }
+            }
+        }
+    }
+
+    /** Muat snapshot antrean; file utama korup/hilang jatuh ke .bak. Null bila tak ada antrean valid. */
+    suspend fun loadQueueSnapshot(): MusicQueueSnapshot? = withContext(Dispatchers.IO) {
+        parseQueueSnapshotFile(queueFile) ?: parseQueueSnapshotFile(queueBackupFile)
+    }
+
+    private fun parseQueueSnapshotFile(file: File): MusicQueueSnapshot? = runCatching {
+        if (!file.exists()) return@runCatching null
+        val root = JSONObject(file.readText())
+        val queue = root.optJSONArray("queue")?.toTrackList().orEmpty()
+        if (queue.isEmpty()) return@runCatching null
+        val repeatMode = runCatching { RepeatMode.valueOf(root.optString("repeatMode", RepeatMode.OFF.name)) }
+            .getOrDefault(RepeatMode.OFF)
+        MusicQueueSnapshot(
+            queue = queue,
+            index = root.optInt("index", -1).coerceIn(-1, queue.lastIndex),
+            shuffleEnabled = root.optBoolean("shuffleEnabled", false),
+            repeatMode = repeatMode,
+            positionMs = root.optLong("positionMs", 0L).coerceAtLeast(0L),
+        )
+    }.getOrNull()
 
     suspend fun cleanupOrphanedParts(): Long = withContext(Dispatchers.IO) {
         offlineDir.listFiles()?.forEach { f ->

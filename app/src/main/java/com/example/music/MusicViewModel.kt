@@ -34,6 +34,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -327,6 +329,28 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     isOnWifi = wifiNow,
                 )
             }
+            // Restore antrean dari sesi sebelumnya (persistensi process-death): daftar,
+            // indeks, mode, dan posisi terakhir dipulihkan ke state — TIDAK autoplay,
+            // engine belum memuat media apa pun sampai user menekan play.
+            runCatching { store.loadQueueSnapshot() }.getOrNull()?.let { savedQueue ->
+                if (savedQueue.queue.isNotEmpty() && savedQueue.index in savedQueue.queue.indices) {
+                    _state.update {
+                        it.copy(
+                            queue = savedQueue.queue,
+                            queueIndex = savedQueue.index,
+                            currentTrack = savedQueue.queue[savedQueue.index],
+                            shuffleEnabled = savedQueue.shuffleEnabled,
+                            repeatMode = savedQueue.repeatMode,
+                            positionMs = savedQueue.positionMs,
+                            durationMs = savedQueue.queue[savedQueue.index].durationMs,
+                        )
+                    }
+                }
+            }
+            // Saver dimulai SETELAH restore selesai: kalau dimulai lebih dulu, emisi awal
+            // state kosong bisa menimpa music_queue.json sebelum sempat dibaca.
+            startQueuePersistence()
+
             if (loadedLib.autoLoadLocalAudio && hasLocalAudioPermission()) {
                 scanLocalDeviceAudio()
             }
@@ -357,6 +381,34 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
             loadHome()
         }
         startPositionTicker()
+    }
+
+    /**
+     * Simpan snapshot antrean setiap kali antrean/indeks/mode berubah. Kunci distinct
+     * SENGAJA mengecualikan positionMs: ticker posisi memperbarui state tiap 80–350ms,
+     * dan memasukkan posisi ke kunci akan menulis file di setiap tick. Posisi dibaca
+     * dari state terkini tepat saat menyimpan (perubahan antrean berikutnya).
+     */
+    private fun startQueuePersistence() {
+        viewModelScope.launch {
+            _state
+                .map { s -> listOf<Any?>(s.queue, s.queueIndex, s.shuffleEnabled, s.repeatMode) }
+                .distinctUntilChanged()
+                .collect {
+                    runCatching {
+                        val now = _state.value
+                        store.saveQueueSnapshot(
+                            MusicQueueSnapshot(
+                                queue = now.queue,
+                                index = now.queueIndex,
+                                shuffleEnabled = now.shuffleEnabled,
+                                repeatMode = now.repeatMode,
+                                positionMs = now.positionMs,
+                            ),
+                        )
+                    }
+                }
+        }
     }
 
     private fun refreshAccountProfile() {
