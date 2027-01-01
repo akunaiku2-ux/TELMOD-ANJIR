@@ -7,7 +7,7 @@
 package com.example.ui.components
 
 /**
- * Set ikon navigasi kustom versi outline dan filled (Home, Files, Gallery, Transfers, Tools) plus ikon utilitas Refresh, Chevron, Lock/Unlock. Koordinatnya disetel manual satu-satu sampai presisi, lumayan capek mata juga sih awokawok.
+ * Set ikon navigasi kustom versi outline dan filled (Home, Files, Gallery, Chat, Transfers, Tools) plus ikon utilitas Refresh, Chevron, Lock/Unlock. Koordinatnya disetel manual satu-satu sampai presisi, lumayan capek mata juga sih awokawok.
  */
 
 import androidx.compose.ui.graphics.Color
@@ -246,6 +246,75 @@ object VaultIcons {
                 moveTo(13.95f, 8.2f)
                 arcTo(1.45f, 1.45f, 0f, true, false, 16.85f, 8.2f)
                 arcTo(1.45f, 1.45f, 0f, true, false, 13.95f, 8.2f)
+                close()
+            }
+        }
+    }
+
+    // Chat: gelembung pesan membulat dengan ekor kecil + dua garis isi.
+    val Chat: ImageVector by lazy {
+        icon("VaultChat") {
+            path(
+                fill = null,
+                stroke = Ink,
+                strokeLineWidth = 1.65f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(6.6f, 4.6f)
+                lineTo(17.4f, 4.6f)
+                quadTo(20.4f, 4.6f, 20.4f, 7.6f)
+                lineTo(20.4f, 12.4f)
+                quadTo(20.4f, 15.4f, 17.4f, 15.4f)
+                lineTo(11.2f, 15.4f)
+                lineTo(7.6f, 19.6f)
+                lineTo(7.9f, 15.4f)
+                lineTo(6.6f, 15.4f)
+                quadTo(3.6f, 15.4f, 3.6f, 12.4f)
+                lineTo(3.6f, 7.6f)
+                quadTo(3.6f, 4.6f, 6.6f, 4.6f)
+                close()
+            }
+            path(
+                fill = null,
+                stroke = Ink,
+                strokeLineWidth = 1.65f,
+                strokeLineCap = StrokeCap.Round,
+            ) {
+                moveTo(7.4f, 9.0f)
+                lineTo(16.6f, 9.0f)
+                moveTo(7.4f, 12.0f)
+                lineTo(13.8f, 12.0f)
+            }
+        }
+    }
+
+    val ChatActive: ImageVector by lazy {
+        icon("VaultChatActive") {
+            path(fill = Ink, pathFillType = PathFillType.EvenOdd) {
+                moveTo(6.6f, 4.6f)
+                lineTo(17.4f, 4.6f)
+                quadTo(20.4f, 4.6f, 20.4f, 7.6f)
+                lineTo(20.4f, 12.4f)
+                quadTo(20.4f, 15.4f, 17.4f, 15.4f)
+                lineTo(11.2f, 15.4f)
+                lineTo(7.6f, 19.6f)
+                lineTo(7.9f, 15.4f)
+                lineTo(6.6f, 15.4f)
+                quadTo(3.6f, 15.4f, 3.6f, 12.4f)
+                lineTo(3.6f, 7.6f)
+                quadTo(3.6f, 4.6f, 6.6f, 4.6f)
+                close()
+                // Cutout garis percakapan
+                moveTo(7.4f, 8.45f)
+                lineTo(16.6f, 8.45f)
+                lineTo(16.6f, 9.55f)
+                lineTo(7.4f, 9.55f)
+                close()
+                moveTo(7.4f, 11.45f)
+                lineTo(13.8f, 11.45f)
+                lineTo(13.8f, 12.55f)
+                lineTo(7.4f, 12.55f)
                 close()
             }
         }

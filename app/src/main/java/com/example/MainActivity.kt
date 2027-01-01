@@ -122,6 +122,8 @@ import com.example.platform.MediaStoreSaver
 import com.example.platform.StreamingService
 import com.example.ui.ActiveViewer
 import com.example.ui.AppDestination
+import com.example.ui.BerkasMode
+import com.example.ui.ChatFilter
 import com.example.ui.UiEffect
 import com.example.ui.VaultlineViewModel
 import com.example.ui.components.DockedBottomNavBar
@@ -146,14 +148,14 @@ import com.example.ui.screens.AccountsManagerScreen
 import com.example.ui.screens.AddDownloadDialog
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BackupHubScreen
+import com.example.ui.screens.BerkasScreen
+import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.BotsScreen
 import com.example.ui.screens.ChannelScannerSheet
 import com.example.ui.screens.ChannelsScreen
 import com.example.ui.screens.CleanerPermissionsScreen
 import com.example.ui.screens.DiagnosticsAboutScreen
 import com.example.ui.screens.EncryptionWizardScreen
-import com.example.ui.screens.FilesScreen
-import com.example.ui.screens.GalleryScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ImporterScreen
 import com.example.ui.screens.NoteEditorScreen
@@ -749,8 +751,8 @@ private fun VaultlineRoot(
     }
     val topLevelTabs = listOf(
         TopTabSpec(AppDestination.HOME, R.string.nav_home, VaultIcons.Home, VaultIcons.HomeActive),
+        TopTabSpec(AppDestination.CHAT, R.string.nav_chat, VaultIcons.Chat, VaultIcons.ChatActive),
         TopTabSpec(AppDestination.FILES, R.string.nav_files, VaultIcons.Files, VaultIcons.FilesActive),
-        TopTabSpec(AppDestination.GALLERY, R.string.nav_gallery, VaultIcons.Gallery, VaultIcons.GalleryActive),
         TopTabSpec(AppDestination.MUSIC, R.string.nav_music, VaultIcons.Music, VaultIcons.MusicActive),
         TopTabSpec(AppDestination.TOOLS, R.string.nav_tools, VaultIcons.Tools, VaultIcons.ToolsActive),
     )
@@ -773,7 +775,8 @@ private fun VaultlineRoot(
             state.selectedDetail != null ||
             state.pendingOpenChooser != null ||
             state.selectedIds.isNotEmpty() ||
-            (state.destination == AppDestination.FILES && state.breadcrumbs.size > 1),
+            (state.destination == AppDestination.FILES && state.breadcrumbs.size > 1) ||
+            (state.destination == AppDestination.CHAT && state.chatFilter != ChatFilter.ALL),
     ) {
         vm.navigateBack()
     }
@@ -795,6 +798,7 @@ private fun VaultlineRoot(
         AppDestination.ACCOUNTS -> R.string.nav_accounts
         AppDestination.ENCRYPTION -> R.string.nav_encryption
         AppDestination.MUSIC_TOOLS -> R.string.tool_music_hub
+        AppDestination.CHAT -> R.string.nav_chat
         else -> null
     }
 
@@ -995,52 +999,26 @@ private fun VaultlineRoot(
                                         vm.openFileSmart(item, state.recentFiles)
                                     },
                                 )
-                                AppDestination.FILES -> FilesScreen(
+                                AppDestination.CHAT -> ChatScreen(
                                     state = state,
-                                    onSearchChanged = vm::onSearchQueryChanged,
-                                    onQuickModeChanged = vm::onQuickModeChanged,
-                                    onFilterChanged = vm::onCategoryFilter,
-                                    onSortChanged = vm::onSortChanged,
-                                    onToggleView = vm::toggleGridView,
-                                    onOpenFolder = vm::openFolder,
-                                    onJumpCrumb = vm::jumpToCrumb,
-                                    onToggleSelect = vm::toggleSelection,
-                                    onClearSelection = vm::clearSelection,
-                                    onShowDetail = vm::showFileDetail,
-                                    onDismissDetail = vm::dismissFileDetail,
-                                    onCreateFolder = vm::createFolder,
-                                    onNewNote = vm::openNewNoteEditor,
-                                    onOpenNote = vm::openExistingNote,
+                                    onChatFilterChanged = vm::setChatFilter,
+                                    onUpdateSettings = vm::updateSettings,
+                                    onNavigate = { vm.navigateTo(it) },
+                                    onOpenBerkasFolder = {
+                                        vm.setBerkasMode(BerkasMode.FOLDER)
+                                        vm.navigateTo(AppDestination.FILES, rootTab = true)
+                                    },
+                                )
+                                AppDestination.FILES,
+                                AppDestination.GALLERY -> BerkasScreen(
+                                    state = state,
+                                    vm = vm,
+                                    thumbsDir = thumbsDir,
                                     onPickUpload = { uploadPicker.launch(arrayOf("*/*")) },
                                     onDownload = { item ->
                                         pendingDownloadItem = item
                                         downloadCreator.launch(item.name)
                                     },
-                                    onRename = vm::renameFile,
-                                    onMoveItems = vm::moveItems,
-                                    onCopyItems = vm::copyItems,
-                                    onTrashSelected = vm::trashSelected,
-                                    onTrashItem = vm::trashItem,
-                                    onToggleBookmark = vm::toggleBookmark,
-                                    onTogglePin = vm::toggleOfflinePin,
-                                    onStreamExternal = vm::openExternalStream,
-                                    onOpenInApp = { item -> vm.openFileSmart(item, state.files) },
-                                    onLoadPreview = vm::fetchPreview,
-                                    thumbsDir = thumbsDir,
-                                    isRefreshing = state.refreshingTab == AppDestination.FILES,
-                                    onRefresh = vm::pullRefreshFiles,
-                                )
-                                AppDestination.GALLERY -> GalleryScreen(
-                                    state = state,
-                                    thumbsDir = thumbsDir,
-                                    onOpenFile = { item ->
-                                        vm.openFileSmart(item, state.galleryItems)
-                                    },
-                                    onLoadMore = vm::loadMoreGallery,
-                                    onFilterChange = vm::setGalleryFilter,
-                                    isRefreshing = state.refreshingTab == AppDestination.GALLERY,
-                                    onRefresh = vm::pullRefreshGallery,
-                                    onOpenBackupHub = { vm.navigateTo(AppDestination.BACKUP) },
                                 )
                                 AppDestination.MUSIC -> MusicScreen(
                                     state = musicState,

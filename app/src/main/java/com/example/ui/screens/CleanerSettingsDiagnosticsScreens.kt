@@ -44,6 +44,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BatteryAlert
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteSweep
@@ -85,7 +86,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import android.widget.Toast
 import com.example.deviceBiometricAvailable
@@ -118,6 +121,9 @@ import com.example.ui.components.ToolbarActionChip
 import com.example.ui.components.VaultlineConnectedButtonGroup
 import com.example.ui.components.VaultlineEmptyState
 import com.example.ui.components.ExpressiveWriteGateCard
+import com.example.ui.components.VaultIcons
+import com.example.ui.components.WriteGateConfirmDialog
+import com.example.ui.components.WriteGateScopeRow
 import com.example.ui.components.VaultlineExpandableSection
 import com.example.ui.components.VaultlineHorizontalFloatingToolbar
 import com.example.ui.components.VaultlineSegmentedItem
@@ -132,6 +138,7 @@ import com.example.ui.theme.VaultlineExpressiveShapes
 import com.example.ui.theme.swatchesFor
 import vaultline.model.AccentPalette
 import vaultline.model.AppSettingsSnapshot
+import vaultline.client.WriteScope
 import vaultline.model.CacheCategory
 import vaultline.model.ColorStyle
 import vaultline.model.FileOpenMode
@@ -820,6 +827,32 @@ fun SettingsScreen(
     val s = state.settings
     val context = LocalContext.current
     val resources = LocalResources.current
+    val haptic = LocalHapticFeedback.current
+    var pendingUnlockScope by remember { mutableStateOf<WriteScope?>(null) }
+
+    fun applyScopeLocked(scope: WriteScope, locked: Boolean) {
+        onUpdate { cur ->
+            when (scope) {
+                WriteScope.DRIVE -> cur.copy(readOnlyMode = locked)
+                WriteScope.CHAT -> cur.copy(chatWriteLocked = locked)
+            }
+        }
+    }
+
+    // Pola gerbang bersama dengan tab Chat: terkunci -> dialog konfirmasi
+    // eksplisit; terbuka -> kunci langsung + haptic. Satu sumber kebenaran.
+    fun toggleScope(scope: WriteScope) {
+        val locked = when (scope) {
+            WriteScope.DRIVE -> s.readOnlyMode
+            WriteScope.CHAT -> s.chatWriteLocked
+        }
+        if (locked) {
+            pendingUnlockScope = scope
+        } else {
+            applyScopeLocked(scope, locked = true)
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp).imePadding(),
@@ -1036,7 +1069,22 @@ fun SettingsScreen(
                         SettingToggle(stringResource(R.string.settings_randomize_names), s.randomizeNames) { v -> onUpdate { it.copy(randomizeNames = v) } }
                         SettingToggle(stringResource(R.string.settings_sntp), s.sntpEnabled) { v -> onUpdate { it.copy(sntpEnabled = v) } }
                         SettingToggle(stringResource(R.string.settings_allow_user_worker), s.allowUserAsWorker) { v -> onUpdate { it.copy(allowUserAsWorker = v) } }
-                        SettingToggle(stringResource(R.string.settings_read_only_mode), s.readOnlyMode) { v -> onUpdate { it.copy(readOnlyMode = v) } }
+                        WriteGateScopeRow(
+                            title = stringResource(R.string.settings_drive_write_title),
+                            description = stringResource(R.string.settings_drive_write_desc),
+                            icon = Icons.Outlined.CloudUpload,
+                            locked = s.readOnlyMode,
+                            onToggle = { toggleScope(WriteScope.DRIVE) },
+                            testTag = "settings_drive_gate_row",
+                        )
+                        WriteGateScopeRow(
+                            title = stringResource(R.string.settings_chat_write_title),
+                            description = stringResource(R.string.settings_chat_write_desc),
+                            icon = VaultIcons.Chat,
+                            locked = s.chatWriteLocked,
+                            onToggle = { toggleScope(WriteScope.CHAT) },
+                            testTag = "settings_chat_gate_row",
+                        )
                     }
                 }
             }
@@ -1115,6 +1163,20 @@ fun SettingsScreen(
                 )
             }
         }
+    }
+
+    pendingUnlockScope?.let { scope ->
+        WriteGateConfirmDialog(
+            scope = scope,
+            driveLocked = s.readOnlyMode,
+            chatLocked = s.chatWriteLocked,
+            onConfirmUnlock = {
+                applyScopeLocked(scope, locked = false)
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                pendingUnlockScope = null
+            },
+            onDismiss = { pendingUnlockScope = null },
+        )
     }
 }
 
