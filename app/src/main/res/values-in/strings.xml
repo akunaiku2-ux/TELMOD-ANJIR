@@ -1293,7 +1293,7 @@
     <string name="settings_drive_write_title">Izin Tulis Drive</string>
     <string name="settings_drive_write_desc">Izinkan unggah, edit, dan hapus di Berkas dan Transfers.</string>
     <string name="settings_chat_write_title">Izin Tulis Chat</string>
-    <string name="settings_chat_write_desc">Izinkan pengiriman pesan di Chat saat sinkron tiba.</string>
+    <string name="settings_chat_write_desc">Chat boleh menyimpan media ke channel penyimpanan saat ini aktif. Saat nonaktif, chat tetap hanya-baca dan penyimpanan tetap lokal saja.</string>
     <string name="berkas_mode_folder">Folder</string>
     <string name="chat_account_signed_out">Belum masuk</string>
     <string name="chat_security_shortcut_cd">Buka pengaturan Keamanan</string>

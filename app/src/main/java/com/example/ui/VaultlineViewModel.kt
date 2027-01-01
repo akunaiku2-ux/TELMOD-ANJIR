@@ -309,6 +309,15 @@ sealed interface UiEffect {
     data class PreviewFeedback(val loaded: Boolean) : UiEffect
 }
 
+/** Gabung window chat tanpa menabrakkan msgId lintas topik forum (audit A3). */
+internal fun mergeChatWindow(
+    existing: List<ChatMessageRow>,
+    page: List<ChatMessageRow>,
+): List<ChatMessageRow> =
+    (existing + page)
+        .distinctBy { it.topicId to it.msgId }
+        .sortedWith(compareBy({ it.topicId }, { it.msgId }))
+
 class VaultlineViewModel(
     val engine: DriveEngine,
     private val chatDbFile: File? = null,
@@ -2006,7 +2015,7 @@ class VaultlineViewModel(
             val page = runCatching { syncEngine.loadHistory(peerKey, beforeId, 100, topicId, false) }
                 .getOrDefault(emptyList())
             _state.update { current ->
-                val merged = (current.chatMessages + page).distinctBy { it.msgId }.sortedBy { it.msgId }
+                val merged = mergeChatWindow(current.chatMessages, page)
                 current.copy(chatMessages = merged, chatLoadingHistory = false)
             }
         }
@@ -2021,7 +2030,7 @@ class VaultlineViewModel(
             val page = runCatching { syncEngine.loadHistory(peerKey, msgId + 1, 100, 0, false) }
                 .getOrDefault(emptyList())
             _state.update { current ->
-                val merged = (current.chatMessages + page).distinctBy { it.msgId }.sortedBy { it.msgId }
+                val merged = mergeChatWindow(current.chatMessages, page)
                 current.copy(chatMessages = merged, chatHighlightedMsgId = msgId)
             }
         }
@@ -2223,7 +2232,10 @@ class VaultlineViewModel(
 
         override fun isOnline(): Boolean = engine.isChatSessionOnline()
 
-        override fun isDriveWriteUnlocked(): Boolean = !engine.settings.value.readOnlyMode
+        // Forward Mode-2 adalah penulisan lintas-batas: DriveWriteGate DAN
+        // ChatWriteGate harus terbuka (audit B1). Transport tetap jadi backstop.
+        override fun isDriveWriteUnlocked(): Boolean =
+            !engine.settings.value.readOnlyMode && !engine.settings.value.chatWriteLocked
 
         override suspend fun forwardTargetPeer(): vaultline.tl.InputPeer? = engine.chatForwardTargetPeer()
 
