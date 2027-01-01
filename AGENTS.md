@@ -70,6 +70,6 @@ Seluruh pekerjaan UI wajib mengikuti `docs/DESIGN.md` (Material 3 Expressive: to
 
 ## 7. README & Aset SVG Repo
 
-Pekerjaan apa pun yang menyentuh `README.md` atau `.github/assets/*.svg` wajib memuat skill `.agents/skills/repo-readme/SKILL.md` terlebih dahulu (identitas dari kode hidup, claim ledger, suara surat Indonesia non-formal, SVG murni dark/light dengan reduced-motion). Penjaga non-blocking-nya ada di `.github/workflows/readme-guard.yml`; jangan sentuh kode runtime, build script, atau workflow signing hanya demi README.
+Pekerjaan apa pun yang menyentuh `README.md` atau `.github/assets/*.svg` wajib memuat skill `.agents/skills/repo-readme/SKILL.md` terlebih dahulu (identitas dari kode hidup, claim ledger, suara tongkrongan Medan yang blak-blakan dan tengil tipis tanpa makian berat atau SARA, SVG murni dark/light dengan reduced-motion). Penjaga non-blocking-nya ada di `.github/workflows/readme-guard.yml`; jangan sentuh kode runtime, build script, atau workflow signing hanya demi README.
 
 Setiap tugas yang mengubah kode wajib mengevaluasi matriks pemicu otomatis di skill `repo-readme` (**MUST UPDATE** vs **SKIP**) sebelum menutup PR. Bila tertrigger, perbarui `README.md` dan figur `.github/assets/*.svg` yang relevan **di PR yang sama**, dan catat `README: Updated (<bagian>)` atau `README: N/A (<alasan>)` di ringkasan PR. Validasi keras readme-guard gagal hanya pada aset yang benar-benar rusak; pemeriksaan suara prosa dan pengingat sinkronisasi bersifat advisori dan tidak memblokir refactor kecil.
