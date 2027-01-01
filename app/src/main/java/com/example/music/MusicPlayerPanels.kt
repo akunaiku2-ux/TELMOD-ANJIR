@@ -213,25 +213,23 @@ internal fun LyricsPane(
     // tanpa offset: offsetMs ditambahkan sekali di tiap konsumen mengikuti effectivePosMs.
     val framePosState = remember(track?.videoId) { mutableLongStateOf(state.positionMs) }
     val lyricsClock = remember(track?.videoId) { LyricsClock() }
-    val latestRawPos = rememberUpdatedState(state.positionMs)
-    val latestPlaying = rememberUpdatedState(state.isPlaying)
-    val latestBuffering = rememberUpdatedState(state.isBuffering)
-    val latestSpeed = rememberUpdatedState(state.fxPreset.speed)
+    // Param state langsung dipakai sebagai key effect — tak perlu rememberUpdatedState
+    // (lint melarang baca .value StateFlow/State di dalam komposisi).
     LaunchedEffect(state.positionMs, state.isPlaying, state.isBuffering) {
         lyricsClock.sync(
-            playerPosMs = latestRawPos.value,
+            playerPosMs = state.positionMs,
             elapsedRealtimeMs = SystemClock.elapsedRealtime(),
-            isPlaying = latestPlaying.value,
-            isBuffering = latestBuffering.value,
-            playbackSpeed = latestSpeed.value,
+            isPlaying = state.isPlaying,
+            isBuffering = state.isBuffering,
+            playbackSpeed = state.fxPreset.speed,
         )
-        if (!latestPlaying.value || latestBuffering.value) {
+        if (!state.isPlaying || state.isBuffering) {
             framePosState.longValue = lyricsClock.interpolated(SystemClock.elapsedRealtime())
         }
     }
     LaunchedEffect(track?.videoId, state.isPlaying) {
         if (!state.isPlaying) {
-            framePosState.longValue = latestRawPos.value
+            framePosState.longValue = state.positionMs
             return@LaunchedEffect
         }
         while (true) {

@@ -91,7 +91,12 @@ fun DiskThumbnail(
     // Auth step adalah KEY effect: tile yang pertama terkomposisi sebelum sesi siap
     // (startup / ganti akun) kini fetch ulang begitu sesi AUTHENTICATED, bukan menunggu
     // rekomposisi kebetulan. Fetch jalan di scope pipeline — dispose tile tidak membatalkan.
-    val authStep = engine?.authState?.value?.step
+    val authStep by produceState<AuthStep?>(
+        initialValue = null,
+        key1 = engine,
+    ) {
+        engine?.authState?.collect { auth -> value = auth.step }
+    }
     LaunchedEffect(fileId, isFolder, thumbsDir, autoFetch, engine, category, bitmap == null, authStep, thumbRev) {
         val shouldFetch = autoFetch &&
             !isFolder &&
