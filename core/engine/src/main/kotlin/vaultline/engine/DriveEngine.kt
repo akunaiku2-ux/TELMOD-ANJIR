@@ -392,6 +392,21 @@ interface DriveGateway {
     suspend fun importScannedGroups(groups: List<ScanCandidateGroup>, parentId: String? = null): Int = 0
 }
 
+/**
+ * Kebijakan "online" khusus sinkron chat Stage 2.
+ *
+ * Keputusan dibuat dari keberadaan sesi terautentikasi (userId + home DC),
+ * BUKAN dari ConnectivityManager/NetworkCapabilities dan BUKAN dari
+ * ConnectionState alur login. Alasan: Mode Pesawat + Wi-Fi menyala adalah
+ * ONLINE untuk MTProto (socket TCP lewat Wi-Fi tetap jalan), dan lapisan
+ * MTProto sendiri yang memutuskan keterjangkauan DC saat RPC dijalankan —
+ * kegagalan nyata muncul sebagai error RPC yang jujur, bukan tebakan
+ * transport di lapisan UI/engine. Tidak ada syarat TRANSPORT_CELLULAR.
+ */
+object ChatSessionPolicy {
+    fun isOnline(userId: Long?, homeDc: Int?): Boolean = userId != null && homeDc != null
+}
+
 class DriveEngine(
     private val database: VaultDatabase,
     private val sealer: SecretSealer,
@@ -538,6 +553,14 @@ class DriveEngine(
         chatUpdateListeners.remove(listener)
     }
 
+    /**
+     * True bila sesi user terautentikasi ada (dipakai EngineChatBridge.isOnline).
+     * Sengaja tidak membaca _connectionState: nilai itu hanya diubah alur login,
+     * sehingga sesi hasil restore cold-start selamanya tampak DISCONNECTED.
+     */
+    fun isChatSessionOnline(): Boolean =
+        ChatSessionPolicy.isOnline(_authState.value.userId, _authState.value.homeDc)
+
     /** Passthrough RPC khusus core/chat: owner selalu user aktif + DC rumahnya. */
     suspend fun chatRpc(function: vaultline.tl.TlFunction<ByteArray>, methodFamily: String): ByteArray {
         val (userId, homeDc) = requireAuthenticatedSession()
@@ -674,6 +697,17 @@ class DriveEngine(
                 useTestDc = testDcEnabled,
             )
             else -> AuthState(step = AuthStep.SIGNED_OUT, useTestDc = testDcEnabled)
+        }
+        // Sesi hasil restore = siap tersambung (socket MTProto lazy per RPC).
+        // Tanpa ini _connectionState selamanya DISCONNECTED sejak cold start
+        // hanya karena hanya alur login yang dulu pernah menyentuhnya.
+        _connectionState.value = if (
+            _authState.value.step == AuthStep.AUTHENTICATED ||
+            _authState.value.step == AuthStep.CHANNEL_SETUP
+        ) {
+            ConnectionState.CONNECTING
+        } else {
+            ConnectionState.DISCONNECTED
         }
         logger.log(
             "INFO",
