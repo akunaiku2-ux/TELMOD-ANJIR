@@ -129,6 +129,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -661,7 +662,7 @@ internal fun LyricsPane(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val offsetLabel = String.format(Locale.getDefault(), "%+.1fs", offsetMs / 1000f)
+                    val offsetLabel = String.format(LocalConfiguration.current.locales.get(0), "%+.1fs", offsetMs / 1000f)
                     TonalPillChip(
                         label = stringResource(R.string.music_lyrics_offset_minus),
                         active = false,

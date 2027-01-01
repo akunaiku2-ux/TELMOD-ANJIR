@@ -142,7 +142,7 @@ fun HomeScreen(
     thumbsDir: File? = null,
     modifier: Modifier = Modifier,
 ) {
-    val appLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val appLocale = LocalConfiguration.current.locales.get(0)
     val isSignedIn = state.authState.isSignedIn
     val recentSlice = state.recentFiles.take(12)
     val orderedCategories = remember {
@@ -749,7 +749,7 @@ private fun StorageCategoryTile(
         FileCategory.ARCHIVE -> Icons.Outlined.FolderZip
         FileCategory.OTHER -> Icons.Outlined.InsertDriveFile
     }
-    val tileLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val tileLocale = LocalConfiguration.current.locales.get(0)
     val pctLabel = remember(sharePercent, tileLocale) {
         Formatters.formatPercent(sharePercent, tileLocale)
     }

@@ -128,7 +128,7 @@ fun GalleryScreen(
     val totalCount = remember(state.galleryItems.size, state.galleryTotalCount) {
         maxOf(state.galleryTotalCount, state.galleryItems.size.toLong())
     }
-    val galleryLocale = LocalConfiguration.current.locales.get(0) ?: java.util.Locale.getDefault()
+    val galleryLocale = LocalConfiguration.current.locales.get(0)
     val subtitleText = if (state.galleryHasMore && totalCount > state.galleryItems.size) {
         "${Formatters.formatCount(state.galleryItems.size, galleryLocale)} / ${Formatters.formatCount(totalCount, galleryLocale)}"
     } else {
