@@ -1238,7 +1238,7 @@ private fun VaultlineRoot(
                                     onClearCache = { cats -> vm.clearCache(cats, includePinned = false) },
                                     onClearAllCache = { vm.clearAllCache(includePinned = false) },
                                     onUpdateSettings = vm::updateSettings,
-                                    onPushToggle = { enabled -> vm.setChatPushEnabled(this@MainActivity, enabled) },
+                                    onPushToggle = { enabled -> vm.setChatPushEnabled(activity, enabled) },
                                     onClearChatMediaCache = { vm.clearChatMediaCache() },
                                     onChatCacheStats = { vm.chatCacheStats() },
                                 )
