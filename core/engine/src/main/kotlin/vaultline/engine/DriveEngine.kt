@@ -477,6 +477,9 @@ class DriveEngine(
         }
     }
 
+    // Stage 2: listener frame update mentah buat core/chat (aditif, nol efek ke jalur drive).
+    private val chatUpdateListeners = java.util.Collections.synchronizedList(mutableListOf<(ByteArray) -> Unit>())
+
     private val clientPool = MtprotoClientPool(
         apiIdProvider = { apiId },
         useTestDcProvider = { testDcEnabled },
@@ -497,6 +500,12 @@ class DriveEngine(
             }
             if (TlUpdateInspector.containsUpdatesTooLong(raw)) {
                 scheduleUpdatesRecovery()
+            }
+            // Stage 2 (aditif): fan-out frame mentah ke listener chat terdaftar.
+            synchronized(chatUpdateListeners) {
+                for (listener in chatUpdateListeners) {
+                    runCatching { listener(raw) }
+                }
             }
         },
         onLog = { level, tag, msg -> logger.log(level, tag, msg) },
@@ -519,6 +528,65 @@ class DriveEngine(
     )
 
     private val updatesRecoveryInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Daftarkan listener frame update tak-terjadwal untuk sinkron chat Stage 2. */
+    fun addChatUpdateListener(listener: (ByteArray) -> Unit) {
+        chatUpdateListeners.add(listener)
+    }
+
+    fun removeChatUpdateListener(listener: (ByteArray) -> Unit) {
+        chatUpdateListeners.remove(listener)
+    }
+
+    /** Passthrough RPC khusus core/chat: owner selalu user aktif + DC rumahnya. */
+    suspend fun chatRpc(function: vaultline.tl.TlFunction<ByteArray>, methodFamily: String): ByteArray {
+        val (userId, homeDc) = requireAuthenticatedSession()
+        return clientPool.invokeWithMigration(
+            ownerKind = "user",
+            ownerId = userId,
+            homeDc = homeDc,
+            function = function,
+            methodFamily = methodFamily,
+        )
+    }
+
+    /** Sisa cooldown FLOOD_WAIT global (detik) buat indikator UI chat. 0 = bebas. */
+    fun chatFloodWaitRemainingSeconds(): Int {
+        val (userId, homeDc) = try {
+            requireAuthenticatedSession()
+        } catch (_: Throwable) {
+            return 0
+        }
+        return floodWait.remainingSeconds(ownerKey = "user:$userId", methodFamily = "messages", dcId = homeDc)
+    }
+
+    /**
+     * Stage 2 Mode-1: indeks referensi katalog lokal (nol byte jaringan) —
+     * satu FileItem + satu part yang menunjuk dokumen Telegram sumber.
+     * Idempotent lewat id deterministik dari pemanggil.
+     */
+    suspend fun indexChatReference(
+        item: vaultline.model.FileItem,
+        part: vaultline.model.FilePartRecord,
+        fileRefBlob: ByteArray?,
+    ): String = database.insertFileWithPartAndRef(item, part, fileRefBlob, null, null)
+
+    /**
+     * Stage 2 Mode-1 foto: indeks katalog lokal tanpa part unduhan — foto
+     * Telegram tidak punya lokasi dokumen, jadi tidak pernah dipalsukan.
+     */
+    suspend fun indexChatPhoto(item: vaultline.model.FileItem): String =
+        database.insertFileWithPartAndRef(item, null, null, null, null)
+
+    /** Benar bila DriveWriteGate sedang terbuka (syarat mutlak forward Mode-2). */
+    fun isDriveWriteUnlocked(): Boolean = !_settings.value.readOnlyMode
+
+    /** Channel penyimpanan terpilih buat tujuan forward Mode-2 chat; null bila belum dipilih/ter-hash. */
+    suspend fun chatForwardTargetPeer(): vaultline.tl.InputPeer? {
+        val channel = database.getSelectedChannel() ?: return null
+        val hash = channel.accessHash ?: return null
+        return vaultline.tl.InputPeer.Channel(channel.channelId, hash)
+    }
 
     /**
      * Stage 3 (M-3): when the server answers updatesTooLong the local update gap cannot be
