@@ -20,6 +20,11 @@ import vaultline.tl.TL_MESSAGES_GET_DIALOGS
 import vaultline.tl.TL_MESSAGES_GET_DIALOG_FILTERS
 import vaultline.tl.TL_UPDATES_GET_DIFFERENCE
 import vaultline.tl.TL_UPDATES_GET_STATE
+import vaultline.tl.TL_DIALOG_PEER
+import vaultline.tl.TL_UPDATE_DIALOG_PINNED
+import vaultline.tl.TL_UPDATE_PINNED_MESSAGES
+import vaultline.tl.TL_UPDATE_READ_CHANNEL_INBOX
+import vaultline.tl.TlWriter
 import java.io.File
 import java.nio.file.Files
 
@@ -228,6 +233,95 @@ class ChatSyncEngineTest {
         } finally {
             slowEngine.close()
         }
+    }
+
+    // ---- Regresi audit independen Stage 2 (A1): tipe update pts-resmi dulu
+    // ter-drop di decoder sehingga pts lompat dan pesan berikutnya nyangkut
+    // di buffer gap. Frame di bawah memakai byte TL asli per schema 237. ----
+
+    private fun readChannelInboxUpdate(channelId: Long, maxId: Int, stillUnread: Int, pts: Int): ByteArray {
+        val w = TlWriter(128)
+        w.writeInt(TL_UPDATE_READ_CHANNEL_INBOX)
+        w.writeInt(0) // flags: tanpa folder_id
+        w.writeLong(channelId)
+        w.writeInt(maxId); w.writeInt(stillUnread); w.writeInt(pts)
+        return w.toByteArray()
+    }
+
+    private fun pinnedMessagesUpdate(peer: ByteArray, ids: List<Int>, pts: Int): ByteArray {
+        val w = TlWriter(256)
+        w.writeInt(TL_UPDATE_PINNED_MESSAGES)
+        w.writeInt(1) // pinned
+        w.writeRaw(peer)
+        ChatTlTestEncoder.rawVector(w, ids.map { TlWriter(16).apply { writeInt(it) }.toByteArray() })
+        w.writeInt(pts); w.writeInt(1)
+        return w.toByteArray()
+    }
+
+    private fun dialogPinnedUpdate(peer: ByteArray, folderId: Int): ByteArray {
+        val w = TlWriter(128)
+        w.writeInt(TL_UPDATE_DIALOG_PINNED)
+        w.writeInt(1 or (1 shl 1)) // pinned + folder present
+        w.writeInt(folderId)
+        w.writeInt(TL_DIALOG_PEER)
+        w.writeRaw(peer)
+        return w.toByteArray()
+    }
+
+    @Test
+    fun readChannelInboxAdvancesChannelPtsWithoutGap() = runBlocking {
+        store.saveChannelPts("A", 777L, 10)
+        bridge.channelPts = 10
+        engine.start()
+        assertTrue(awaitCondition { store.loadUpdateState("A")?.pts == 100 })
+        // pts 11 = readChannelInbox (dulu ter-drop -> pts channel macet di 10).
+        bridge.emit(ChatTlTestEncoder.updatesFrame(listOf(readChannelInboxUpdate(777L, 5, 0, pts = 11))))
+        assertTrue(awaitCondition { store.loadChannelPts("A", 777L) == 11 })
+        // Pesan channel pts 12 berikutnya harus langsung diterapkan, tanpa gap.
+        val msg = ChatTlTestEncoder.updateNewMessage(
+            ChatTlTestEncoder.textMessage(12, ChatTlTestEncoder.peerChannel(777L), text = "ch 12"),
+            pts = 12,
+            channel = true,
+        )
+        bridge.emit(ChatTlTestEncoder.updatesFrame(listOf(msg)))
+        assertTrue(awaitCondition { store.loadMessage("A", "ch777", 12) != null })
+        assertEquals(12, store.loadChannelPts("A", 777L))
+    }
+
+    @Test
+    fun pinnedMessagesAdvancesUserPtsWithoutGap() = runBlocking {
+        engine.start()
+        assertTrue(awaitCondition { store.loadUpdateState("A")?.pts == 100 })
+        // pts 101 = pinnedMessages (dulu ter-drop -> pesan 102 ter-buffer gap).
+        bridge.emit(
+            ChatTlTestEncoder.updatesFrame(
+                listOf(pinnedMessagesUpdate(ChatTlTestEncoder.peerUser(42L), listOf(1), pts = 101)),
+            ),
+        )
+        assertTrue(awaitCondition { store.loadUpdateState("A")?.pts == 101 })
+        bridge.emit(framesUser(msgId = 102, pts = 102))
+        assertTrue(awaitCondition { store.loadMessage("A", "u42", 102) != null })
+        assertEquals(102, store.loadUpdateState("A")?.pts)
+    }
+
+    @Test
+    fun dialogPinnedAppliesImmediatelyWithoutPts() = runBlocking {
+        store.upsertDialog("A", ChatDialogRow(peerKey = "u42"))
+        engine.start()
+        assertTrue(awaitCondition { store.loadUpdateState("A")?.pts == 100 })
+        bridge.emit(
+            ChatTlTestEncoder.updatesFrame(
+                listOf(dialogPinnedUpdate(ChatTlTestEncoder.peerUser(42L), folderId = 1)),
+            ),
+        )
+        assertTrue(
+            awaitCondition {
+                val d = store.loadDialog("A", "u42")
+                d != null && d.isPinnedRemote && d.folderId == 1
+            },
+        )
+        // Unsequenced: state pts user tidak disentuh sama sekali.
+        assertEquals(100, store.loadUpdateState("A")?.pts)
     }
 
 }

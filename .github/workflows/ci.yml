@@ -82,7 +82,7 @@ jobs:
       - name: Run unit tests
         run: |
           set -o pipefail
-          ./gradlew :core:model:test :core:tl:test :core:tl-codegen:test :core:mtproto:test :core:client:test :core:transfer:test :core:botpool:test :core:sync:test :core:chat:test :core:importer:test :core:stream:test :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-test.log
+          ./gradlew :core:model:test :core:tl:test :core:tl-codegen:test :core:mtproto:test :core:client:test :core:transfer:test :core:botpool:test :core:sync:test :core:chat:test :core:engine:test :core:importer:test :core:stream:test :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-test.log
 
       # Permukaan error Gradle ke annotation check-run agar kegagalan terbaca tanpa
       # mengunduh log blob mentah. Exit code langkah test tetap menentukan lulus/gagal.

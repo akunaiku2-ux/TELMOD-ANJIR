@@ -249,7 +249,13 @@ class ChatSyncEngine(
             (forceOnline || local.size < limit.coerceIn(1, 200))
         if (needsOnline) {
             try {
-                fetchHistoryLocked(accountId, peerKey, beforeId, limit.coerceIn(1, 100))
+                if (topicId > 0) {
+                    // Topik forum: ctor messages.getHistory resmi tidak membawa
+                    // top_msg_id; riwayat topik diambil lewat getReplies (audit A2).
+                    fetchRepliesLocked(accountId, peerKey, topicId, beforeId, limit.coerceIn(1, 100))
+                } else {
+                    fetchHistoryLocked(accountId, peerKey, beforeId, limit.coerceIn(1, 100))
+                }
                 local = localHistoryLocked(accountId, peerKey, beforeId, limit, topicId)
                 publishLocked(accountId, success = true)
                 notifyDataApplied(accountId)
@@ -612,7 +618,7 @@ class ChatSyncEngine(
             val raw = rpcLocked(
                 ApiFunctions.updatesGetChannelDifference(
                     channel = inputChannel,
-                    pts = maxOf(currentPts, 1),
+                    pts = currentPts,
                     limit = 100,
                     force = currentPts <= 0,
                 ),
@@ -661,6 +667,36 @@ class ChatSyncEngine(
             "messages",
         )
         val page = ChatTlDecoder.decodeHistoryPage(TlReader(raw))
+        applyHistoryPageLocked(accountId, peerKey, page)
+        return page
+    }
+
+    private suspend fun fetchRepliesLocked(
+        accountId: String,
+        peerKey: String,
+        topicMsgId: Int,
+        offsetId: Int,
+        limit: Int,
+    ): ChatTlDecoder.HistoryPage {
+        val raw = rpcLocked(
+            ChatTlFunctions.messagesGetReplies(
+                peer = inputPeerLocked(accountId, peerKey),
+                msgId = topicMsgId,
+                offsetId = offsetId,
+                limit = limit.coerceIn(1, 100),
+            ),
+            "messages",
+        )
+        val page = ChatTlDecoder.decodeHistoryPage(TlReader(raw))
+        applyHistoryPageLocked(accountId, peerKey, page)
+        return page
+    }
+
+    private fun applyHistoryPageLocked(
+        accountId: String,
+        peerKey: String,
+        page: ChatTlDecoder.HistoryPage,
+    ) {
         store.inTransaction {
             store.applyMessagesInCurrentTransaction(accountId, page.messages, page.users, page.groups)
             for (topic in page.topics) {
@@ -671,7 +707,6 @@ class ChatSyncEngine(
                 store.saveChannelPts(accountId, ref.id, page.pts)
             }
         }
-        return page
     }
 
     private fun localHistoryLocked(
@@ -695,6 +730,7 @@ class ChatSyncEngine(
     private suspend fun handleFrameLocked(raw: ByteArray) {
         val accountId = currentAccountLocked() ?: return
         if (!bridge.isOnline()) {
+            setStepLocked(ChatSyncStep.OFFLINE)
             publishLocked(accountId)
             return
         }
@@ -716,6 +752,12 @@ class ChatSyncEngine(
             val channelId = update.channelIdOrNull()
             if (update is ChatUpdate.ChannelTooLong) {
                 sawChannelTooLong = update.channelId
+                continue
+            }
+            if (update.pts <= 0) {
+                // Update tanpa pts resmi (dialogPinned/readChannelOutbox/views channel):
+                // diterapkan langsung tanpa antrean gap; state pts/seq tidak disentuh.
+                accepted.add(update)
                 continue
             }
             if (channelId != null) {
@@ -1118,6 +1160,12 @@ class ChatSyncEngine(
         is ChatUpdate.EditMessage -> message.peer.takeIf { it.kind == TgPeerKind.CHANNEL }?.id
         is ChatUpdate.DeleteMessages -> channelId
         is ChatUpdate.ReadHistoryInbox -> null
+        is ChatUpdate.ReadHistoryOutbox -> null
+        is ChatUpdate.ReadChannelInbox -> channelId
+        is ChatUpdate.ReadChannelOutbox -> channelId
+        is ChatUpdate.PinnedMessages -> channelId
+        is ChatUpdate.WebPage -> channelId
+        is ChatUpdate.DialogPinned -> null
         is ChatUpdate.ChannelTooLong -> channelId
         is ChatUpdate.Other -> null
     }

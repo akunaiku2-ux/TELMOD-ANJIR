@@ -203,3 +203,41 @@ allowed-tools: Read, Write, Edit, Glob, Grep
 - Bilingual paritas tetap 100% untuk string Chat apa pun (EN+ID), nol
   string hardcode di Kotlin, nol Firebase/analytics/telemetry, nol font
   remote. Header lisensi Apache-2.0 + catatan kasual wajib di file baru.
+
+## Pelajaran audit independen Stage 2 (v1.0.21)
+
+- **Kelengkapan decoder update**: kenali SEMUA tipe pts-resmi di
+  `schemas/telegram.tl` layer berjalan (read-outbox, webpage, pinned,
+  read-channel, channel-webpage, dialog-pinned, views/contents) — yang
+  ter-drop diam-diam membuat pts server lompat dan recovery churn selamanya.
+  Tipe tanpa pts (readChannelOutbox, dialogPinned, channel views/contents)
+  di-apply langsung tanpa antrean gap dan tanpa menyentuh state. Verifikasi
+  selalu ke schema ter-bundle, bukan ingatan layer lain.
+- **Topik forum**: ctor `messages.getHistory` resmi tidak membawa
+  `top_msg_id`; backfill online topik wajib `messages.getReplies`
+  (`msg_id` = topicId). Jangan filter lokal hasil getHistory sebagai pengganti.
+- **Merge window pesan**: kunci dedup sesi viewer wajib komposit
+  `(topicId, msgId)` — msgId sama di topik berbeda adalah pesan berbeda.
+- **Bridge gerbang tulis**: lapis aplikasi/blbridge mengecek KEDUA gerbang
+  (`DriveWriteGate` dan `ChatWriteGate`) agar penolakan tampil jujur; transport
+  (`ScopedWriteGate` + `writeScopeOf`) tetap backstop. ChatWriteGate terbuka
+  sendiri tidak pernah cukup untuk penulisan Drive.
+- **CI**: daftar modul di langkah test workflow wajib sama persis dengan
+  `settings.gradle.kts` — audit menemukan `:core:engine:test` terdaftar tapi
+  tak pernah dieksekusi CI. Periksa silang tiap ubah workflow.
+- **FTS trigram**: token <3 karakter tidak bisa di-MATCH; saring token pendek
+  dari query panjang, dan bila semua token pendek pakai jalur LIKE ber-escape.
+- **dialogsSlice**: bila top-message dialog terakhir tidak ada di vektor
+  pesan, offset berikutnya diambil dari pesan tertua di vektor — jangan
+  berhenti diam-diam di offset 0.
+- **Edit file**: JANGAN pernah mengedit file yang sama lewat beberapa tool
+  call paralel dalam satu blok — race baca-tulis merusak file (terjadi di
+  audit ini pada ChatTl.kt, dipulihkan dari HEAD). Satu file = satu skrip
+  atomik berurutan dengan asersi jumlah kemunculan.
+- **Arsip prompt**: bila bytes prompt asli hilang (mis. kompaksi sesi),
+  tulis rekonstruksi berlabel jujur di kepala arsip + statistik file itu
+  sendiri; jangan pernah mengklaim byte-for-byte. Ganti verbatim begitu
+  pengguna menempel teks aslinya.
+- Riset `core.telegram.org` bisa kena HTTP 403 dari sandbox: schema
+  ter-bundle + kode referensi (konsep saja, clean-room GPL) adalah bukti
+  pengganti yang sah — catat blocker-nya apa adanya di dokumen audit.

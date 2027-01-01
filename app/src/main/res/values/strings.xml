@@ -1293,7 +1293,7 @@
     <string name="settings_drive_write_title">Drive write permission</string>
     <string name="settings_drive_write_desc">Allow uploads, edits, and deletes in Berkas and Transfers.</string>
     <string name="settings_chat_write_title">Chat write permission</string>
-    <string name="settings_chat_write_desc">Allow sending messages in Chat when sync arrives.</string>
+    <string name="settings_chat_write_desc">Chat may save media to your storage channel while this is on. While off, chat stays read-only and saving stays local-only.</string>
     <string name="berkas_mode_folder">Folder</string>
     <string name="chat_account_signed_out">Signed out</string>
     <string name="chat_security_shortcut_cd">Open Security settings</string>
