@@ -195,6 +195,19 @@ enum class RepeatMode {
     ONE,
 }
 
+/**
+ * Snapshot antrean buat restore lintas process-death (music_queue.json): daftar lagu,
+ * indeks aktif, mode shuffle/repeat, dan posisi terakhir. Restore TIDAK autoplay —
+ * pemutar dimuat ulang hanya saat user menekan play.
+ */
+data class MusicQueueSnapshot(
+    val queue: List<MusicTrack> = emptyList(),
+    val index: Int = -1,
+    val shuffleEnabled: Boolean = false,
+    val repeatMode: RepeatMode = RepeatMode.OFF,
+    val positionMs: Long = 0L,
+)
+
 enum class PlayerLayoutStyle {
     CLASSIC,
     CENTERED,
