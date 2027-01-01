@@ -30,7 +30,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -96,7 +95,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.theme.VaultlineExpressiveShapes
 import com.example.ui.theme.VaultlineMotion
 import com.example.ui.theme.pressScale
@@ -172,7 +171,7 @@ fun VaultlineEmptyState(
         Box(
             modifier = Modifier
                 .size(72.dp)
-                .clip(VaultRadii.sheet)
+                .clip(ExpressiveRadii.sheet)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
@@ -206,7 +205,7 @@ fun VaultlineEmptyState(
             if (tonalAction) {
                 FilledTonalButton(
                     onClick = onAction,
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     modifier = btnMod,
                 ) {
                     if (actionIcon != null) {
@@ -218,7 +217,7 @@ fun VaultlineEmptyState(
             } else {
                 Button(
                     onClick = onAction,
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     modifier = btnMod,
                 ) {
                     if (actionIcon != null) {
@@ -311,7 +310,6 @@ fun <T> VaultlineConnectedButtonGroup(
                     .then(if (opt.testTag != null) Modifier.testTag(opt.testTag) else Modifier),
                 color = bg,
                 shape = shape,
-                border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -386,13 +384,12 @@ fun <T> VaultlineFilterChipRow(
             )
             val interactionSource = remember { MutableInteractionSource() }
             Surface(
-                shape = VaultRadii.control,
+                shape = ExpressiveRadii.control,
                 color = bg,
-                border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .pressScale(interactionSource, pressedScale = 0.96f)
-                    .clip(VaultRadii.control)
+                    .clip(ExpressiveRadii.control)
                     .semantics {
                         this.role = Role.Tab
                         this.selected = isSelected
@@ -497,17 +494,16 @@ fun VaultlineFabMenu(
                 ) {
                     items.forEach { item ->
                         Surface(
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             color = if (item.enabled) {
                                 MaterialTheme.colorScheme.surfaceContainerHigh
                             } else {
                                 MaterialTheme.colorScheme.surfaceContainer
                             },
                             shadowElevation = 0.dp,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
-                                .clip(VaultRadii.control)
+                                .clip(ExpressiveRadii.control)
                                 .clickable(enabled = item.enabled) {
                                     onExpandedChange(false)
                                     item.onClick()
@@ -553,7 +549,7 @@ fun VaultlineFabMenu(
                 onClick = { onExpandedChange(!expanded) },
                 containerColor = if (expanded) MaterialTheme.colorScheme.primary else containerColor,
                 contentColor = if (expanded) MaterialTheme.colorScheme.onPrimary else iconTint,
-                shape = if (expanded) VaultRadii.sheet else VaultRadii.card,
+                shape = if (expanded) ExpressiveRadii.sheet else ExpressiveRadii.card,
                 modifier = Modifier.size(56.dp).testTag(toggleTestTag),
             ) {
                 Icon(
@@ -577,10 +573,9 @@ fun VaultlineHorizontalFloatingToolbar(
 ) {
     Surface(
         modifier = modifier.heightIn(min = 56.dp),
-        shape = VaultRadii.control,
+        shape = ExpressiveRadii.control,
         color = containerColor,
         shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         tonalElevation = 0.dp,
     ) {
         Row(
@@ -734,14 +729,14 @@ fun VaultlineLoadingIndicator(
                 scaleY = pulse
                 rotationZ = rotation
             }
-            .clip(VaultRadii.control)
+            .clip(ExpressiveRadii.control)
             .background(containerColor),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
                 .size(size * 0.44f)
-                .clip(VaultRadii.tag)
+                .clip(ExpressiveRadii.tag)
                 .background(indicatorColor),
         )
     }
@@ -849,7 +844,7 @@ fun VaultlineTonalBadge(
     Surface(
         modifier = modifier,
         color = containerColor,
-        shape = VaultRadii.tag,
+        shape = ExpressiveRadii.tag,
     ) {
         Text(
             text = text,
@@ -875,7 +870,7 @@ fun ToolbarActionChip(
 ) {
     FilledTonalButton(
         onClick = onClick,
-        shape = VaultRadii.control,
+        shape = ExpressiveRadii.control,
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = containerColor,
             contentColor = contentColor,

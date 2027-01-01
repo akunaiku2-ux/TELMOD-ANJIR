@@ -57,7 +57,7 @@ import com.example.ui.Formatters
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.VaultlineExpressiveShapes
-import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.ExpressiveRadii
 import vaultline.engine.DriveEngine
 import vaultline.model.ChannelItem
 import vaultline.model.FileDetail
@@ -173,7 +173,7 @@ fun FilePropertiesSheet(
 
             // General metadata card
             Surface(
-                shape = VaultRadii.card,
+                shape = ExpressiveRadii.card,
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -235,7 +235,7 @@ fun FilePropertiesSheet(
             // Viewer-supplied live technical specs (resolution, codec, HDR, pages, etc.)
             if (extraProperties.isNotEmpty()) {
                 Surface(
-                    shape = VaultRadii.card,
+                    shape = ExpressiveRadii.card,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -258,7 +258,7 @@ fun FilePropertiesSheet(
 
             // Storage & Integrity card
             Surface(
-                shape = VaultRadii.card,
+                shape = ExpressiveRadii.card,
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
