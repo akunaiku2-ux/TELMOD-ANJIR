@@ -34,9 +34,10 @@ jangkauan skill ini dan tidak boleh disentuh oleh pekerjaan README.
 
 ## Suara: surat, bukan brosur
 
-- Bahasa Indonesia non-formal, orang pertama (*aku/kamu*), register
+- Bahasa Indonesia non-formal dengan sapaan orang kedua (*kamu*), register
   bucin-poetik-melankolis yang tetap membumi pada mekanik nyata aplikasi:
-  potongan berkas, gerbang tulis, katalog offline, jalan pulang.
+  potongan berkas, gerbang tulis, katalog offline, jalan pulang. Kata ganti
+  orang pertama tunggal dilarang sepenuhnya dalam prosa README.
 - Metafora hanya dari dunia Vaultline sendiri (brankas, lapisan, potongan,
   gerbang, pulang). Metafora generik dari aplikasi lain dilarang.
 - **Protect list (jangan pernah di-strip):** nama teknis persis apa adanya
