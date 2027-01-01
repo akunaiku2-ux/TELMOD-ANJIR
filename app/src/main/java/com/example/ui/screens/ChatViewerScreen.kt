@@ -947,7 +947,7 @@ private fun ChatMessageBubble(
         ) {
             if (!row.isOutgoing || row.fwdPeerKey != null || row.fwdName != null) {
                 Text(
-                    text = senderName,
+                    text = senderName.orEmpty(),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
