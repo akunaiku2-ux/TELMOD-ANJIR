@@ -622,6 +622,26 @@ class DriveEngine(
         )
     }
 
+    /**
+     * Stage 4: referensi dokumen Telegram tunggal untuk berkas katalog
+     * (kirim-ulang nol-byte via inputMediaDocument). Null bila berkas
+     * multi-part, lokal saja, atau referensinya tak lengkap — pemanggil
+     * wajib jatuh ke jalur unduh-lalu-unggah yang jujur.
+     */
+    suspend fun chatExistingDocumentRef(fileId: String): vaultline.model.ChatExistingDocRef? {
+        val detail = database.getFileDetail(fileId) ?: return null
+        if (detail.parts.size != 1) return null
+        val part = detail.parts[0]
+        val docId = part.tgDocId ?: return null
+        val accessHash = part.tgAccessHash ?: return null
+        val ref = database.loadPartFileRef(fileId, part.partNo) ?: return null
+        return vaultline.model.ChatExistingDocRef(docId, accessHash, ref)
+    }
+
+    /** Stage 4: unduh berkas katalog ke cache lokal untuk diunggah ke chat. */
+    suspend fun chatDownloadCatalogFile(fileId: String, fileNameHint: String?): java.io.File =
+        downloadFileToCache(fileId, vaultline.model.CacheCategory.DOCS, fileNameHint)
+
     /** Sisa cooldown FLOOD_WAIT global (detik) buat indikator UI chat. 0 = bebas. */
     fun chatFloodWaitRemainingSeconds(): Int {
         val (userId, homeDc) = try {

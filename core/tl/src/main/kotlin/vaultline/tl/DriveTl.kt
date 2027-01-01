@@ -141,6 +141,7 @@ data class TgDocumentInfo(
     val height: Int = 0,
     val durationSec: Double = 0.0,
     val thumbSizeType: String? = null,
+    val waveform: ByteArray? = null,
 ) {
     override fun equals(other: Any?): Boolean =
         other is TgDocumentInfo &&
@@ -157,7 +158,9 @@ data class TgDocumentInfo(
             width == other.width &&
             height == other.height &&
             durationSec == other.durationSec &&
-            thumbSizeType == other.thumbSizeType
+            thumbSizeType == other.thumbSizeType &&
+            ((waveform == null && other.waveform == null) ||
+                (waveform != null && other.waveform != null && waveform.contentEquals(other.waveform)))
 
     override fun hashCode(): Int {
         var r = id.hashCode()
@@ -173,6 +176,7 @@ data class TgDocumentInfo(
         r = 31 * r + height
         r = 31 * r + durationSec.hashCode()
         r = 31 * r + (thumbSizeType?.hashCode() ?: 0)
+        r = 31 * r + (waveform?.contentHashCode() ?: 0)
         return r
     }
 }
@@ -515,6 +519,7 @@ object DriveTlDecoder {
         var width = 0
         var height = 0
         var durationSec = 0.0
+        var waveform: ByteArray? = null
         if (r.remaining >= 8) {
             runCatching {
                 val attrCount = r.readVectorCount()
@@ -552,7 +557,7 @@ object DriveTlDecoder {
                             durationSec = r.readInt().toDouble() // duration
                             if ((af and (1 shl 0)) != 0) r.readString() // title
                             if ((af and (1 shl 1)) != 0) r.readString() // performer
-                            if ((af and (1 shl 2)) != 0) r.readBytes() // waveform
+                            if ((af and (1 shl 2)) != 0) waveform = r.readBytes() // waveform
                         }
                         TL_DOC_ATTR_CUSTOM_EMOJI -> {
                             r.readInt() // flags
@@ -578,6 +583,7 @@ object DriveTlDecoder {
             height = height,
             durationSec = durationSec,
             thumbSizeType = bestThumbType,
+            waveform = waveform,
         )
     }
 

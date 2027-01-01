@@ -88,6 +88,7 @@ data class ChatMessageRow(
     val pollJson: String = "",
     val markupKind: String = "",
     val photoAccessHash: Long? = null,
+    val docWaveformB64: String? = null,
 )
 
 data class ChatAutoSaveRule(
@@ -260,6 +261,7 @@ internal fun ChatMessageFull.toRow(peerKeyOverride: String? = null): ChatMessage
         docMime = doc?.mimeType,
         docSize = doc?.size ?: 0L,
         docFileRefB64 = doc?.fileReference?.takeIf { it.isNotEmpty() }
+        docWaveformB64 = doc?.waveform?.takeIf { it.isNotEmpty() }?.let { java.util.Base64.getEncoder().encodeToString(it) },
             ?.let { java.util.Base64.getEncoder().encodeToString(it) },
         docDcId = doc?.dcId ?: 0,
         photoId = photo?.photoId,

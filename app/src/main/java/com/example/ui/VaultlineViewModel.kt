@@ -40,6 +40,13 @@ import vaultline.chat.ChatBridge
 import vaultline.chat.ChatCdnFetchResult
 import vaultline.chat.ChatMediaDownloadService
 import vaultline.chat.ChatMediaEngine
+import vaultline.chat.ChatDownloadOutcome
+import vaultline.chat.ChatFetcherOutcome
+import vaultline.chat.ChatMediaFetcher
+import vaultline.chat.ChatMediaPayload
+import vaultline.chat.ChatSavedGifRow
+import vaultline.chat.ChatStickerSetRow
+import vaultline.tl.TgDocumentInfo
 import vaultline.chat.ChatDialogSnapshot
 import vaultline.chat.ChatMessageRow
 import vaultline.chat.ChatRpcException
@@ -248,6 +255,18 @@ data class MainUiState(
     val chatBotAnswer: ChatWriteResult.Answered? = null,
     /** Terakhir gagal tulis — ditampilkan jujur di ruang chat (Stage 3). */
     val chatWriteError: String? = null,
+    /** Path file media terunduh per pesan (Stage 4): kunci "peerKey\u0001msgId". */
+    val chatMediaFiles: Map<String, String> = emptyMap(),
+    /** Progress unduhan media per pesan (Stage 4), 0f..1f. */
+    val chatMediaProgress: Map<String, Float> = emptyMap(),
+    /** Error media terakhir (Stage 4) — jujur, tidak pernah palsu-sukses. */
+    val chatMediaError: String? = null,
+    /** Paket stiker tercache lokal (Stage 4). */
+    val chatStickerSets: List<ChatStickerSetRow> = emptyList(),
+    /** GIF tersimpan tercache lokal (Stage 4, maks 200). */
+    val chatSavedGifs: List<ChatSavedGifRow> = emptyList(),
+    /** Dokumen dalam satu paket stiker yang sedang dibuka drawer (Stage 4). */
+    val chatStickerDocs: Map<Long, List<TgDocumentInfo>> = emptyMap(),
     val transferJobs: List<TransferJob> = emptyList(),
     val bots: List<BotItem> = emptyList(),
     val channels: List<ChannelItem> = emptyList(),
@@ -353,6 +372,7 @@ class VaultlineViewModel(
     private var chatWriteService: ChatWriteService? = null
     private var chatMediaEngine: ChatMediaEngine? = null
     private var chatMediaDownloadService: ChatMediaDownloadService? = null
+    private var chatMediaFetcher: ChatMediaFetcher? = null
     private var chatWriteCollectJob: Job? = null
     private var chatAccountId: String? = null
     private var chatLifecycleJob: Job? = null
@@ -1862,6 +1882,11 @@ class VaultlineViewModel(
             mediaEngine = mediaEngine,
         )
         val mediaDownloadService = mediaEngine?.let { eng -> ChatMediaDownloadService(store, eng) }
+        val mediaFetcher = ChatMediaFetcher(
+            store = store,
+            bridge = bridge,
+            accountIdProvider = { engine.authState.value.userId?.toString() },
+        )
         val syncEngine = ChatSyncEngine(
             store = store,
             bridge = bridge,
@@ -1874,6 +1899,7 @@ class VaultlineViewModel(
         chatWriteService = writeService
         chatMediaEngine = mediaEngine
         chatMediaDownloadService = mediaDownloadService
+        chatMediaFetcher = mediaFetcher
         chatEngine = syncEngine
         chatLastRevision = -1L
         chatStateCollectJob = viewModelScope.launch {
@@ -2015,6 +2041,177 @@ class VaultlineViewModel(
 
     fun discardChatOutbox(localId: Long) {
         chatWriteServiceOrNull()?.discardOutbox(localId)
+    }
+
+    // ------------------------------------------------------------------
+    // Stage 4: media chat (unduh per pesan, kirim lampiran/voice/stiker,
+    // kirim dari Vaultline). Semua hasil jujur lewat state.
+    // ------------------------------------------------------------------
+
+    private fun chatMediaKey(peerKey: String, msgId: Int): String = peerKey + "\u0001" + msgId
+
+    fun chatMediaKeyFor(msgId: Int): String? {
+        val peerKey = _state.value.chatOpenPeerKey ?: return null
+        return chatMediaKey(peerKey, msgId)
+    }
+
+    fun ensureChatMediaDownload(msgId: Int, thumbSizeOverride: String? = null) {
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        val service = chatMediaDownloadService ?: return
+        val accountId = chatAccountId ?: return
+        val key = chatMediaKey(peerKey, msgId)
+        if (_state.value.chatMediaFiles.containsKey(key)) return
+        val row = _state.value.chatMessages.firstOrNull { it.msgId == msgId && it.peerKey == peerKey } ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val cached = runCatching { service.cachedFor(accountId, row, thumbSizeOverride) }.getOrNull()
+            if (cached != null) {
+                _state.update { it.copy(chatMediaFiles = it.chatMediaFiles + (key to cached.absolutePath)) }
+                return@launch
+            }
+            val outcome = service.downloadForMessage(accountId, row, thumbSizeOverride) { fraction ->
+                _state.update { st -> st.copy(chatMediaProgress = st.chatMediaProgress + (key to fraction)) }
+            }
+            when (outcome) {
+                is ChatDownloadOutcome.Done -> _state.update { st ->
+                    st.copy(
+                        chatMediaFiles = st.chatMediaFiles + (key to outcome.file.absolutePath),
+                        chatMediaProgress = st.chatMediaProgress - key,
+                        chatMediaError = null,
+                    )
+                }
+                is ChatDownloadOutcome.Failed -> _state.update { st ->
+                    st.copy(
+                        chatMediaProgress = st.chatMediaProgress - key,
+                        chatMediaError = outcome.reason,
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearChatMediaError() {
+        _state.update { it.copy(chatMediaError = null) }
+    }
+
+    fun sendChatMediaUploads(
+        payloads: List<ChatMediaPayload.UploadSingle>,
+        caption: String = "",
+        entities: List<ChatEntityInfo> = emptyList(),
+        topicId: Int = 0,
+        replyToMsgId: Int = 0,
+        replyToTopId: Int = 0,
+    ) {
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        val service = chatWriteServiceOrNull() ?: return
+        if (payloads.isEmpty()) return
+        val result = if (payloads.size == 1) {
+            service.enqueueMediaUpload(peerKey, payloads[0], caption, entities, topicId, replyToMsgId, replyToTopId)
+        } else {
+            service.enqueueMediaAlbum(peerKey, payloads, caption, entities, topicId, replyToMsgId, replyToTopId)
+        }
+        reportChatWrite(result)
+        if (result is ChatWriteResult.Queued) {
+            val store = chatStore
+            val accountId = chatAccountId
+            if (store != null && accountId != null) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    runCatching { store.clearDraft(accountId, peerKey, topicId) }
+                }
+            }
+        }
+    }
+
+    fun sendChatExistingMedia(payload: ChatMediaPayload.Existing, caption: String = "") {
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        val service = chatWriteServiceOrNull() ?: return
+        val result = service.enqueueExistingMedia(peerKey, payload, caption)
+        reportChatWrite(result)
+    }
+
+    fun sendChatExistingDocument(doc: TgDocumentInfo, isPhoto: Boolean = false) {
+        val payload = ChatMediaPayload.Existing(
+            isPhoto = isPhoto,
+            id = doc.id,
+            accessHash = doc.accessHash,
+            fileRefB64 = java.util.Base64.getEncoder().encodeToString(doc.fileReference),
+        )
+        sendChatExistingMedia(payload)
+    }
+
+    fun sendChatVaultlineFile(item: FileItem) {
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        val service = chatWriteServiceOrNull() ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val ref = runCatching { engine.chatExistingDocumentRef(item.id) }.getOrNull()
+            val result = if (ref != null) {
+                // Nol byte: dokumen Telegram yang sama dikirim ulang sebagai referensi.
+                service.enqueueExistingMedia(
+                    peerKey,
+                    ChatMediaPayload.Existing(
+                        isPhoto = false,
+                        id = ref.docId,
+                        accessHash = ref.accessHash,
+                        fileRefB64 = java.util.Base64.getEncoder().encodeToString(ref.fileReference),
+                    ),
+                )
+            } else {
+                val local = runCatching { engine.chatDownloadCatalogFile(item.id, item.name) }.getOrNull()
+                if (local == null) {
+                    _state.update { it.copy(chatMediaError = "VAULTLINE_DOWNLOAD_FAILED") }
+                    return@launch
+                }
+                service.enqueueMediaUpload(
+                    peerKey,
+                    ChatMediaPayload.UploadSingle(
+                        localPath = local.absolutePath,
+                        displayName = item.name,
+                        mimeType = item.mimeType,
+                        isPhoto = item.mimeType.startsWith("image/"),
+                    ),
+                )
+            }
+            reportChatWrite(result)
+        }
+    }
+
+    fun refreshChatStickers() {
+        val fetcher = chatMediaFetcher ?: return
+        val store = chatStore ?: return
+        val accountId = chatAccountId ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val outcome = fetcher.refreshStickerSetsAndSavedGifs()
+            when (outcome) {
+                is ChatFetcherOutcome.Done -> {
+                    val sets = runCatching { store.stickerSets(accountId) }.getOrDefault(emptyList())
+                    val gifs = runCatching { store.savedGifs(accountId) }.getOrDefault(emptyList())
+                    _state.update {
+                        it.copy(
+                            chatStickerSets = sets,
+                            chatSavedGifs = gifs,
+                            chatMediaError = null,
+                        )
+                    }
+                }
+                is ChatFetcherOutcome.Failed -> _state.update { it.copy(chatMediaError = outcome.reason) }
+            }
+        }
+    }
+
+    fun loadChatStickerSetDocuments(setId: Long, accessHash: Long) {
+        val fetcher = chatMediaFetcher ?: return
+        if (_state.value.chatStickerDocs.containsKey(setId)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val docs = fetcher.stickerSetDocuments(setId, accessHash)
+            _state.update { it.copy(chatStickerDocs = it.chatStickerDocs + (setId to docs)) }
+        }
+    }
+
+    fun saveChatGif(doc: TgDocumentInfo, unsave: Boolean) {
+        val fetcher = chatMediaFetcher ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            fetcher.saveOrUnsaveGif(doc, unsave)
+            refreshChatStickers()
+        }
     }
 
     fun editChatMessage(msgId: Int, newText: String, entities: List<ChatEntityInfo> = emptyList()) {

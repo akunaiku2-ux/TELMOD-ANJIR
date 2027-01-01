@@ -277,6 +277,24 @@ data class BackupCandidate(
 )
 
 @Serializable
+/** Referensi dokumen Telegram tunggal untuk kirim-ulang nol-byte (Stage 4). */
+data class ChatExistingDocRef(
+    val docId: Long,
+    val accessHash: Long,
+    val fileReference: ByteArray,
+) {
+    override fun equals(other: Any?): Boolean =
+        other is ChatExistingDocRef && docId == other.docId && accessHash == other.accessHash &&
+            fileReference.contentEquals(other.fileReference)
+
+    override fun hashCode(): Int {
+        var r = docId.hashCode()
+        r = 31 * r + accessHash.hashCode()
+        r = 31 * r + fileReference.contentHashCode()
+        return r
+    }
+}
+
 enum class CacheCategory {
     MEDIA,
     THUMBNAIL,
