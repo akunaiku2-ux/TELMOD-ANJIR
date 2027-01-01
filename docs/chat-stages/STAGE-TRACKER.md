@@ -3,7 +3,7 @@
 > Bookmark roadmap singkat. Tanpa spesifikasi teknis untuk stage berikutnya —
 > detail tiap stage hanya hidup di prompt stage-nya masing-masing.
 > **Misi chat client Telegram secara keseluruhan BELUM selesai.**
-> Stages 3–5 masih `NOT_STARTED` dan hanya dikerjakan lewat prompt stage khusus.
+> Stage 4 sedang berjalan; Stage 5 masih `NOT_STARTED` dan hanya dikerjakan lewat prompt stage khusus.
 
 ## Status per stage
 
@@ -12,7 +12,7 @@
 | Stage 1 | Scoped `WriteGate` split + 5-tab layout (`Beranda · Chat · Berkas [Folder \| Galeri] · Musik · Alat`) + honest Stage-1 `Chat` shell | `COMPLETE` |
 | Stage 2 | Standalone `core/chat` sync engine (`pts`/`qts`/`seq`/`channel_pts`) + per-account SQLite/FTS5 + live dialog tabs + read-only viewer + Save to Vaultline/Auto-Save | `COMPLETE` |
 | Stage 3 | Interactive text messaging + idempotent outbox + total Telegram-authentic chat UI overhaul (bubbles bersih, composer, bot interactions, multi-account switcher) | `COMPLETE` |
-| Stage 4 | (sesuai prompt Stage 4 — belum dibuka) | `NOT_STARTED` |
+| Stage 4 | Parallel chunk-aligned hash-verified CDN media engine, rich attachments & albums, zero-reupload Vaultline→Chat, voice notes, video notes, GIFs & stickers, Firebase-free notifications, Chat Media Cache Manager | `IN_PROGRESS` |
 | Stage 5 | (sesuai prompt Stage 5 — belum dibuka) | `NOT_STARTED` |
 
 ## Stage 1 — bukti & tautan
@@ -33,6 +33,19 @@
 - Release tag: `v1.0.18` (annotated, menunjuk merge commit `fa1ebc1…`; tag sebelumnya terkonfirmasi absen sebelum dibuat)
 - APK: `Vaultline-v1.0.18-release.apk` — 11123357 bytes, SHA-256 `466a89c36507dba50516b5e2bdf26c9888b1ad72667869be52c740e9e89ec703` (sidecar `.sha256` resmi), signed release, v1.0.18 (vc19). Release: https://github.com/akunaiku2-ux/TELMOD-ANJIR/releases/tag/v1.0.18 · Run: https://github.com/akunaiku2-ux/TELMOD-ANJIR/actions/runs/53173524743
 - Catatan main lanjutan: setelah merge Stage 1, main maju ke `0e06f89` via PR #21 (chore font SVG oleh pemilik repo, tidak terkait Stage 1). Tag rilis sengaja tetap di `fa1ebc1`.
+
+## Stage 4 — bukti & tautan (in progress)
+
+- Prompt arsip (byte-for-byte): [`STAGE-04-MASTER-PROMPT.md`](STAGE-04-MASTER-PROMPT.md)
+  — 474 baris, 30243 byte, sha256 `8639269ed252c497b6ea29222f8fdefb7918bf7954459fdb5d4fb26cce409a1d`
+- Audit pra-perubahan: [`STAGE-04-AUDIT.md`](STAGE-04-AUDIT.md)
+- Ledger evaluasi: [`STAGE-04-EVALUATION.md`](STAGE-04-EVALUATION.md)
+- Working branch: `arena/685c4497-telmod-anjir`
+  (prompt menamai `feat/chat-stage4-media-cdn-voice-push`; sesi Arena mengunci
+  nama branch per sesi — isi PR identik, deviasi dicatat jujur di PR, sama seperti Stage 3)
+- Base: `91d45ac7e6dfd0d2d5bfcc32f477dafcc01e0a0f` (`main`, Stage 3 COMPLETE, v1.0.22 / vc23)
+- Status: `IN_PROGRESS` — COMPLETE hanya setelah merge + CI main hijau + APK rilis terverifikasi.
+- Stage 5 tetap `NOT_STARTED` (opsional: WebRTC calls & Secret Chats — tidak dimulai di sesi ini).
 
 ## Stage 3 — bukti & tautan
 
