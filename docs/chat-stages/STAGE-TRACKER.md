@@ -12,7 +12,7 @@
 | Stage 1 | Scoped `WriteGate` split + 5-tab layout (`Beranda · Chat · Berkas [Folder \| Galeri] · Musik · Alat`) + honest Stage-1 `Chat` shell | `COMPLETE` |
 | Stage 2 | Standalone `core/chat` sync engine (`pts`/`qts`/`seq`/`channel_pts`) + per-account SQLite/FTS5 + live dialog tabs + read-only viewer + Save to Vaultline/Auto-Save | `COMPLETE` |
 | Stage 3 | Interactive text messaging + idempotent outbox + total Telegram-authentic chat UI overhaul (bubbles bersih, composer, bot interactions, multi-account switcher) | `COMPLETE` |
-| Stage 4 | Parallel chunk-aligned hash-verified CDN media engine, rich attachments & albums, zero-reupload Vaultline→Chat, voice notes, video notes, GIFs & stickers, Firebase-free notifications, Chat Media Cache Manager | `IN_PROGRESS` |
+| Stage 4 | Parallel chunk-aligned hash-verified CDN media engine, rich attachments & albums, zero-reupload Vaultline→Chat, voice notes, video notes, GIFs & stickers, Firebase-free notifications, Chat Media Cache Manager | `IMPLEMENTATION_COMPLETE; CI-PENDING` |
 | Stage 5 | (sesuai prompt Stage 5 — belum dibuka) | `NOT_STARTED` |
 
 ## Stage 1 — bukti & tautan
@@ -44,7 +44,9 @@
   (prompt menamai `feat/chat-stage4-media-cdn-voice-push`; sesi Arena mengunci
   nama branch per sesi — isi PR identik, deviasi dicatat jujur di PR, sama seperti Stage 3)
 - Base: `91d45ac7e6dfd0d2d5bfcc32f477dafcc01e0a0f` (`main`, Stage 3 COMPLETE, v1.0.22 / vc23)
-- Status: `IN_PROGRESS` — COMPLETE hanya setelah merge + CI main hijau + APK rilis terverifikasi.
+- Status: `IMPLEMENTATION_COMPLETE; CI-PENDING` — COMPLETE hanya setelah merge + CI main hijau + APK rilis terverifikasi.
+- Implementasi: vc24/v1.0.23; ChatMediaEngine (planner 4KB/1KB, CDN AES-CTR+SHA-256, resumable upload), composer lampiran + preview album, voice notes (API 29+ OGG/Opus, fallback AAC), video notes playback-first, GIF/stiker, UnifiedPush opsional (default OFF), ChatSyncWorker + MessagingStyle, Cache Manager LRU.
+- Stage 5: `NOT_STARTED` (tidak ada panggilan/WebRTC/Secret Chat pada stage ini).
 - Stage 5 tetap `NOT_STARTED` (opsional: WebRTC calls & Secret Chats — tidak dimulai di sesi ini).
 
 ## Stage 3 — bukti & tautan

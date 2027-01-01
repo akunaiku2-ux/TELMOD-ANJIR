@@ -1837,7 +1837,7 @@ class ChatStore internal constructor(
                 "chat_messages", "chat_dialogs", "chat_peers", "chat_channel_state", "chat_update_state",
                 "chat_outbox", "chat_drafts", "chat_bot_commands", "chat_reply_keyboards",
                 "chat_media_transfers", "chat_media_cache_index", "chat_sticker_sets",
-                "chat_saved_gifs", "chat_push_settings",
+                "chat_saved_gifs", "chat_push_settings", "chat_meta_kv",
             )) {
                 conn.prepare("DELETE FROM $table WHERE account_id = ?").use { st ->
                     st.bindText(1, accountId)
