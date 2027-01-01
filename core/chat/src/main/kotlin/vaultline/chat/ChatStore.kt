@@ -226,7 +226,6 @@ CREATE TABLE IF NOT EXISTS chat_reply_keyboards (
     PRIMARY KEY (account_id, peer_key, msg_id)
 ) STRICT""",
         """
-        """
         CREATE TABLE IF NOT EXISTS chat_media_transfers(
           account_id TEXT NOT NULL,
           transfer_id TEXT NOT NULL,
@@ -306,6 +305,15 @@ CREATE TABLE IF NOT EXISTS chat_reply_keyboards (
           PRIMARY KEY(account_id)
         ) STRICT
         """.trimIndent(),
+        """
+        CREATE TABLE IF NOT EXISTS chat_meta_kv(
+          account_id TEXT NOT NULL,
+          kv_key TEXT NOT NULL,
+          kv_value TEXT NOT NULL,
+          PRIMARY KEY(account_id, kv_key)
+        ) STRICT
+        """.trimIndent(),
+        """
         CREATE TABLE IF NOT EXISTS chat_schema_meta(
           key TEXT PRIMARY KEY,
           value TEXT NOT NULL
