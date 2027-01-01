@@ -74,7 +74,7 @@ fun ExpressiveHeroCard(
     Surface(
         modifier = modifier,
         color = containerColor,
-        shape = ExpressiveRadii.heroCard,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(ExpressiveRadii.heroCard),
         shadowElevation = 0.dp,
     ) {
         Column(
