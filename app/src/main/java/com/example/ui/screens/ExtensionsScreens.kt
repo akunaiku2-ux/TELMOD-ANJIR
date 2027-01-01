@@ -92,6 +92,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -112,6 +113,7 @@ import com.example.ui.components.VaultlineEmptyState
 import com.example.ui.components.VaultlineSegmentedItem
 import com.example.ui.components.VaultlineWavyLinearProgressIndicator
 import com.example.ui.theme.MonoCodeStyle
+import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.StatusWarnColor
@@ -371,7 +373,7 @@ fun AccountsManagerScreen(
                     onValueChange = { newName = it },
                     label = { Text(stringResource(R.string.accounts_name_label)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.control,
                     modifier = Modifier.fillMaxWidth().testTag("new_account_name_input"),
                 )
             },
@@ -452,6 +454,7 @@ fun EncryptionWizardScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val ioScope = rememberCoroutineScope()
     var label by remember { mutableStateOf("") }
     var hint by remember { mutableStateOf("") }
@@ -474,7 +477,7 @@ fun EncryptionWizardScreen(
                     }.isSuccess
                 }
                 val msg = if (ok) R.string.msg_saved else R.string.msg_backup_save_failed
-                Toast.makeText(context, context.getString(msg), Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, resources.getString(msg), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -487,7 +490,7 @@ fun EncryptionWizardScreen(
         ) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = VaultRadii.card,
                     color = StatusWarnColor.copy(alpha = 0.14f),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -530,7 +533,7 @@ fun EncryptionWizardScreen(
                             onValueChange = { label = it },
                             label = { Text(stringResource(R.string.encryption_key_label)) },
                             singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = VaultRadii.control,
                             modifier = Modifier.fillMaxWidth().testTag("encryption_label_input"),
                         )
                         OutlinedTextField(
@@ -538,7 +541,7 @@ fun EncryptionWizardScreen(
                             onValueChange = { hint = it },
                             label = { Text(stringResource(R.string.encryption_key_hint)) },
                             singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = VaultRadii.control,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
@@ -546,7 +549,7 @@ fun EncryptionWizardScreen(
                             onValueChange = { passphrase = it },
                             label = { Text(stringResource(R.string.encryption_passphrase)) },
                             singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = VaultRadii.control,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Password,
@@ -690,6 +693,7 @@ fun AddDownloadDialog(
     ) -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val onCellular = remember { isOnCellularNetwork(context) }
     val startsOnBt = !initialMagnet.isNullOrBlank() || initialTorrentBytes != null
     var tabIndex by remember { mutableIntStateOf(if (startsOnBt) 1 else 0) }
@@ -724,13 +728,13 @@ fun AddDownloadDialog(
                 }
                 result.onSuccess { bytes ->
                     if (bytes == null) {
-                        Toast.makeText(context, context.getString(R.string.msg_file_too_large, 16), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, resources.getString(R.string.msg_file_too_large, 16), Toast.LENGTH_SHORT).show()
                     } else if (bytes.isNotEmpty()) {
                         pickedTorrentBytes = bytes
                         pickedTorrentName = uri.lastPathSegment?.substringAfterLast('/') ?: "selected.torrent"
                     }
                 }.onFailure { err ->
-                    Toast.makeText(context, "${context.getString(R.string.error_generic_prefix)} ${err.message.orEmpty()}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "${resources.getString(R.string.error_generic_prefix)} ${err.message.orEmpty()}", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -808,7 +812,7 @@ fun AddDownloadDialog(
                         onValueChange = { url = it },
                         label = { Text(stringResource(R.string.downloads_url_label)) },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = VaultRadii.control,
                         modifier = Modifier.fillMaxWidth().testTag("http_download_url_input"),
                     )
                     Text(
@@ -826,7 +830,7 @@ fun AddDownloadDialog(
                         onValueChange = { checksum = it },
                         label = { Text(stringResource(R.string.downloads_checksum_label)) },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = VaultRadii.control,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     SwitchRow(stringResource(R.string.downloads_allow_lan), allowLan) { allowLan = it }
@@ -852,7 +856,7 @@ fun AddDownloadDialog(
                         onValueChange = { magnetUri = it },
                         label = { Text(stringResource(R.string.downloads_magnet_label)) },
                         maxLines = 3,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = VaultRadii.control,
                         modifier = Modifier.fillMaxWidth().testTag("magnet_uri_input"),
                     )
                     FilledTonalButton(
@@ -880,7 +884,7 @@ fun AddDownloadDialog(
                     label = { Text(stringResource(R.string.downloads_template_label)) },
                     isError = !AutoFolderTemplate.validate(template),
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.control,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 SwitchRow(stringResource(R.string.downloads_sort_mime), sortByMime) { sortByMime = it }
@@ -1016,7 +1020,7 @@ fun ChannelScannerSheet(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.errorContainer,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.card,
                 ) {
                     Text(
                         text = err,
@@ -1202,6 +1206,7 @@ fun EncryptedConfigCard(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val ioScope = rememberCoroutineScope()
     var passphrase by remember { mutableStateOf("") }
     var includeProxies by remember { mutableStateOf(true) }
@@ -1222,7 +1227,7 @@ fun EncryptedConfigCard(
                     }.isSuccess
                 }
                 val msg = if (ok) R.string.config_exported_ok else R.string.msg_backup_save_failed
-                Toast.makeText(context, context.getString(msg), Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, resources.getString(msg), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -1243,13 +1248,13 @@ fun EncryptedConfigCard(
                 }
                 result.onSuccess { blob ->
                     if (blob == null) {
-                        Toast.makeText(context, context.getString(R.string.msg_file_too_large, 8), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, resources.getString(R.string.msg_file_too_large, 8), Toast.LENGTH_SHORT).show()
                     } else if (blob.isNotEmpty()) {
                         onImportConfig(blob, pwChars)
                         passphrase = ""
                     }
                 }.onFailure { err ->
-                    Toast.makeText(context, "${context.getString(R.string.error_generic_prefix)} ${err.message.orEmpty()}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "${resources.getString(R.string.error_generic_prefix)} ${err.message.orEmpty()}", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -1290,7 +1295,7 @@ fun EncryptedConfigCard(
                 onValueChange = { passphrase = it },
                 label = { Text(stringResource(R.string.config_passphrase_label)) },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = VaultRadii.control,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Password,

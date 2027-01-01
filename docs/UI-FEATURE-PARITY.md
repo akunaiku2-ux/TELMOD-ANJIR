@@ -1,0 +1,99 @@
+# UI Feature Parity — Kontrak 1-ke-1 Vaultline
+
+Tanggal: 2026-12-31 · Baseline pembanding: `c8ee7b6` (pra-overhaul Precision Utility)
+dan `46a5c3e` (`main`, merge PR #3) · Keadaan ini: HEAD branch overhaul.
+Dokumen ini adalah kontrak anti-regresi: nol baris boleh berstatus DROPPED/MISSING.
+Setiap elemen yang dipindah harus RELOCATED dengan jalur baru yang eksplisit.
+
+## Bukti terprogram (dihitung dari kode, bukan klaim)
+
+| Baseline | Ukuran | Baseline | HEAD | Hilang di HEAD | Baru di HEAD |
+|---|---|---|---|---|---|
+| c8ee7b6 | testTag | 250 | 250 | 0 | 0 |
+| c8ee7b6 | VM methods | 142 | 142 | 0 | 0 |
+| c8ee7b6/values | string keys | 1207 | 1221 | 0 | 14 |
+| c8ee7b6/values-in | string keys | 1207 | 1221 | 0 | 14 |
+| 46a5c3e | testTag | 250 | 250 | 0 | 0 |
+| 46a5c3e | VM methods | 140 | 142 | 0 | 2 |
+| 46a5c3e/values | string keys | 1201 | 1221 | 0 | 20 |
+| 46a5c3e/values-in | string keys | 1201 | 1221 | 0 | 20 |
+| hooks | rememberLauncherForActivityResult | 26 | 26 | 0 | 0 |
+| hooks | BackHandler | 19 | 19 | 0 | 0 |
+
+VM methods baru vs `main`: `confirmDiscardNoteAndBack`, `dismissNoteDiscardConfirm`
+(guard buang-perubahan Note Editor, murni tambahan). Terhadap `c8ee7b6` himpunan identik.
+
+## Inventaris testTag per file (HEAD) — semua PRESERVED
+
+| File | # testTag literal | Daftar (ringkas) | Status |
+|---|---|---|---|
+| `MainActivity.kt` | 6 | biometric_unlock_button, chooser_open_external_button, chooser_open_in_app_button, rail_${spec.dest.name.lowercase()}, startup_retry_button, … | PRESERVED |
+| `music/MusicAuthSheet.kt` | 11 | music_add_account_button, music_login_cancel_button, music_login_close_button, music_login_done_manual_button, music_login_refresh_button, … | PRESERVED |
+| `music/MusicPlayerPanels.kt` | 11 | music_balance_reset_btn, music_lyric_line_$index, music_lyrics_pane, music_lyrics_romanize_toggle, music_lyrics_sync_toggle, … | PRESERVED |
+| `music/MusicPlayerSheet.kt` | 25 | music_add_account_playlist_row_${pl.id}, music_add_playlist_create_btn, music_add_playlist_name_input, music_add_playlist_row_${pl.id}, music_audio_spec_line, … | PRESERVED |
+| `music/MusicScreen.kt` | 10 | music_account_button, music_import_playlist_button, music_load_more_button, music_new_playlist_button, music_scan_local_audio_button, … | PRESERVED |
+| `music/MusicSettingsSheet.kt` | 4 | music_settings_back_button, music_settings_clear_search_button, music_settings_close_button, music_settings_search_input | PRESERVED |
+| `music/MusicSheets.kt` | 7 | music_detail_add_all_playlist, music_detail_delete_account_playlist, music_detail_play_all, music_detail_play_all_next, music_detail_rename_account_playlist, … | PRESERVED |
+| `ui/components/Components.kt` | 1 | pull_refresh_indicator | PRESERVED |
+| `ui/components/FilePropertiesSheet.kt` | 4 | in_place_properties_sheet, props_bookmark_button, props_close_button, props_pin_button | PRESERVED |
+| `ui/screens/AuthScreen.kt` | 21 | auth_2fa_input, auth_api_hash_input, auth_api_id_input, auth_busy_banner, auth_cancel_qr_button, … | PRESERVED |
+| `ui/screens/BotsAndChannelsScreens.kt` | 9 | bot_add_button, bot_token_input, channels_open_create_sheet, channels_search_input, scan_all_channels_button, … | PRESERVED |
+| `ui/screens/CleanerSettingsDiagnosticsScreens.kt` | 14 | accent_${palette.name.lowercase()}, cache_clear_all_confirm, cache_unlimited_chip, cleaner_clear_button, diag_clear_logs_button, … | PRESERVED |
+| `ui/screens/ExtensionsScreens.kt` | 19 | add_account_button, config_passphrase_input, confirm_add_account_button, confirm_remove_account_button, confirm_start_download_button, … | PRESERVED |
+| `ui/screens/FilesScreen.kt` | 9 | detail_load_preview_button, detail_open_in_app_button, files_search_input, files_sort_button, files_toggle_view_button, … | PRESERVED |
+| `ui/screens/GalleryScreen.kt` | 2 | gallery_grid_size_button, gallery_view_mode_button | PRESERVED |
+| `ui/screens/HomeScreen.kt` | 9 | continue_watching_card, home_account_switcher_button, home_auth_button, home_cat_${stat.category.name.lowercase(Locale.ROOT)}, home_channel_pill, … | PRESERVED |
+| `ui/screens/ImporterScreen.kt` | 9 | importer_backfill_button, importer_copy_report_button, importer_inline_backfill_button, importer_open_channels_button, importer_pg_connect_button, … | PRESERVED |
+| `ui/screens/MusicToolsScreen.kt` | 11 | music_tools_account_action_btn, music_tools_account_card, music_tools_clear_all_cache_btn, music_tools_delete_all_offline_btn, music_tools_list, … | PRESERVED |
+| `ui/screens/SyncBackupTrashScreens.kt` | 11 | backup_add_rule_button, backup_exclusions_input, backup_glob_preview, backup_open_sheet_button, backup_pick_folder_button, … | PRESERVED |
+| `ui/screens/ToolsHubScreen.kt` | 1 | tools_active_account_card | PRESERVED |
+| `ui/screens/TransfersScreen.kt` | 9 | add_download_button, home_transfers_hub, torrent_cancel_${torrent.id}, torrent_files_${torrent.id}, torrent_pause_${torrent.id}, … | PRESERVED |
+| `ui/viewers/InAppArchiveAndDocPreview.kt` | 2 | archive_preview_back, in_app_archive_preview | PRESERVED |
+| `ui/viewers/InAppImageViewer.kt` | 12 | image_bookmark_button, image_error_external_button, image_info_button, image_pin_button, image_retry_button, … | PRESERVED |
+| `ui/viewers/InAppMediaPlayer.kt` | 19 | in_app_media_player, native_video_surface, player_aspect_button, player_audio_track_button, player_back_button, … | PRESERVED |
+| `ui/viewers/InAppMediaPlayerDialogs.kt` | 1 | player_toggle_sw_decoder | PRESERVED |
+| `ui/viewers/InAppPdfViewer.kt` | 8 | in_app_pdf_viewer, pdf_back_button, pdf_fullscreen_toggle, pdf_layout_toggle, pdf_more_menu, … | PRESERVED |
+| `ui/viewers/InAppTextViewer.kt` | 5 | in_app_text_viewer, text_load_more_chunk, text_viewer_back, text_viewer_edit_toggle, text_viewer_search | PRESERVED |
+
+Total literal: 250 (himpunan unik 250; sisanya varian interpolasi pada file yang sama).
+
+## Baris aksi kunci per layar (sampel terverifikasi, callback tidak berubah)
+
+| Screen/Component | Element/Action/Hook | Type | Bound Callback / Key | Status | Notes |
+|---|---|---|---|---|---|
+| MainActivity (shell) | topbar_back_button, rail_*, biometric_unlock_button, chooser_* | Click/Back | `vm.navigateBack()`, `vm.navigateTo(dest, rootTab=true)` | PRESERVED | Rail adaptif existing; BackHandler → `navigateBack()` satu titik |
+| HomeScreen | continue_watching_card, home_cat_*, home_account_switcher_button | Click | `onOpenFile`, `onNavigate` | PRESERVED | Loading awal via `homeInitialLoading` |
+| FilesScreen | files_search_input, files_sort_button, files_toggle_view_button, detail_* | Input/Menu/Click | `onSearchQueryChanged`, `onSortChanged`, `onToggleSelect`, `onOpenFolder`, `onOpenInApp` | PRESERVED | Grid kini `contentType="file"` (Fase 8) |
+| GalleryScreen | gallery_grid_size_button, gallery_view_mode_button, load-more sentinel | Click/Scroll | `loadMoreGallery`, `setGalleryFilter` | PRESERVED | Paging fetched-count (U-01); item `contentType="media"` |
+| TransfersScreen | transfers_tab_$idx, add_download_button, torrent_*_${id}, home_transfers_hub | Tab/Click | `onPause/onResume/onCancel/onRetry` (+download/torrent lanes) | PRESERVED + ADDED | Sesi ini: hitungan pada label tab + tab Active/Queued/Errors (filter murni-UI atas state existing); kartu memakai `VaultProgressBar`, chip protokol |
+| AuthScreen | auth_api_id_input, auth_api_hash_input, auth_2fa_input, auth_*_button | Input/Click | alur auth existing | PRESERVED | Password tetap non-saveable |
+| BotsAndChannelsScreens | bot_token_input, bot_add_button, scan_* | Input/Click | save bot & scan channel (VM) | PRESERVED | — |
+| SyncBackupTrashScreens | backup_*_button, purge/restore/cancel | Click/Dialog | `onRestore`, `onPurge`, `onCancelPurge`, `onUnpin` | PRESERVED | Dialog purge bermigrasi ke `VaultConfirmDialog` sesi ini (copy sama); baris trash +badge zonasi & tanggal |
+| ImporterScreen | importer_pg_uri_input, importer_pg_connect_button, *_backfill_* | Input/Click | importer VM existing | PRESERVED | Masking secret tidak disentuh |
+| CleanerSettingsDiagnosticsScreens | accent_*, cache_*, diag_*, note_*_input, note_save_button | Input/Switch/Click | settings VM; note `saveActiveNote` | PRESERVED + ADDED | Sesi ini: baris `VaultWriteGateBanner` kontekstual di zona bahaya Settings |
+| ExtensionsScreens | add_account_button, confirm_*_button, config_passphrase_input | Click/Input | download/proxy VM | PRESERVED | — |
+| Music* (music/) | music_* (74 tag di file musik) | Click/Input | `MusicViewModel` | PRESERVED | Permukaan media tidak dirombak sesi ini |
+| Viewers (Image/PDF/Text/Archive/Media) | image_*, pdf_*, text_*, player_* | Click/Gesture | viewer callbacks existing | PRESERVED | Scrub guard (U-04) & discard guard teks (U-06) dari sesi audit UI |
+| FilePropertiesSheet | props_*_button, in_place_properties_sheet | Click/Sheet | bookmark/pin callbacks | PRESERVED | — |
+
+## Register RELOCATED / ADDED
+
+| Item | Jenis | Dari → Ke | Status |
+|---|---|---|---|
+| Tile metrik Transfers | Internal refactor | `TransferMetricTile` (privat) → `VaultMetricTile` (komponen bersama) | RELOCATED (internal; elemen & callback identik) |
+| Indikator progres kartu transfer | Visual | `VaultlineWavyLinearProgressIndicator` → `VaultProgressBar` (hanya di Transfers; komponen wavy tetap dipakai layar lain) | RELOCATED (visual; kontrol identik) |
+| Sparkline kecepatan | Visual | (baru) → `VaultSpeedSparkline` batang di strip Transfers | ADDED |
+| Tab Active/Queued/Errors | Filter | (baru) → tab indeks 5–7, filter murni atas state existing | ADDED |
+| Banner gerbang tulis | Informasi | (baru) → baris kontekstual Settings via `VaultWriteGateBanner` | ADDED |
+
+**DROPPED: 0 · MISSING: 0.** Seluruh testTag, callback VM, route (AppDestination),
+launcher SAF, BackHandler, dan kunci string baseline terverifikasi hadir di HEAD.
+
+## Verifikasi akhir sesi 2 (2026-12-31)
+
+- String EN/ID: 1221 = 1221, himpunan kunci identik (missing=[] dua arah).
+- testTag literal: 250 di HEAD, identik dengan baseline `c8ee7b6` dan `main` (`46a5c3e`).
+- Register RELOCATED/ADDED di atas kini terimplementasi persis seperti tertulis
+  (tab hitungan + filter Active/Queued/Errors, sparkline batang, banner kontekstual
+  Settings, dialog purge `VaultConfirmDialog`, `contentType` Files/Gallery).
+- `git diff c8ee7b6..HEAD -- core/` kosong.

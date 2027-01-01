@@ -170,7 +170,8 @@ sealed interface AuthSentCodeResult {
                 TL_AUTH_SENT_CODE -> {
                     val flags = reader.readInt()
                     val typeInfo = decodeSentCodeType(reader)
-                    val phoneCodeHash = reader.readString()
+                    // phone_code_hash dikirim balik ke server (signIn/resend) -> strict UTF-8.
+                    val phoneCodeHash = reader.readStringStrict()
                     val nextTypeName = if ((flags and (1 shl 1)) != 0) decodeCodeType(reader) else null
                     val timeout = if ((flags and (1 shl 2)) != 0) reader.readInt() else null
                     Sent(
@@ -186,7 +187,7 @@ sealed interface AuthSentCodeResult {
                 TL_AUTH_SENT_CODE_SUCCESS -> Success(AuthAuthorizationResult.decode(reader))
                 TL_AUTH_SENT_CODE_PAYMENT_REQUIRED -> PaymentRequired(
                     storeProduct = reader.readString(),
-                    phoneCodeHash = reader.readString(),
+                    phoneCodeHash = reader.readStringStrict(),
                     supportEmailAddress = reader.readString(),
                     supportEmailSubject = reader.readString(),
                     premiumDays = reader.readInt(),
@@ -417,5 +418,15 @@ object TlUpdateInspector {
             }
             else -> false
         }
+    }
+
+    /**
+     * True when the payload is a standalone updatesTooLong result (the server cannot
+     * replay the update gap; the caller should resync via updates.getState +
+     * updates.getDifference, see TelegramDriveOps.recoverUpdates).
+     */
+    fun containsUpdatesTooLong(bytes: ByteArray): Boolean {
+        if (bytes.size < 4) return false
+        return TlReader(bytes).peekInt() == TL_UPDATES_TOO_LONG
     }
 }

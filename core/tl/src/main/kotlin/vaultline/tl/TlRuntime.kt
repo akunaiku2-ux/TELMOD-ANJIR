@@ -45,6 +45,9 @@ sealed class TlException(message: String) : Exception(message) {
 
     class TrailingBytes(val count: Int) :
         TlException("Unexpected trailing bytes: $count")
+
+    class InvalidUtf8(val byteCount: Int) :
+        TlException("Invalid UTF-8 in TL string field ($byteCount bytes)")
 }
 
 class TlReader(private val data: ByteArray, offset: Int = 0, length: Int = data.size - offset) {
@@ -57,6 +60,9 @@ class TlReader(private val data: ByteArray, offset: Int = 0, length: Int = data.
             throw TlException.LengthOutOfRange(length.toLong())
         }
     }
+
+    /** Underlying buffer (read-only sharing; do not mutate). */
+    val bytes: ByteArray get() = data
 
     val position: Int get() = pos
     val remaining: Int get() = end - pos
@@ -137,6 +143,24 @@ class TlReader(private val data: ByteArray, offset: Int = 0, length: Int = data.
     }
 
     fun readString(): String = String(readBytes(), StandardCharsets.UTF_8)
+
+    /**
+     * Strict UTF-8 read: malformed byte sequences throw instead of being
+     * silently replaced with U+FFFD. Use for values that are sent back to the
+     * server (e.g. phone_code_hash), where lossy decoding would corrupt the
+     * echoed value. Display-only fields keep the lossy [readString].
+     */
+    fun readStringStrict(): String {
+        val bytes = readBytes()
+        val decoder = StandardCharsets.UTF_8.newDecoder()
+            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+        return try {
+            decoder.decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        } catch (e: java.nio.charset.CharacterCodingException) {
+            throw TlException.InvalidUtf8(bytes.size)
+        }
+    }
 
     fun readBool(): Boolean {
         val ctor = readInt()

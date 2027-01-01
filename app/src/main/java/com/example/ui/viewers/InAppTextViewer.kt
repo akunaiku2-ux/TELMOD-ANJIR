@@ -52,6 +52,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -119,6 +120,8 @@ fun InAppTextViewer(
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var editMode by remember { mutableStateOf(false) }
+    var editBaseline by remember { mutableStateOf("") }
+    var showDiscardEditConfirm by remember { mutableStateOf(false) }
     var csvTableMode by remember { mutableStateOf(isCsv) }
     var menuExpanded by remember { mutableStateOf(false) }
     var showPropertiesSheet by remember { mutableStateOf(false) }
@@ -203,6 +206,7 @@ fun InAppTextViewer(
                                 if (hasMoreChunks) {
                                     onNotify(editLargeDisabledMsg)
                                 } else {
+                                    if (!editMode) editBaseline = textBuffer
                                     editMode = !editMode
                                 }
                             },
@@ -322,7 +326,9 @@ fun InAppTextViewer(
                             textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = fontSizeSp.sp, fontFamily = FontFamily.Monospace),
                         )
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextButton(onClick = { editMode = false }) { Text(stringResource(R.string.action_cancel)) }
+                            TextButton(onClick = {
+                                if (textBuffer == editBaseline) editMode = false else showDiscardEditConfirm = true
+                            }) { Text(stringResource(R.string.action_cancel)) }
                             Spacer(modifier = Modifier.width(8.dp))
                             Button(onClick = {
                                 if (!hasMoreChunks) {
@@ -332,6 +338,24 @@ fun InAppTextViewer(
                             }) {
                                 Text(stringResource(R.string.action_save))
                             }
+                        }
+                        if (showDiscardEditConfirm) {
+                            AlertDialog(
+                                onDismissRequest = { showDiscardEditConfirm = false },
+                                title = { Text(stringResource(R.string.text_edit_discard_title)) },
+                                text = { Text(stringResource(R.string.text_edit_discard_body)) },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        showDiscardEditConfirm = false
+                                        editMode = false
+                                    }) { Text(stringResource(R.string.note_discard_confirm)) }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { showDiscardEditConfirm = false }) {
+                                        Text(stringResource(R.string.note_keep_editing))
+                                    }
+                                },
+                            )
                         }
                     }
                 }

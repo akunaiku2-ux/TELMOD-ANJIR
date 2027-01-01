@@ -370,3 +370,99 @@ Audit khusus permukaan UI YTM Client — `MusicPlayerSheet.kt` (NowPlayingSheet,
 - Run `53016574023` (debug + semua unit test): **PASS** — 34 test musik hijau, modul `core:*:test` hijau, `:app:assembleDebug` + verifikasi tanda tangan hijau.
 - Run `53017099016` (release + semua unit test + `create_release=true`): **PASS** — `:app:assembleRelease` (R8) ditandatangani keystore GitHub Secrets (`signing_mode=secret`; catatan rilis tanpa peringatan kunci sementara), `apksigner` hijau, GitHub Release **v1.0.9** terbit publik menarget `48ac9ec`: `Vaultline-v1.0.9-release.apk` (10.993.783 byte) + file `.sha256` (checksum sidecar tetap tak dapat diunduh dari sandbox — host aset di luar allowlist; ukuran & daftar aset terverifikasi via GitHub API).
 - Rasa gesture drag antrean dan perilaku TalkBack tetap butuh perangkat fisik untuk verifikasi akhir; CI memverifikasi compile, seluruh unit test, build debug+release R8, dan tanda tangan.
+
+
+---
+
+## Bagian I — Audit keenam: playback macet di SABR-only (laporan perangkat pengguna, v1.0.10)
+
+Pengguna menginstal v1.0.9, login, lalu memutar lagu normal ("Tak Mampu Pergi" — Sammy Simorangkir): player berputar lama lalu error "YouTube hanya mengirim stream SABR yang belum didukung pemutar progresif Media3", dengan diagnostik lengkap: IOS/IOS_LEGACY/ANDROID/MWEB/WEB = SABR-only, VISIONOS/VISIONOS_LEGACY/ANDROID_VR/ANDROID_VR_143/ANDROID_MUSIC = LOGIN_REQUIRED, WEB_REMIX = cipher unresolved (4), TVHTML5 = UNPLAYABLE, TVHTML5_SIMPLY_EMBEDDED_PLAYER = HTTP 403, WEB_EMBEDDED_PLAYER = ERROR, WEBVIEW_POT = timeout (sabr-only), pot=no. Artinya bukan lagu/sesi khusus — **seluruh rantai resolusi stream gagal di jaringan perangkat itu**.
+
+### Diagnosis akar masalah (vs katalog benchmark InnerTubeX/BitChord, Des 2026)
+
+- IOS, ANDROID, Android VR, TVHTML5, web-embedded kini memang SABR-only/broken di server YouTube (katalog InnerTubeX menandai semuanya BROKEN dengan bukti benchmark yang sama persis dengan diagnostik pengguna). Urutan client lama membuang waktu pada mereka.
+- Profil VISIONOS 0.1 kita salah total: UA Mac OS X 10_15_7, `osName="visionOS"`, `osVersion="2.0.22N320"`, tanpa `platform`, endpoint www, dan **tanpa visitorData** — padahal profil aslinya (UA 14_6/17.5, `VISION_OS` 1.3, platform MOBILE, endpoint Music) adalah client direct tercepat & terandal untuk lagu normal+explicit signed-in/guest, *dengan syarat visitorData watch-config dikirim*. Tanpa itu server menjawab LOGIN_REQUIRED — persis gejala di perangkat.
+- WEB_REMIX gagal di dua lapis sekaligus: cipher DIY berbasis regex tak lagi ter-parse pada player terkini (cipher unresolved), dan PoToken hasil tangkapan WebView tidak page-bound sehingga media server menolaknya. Jalur web tetap dipertahankan sebagai best-effort, bukan jalur utama.
+- Promosi client lama berbahaya: client VR lolos probe 1 KiB tapi ditolak CDN di range berikutnya; client fallback kualitas rendah yang sekali berhasil akan dikunci jadi pilihan pertama selamanya.
+
+### Perbaikan (`112d113`, v1.0.10, kode kita sendiri)
+
+| Perbaikan | Isi |
+|---|---|
+| VISIONOS 0.1 yang benar | Profil persis inventory publik (konstanta `VISIONOS_01_*`): UA 14_6/17.5, osName `VISION_OS` 1.3, platform `MOBILE`, endpoint Music `music.youtube.com/youtubei/v1/player`, Origin request-player Music terpisah dari header media, visitorData dikirim (body + header dari sesi/bridge), validasi playability dilewati khusus profil ini (format tetap wajib ada) — meniru perilaku extractor terbukti tanpa menyalin kodenya |
+| IOS_PRODUCER baru | ClientID 92, tokenless & unciphered, hanya itag 18 muxed; ditaruh sebagai fallback progresif terakhir — lagu selalu bisa diputar walau kualitas rendah, tidak pernah dipromosikan |
+| WEB_CREATOR baru | ClientID 62 login-required untuk akun signed-in (endpoint/origin Studio), jalur cipher+PoToken yang sama dengan WEB_REMIX |
+| Urutan ulang client | VISIONOS 0.1 visitor-backed pertama (guest & signed-in), lalu web signed-in (REMIX/CREATOR/MWEB/WEB), IOS/Android SABR-only sesudahnya, IOS_PRODUCER sebelum VR, VR/Android Music paling akhir |
+| Penjaga promosi | `isPromotableStreamSource`: IOS_PRODUCER & ANDROID_VR tidak pernah jadi client pilihan berikutnya |
+| Cipher lebih tangguh | Ekstraksi fungsi seimbang kurung (`findBalancedFunctionBody` + prioritas di Tier-2 WebView) menggantikan regex `[^}]+` yang terpotong di kurung tutup pertama |
+
+### Keputusan lisensi
+
+BitChord kini memakai library InnerTubeX; library itu dan kode pemintanya berlisensi **GPL-3.0**, sedangkan Vaultline adalah **Apache-2.0**. Library GPL tidak ditanam ke basis Apache-2.0; sebagai gantinya, bukti katalog & perilaku extractor-nya diterapkan di resolver kita sendiri (spesifikasi client adalah fakta API publik). Konsekuensinya jalur cipher web (konten age-restricted/kids signed-in) tetap best-effort — lagu normal & explicit kini punya jalur langsung unciphered.
+
+### Unit test baru
+
+- `AuditSixthPassTest` (3 test) — profil VISIONOS 0.1 & IOS_PRODUCER persis nilai terbukti; sumber fallback tidak promotable, client direct tetap promotable.
+- Total test musik: **37** (34 audit sebelumnya + 3 audit keenam).
+
+### Verifikasi CI audit keenam
+
+- Run `53024180248` (debug + semua unit test): **PASS** — 37 test musik hijau, `:app:assembleDebug` + verifikasi tanda tangan hijau.
+- Run `53024746544` (release + semua unit test + `create_release=true`): **PASS** — `:app:assembleRelease` (R8) ditandatangani keystore GitHub Secrets (tanpa peringatan kunci sementara), GitHub Release **v1.0.10** terbit publik menarget `112d113`: `Vaultline-v1.0.10-release.apk` (10.993.787 byte) + file `.sha256`.
+- Verifikasi akhir tetap di perangkat pengguna: setelah instal v1.0.10 dan memutar lagu yang sama, baris diagnostik yang sehat adalah `VISIONOS_LEGACY[guest]: OK (...)` (audio langsung penuh) atau, sebagai jaring terakhir, `IOS_PRODUCER[guest]: OK (... kbps qrange/hrange)` dengan itag 18. Sandbox tidak bisa menjangkau youtubei/googlevideo (allowlist jaringan), jadi klaim playback perangkat tidak dibuat dari sini.
+
+
+---
+
+## Bagian J — Audit ketujuh: lirik tidak bergerak, karaoke patah-patah, tidak realtime (v1.0.11)
+
+Pengguna melaporkan v1.0.10: playback sangat baik & stabil, tetapi lirik (1) kadang tidak bergerak sama sekali, (2) karaoke patah-patah/tidak mulus, (3) saat panel lirik dibuka posisinya tidak di lagu yang sedang berbunyi. Audit total rantai lirik: ticker posisi `MusicViewModel` → state `positionMs` → `LyricsPane` (scroll, follow, karaoke kata & baris) → parser `LyricsClient`/`parseYtTimedLyrics`, dibandingkan dengan renderer Aeri (`src/ui/karaoke.rs`, port Better Lyrics).
+
+### Akar masalah (terbukti di kode)
+
+| # | Bug | Mekanisme |
+|---|---|---|
+| 1 | **Follow mematikan dirinya sendiri** | Deteksi "user sedang scroll" memakai `snapshotFlow { isScrollInProgress }`. Scroll terprogram (`animateScrollToItem`) juga menaikkan flag itu, sehingga detik pertama auto-scroll berjalan, `followActive` langsung false dan effect membatalkan scroll-nya; follow tetap mati sampai user tap baris. Ini persis gejala "lirik tidak bergerak" |
+| 2 | **Panel selalu mulai dari baris 0** | `LazyListState()` tanpa index awal; membuka lirik di tengah lagu tidak pernah lompat ke baris aktif, dan animasi dari baris 0 ke baris 40 terasa tidak realtime |
+| 3 | **Jam posisi terlalu kasar untuk karaoke** | Ticker ViewModel 350ms, atau 80ms (≈12fps) hanya bila karaoke aktif. Warna kata/sweep baris berubah diskrit per tick, dan sweep baris mengejar target dengan tween 110ms yang selalu tertinggal — patah-patah |
+| 4 | Offset scroll salah satuan | `animateScrollToItem(..., scrollOffset = -130)` mengirim 130 *piksel* padahal maksudnya 130dp |
+| 5 | Seek saat pause tidak terlihat | State posisi hanya diperbarui ticker saat playing; efek frame lama tidak menyelaraskan ulang saat pause→seek, highlight baris basi sampai lagu diputar lagi |
+
+### Adaptasi pola Aeri (`src/ui/karaoke.rs`) ke Compose
+
+- **Jam frame kontinu**: di `LyricsPane`, posisi mentah diekstrapolasi per frame (`withFrameMillis`) dari anchor tick terakhir dengan kecepatan FX (0.78x–1.28x dihormati), anchor diselaraskan ulang tiap tick baru. Progres kata & sweep baris kini 60fps, bukan 12fps. `derivedStateOf` menjaga pane hanya recompose saat nomor baris aktif berubah, dan hanya baris aktif yang membaca jam frame.
+- **Lead ala Aeri/Better Lyrics**: highlight kata dimajukan 150ms (word-synced), sweep baris 115ms (line-synced) agar penyalaan terasa tepat saat kata terdengar.
+- **Scroll: lompat + tenang**: listState lahir di baris aktif (`firstVisibleItemIndex`); target jauh (pertama tampil/seek jauh) dilompat langsung dengan `scrollToItem`, tetangga dekat dianimasikan — meniru prinsip Aeri "view jumps, lines ease".
+- **Follow hanya oleh jari**: deteksi reader-scroll kini `interactionSource.interactions` + `DragInteraction.Start` — scroll terprogram tidak lagi mematikan follow. Tap baris tetap menyalakan follow + seek.
+- **Ticker 80ms setiap tab lirik terbuka** (tanpa syarat karaoke), plus sinkronisasi jam frame khusus pause agar seek saat pause langsung terlihat.
+- Parser lirik (LRC enhanced per-kata, KRC, TTML per-span, YTM timed per-baris) diaudit dan **tidak berubah** — `endMs`/kata per provider sudah benar; lirik *plain* (tanpa timing) tetap tidak bisa di-follow per waktu dan memang hanya tampil statis.
+
+### Unit test baru
+
+- `AuditSeventhPassTest` (3 test) — `activeLyricIndex` di tepi sebelum baris pertama, sesudah terakhir, tepat di awal baris, dan start duplikat.
+- Total test musik: **40** (37 audit sebelumnya + 3 audit ketujuh).
+
+### Verifikasi CI audit ketujuh
+
+- Run `53027256449` gagal compile di parameter konstruktor `LazyListState` (`initialFirstVisibleItemIndex` bukan nama parameter konstruktor) dan `53502756254`/lanjutan `53027534795` menyisakan satu error (`InteractionSource` perlu `.interactions`) — keduanya diperbaiki dari log diagnostik CI (`ci-diagnostics`): `c4d8c3a`, `9c53a26`.
+- Run `53027757654` (debug + semua unit test): **PASS** — compile, 40 test musik hijau, `:app:assembleDebug` + verifikasi tanda tangan hijau.
+- Run `53028285729` (release + semua unit test + `create_release=true`): **PASS** — `:app:assembleRelease` (R8) ditandatangani keystore GitHub Secrets, GitHub Release **v1.0.11** terbit publik menarget `9c53a26`.
+- Kelulusan rasa gerak (60fps di layar, blur baris nonaktif) tetap verifikasi perangkat: Blur lirik nonaktif adalah render-effect per item yang paling berat di HP kelas bawah bila frame-time masih terasa patah pada perangkat pengguna.
+
+## Bagian K — Audit total MTProto: program perbaikan Stages 0–9 selesai
+
+Audit total di `docs/MTPROTO-TOTAL-AUDIT.md` (M-1..M-7, H-1, L-1..L-7) ditindaklanjuti lewat checklist `docs/MTPROTO-FIX-CHECKLIST.md` (Stages 0–9, semua tercentang). Ringkasan:
+
+| Stage | Temuan | Inti perbaikan | Verifikasi CI |
+|---|---|---|---|
+| 0–1 | H-1: angka test lama tak tereproduksi | Test JVM nyata untuk semua modul (216 test), baseline hijau | `53035215982` PASS |
+| 2 | Drift skema vs kode | Codegen sebagai gate kelengkapan BAB 7.3 (`required_symbols.txt` layer 237, 110 simbol) | `53036672207` PASS |
+| 3 | M-3: 17 simbol wajib belum terimplementasi | Builder + decoder jujur untuk 17 simbol, `UpdatesRecovery`, `required_pending.txt` kosong | `53037781862` PASS |
+| 4 | M-4: redirect CDN dibuang | Decode penuh `fileCdnRedirect`, part AES-256-CTR, pembelajaran endpoint CDN, retry engine | `53041752100` PASS |
+| 5 | M-5: `RANDOM_ID_DUPLICATE` = gagal permanen | Intent upload `prepared→sent→committed` + pemulihan lewat histori (tanpa migrasi skema baru) | `53042532453` PASS |
+| 6 | M-6: traffic media ke DC kontrol | Lane koneksi `:media` terpisah + reaper idle 120 dtk | `53043161905` PASS |
+| 7 | M-7: decode utama byte-scan (rawan bait) | Decode TL struktural utama (tabel skip hasil generate codegen, fail-closed); scan hanya fallback tercatat | `53044804758` PASS |
+| 8 | L-2..L-7 | Seed SNTP sesi baru, korelasi pong `ping_id`, `apiId` jujur, `readStringStrict`, `lastPing`, `invoke` tahan stop | `53045802941` PASS |
+| 9 | Final & dokumentasi jujur | Docs sinkron (263 test), workflow + `:app:lintDebug`, release hijau | debug `53048007898`, release `53048948264` |
+
+Keputusan arsitektur terkait dicatat di `docs/DECISIONS.md` #13–#19. Per stage: stage dinyatakan selesai hanya bila semua kriteria terpenuhi, test importer+app ikut dijalankan, dan CI hijau; perilaku `:core:importer` tidak berubah dan tidak ada migrasi skema DB baru selama program. Verifikasi perangkat hidup (handshake DC asli, OTP, unduhan CDN asli) tetap `UNVERIFIED` seperti tercatat di `docs/DECISIONS.md`.

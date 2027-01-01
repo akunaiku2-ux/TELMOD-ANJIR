@@ -74,6 +74,7 @@ interface MusicPlayerCallback {
     fun onAudioSessionReady(bandFreqsHz: List<Int>)
 }
 
+@OptIn(UnstableApi::class)
 class MusicPlaybackEngine(
     private val context: Context,
     private val callback: MusicPlayerCallback,

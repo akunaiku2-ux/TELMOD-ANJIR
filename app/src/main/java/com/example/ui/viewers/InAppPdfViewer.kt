@@ -124,6 +124,7 @@ import com.example.ui.Formatters
 import com.example.ui.components.ExtraFileProperty
 import com.example.ui.components.FilePropertiesSheet
 import com.example.ui.theme.MonoNumericStyle
+import com.example.ui.theme.PdfViewerCanvas
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -452,7 +453,7 @@ fun InAppPdfViewer(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF14171D))
+            .background(PdfViewerCanvas)
             .testTag("in_app_pdf_viewer"),
     ) {
         when {

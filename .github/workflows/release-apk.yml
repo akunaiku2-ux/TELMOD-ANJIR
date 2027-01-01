@@ -213,11 +213,15 @@ jobs:
             exit 1
           fi
 
-      - name: Run unit tests (optional)
-        if: steps.meta.outputs.run_tests == 'true'
+      - name: Run unit tests
         run: |
           set -o pipefail
-          ./gradlew :core:model:test :core:db:test :core:importer:test :core:engine:test :core:client:test :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-test.log
+          ./gradlew :core:model:test :core:tl:test :core:tl-codegen:test :core:mtproto:test :core:client:test :core:transfer:test :core:botpool:test :core:sync:test :core:importer:test :core:stream:test :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-test.log
+
+      - name: Lint (app)
+        run: |
+          set -o pipefail
+          ./gradlew :app:lintDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-lint.log
 
       - name: Build APK
         id: build
@@ -345,6 +349,9 @@ jobs:
           DIAG_DIR="$(mktemp -d)"
           [ -f /tmp/gradle-test.log ] && tail -n 500 /tmp/gradle-test.log > "$DIAG_DIR/gradle-test-tail.log" || true
           [ -f /tmp/gradle-build.log ] && tail -n 500 /tmp/gradle-build.log > "$DIAG_DIR/gradle-build-tail.log" || true
+          [ -f /tmp/gradle-lint.log ] && tail -n 800 /tmp/gradle-lint.log > "$DIAG_DIR/gradle-lint-tail.log" || true
+          find . -path '*/reports/lint-results-debug.*' | head -n 20 >> "$DIAG_DIR/apk-list.txt" 2>/dev/null || true
+          find . -name 'lint-results-debug.txt' -exec cat {} + > "$DIAG_DIR/lint-results.txt" 2>/dev/null || true
           find . -path '*/build/test-results/*' -name '*.xml' | head -n 30 | while read -r f; do echo "===== $f"; cat "$f"; done > "$DIAG_DIR/test-results.xml" || true
           find . -path '*/build/outputs/*' -name '*.apk' > "$DIAG_DIR/apk-list.txt" || true
           ls -la app/build/outputs/apk/debug app/build/outputs/apk/release >> "$DIAG_DIR/apk-list.txt" 2>&1 || true

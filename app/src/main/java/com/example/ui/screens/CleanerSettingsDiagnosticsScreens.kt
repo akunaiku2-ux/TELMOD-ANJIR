@@ -16,7 +16,6 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,6 +86,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import android.widget.Toast
+import com.example.deviceBiometricAvailable
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -115,10 +117,12 @@ import com.example.ui.components.StorageSegment
 import com.example.ui.components.ToolbarActionChip
 import com.example.ui.components.VaultlineConnectedButtonGroup
 import com.example.ui.components.VaultlineEmptyState
+import com.example.ui.components.VaultWriteGateBanner
 import com.example.ui.components.VaultlineExpandableSection
 import com.example.ui.components.VaultlineHorizontalFloatingToolbar
 import com.example.ui.components.VaultlineSegmentedItem
 import com.example.ui.theme.CategoryArchiveColor
+import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.CategoryDocColor
 import com.example.ui.theme.CategoryImageColor
 import com.example.ui.theme.CategoryVideoColor
@@ -367,7 +371,7 @@ fun CleanerPermissionsScreen(
                                     label = { Text(stringResource(R.string.cache_custom_mib)) },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = VaultRadii.control,
                                     modifier = Modifier.weight(1f),
                                 )
                                 Text(
@@ -647,7 +651,7 @@ fun ProxiesScreen(
                             onValueChange = { label = it },
                             label = { Text(stringResource(R.string.proxy_label_field)) },
                             singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = VaultRadii.control,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -656,7 +660,7 @@ fun ProxiesScreen(
                                 onValueChange = { host = it },
                                 label = { Text(stringResource(R.string.proxy_host_field)) },
                                 singleLine = true,
-                                shape = RoundedCornerShape(16.dp),
+                                shape = VaultRadii.control,
                                 modifier = Modifier.weight(2f).testTag("proxy_host_input"),
                             )
                             OutlinedTextField(
@@ -665,7 +669,7 @@ fun ProxiesScreen(
                                 label = { Text(stringResource(R.string.proxy_port_field)) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
-                                shape = RoundedCornerShape(16.dp),
+                                shape = VaultRadii.control,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -674,7 +678,7 @@ fun ProxiesScreen(
                             onValueChange = { username = it },
                             label = { Text(stringResource(R.string.proxy_username_label)) },
                             singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = VaultRadii.control,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
@@ -682,7 +686,7 @@ fun ProxiesScreen(
                             onValueChange = { secret = it },
                             label = { Text(stringResource(R.string.proxy_secret_label)) },
                             singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = VaultRadii.control,
                             visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = if (showSecret) KeyboardType.Text else KeyboardType.Password,
@@ -739,7 +743,7 @@ fun ProxiesScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = VaultRadii.card,
                     ) {
                         Row(
                             modifier = Modifier.padding(14.dp),
@@ -822,7 +826,9 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val s = state.settings
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp).imePadding(),
             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
@@ -896,11 +902,11 @@ fun SettingsScreen(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .heightIn(min = 48.dp)
-                                                .clip(RoundedCornerShape(16.dp))
+                                                .clip(VaultRadii.card)
                                                 .clickable { onUpdate { it.copy(accentPalette = palette, dynamicColor = false) } }
                                                 .semantics { contentDescription = label }
                                                 .testTag("accent_${palette.name.lowercase()}"),
-                                            shape = RoundedCornerShape(16.dp),
+                                            shape = VaultRadii.card,
                                             color = if (selected) {
                                                 MaterialTheme.colorScheme.primaryContainer
                                             } else {
@@ -916,13 +922,17 @@ fun SettingsScreen(
                                                     modifier = Modifier
                                                         .size(22.dp)
                                                         .clip(CircleShape)
-                                                        .background(
-                                                            Brush.linearGradient(
-                                                                listOf(sw.previewSwatch, sw.previewSecondary),
-                                                            ),
-                                                        ),
+                                                        .background(sw.previewSwatch),
                                                     contentAlignment = Alignment.Center,
                                                 ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .align(Alignment.BottomEnd)
+                                                            .padding(2.dp)
+                                                            .size(7.dp)
+                                                            .clip(CircleShape)
+                                                            .background(sw.previewSecondary),
+                                                    )
                                                     if (selected) {
                                                         Icon(
                                                             imageVector = Icons.Outlined.Check,
@@ -1031,7 +1041,13 @@ fun SettingsScreen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
-                        SettingToggle(stringResource(R.string.settings_biometric), s.biometricLockEnabled) { v -> onUpdate { it.copy(biometricLockEnabled = v) } }
+                        SettingToggle(stringResource(R.string.settings_biometric), s.biometricLockEnabled) { v ->
+                            if (v && !deviceBiometricAvailable(context)) {
+                                Toast.makeText(context, resources.getString(R.string.msg_biometric_unavailable), Toast.LENGTH_LONG).show()
+                            } else {
+                                onUpdate { it.copy(biometricLockEnabled = v) }
+                            }
+                        }
                         SettingToggle(stringResource(R.string.settings_flag_secure), s.flagSecureEnabled) { v -> onUpdate { it.copy(flagSecureEnabled = v) } }
                         SettingToggle(stringResource(R.string.settings_doc_provider), s.driveProviderEnabled) { v -> onUpdate { it.copy(driveProviderEnabled = v) } }
                         SettingToggle(stringResource(R.string.settings_randomize_names), s.randomizeNames) { v -> onUpdate { it.copy(randomizeNames = v) } }
@@ -1039,6 +1055,16 @@ fun SettingsScreen(
                         SettingToggle(stringResource(R.string.settings_allow_user_worker), s.allowUserAsWorker) { v -> onUpdate { it.copy(allowUserAsWorker = v) } }
                     }
                 }
+            }
+
+            item {
+                // Banner kontekstual di zona keamanan: engine saat ini selalu membuka
+                // gerbang tulis dan belum mengekspos state-nya ke UI, jadi readOnly=false
+                // adalah keadaan nyata hari ini — bukan banner shell persisten yang mengarang.
+                VaultWriteGateBanner(
+                    readOnly = false,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
             item { SectionHeader(stringResource(R.string.settings_transfers_section)) }
@@ -1381,6 +1407,8 @@ fun NoteEditorScreen(
     onTogglePreview: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
+    onConfirmDiscard: () -> Unit = {},
+    onDismissDiscard: () -> Unit = {},
 ) {
     Box(
         modifier = modifier
@@ -1399,14 +1427,14 @@ fun NoteEditorScreen(
                 onValueChange = { onDraftChange(it, state.activeNoteContent) },
                 label = { Text(stringResource(R.string.note_filename_label)) },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = VaultRadii.control,
                 modifier = Modifier.fillMaxWidth().testTag("note_filename_input"),
             )
             if (state.isNotePreviewMode) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(24.dp),
+                    shape = VaultRadii.sheet,
                 ) {
                     Text(
                         state.activeNoteContent,
@@ -1419,7 +1447,7 @@ fun NoteEditorScreen(
                     value = state.activeNoteContent,
                     onValueChange = { onDraftChange(state.activeNoteName, it) },
                     label = { Text(stringResource(R.string.note_content_label)) },
-                    shape = RoundedCornerShape(24.dp),
+                    shape = VaultRadii.sheet,
                     modifier = Modifier.fillMaxWidth().weight(1f).testTag("note_content_input"),
                 )
             }
@@ -1448,6 +1476,24 @@ fun NoteEditorScreen(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(stringResource(R.string.action_save))
             }
+        }
+
+        if (state.noteDiscardConfirmPending) {
+            AlertDialog(
+                onDismissRequest = onDismissDiscard,
+                title = { Text(stringResource(R.string.note_discard_title)) },
+                text = { Text(stringResource(R.string.note_discard_body)) },
+                confirmButton = {
+                    TextButton(onClick = onConfirmDiscard) {
+                        Text(stringResource(R.string.note_discard_confirm))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = onDismissDiscard) {
+                        Text(stringResource(R.string.note_keep_editing))
+                    }
+                },
+            )
         }
     }
 }
@@ -1489,19 +1535,16 @@ private fun themeModeLabelRes(mode: ThemeMode): Int = when (mode) {
 @Composable
 private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
     val sw = swatchesFor(s.accentPalette)
-    val accentBrush = Brush.linearGradient(listOf(sw.previewSwatch, sw.previewSecondary))
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(VaultlineExpressiveShapes.cardHero),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .background(accentBrush),
-            )
+            Row(modifier = Modifier.fillMaxWidth().height(4.dp)) {
+                Box(modifier = Modifier.weight(1f).height(4.dp).background(sw.previewSwatch))
+                Box(modifier = Modifier.weight(1f).height(4.dp).background(sw.previewSecondary))
+            }
             Column(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1547,7 +1590,7 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Box(modifier = Modifier.size(18.dp).clip(CircleShape).background(accentBrush))
+                        Box(modifier = Modifier.size(18.dp).clip(CircleShape).background(sw.previewSwatch))
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(4.dp),

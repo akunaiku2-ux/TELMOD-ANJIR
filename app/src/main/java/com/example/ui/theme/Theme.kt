@@ -293,6 +293,7 @@ fun VaultlineTheme(
     CompositionLocalProvider(
         LocalIsAmoled provides isAmoled,
         LocalIsDarkTheme provides useDark,
+        LocalVaultColors provides if (useDark) VaultColors.dark else VaultColors.light,
     ) {
         MaterialTheme(
             colorScheme = scheme,

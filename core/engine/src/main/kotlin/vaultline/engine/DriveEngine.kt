@@ -103,6 +103,7 @@ import vaultline.tl.AuthSentCodeResult
 import vaultline.tl.QrLoginUri
 import vaultline.tl.TL_LAYER
 import vaultline.tl.TgUserInfo
+import vaultline.tl.DriveTlDecoder
 import vaultline.tl.TlUpdateInspector
 import vaultline.db.listDownloadTasks
 import vaultline.db.listDriveEncryptionKeys
@@ -403,6 +404,12 @@ class DriveEngine(
 ) : DriveGateway {
     override val logger = RingLogger()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    init {
+        // Stage 7 (M-7): structural TL decoding is primary; surface every byte-scan
+        // fallback engagement in the engine log instead of failing silently.
+        DriveTlDecoder.structuralFallbackLogger = { msg -> logger.log("WARN", "TlDecode", msg) }
+    }
     private val _authState = MutableStateFlow(AuthState(useTestDc = useTestDc))
     override val authState: StateFlow<AuthState> = _authState.asStateFlow()
     private val _connectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
@@ -482,8 +489,15 @@ class DriveEngine(
             if (TlUpdateInspector.containsLoginToken(raw)) {
                 qrWakeChannel.trySend(Unit)
             }
+            if (TlUpdateInspector.containsUpdatesTooLong(raw)) {
+                scheduleUpdatesRecovery()
+            }
         },
         onLog = { level, tag, msg -> logger.log(level, tag, msg) },
+        sntpSeedProvider = {
+            // L-2: seed SNTP hanya bila setting aktif; null berarti tanpa seed.
+            if (_settings.value.sntpEnabled) SntpClock.queryOffsetMs() else null
+        },
     )
 
     private val telegramOps = TelegramDriveOps(
@@ -497,6 +511,35 @@ class DriveEngine(
         apiIdProvider = { apiId },
         apiHashProvider = { apiHash },
     )
+
+    private val updatesRecoveryInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Stage 3 (M-3): when the server answers updatesTooLong the local update gap cannot be
+     * replayed, so resync via updates.getState + getDifference. Single-flight: concurrent
+     * tooLong pushes coalesce into one recovery.
+     */
+    private fun scheduleUpdatesRecovery() {
+        val state = _authState.value
+        val userId = state.userId ?: return
+        val homeDc = state.homeDc ?: return
+        if (!updatesRecoveryInFlight.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                val recovered = telegramOps.recoverUpdates(userId, homeDc)
+                logger.log(
+                    "INFO", "Updates",
+                    "Recovered after updatesTooLong: pts=${recovered.pts} seq=${recovered.seq}",
+                )
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                logger.log("WARN", "Updates", "updatesTooLong recovery failed: ${t.message}")
+            } finally {
+                updatesRecoveryInFlight.set(false)
+            }
+        }
+    }
 
     private val activeTransferJobs = ConcurrentHashMap<String, Job>()
     private val transferWaitQueue = java.util.concurrent.ConcurrentLinkedQueue<TransferJob>()

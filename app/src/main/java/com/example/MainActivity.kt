@@ -335,6 +335,13 @@ class MainActivity : FragmentActivity() {
                                         onSuccess = {
                                             app.isAppLocked = false
                                         },
+                                        onUnavailable = {
+                                            // Kredensial perangkat sudah tidak ada (dihapus setelah lock
+                                            // diaktifkan): jangan kunci permanen, tapi matikan lock-nya
+                                            // secara eksplisit agar tidak fail-open berulang.
+                                            vm.updateSettings { it.copy(biometricLockEnabled = false) }
+                                            app.isAppLocked = false
+                                        },
                                     )
                                 },
                             )
@@ -458,12 +465,27 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-private fun promptBiometric(activity: FragmentActivity, onSuccess: () -> Unit) {
+internal fun allowedBiometricAuthenticators(): Int =
+    BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+
+/** Keputusan murni: hanya BIOMETRIC_SUCCESS yang berarti ada autentikator yang bisa dipakai. */
+internal fun biometricAvailable(canAuthenticateResult: Int): Boolean =
+    canAuthenticateResult == BiometricManager.BIOMETRIC_SUCCESS
+
+internal fun deviceBiometricAvailable(context: Context): Boolean =
+    biometricAvailable(BiometricManager.from(context).canAuthenticate(allowedBiometricAuthenticators()))
+
+/**
+ * Fail-closed: bila tidak ada autentikator yang tersedia, onSuccess TIDAK dipanggil.
+ * Pemanggil menangani onUnavailable secara eksplisit (mis. menonaktifkan lock) —
+ * kunci aplikasi tidak boleh terbuka diam-diam hanya karena biometrik absen.
+ */
+private fun promptBiometric(activity: FragmentActivity, onSuccess: () -> Unit, onUnavailable: () -> Unit) {
     val bm = BiometricManager.from(activity)
-    val allowed = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
-    if (bm.canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {
+    val allowed = allowedBiometricAuthenticators()
+    if (!biometricAvailable(bm.canAuthenticate(allowed))) {
         Toast.makeText(activity, activity.getString(R.string.msg_biometric_unavailable), Toast.LENGTH_LONG).show()
-        onSuccess()
+        onUnavailable()
         return
     }
     val executor = ContextCompat.getMainExecutor(activity)
@@ -631,6 +653,7 @@ private fun VaultlineRoot(
 
     val shareHashCopiedMsg = stringResource(R.string.shares_hash_copied_notice)
     val localizedContext = LocalContext.current
+    val localizedResources = LocalResources.current
 
     LaunchedEffect(Unit) {
         vm.effects.collect { effect ->
@@ -638,18 +661,18 @@ private fun VaultlineRoot(
                 is UiEffect.Message -> snackbarHostState.showSnackbar(effect.text)
                 is UiEffect.MessageRes -> {
                     val text = if (effect.args.isEmpty()) {
-                        localizedContext.getString(effect.resId)
+                        localizedResources.getString(effect.resId)
                     } else {
-                        localizedContext.getString(effect.resId, *effect.args.toTypedArray())
+                        localizedResources.getString(effect.resId, *effect.args.toTypedArray())
                     }
                     snackbarHostState.showSnackbar(text)
                 }
                 is UiEffect.Error -> snackbarHostState.showSnackbar("$errorPrefix ${effect.text}")
                 is UiEffect.ErrorRes -> {
                     val text = if (effect.args.isEmpty()) {
-                        localizedContext.getString(effect.resId)
+                        localizedResources.getString(effect.resId)
                     } else {
-                        localizedContext.getString(effect.resId, *effect.args.toTypedArray())
+                        localizedResources.getString(effect.resId, *effect.args.toTypedArray())
                     }
                     snackbarHostState.showSnackbar("$errorPrefix $text")
                 }
@@ -659,9 +682,9 @@ private fun VaultlineRoot(
                         vaultline.model.ImportVerdict.PASSED_WITH_WARNINGS -> R.string.verdict_warnings
                         vaultline.model.ImportVerdict.FAILED -> R.string.verdict_failed
                     }
-                    val verdictText = localizedContext.getString(verdictRes)
+                    val verdictText = localizedResources.getString(verdictRes)
                     snackbarHostState.showSnackbar(
-                        localizedContext.getString(R.string.msg_import_verdict, verdictText, effect.filesImported),
+                        localizedResources.getString(R.string.msg_import_verdict, verdictText, effect.filesImported),
                     )
                 }
                 is UiEffect.PreviewFeedback -> {
@@ -1080,6 +1103,8 @@ private fun VaultlineRoot(
                                     onDraftChange = vm::updateNoteDraft,
                                     onTogglePreview = vm::toggleNotePreview,
                                     onSave = vm::saveActiveNote,
+                                    onConfirmDiscard = vm::confirmDiscardNoteAndBack,
+                                    onDismissDiscard = vm::dismissNoteDiscardConfirm,
                                 )
                                 AppDestination.ACCOUNTS -> AccountsManagerScreen(
                                     accounts = accounts,

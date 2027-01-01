@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ClosedSendChannelException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -118,7 +119,9 @@ class MtprotoDcConnection(
     private val onUpdate: (ByteArray) -> Unit = {},
     private val onLog: (level: String, tag: String, message: String) -> Unit = { _, _, _ -> },
     private val initTimeoutMs: Long = INIT_TIMEOUT_MS,
-    private val isMediaDc: Boolean = false,
+    val isMediaDc: Boolean = false,
+    val laneTag: String = "ctrl",
+    private val sntpSeedProvider: (suspend () -> Long?)? = null,
 ) {
     private sealed interface ActorEvent {
         data class SessionInput(val gen: Int, val input: Input) : ActorEvent
@@ -155,9 +158,24 @@ class MtprotoDcConnection(
     @Volatile
     private var socket: Socket? = null
 
-    private val serverFrameSeq = AtomicLong(0L)
-    private val pingBaselineFrameSeq = AtomicLong(0L)
+    /** Last application activity (invoke entry); ping/tick traffic does not count. */
+    @Volatile
+    var lastActivityMs: Long = System.currentTimeMillis()
+        internal set
+
+    internal fun hasPendingRequests(): Boolean = pendingRpcs.isNotEmpty()
+
     private val pendingPingSentAtMs = AtomicLong(0L)
+    private val pendingPingId = AtomicLong(0L)
+
+    @Volatile
+    private var apiIdMissingWarned = false
+
+    @Volatile
+    private var sntpSeedQueried = false
+
+    @Volatile
+    private var sntpSeedOffsetMs: Long? = null
 
     @Volatile
     private var stopped = false
@@ -186,6 +204,7 @@ class MtprotoDcConnection(
         methodFamily: String = "rpc",
         timeoutMs: Long = 30_000L,
     ): R {
+        lastActivityMs = System.currentTimeMillis()
         val writer = TlWriter(256)
         function.serialize(writer)
         val payload = writer.toByteArray()
@@ -201,7 +220,12 @@ class MtprotoDcConnection(
         val reqId = requestIdGen.getAndIncrement()
         val deferred = CompletableDeferred<ByteArray>()
         pendingRpcs[reqId] = deferred
-        actorInbox.send(ActorEvent.Outgoing(OutgoingRequest(reqId, payload, contentRelated = true)))
+        try {
+            actorInbox.send(ActorEvent.Outgoing(OutgoingRequest(reqId, payload, contentRelated = true)))
+        } catch (e: ClosedSendChannelException) {
+            pendingRpcs.remove(reqId)
+            throw EngineError.NetworkUnavailable("Connection to DC${dcEndpoint.id} was closed")
+        }
         return try {
             val raw = withTimeout(timeoutMs) { deferred.await() }
             function.responseDecoder.decode(TlReader(raw))
@@ -313,11 +337,25 @@ class MtprotoDcConnection(
                 sock.getOutputStream().flush()
 
                 val existing = sessionStore.load(ownerKind, ownerId, dcEndpoint.id, useTestDc)
-                val proto = MtprotoSession(dcId = protocolDcId, rsaKeys = rsaKeys, existingAuthKey = existing)
+                val seedOffsetMs = if (existing == null) {
+                    if (!sntpSeedQueried) {
+                        sntpSeedQueried = true
+                        sntpSeedOffsetMs = runCatching { sntpSeedProvider?.invoke() }.getOrNull()
+                    }
+                    sntpSeedOffsetMs ?: 0L
+                } else {
+                    0L
+                }
+                val proto = MtprotoSession(
+                    dcId = protocolDcId,
+                    rsaKeys = rsaKeys,
+                    existingAuthKey = existing,
+                    initialTimeOffsetMs = seedOffsetMs,
+                )
 
-                serverFrameSeq.set(0L)
-                pingBaselineFrameSeq.set(0L)
                 pendingPingSentAtMs.set(0L)
+                pendingPingId.set(0L)
+                apiIdMissingWarned = false
                 readerJob = parentScope.launch(Dispatchers.IO) { readLoop(gen, sock, framing) }
                 tickerJob = parentScope.launch(Dispatchers.IO) { tickLoop(gen, sock) }
 
@@ -331,11 +369,14 @@ class MtprotoDcConnection(
                     if (initRequestId != null || _state.value == ConnectionState.READY) return
                     val apiId = apiIdProvider()
                     if (apiId <= 0) {
-                        _state.value = ConnectionState.READY
-                        reconnectAttempt = 0
-                        lastFailure = null
+                        _state.value = ConnectionState.INITIALIZING
+                        if (!apiIdMissingWarned) {
+                            apiIdMissingWarned = true
+                            onLog("WARN", "MTProto", "DC${dcEndpoint.id} apiId belum tersedia (<=0); initConnection ditunda sampai apiId valid")
+                        }
                         return
                     }
+                    apiIdMissingWarned = false
                     _state.value = ConnectionState.INITIALIZING
                     val reqId = requestIdGen.getAndIncrement()
                     initRequestId = reqId
@@ -403,6 +444,11 @@ class MtprotoDcConnection(
                                 fatalReason = msg
                                 transportClosed = true
                                 break
+                            }
+                            if (event.input is Input.Tick && handshakeDone && initRequestId == null &&
+                                _state.value == ConnectionState.INITIALIZING
+                            ) {
+                                beginInitIfNeeded()
                             }
                             val outputs = proto.handle(event.input)
                             val saltRefreshOutputs = if (event.input is Input.Tick &&
@@ -481,6 +527,13 @@ class MtprotoDcConnection(
                                         } else {
                                             pendingRpcs.remove(output.requestId)
                                                 ?.completeExceptionally(MtprotoRpcException(output.code, output.message))
+                                        }
+                                    }
+                                    is Output.PongReceived -> {
+                                        val pending = pendingPingId.get()
+                                        if (pending != 0L && output.pingId == pending) {
+                                            pendingPingSentAtMs.set(0L)
+                                            pendingPingId.set(0L)
                                         }
                                     }
                                     is Output.Update -> {
@@ -594,8 +647,11 @@ class MtprotoDcConnection(
                 for (frame in frames) {
                     when (frame) {
                         is TransportFrame.Payload -> {
-                            serverFrameSeq.incrementAndGet()
-                            actorInbox.send(ActorEvent.SessionInput(gen, Input.Bytes(frame.bytes)))
+                            try {
+                                actorInbox.send(ActorEvent.SessionInput(gen, Input.Bytes(frame.bytes)))
+                            } catch (e: ClosedSendChannelException) {
+                                return
+                            }
                         }
                         is TransportFrame.TransportError -> {
                             val msg = "Telegram transport error ${frame.code}"
@@ -652,13 +708,16 @@ class MtprotoDcConnection(
             actorInbox.trySend(ActorEvent.SessionInput(gen, Input.Tick(now)))
             if (_state.value != ConnectionState.READY) {
                 pendingPingSentAtMs.set(0L)
+                pendingPingId.set(0L)
                 continue
             }
             val pingSentAt = pendingPingSentAtMs.get()
             if (pingSentAt > 0L) {
-                if (serverFrameSeq.get() > pingBaselineFrameSeq.get()) {
+                // Liveness hanya dikonfirmasi pong dengan ping_id cocok
+                // (Output.PongReceived di actor loop), bukan frame server apa pun.
+                if (now - pingSentAt >= PING_TIMEOUT_MS) {
                     pendingPingSentAtMs.set(0L)
-                } else if (now - pingSentAt >= PING_TIMEOUT_MS) {
+                    pendingPingId.set(0L)
                     lastFailure = "Ping timeout after ${PING_TIMEOUT_MS / 1000}s"
                     onLog("WARN", "MTProto", "DC${dcEndpoint.id} ping timeout (>=${PING_TIMEOUT_MS / 1000}s without server response); reconnecting")
                     runCatching { sock.close() }
@@ -666,16 +725,17 @@ class MtprotoDcConnection(
                     return
                 }
             } else if (now - lastPing >= PING_INTERVAL_MS) {
-                lastPing = now
-                val baseline = serverFrameSeq.get()
+                val pingId = Random.nextLong()
                 val ping = TlWriter(16).apply {
-                    MtPingDelayDisconnect(Random.nextLong(), 75).serialize(this)
+                    MtPingDelayDisconnect(pingId, 75).serialize(this)
                 }.toByteArray()
                 val queued = actorInbox.trySend(
                     ActorEvent.Outgoing(OutgoingRequest(requestIdGen.getAndIncrement(), ping, contentRelated = false)),
                 )
                 if (queued.isSuccess) {
-                    pingBaselineFrameSeq.set(baseline)
+                    // L-6: lastPing hanya maju bila ping benar-benar masuk antrian.
+                    lastPing = now
+                    pendingPingId.set(pingId)
                     pendingPingSentAtMs.set(now)
                 }
             }
@@ -746,12 +806,46 @@ class MtprotoClientPool(
     private val clientMetadata: MtprotoClientMetadata = MtprotoClientMetadata(),
     private val onUpdate: (ByteArray) -> Unit = {},
     private val onLog: (level: String, tag: String, message: String) -> Unit = { _, _, _ -> },
+    private val sntpSeedProvider: (suspend () -> Long?)? = null,
 ) {
     private val connections = ConcurrentHashMap<String, MtprotoDcConnection>()
     private val learnedProdDcs = ConcurrentHashMap<Int, DcEndpoint>()
     private val learnedTestDcs = ConcurrentHashMap<Int, DcEndpoint>()
     private val learnedProdMediaDcs = ConcurrentHashMap<Int, DcEndpoint>()
     private val learnedTestMediaDcs = ConcurrentHashMap<Int, DcEndpoint>()
+    private val learnedProdCdnDcs = ConcurrentHashMap<Int, DcEndpoint>()
+    private val learnedTestCdnDcs = ConcurrentHashMap<Int, DcEndpoint>()
+
+    companion object {
+        /** Non-ctrl lanes idle longer than this are closed by the pool reaper (BAB 9.1). */
+        const val LANE_IDLE_CLOSE_MS: Long = 120_000L
+        const val LANE_REAP_INTERVAL_MS: Long = 30_000L
+
+        fun isIdleExpired(lastActivityMs: Long, nowMs: Long, idleLimitMs: Long = LANE_IDLE_CLOSE_MS): Boolean =
+            nowMs - lastActivityMs >= idleLimitMs
+    }
+
+    init {
+        scope.launch {
+            while (isActive) {
+                delay(LANE_REAP_INTERVAL_MS)
+                reapIdleConnections()
+            }
+        }
+    }
+
+    internal fun reapIdleConnections(nowMs: Long = System.currentTimeMillis()) {
+        for ((key, conn) in connections) {
+            if (conn.laneTag == "ctrl") continue
+            if (conn.hasPendingRequests()) continue
+            if (isIdleExpired(conn.lastActivityMs, nowMs)) {
+                if (connections.remove(key, conn)) {
+                    onLog("INFO", "MTProto", "Closing idle ${conn.laneTag} lane to DC${conn.dcEndpoint.id}")
+                    scope.launch { runCatching { conn.stop() } }
+                }
+            }
+        }
+    }
 
     fun endpointFor(dcId: Int): DcEndpoint {
         val isTest = useTestDcProvider()
@@ -767,28 +861,60 @@ class MtprotoClientPool(
         return learnedMedia[dcId]
     }
 
-    private fun updateLearnedEndpoints(cfg: TgDcConfig) {
+    /** Learned CDN endpoint (dcOption cdn=true) for [dcId], or null when never learned. */
+    fun cdnEndpointFor(dcId: Int): DcEndpoint? {
+        val learnedCdn = if (useTestDcProvider()) learnedTestCdnDcs else learnedProdCdnDcs
+        return learnedCdn[dcId]
+    }
+
+    internal fun updateLearnedEndpoints(cfg: TgDcConfig) {
         val target = if (cfg.testMode) learnedTestDcs else learnedProdDcs
         val mediaTarget = if (cfg.testMode) learnedTestMediaDcs else learnedProdMediaDcs
+        val cdnTarget = if (cfg.testMode) learnedTestCdnDcs else learnedProdCdnDcs
         for (opt in cfg.dcOptions) {
-            if (!opt.ipv6 && !opt.cdn && !opt.tcpoOnly && opt.id in 1..5 && opt.port in 1..65535 && opt.ipAddress.isNotBlank()) {
-                val dest = if (opt.mediaOnly) mediaTarget else target
-                val ep = DcEndpoint(opt.id, opt.ipAddress, opt.port)
-                if (opt.isStatic) {
-                    dest[opt.id] = ep
-                } else {
-                    dest.putIfAbsent(opt.id, ep)
+            if (opt.id !in 1..5 || opt.port !in 1..65535 || opt.ipAddress.isBlank()) continue
+            val ep = DcEndpoint(opt.id, opt.ipAddress, opt.port)
+            when {
+                opt.cdn -> {
+                    // Stage 4 (M-4): CDN endpoints are learned separately (cdn=true options).
+                    if (opt.isStatic) cdnTarget[opt.id] = ep else cdnTarget.putIfAbsent(opt.id, ep)
+                }
+                !opt.ipv6 && !opt.tcpoOnly -> {
+                    val dest = if (opt.mediaOnly) mediaTarget else target
+                    if (opt.isStatic) dest[opt.id] = ep else dest.putIfAbsent(opt.id, ep)
                 }
             }
         }
     }
 
-    fun connection(ownerKind: String, ownerId: Long, dcId: Int, lane: String = "ctrl"): MtprotoDcConnection {
+    fun connection(
+        ownerKind: String,
+        ownerId: Long,
+        dcId: Int,
+        lane: String = "ctrl",
+        cdn: Boolean = false,
+        media: Boolean = false,
+    ): MtprotoDcConnection {
         val isTest = useTestDcProvider()
-        val key = "$ownerKind:$ownerId:$dcId:$lane:${if (isTest) "test" else "prod"}"
+        // Stage 6 (M-6): media connections use the learned mediaOnly endpoint (when
+        // present) and carry isMediaDc=true so the obfuscated header uses the negative
+        // protocol dc id. Without a learned media endpoint, fall back to the regular
+        // endpoint and identity.
+        val mediaEndpoint = if (media && !cdn) mediaEndpointFor(dcId) else null
+        val useMedia = mediaEndpoint != null
+        val kindSuffix = when {
+            cdn -> ":cdn"
+            useMedia -> ":media"
+            else -> ""
+        }
+        val key = "$ownerKind:$ownerId:$dcId:$lane:${if (isTest) "test" else "prod"}$kindSuffix"
         return connections.computeIfAbsent(key) {
             MtprotoDcConnection(
-                dcEndpoint = endpointFor(dcId),
+                dcEndpoint = when {
+                    cdn -> cdnEndpointFor(dcId) ?: endpointFor(dcId)
+                    useMedia -> mediaEndpoint!!
+                    else -> endpointFor(dcId)
+                },
                 ownerKind = ownerKind,
                 ownerId = ownerId,
                 apiIdProvider = apiIdProvider,
@@ -804,6 +930,9 @@ class MtprotoClientPool(
                 onConfigReceived = { cfg -> updateLearnedEndpoints(cfg) },
                 onUpdate = onUpdate,
                 onLog = onLog,
+                isMediaDc = useMedia,
+                laneTag = lane,
+                sntpSeedProvider = sntpSeedProvider,
             )
         }
     }
@@ -817,6 +946,7 @@ class MtprotoClientPool(
         lane: String = "ctrl",
         allowExportAuth: Boolean = true,
         authHomeDc: Int? = null,
+        mediaDc: Boolean = false,
     ): R = invokeWithMigrationDetailed(
         ownerKind = ownerKind,
         ownerId = ownerId,
@@ -826,6 +956,7 @@ class MtprotoClientPool(
         lane = lane,
         allowExportAuth = allowExportAuth,
         authHomeDc = authHomeDc,
+        mediaDc = mediaDc,
     ).value
 
     suspend fun <R> invokeWithMigrationDetailed(
@@ -838,13 +969,14 @@ class MtprotoClientPool(
         allowExportAuth: Boolean = true,
         maxHops: Int = 3,
         authHomeDc: Int? = null,
+        mediaDc: Boolean = false,
     ): MigratedResult<R> {
         var currentDc = homeDc
         val importedDcs = HashSet<Int>()
         val exportableMigrateKinds = setOf("FILE", "USER", "STATS")
         repeat(maxHops + 1) { hop ->
             try {
-                val res = connection(ownerKind, ownerId, currentDc, lane).invoke(function, methodFamily)
+                val res = connection(ownerKind, ownerId, currentDc, lane, media = mediaDc).invoke(function, methodFamily)
                 return MigratedResult(dcId = currentDc, value = res)
             } catch (e: MtprotoRpcException) {
                 val action = e.action

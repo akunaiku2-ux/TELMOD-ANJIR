@@ -41,7 +41,6 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,17 +69,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.ui.Formatters
 import com.example.ui.MainUiState
 import com.example.ui.components.ExpressiveIconBadge
+import com.example.ui.components.VaultConfirmDialog
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.VaultlineEmptyState
 import com.example.ui.components.VaultlineExpandableSection
 import com.example.ui.components.VaultlineSegmentedItem
 import com.example.ui.components.VaultlineTonalBadge
 import com.example.ui.theme.MonoCodeStyle
+import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.StatusOkColor
@@ -224,7 +224,7 @@ fun SyncInspectorScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = VaultRadii.card,
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -500,7 +500,7 @@ fun BackupHubScreen(
                     onValueChange = { uri = it },
                     label = { Text(stringResource(R.string.cd_folder)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.control,
                     trailingIcon = {
                         IconButton(
                             onClick = onPickFolder,
@@ -519,7 +519,7 @@ fun BackupHubScreen(
                     onValueChange = { exclusions = it },
                     label = { Text(stringResource(R.string.backup_exclusions_hint)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.control,
                     modifier = Modifier.fillMaxWidth().testTag("backup_exclusions_input"),
                 )
                 Column(
@@ -570,12 +570,12 @@ fun BackupHubScreen(
                     },
                     isError = !templateValid,
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.control,
                     modifier = Modifier.fillMaxWidth().testTag("backup_template_input"),
                 )
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = VaultRadii.card,
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -675,6 +675,13 @@ fun TrashAndPinsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            ExpressiveIconBadge(
+                                icon = Icons.Outlined.DeleteOutline,
+                                tint = MaterialTheme.colorScheme.error,
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                sizeDp = 38,
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     item.name,
@@ -684,7 +691,13 @@ fun TrashAndPinsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    Formatters.formatBytes(item.sizeBytes),
+                                    buildString {
+                                        append(Formatters.formatBytes(item.sizeBytes))
+                                        item.trashedAtMs?.takeIf { it > 0L }?.let {
+                                            append(" · ")
+                                            append(Formatters.formatDateTime(it))
+                                        }
+                                    },
                                     style = MonoNumericStyle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -789,48 +802,26 @@ fun TrashAndPinsScreen(
 
     pendingPurgeItem?.let { item ->
         val isImportedChannel = item.sourceOrigin == "imported_channel"
-        AlertDialog(
-            onDismissRequest = { pendingPurgeItem = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+        VaultConfirmDialog(
+            title = if (isImportedChannel) stringResource(R.string.scanner_imported_warning_title)
+            else stringResource(R.string.dialog_purge_title),
+            body = stringResource(R.string.dialog_purge_single_body, item.name),
+            confirmLabel = stringResource(R.string.action_purge),
+            cancelLabel = stringResource(R.string.action_cancel),
+            destructive = true,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = {
-                Text(
-                    if (isImportedChannel) stringResource(R.string.scanner_imported_warning_title)
-                    else stringResource(R.string.dialog_purge_title),
-                )
+            onConfirm = {
+                onPurge(item.id)
+                pendingPurgeItem = null
             },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.dialog_purge_single_body, item.name))
-                    if (isImportedChannel) {
-                        Text(
-                            text = stringResource(R.string.scanner_imported_warning_body),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onPurge(item.id)
-                        pendingPurgeItem = null
-                    },
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                ) {
-                    Text(stringResource(R.string.action_purge))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingPurgeItem = null }) {
-                    Text(stringResource(R.string.action_cancel))
+            onDismiss = { pendingPurgeItem = null },
+            bodyContent = {
+                if (isImportedChannel) {
+                    Text(
+                        text = stringResource(R.string.scanner_imported_warning_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             },
         )

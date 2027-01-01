@@ -79,6 +79,7 @@ import com.example.ui.components.ExtraFileProperty
 import com.example.ui.components.FilePropertiesSheet
 import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.theme.MonoNumericStyle
+import com.example.ui.theme.VaultRadii
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
@@ -236,14 +237,14 @@ fun InAppArchiveAndDocPreview(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(200.dp)
-                            .clip(RoundedCornerShape(16.dp)),
+                            .clip(VaultRadii.card),
                     )
                 }
             }
             if (isExternalOnly || file.sizeBytes > 64L * 1024L * 1024L) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.card,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -269,7 +270,7 @@ fun InAppArchiveAndDocPreview(
             } else if (errorMsg != null && entries.isEmpty() && textSnippet.isNullOrBlank()) {
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.card,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -298,7 +299,7 @@ fun InAppArchiveAndDocPreview(
                 if (coverBytes == null && textSnippet.isNullOrBlank() && entries.isEmpty()) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = VaultRadii.card,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(

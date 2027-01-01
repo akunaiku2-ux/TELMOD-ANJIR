@@ -91,6 +91,7 @@ import com.example.ui.components.StorageSegment
 import com.example.ui.components.VaultIcons
 import com.example.ui.components.VaultPullToRefreshBox
 import com.example.ui.components.VaultlineEmptyState
+import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.components.VaultlineWavyLinearProgressIndicator
 import com.example.ui.components.categoryTint
 import com.example.ui.components.expressiveGroupShape
@@ -649,7 +650,16 @@ fun HomeScreen(
                     )
                 }
 
-                if (recentSlice.isEmpty()) {
+                if (state.homeInitialLoading && recentSlice.isEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            VaultlineLoadingIndicator()
+                        }
+                    }
+                } else if (recentSlice.isEmpty()) {
                     item {
                         VaultlineEmptyState(
                             icon = VaultIcons.Files,

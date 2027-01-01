@@ -114,12 +114,14 @@ import com.example.ui.components.FilterPillItem
 import com.example.ui.components.VaultIcons
 import com.example.ui.components.VaultPullToRefreshBox
 import com.example.ui.components.VaultlineEmptyState
+import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.components.VaultlineFabMenu
 import com.example.ui.components.VaultlineFilterChipRow
 import com.example.ui.components.VaultlineHorizontalFloatingToolbar
 import com.example.ui.components.categoryTint
 import com.example.ui.components.expressiveGroupShape
 import com.example.ui.theme.MonoCodeStyle
+import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.VaultlineExpressiveShapes
 import com.example.ui.theme.VaultlineMotion
@@ -232,7 +234,7 @@ fun FilesScreen(
                             DropdownMenu(
                                 expanded = showSortMenu,
                                 onDismissRequest = { showSortMenu = false },
-                                shape = RoundedCornerShape(20.dp),
+                                shape = VaultRadii.sheet,
                             ) {
                                 listOf(
                                     SortField.NAME to R.string.files_sort_name,
@@ -358,7 +360,14 @@ fun FilesScreen(
                     modifier = Modifier.fillMaxSize(),
                 ) { (keyFolder, keyMode, gridMode) ->
                     folderStateHolder.SaveableStateProvider(key = "${keyFolder}_${keyMode.name}_$gridMode") {
-                        if (state.files.isEmpty()) {
+                        if (state.filesInitialLoading && state.files.isEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                VaultlineLoadingIndicator()
+                            }
+                        } else if (state.files.isEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -382,12 +391,12 @@ fun FilesScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.fillMaxSize(),
                             ) {
-                                items(state.files, key = { it.id }) { item ->
+                                items(state.files, key = { it.id }, contentType = { "file" }) { item ->
                                     val selected = item.id in state.selectedIds
                                     Surface(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(20.dp))
+                                            .clip(VaultRadii.card)
                                             .combinedClickable(
                                                 onClick = {
                                                     if (state.selectedIds.isNotEmpty()) onToggleSelect(item.id)
@@ -401,7 +410,7 @@ fun FilesScreen(
                                         } else {
                                             MaterialTheme.colorScheme.surfaceContainerLow
                                         },
-                                        shape = RoundedCornerShape(20.dp),
+                                        shape = VaultRadii.card,
                                     ) {
                                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             if (selected) {
@@ -612,7 +621,7 @@ fun FilesScreen(
                     value = folderName,
                     onValueChange = { folderName = it },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.control,
                     modifier = Modifier.fillMaxWidth().testTag("new_folder_input"),
                 )
             },
@@ -670,7 +679,7 @@ fun FilesScreen(
                     value = updated,
                     onValueChange = { updated = it },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.control,
                     modifier = Modifier.fillMaxWidth().testTag("rename_input"),
                 )
             },
@@ -733,7 +742,7 @@ fun FilesScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = VaultRadii.card,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {

@@ -31,9 +31,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -104,8 +105,20 @@ fun GalleryScreen(
     var gridColumns by rememberSaveable { mutableIntStateOf(3) }
     var isListMode by rememberSaveable { mutableStateOf(false) }
 
-    val gridState = rememberLazyGridState()
-    val listState = rememberLazyListState()
+    val gridStateSaver = remember {
+        Saver<LazyGridState, Int>(
+            save = { it.firstVisibleItemIndex },
+            restore = { LazyGridState(firstVisibleItemIndex = it) },
+        )
+    }
+    val gridState = rememberSaveable(saver = gridStateSaver) { LazyGridState() }
+    val listStateSaver = remember {
+        Saver<LazyListState, Int>(
+            save = { it.firstVisibleItemIndex },
+            restore = { LazyListState(firstVisibleItemIndex = it) },
+        )
+    }
+    val listState = rememberSaveable(saver = listStateSaver) { LazyListState() }
 
     val grouped = remember(state.galleryItems) {
         state.galleryItems.groupBy { Formatters.formatDayHeader(it.modifiedMs) }
@@ -236,7 +249,14 @@ fun GalleryScreen(
                 )
             }
 
-            if (grouped.isEmpty()) {
+            if (state.galleryInitialLoading && grouped.isEmpty()) {
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    VaultlineLoadingIndicator()
+                }
+            } else if (grouped.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -268,7 +288,7 @@ fun GalleryScreen(
                                 modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
                             )
                         }
-                        itemsIndexed(items, key = { _, it -> it.id }) { idx, item ->
+                        itemsIndexed(items, key = { _, it -> it.id }, contentType = { _, _ -> "media" }) { idx, item ->
                             MediaListRow(
                                 item = item,
                                 thumbsDir = thumbsDir,
@@ -305,7 +325,7 @@ fun GalleryScreen(
                                 modifier = Modifier.padding(top = 12.dp, start = 4.dp, end = 4.dp, bottom = 4.dp),
                             )
                         }
-                        items(items, key = { it.id }) { item ->
+                        items(items, key = { it.id }, contentType = { "media" }) { item ->
                             MediaTile(
                                 item = item,
                                 thumbsDir = thumbsDir,

@@ -789,12 +789,15 @@ class MusicViewModel(private val app: Application) : AndroidViewModel(app) {
                     pushMediaServiceSnapshot(force = false)
                 }
                 val st = _state.value
-                val fastKaraoke = st.isPlaying &&
+                // Anchor segar untuk jam frame LyricsPane: tab lirik terbuka cukup
+                // membuatnya 80ms tanpa syarat karaoke — baris aktif & auto-scroll
+                // juga butuh update yang tidak tertinggal 350ms. Kemulusan akhir
+                // dijamin ekstrapolasi per-frame di pane, bukan ticker ini.
+                val fastLyrics = st.isPlaying &&
                     st.isNowPlayingOpen &&
                     st.nowPlayingTab == NowPlayingTab.LYRICS &&
-                    st.library.karaokeLyricsEnabled &&
                     st.lyrics.isNotEmpty()
-                delay(if (fastKaraoke) 80L else 350L)
+                delay(if (fastLyrics) 80L else 350L)
             }
         }
     }

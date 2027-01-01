@@ -181,14 +181,16 @@ class AccountsRegistry(
     private fun migrateLegacySingleDbIfNeeded(c: SQLiteConnection) {
         val legacyDb = File(appRootDir, "index.db")
         if (!legacyDb.exists()) return
-        val existingCount = c.prepare("SELECT COUNT(*) FROM accounts").use { s ->
-            if (s.step()) s.getLong(0) else 0L
-        }
-        if (existingCount > 0L) return
-        val acc = createAccountInternal(c, displayName = "Primary", setActive = true)
+        val existing = listAccountsInternal(c)
+        val acc = existing.firstOrNull() ?: createAccountInternal(c, displayName = "Primary", setActive = true)
         val paths = pathsFor(acc.accountId)
         paths.ensureCreated()
-        moveIfExists(legacyDb, paths.dbFile)
+        // Crash di tengah migrasi tidak boleh membuat index.db lama yatim:
+        // selama file legacy masih ada dan DB target belum terbentuk, ulangi move.
+        // Sisanya di bawah tetap dicoba (moveIfExists idempoten).
+        if (!paths.dbFile.exists() || paths.dbFile.length() == 0L) {
+            moveIfExists(legacyDb, paths.dbFile)
+        }
         moveIfExists(File(appRootDir, "index.db-wal"), File(paths.rootDir, "index.db-wal"))
         moveIfExists(File(appRootDir, "index.db-shm"), File(paths.rootDir, "index.db-shm"))
         val legacyBackups = File(appRootDir, "backups")

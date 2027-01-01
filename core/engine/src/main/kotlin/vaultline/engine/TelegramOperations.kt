@@ -66,8 +66,18 @@ import vaultline.tl.InputDocumentFileLocation
 import vaultline.tl.InputPeer
 import vaultline.tl.InputUser
 import vaultline.tl.TgAppConfigResult
+import vaultline.tl.TlReader
+import vaultline.tl.TlUpdatesDifference
+import vaultline.tl.TlUpdatesState
+import vaultline.tl.UpdatesRecovery
+import vaultline.tl.CdnFileResult
+import vaultline.tl.CdnParts
 import vaultline.tl.TgDocumentInfo
 import vaultline.tl.UploadFileResult
+import vaultline.tl.PartMessageMatcher
+import vaultline.tl.TgMessageInfo
+import vaultline.tl.TlFunction
+import vaultline.model.UploadIntentPolicy
 import vaultline.transfer.ByteBudget
 import vaultline.transfer.JobStateMachine
 import vaultline.transfer.SliceBitmask
@@ -125,6 +135,49 @@ class TelegramDriveOps(
     @Volatile private var maxPartsPremium: Int = 8000
 
     /**
+     * Updates resync after updatesTooLong (Stage 3, M-3): fetch the authoritative state,
+     * then drain getDifference rounds (guided by [UpdatesRecovery]) until the server tip.
+     * Bounded by [maxRounds]; the last known state is returned even when the cap is hit.
+     */
+    suspend fun recoverUpdates(userId: Long, homeDc: Int, maxRounds: Int = 16): TlUpdatesState {
+        suspend fun fetchState(): TlUpdatesState =
+            TlUpdatesState.decode(
+                TlReader(
+                    clientPool.invokeWithMigration(
+                        ownerKind = "user",
+                        ownerId = userId,
+                        homeDc = homeDc,
+                        function = ApiFunctions.updatesGetState(),
+                        methodFamily = "updates",
+                    ),
+                ),
+            )
+
+        var state = fetchState()
+        var rounds = 0
+        while (rounds < maxRounds) {
+            rounds++
+            val raw = clientPool.invokeWithMigration(
+                ownerKind = "user",
+                ownerId = userId,
+                homeDc = homeDc,
+                function = ApiFunctions.updatesGetDifference(
+                    pts = state.pts,
+                    date = state.date,
+                    qts = state.qts,
+                ),
+                methodFamily = "updates",
+            )
+            when (UpdatesRecovery.nextStep(TlUpdatesDifference.decode(TlReader(raw)))) {
+                UpdatesRecovery.Step.Done -> return state
+                is UpdatesRecovery.Step.Continue -> state = fetchState()
+                UpdatesRecovery.Step.ResyncFromState -> state = fetchState()
+            }
+        }
+        return state
+    }
+
+    /**
      * Fetches Telegram server app configuration (`help.getAppConfig`) using the cached hash
      * to keep `upload_max_fileparts_default` and `upload_max_fileparts_premium` up to date.
      */
@@ -157,6 +210,158 @@ class TelegramDriveOps(
      * Fetches incremental updates for a Telegram channel using `updates.getChannelDifference`.
      * Callers receiving [ChannelDifferenceResult.TooLong] should rescan via `messages.getHistory`.
      */
+    private data class SentPart(val messageId: Int, val document: TgDocumentInfo?)
+
+    /**
+     * Stage 5 (M-5): send RPC guarded by a persisted upload intent. Marks the intent
+     * sent, invokes, and commits on success. On RANDOM_ID_DUPLICATE (a previous attempt
+     * landed but its response was lost) [recoverDuplicate] searches channel history and
+     * commits against the found message. Ordinary RPC failures rethrow WITHOUT
+     * orphaning the intent, so a resumed job reuses the same random_id for
+     * (job, part, channel) instead of producing a second copy of the part.
+     */
+    private suspend fun invokeWithIntentRecovery(
+        ownerKind: String,
+        ownerId: Long,
+        homeDc: Int,
+        function: TlFunction<ByteArray>,
+        intentRandomId: Long,
+        recoverDuplicate: suspend () -> TgMessageInfo?,
+    ): SentPart {
+        database.updateUploadIntentState(intentRandomId, state = UploadIntentPolicy.SENT)
+        val raw = try {
+            clientPool.invokeWithMigration(
+                ownerKind = ownerKind,
+                ownerId = ownerId,
+                homeDc = homeDc,
+                function = function,
+                methodFamily = "messages",
+                allowExportAuth = ownerKind == "user",
+            )
+        } catch (e: MtprotoRpcException) {
+            if (e.rpcMessage.contains("RANDOM_ID_DUPLICATE", ignoreCase = true)) {
+                val found = recoverDuplicate()
+                if (found != null) {
+                    database.updateUploadIntentState(
+                        intentRandomId,
+                        state = UploadIntentPolicy.COMMITTED,
+                        messageId = found.id,
+                    )
+                    logger.log("INFO", "Upload", "Recovered RANDOM_ID_DUPLICATE intent $intentRandomId as message ${found.id}")
+                    return SentPart(found.id, found.document)
+                }
+            }
+            // Intent stays SENT (resumable with the same random_id); never orphaned here.
+            throw e
+        }
+        val msgId = DriveTlDecoder.extractMessageIdsFromUpdates(raw).firstOrNull()
+            ?: DriveTlDecoder.extractMessages(raw).firstOrNull()?.id
+        if (msgId == null) {
+            val found = recoverDuplicate()
+            if (found != null) {
+                database.updateUploadIntentState(
+                    intentRandomId,
+                    state = UploadIntentPolicy.COMMITTED,
+                    messageId = found.id,
+                )
+                return SentPart(found.id, found.document)
+            }
+            // Intent stays SENT: resume re-sends with the same random_id; server-side
+            // duplicate detection + history search will recover the landed copy.
+            throw IllegalStateException(
+                "Telegram tidak mengembalikan ID pesan untuk intent $intentRandomId (intent tetap sent untuk resume)",
+            )
+        }
+        database.updateUploadIntentState(intentRandomId, state = UploadIntentPolicy.COMMITTED, messageId = msgId)
+        return SentPart(msgId, DriveTlDecoder.extractDocuments(raw).firstOrNull())
+    }
+
+    /** Searches channel history (newest first, up to 5 pages of 100) for the part document. */
+    private suspend fun findPartMessageInHistory(
+        homeDc: Int,
+        ownerKind: String,
+        ownerId: Long,
+        channelId: Long,
+        channelAccessHash: Long,
+        criteria: PartMessageMatcher.Criteria,
+    ): TgMessageInfo? {
+        val peer = InputPeer.Channel(channelId, channelAccessHash)
+        var offsetId = 0
+        repeat(5) {
+            val raw = clientPool.invokeWithMigration(
+                ownerKind = ownerKind,
+                ownerId = ownerId,
+                homeDc = homeDc,
+                function = ApiFunctions.messagesGetHistory(peer = peer, offsetId = offsetId, limit = 100),
+                methodFamily = "messages",
+                allowExportAuth = ownerKind == "user",
+            )
+            val messages = DriveTlDecoder.extractMessages(raw)
+            val foundId = PartMessageMatcher.findMessageId(messages, criteria)
+            if (foundId != null) return messages.firstOrNull { it.id == foundId }
+            if (messages.size < 100) return null
+            offsetId = messages.last().id
+        }
+        return null
+    }
+
+    /**
+     * Forwards a part message into the target channel under the same persisted-intent
+     * pattern as sendMedia (Stage 5, M-5): prepared -> sent -> committed, with
+     * RANDOM_ID_DUPLICATE recovery from channel history. Returns the landed message id.
+     */
+    suspend fun forwardPartMessage(
+        userId: Long,
+        homeDc: Int,
+        jobId: String,
+        partNo: Int,
+        fromChannelId: Long,
+        fromAccessHash: Long,
+        sourceMessageId: Int,
+        targetChannelId: Long,
+        targetAccessHash: Long,
+        criteria: PartMessageMatcher.Criteria,
+    ): Int {
+        val reusableIntent = database.loadReusableUploadIntent(jobId, partNo, targetChannelId)
+        val intentRandomId = reusableIntent?.randomId ?: rng.nextLong().let { if (it == 0L) 1L else it }
+        if (reusableIntent == null) {
+            database.saveUploadIntent(
+                UploadIntentRow(
+                    randomId = intentRandomId,
+                    jobId = jobId,
+                    partNo = partNo,
+                    channelId = targetChannelId,
+                    messageId = null,
+                    state = UploadIntentPolicy.PREPARED,
+                    createdAtMs = System.currentTimeMillis(),
+                ),
+            )
+        }
+        val sent = invokeWithIntentRecovery(
+            ownerKind = "user",
+            ownerId = userId,
+            homeDc = homeDc,
+            function = ApiFunctions.messagesForwardMessages(
+                fromPeer = InputPeer.Channel(fromChannelId, fromAccessHash),
+                ids = listOf(sourceMessageId),
+                randomIds = listOf(intentRandomId),
+                toPeer = InputPeer.Channel(targetChannelId, targetAccessHash),
+            ),
+            intentRandomId = intentRandomId,
+            recoverDuplicate = {
+                findPartMessageInHistory(
+                    homeDc = homeDc,
+                    ownerKind = "user",
+                    ownerId = userId,
+                    channelId = targetChannelId,
+                    channelAccessHash = targetAccessHash,
+                    criteria = criteria,
+                )
+            },
+        )
+        return sent.messageId
+    }
+
     suspend fun fetchChannelDifference(
         userId: Long,
         homeDc: Int,
@@ -712,7 +917,7 @@ class TelegramDriveOps(
                                                         ownerId = sliceOwnerId,
                                                         homeDc = homeDc,
                                                         function = fn,
-                                                        methodFamily = "upload",
+                                                        methodFamily = "upload", mediaDc = true,
                                                         lane = "up",
                                                         allowExportAuth = sliceOwnerKind == "user",
                                                     )
@@ -725,7 +930,7 @@ class TelegramDriveOps(
                                                             ownerId = userId,
                                                             homeDc = homeDc,
                                                             function = fn,
-                                                            methodFamily = "upload",
+                                                            methodFamily = "upload", mediaDc = true,
                                                             lane = "up",
                                                             allowExportAuth = true,
                                                         )
@@ -769,7 +974,7 @@ class TelegramDriveOps(
                                     partNo = partNo,
                                     channelId = targetChannel.channelId,
                                     messageId = null,
-                                    state = "prepared",
+                                    state = UploadIntentPolicy.PREPARED,
                                     createdAtMs = System.currentTimeMillis(),
                                 ),
                             )
@@ -787,32 +992,37 @@ class TelegramDriveOps(
                         )
                         val sendOwnerKind = if (useBotId != null) "bot" else "user"
                         val sendOwnerId = useBotId ?: userId
-                        database.updateUploadIntentState(intentRandomId, state = "sent")
-                        val sendRaw = try {
-                            clientPool.invokeWithMigration(
+                        val sent = try {
+                            invokeWithIntentRecovery(
                                 ownerKind = sendOwnerKind,
                                 ownerId = sendOwnerId,
                                 homeDc = homeDc,
                                 function = sendFn,
-                                methodFamily = "messages",
-                                allowExportAuth = sendOwnerKind == "user",
+                                intentRandomId = intentRandomId,
+                                recoverDuplicate = {
+                                    findPartMessageInHistory(
+                                        homeDc = homeDc,
+                                        ownerKind = sendOwnerKind,
+                                        ownerId = sendOwnerId,
+                                        channelId = targetChannel.channelId,
+                                        channelAccessHash = channelAccessHash,
+                                        criteria = PartMessageMatcher.Criteria(
+                                            storedName = storedName,
+                                            sizeBytes = partLen,
+                                            mimeType = mime,
+                                        ),
+                                    )
+                                },
                             )
                         } catch (e: MtprotoRpcException) {
-                            database.updateUploadIntentState(intentRandomId, state = "orphaned")
                             if (useBotId != null) {
                                 logger.log("WARN", "Upload", "Bot $useBotId failed sendMedia for part $partNo (${e.rpcMessage}); clearing bot bitmask instead of finalizing under wrong identity")
                                 database.deleteUploadBitmask(job.id, partNo)
                             }
                             throw e
                         }
-                        val msgId = DriveTlDecoder.extractMessageIdsFromUpdates(sendRaw).firstOrNull()
-                            ?: DriveTlDecoder.extractMessages(sendRaw).firstOrNull()?.id
-                            ?: run {
-                                database.updateUploadIntentState(intentRandomId, state = "orphaned")
-                                throw IllegalStateException("Telegram tidak mengembalikan ID pesan setelah upload part $partNo")
-                            }
-                        database.updateUploadIntentState(intentRandomId, state = "committed", messageId = msgId)
-                        val doc = DriveTlDecoder.extractDocuments(sendRaw).firstOrNull()
+                        val msgId = sent.messageId
+                        val doc = sent.document
                         if (useBotId != null) {
                             database.incrementBotUploadCount(useBotId!!)
                         }
@@ -1018,6 +1228,64 @@ class TelegramDriveOps(
         }
     }
 
+    /**
+     * Stage 4 (M-4): downloads one part from a CDN DC after a fileCdnRedirect.
+     * Sends upload.getCdnFile on a dedicated CDN connection (endpoint learned from
+     * help.getConfig dcOptions with cdn=true), decrypts AES-256-CTR, verifies the
+     * redirect SHA-256 hashes, and answers cdnFileReuploadNeeded demands by asking
+     * the origin DC to reupload (bounded by [CdnParts.MAX_CDN_REUPLOADS]).
+     */
+    private suspend fun fetchCdnChunk(
+        userId: Long,
+        authHomeDc: Int,
+        originDc: Int,
+        redirect: UploadFileResult.CdnRedirect,
+        offset: Long,
+        limit: Int,
+        expectedRemaining: Int?,
+    ): ByteArray {
+        var reuploads = 0
+        while (true) {
+            val conn = clientPool.connection(
+                ownerKind = "cdn",
+                ownerId = userId,
+                dcId = redirect.dcId,
+                lane = "cdn",
+                cdn = true,
+            )
+            when (val res = conn.invoke(
+                function = ApiFunctions.uploadGetCdnFile(redirect.fileToken, offset, limit),
+                methodFamily = "upload",
+            )) {
+                is CdnFileResult.Data -> return CdnParts.decryptAndTrim(
+                    encryptionKey = redirect.encryptionKey,
+                    encryptionIv = redirect.encryptionIv,
+                    offset = offset,
+                    ciphertext = res.bytes,
+                    fileHashes = redirect.fileHashes,
+                    expectedPlainSize = expectedRemaining,
+                )
+                is CdnFileResult.ReuploadNeeded -> {
+                    if (!CdnParts.shouldReupload(reuploads)) {
+                        throw IllegalStateException(
+                            "CDN part at offset $offset still demands reupload after $reuploads attempts",
+                        )
+                    }
+                    reuploads++
+                    clientPool.invokeWithMigration(
+                        ownerKind = "user",
+                        ownerId = userId,
+                        homeDc = originDc,
+                        function = ApiFunctions.uploadReuploadCdnFile(redirect.fileToken, res.requestToken),
+                        methodFamily = "upload", mediaDc = true,
+                        lane = "dl",
+                        authHomeDc = authHomeDc,
+                    )
+                }
+            }
+        }
+    }
+
     private suspend fun fetchChunkWithRefresh(
         userId: Long,
         homeDc: Int,
@@ -1030,19 +1298,31 @@ class TelegramDriveOps(
         val accessHash = part.tgAccessHash ?: throw IllegalStateException("tg_access_hash kosong untuk part ${part.partNo}")
         val dcId = part.tgDcId ?: homeDc
         val loc = InputDocumentFileLocation(docId, accessHash, initialFileRef)
+        fun expectedRemaining(totalSize: Long?): Int? {
+            val remaining = totalSize?.minus(alignedOffset) ?: return null
+            return if (remaining in 0..limit.toLong()) remaining.toInt() else null
+        }
         return try {
             val res = clientPool.invokeWithMigration(
                 ownerKind = "user",
                 ownerId = userId,
                 homeDc = dcId,
-                function = ApiFunctions.uploadGetFile(loc, alignedOffset, limit, precise = false),
-                methodFamily = "upload",
+                function = ApiFunctions.uploadGetFile(loc, alignedOffset, limit, precise = false, cdnSupported = true),
+                methodFamily = "upload", mediaDc = true,
                 lane = "dl",
                 authHomeDc = homeDc,
             )
             when (res) {
                 is UploadFileResult.Data -> res.bytes to initialFileRef
-                is UploadFileResult.CdnRedirect -> throw IllegalStateException("File dialihkan ke Telegram CDN (DC${res.dcId}) yang belum didukung.")
+                is UploadFileResult.CdnRedirect -> fetchCdnChunk(
+                    userId = userId,
+                    authHomeDc = homeDc,
+                    originDc = dcId,
+                    redirect = res,
+                    offset = alignedOffset,
+                    limit = limit,
+                    expectedRemaining = expectedRemaining(part.plainSize),
+                ) to initialFileRef
             }
         } catch (e: MtprotoRpcException) {
             if (e.rpcMessage.contains("FILE_REFERENCE_", ignoreCase = true)) {
@@ -1053,14 +1333,22 @@ class TelegramDriveOps(
                     ownerKind = "user",
                     ownerId = userId,
                     homeDc = refreshedDoc.dcId,
-                    function = ApiFunctions.uploadGetFile(retryLoc, alignedOffset, limit, precise = false),
-                    methodFamily = "upload",
+                    function = ApiFunctions.uploadGetFile(retryLoc, alignedOffset, limit, precise = false, cdnSupported = true),
+                    methodFamily = "upload", mediaDc = true,
                     lane = "dl",
                     authHomeDc = homeDc,
                 )
                 when (retryRes) {
                     is UploadFileResult.Data -> retryRes.bytes to refreshedDoc.fileReference
-                    is UploadFileResult.CdnRedirect -> throw IllegalStateException("File dialihkan ke CDN (DC${retryRes.dcId}).")
+                    is UploadFileResult.CdnRedirect -> fetchCdnChunk(
+                        userId = userId,
+                        authHomeDc = homeDc,
+                        originDc = refreshedDoc.dcId,
+                        redirect = retryRes,
+                        offset = alignedOffset,
+                        limit = limit,
+                        expectedRemaining = expectedRemaining(refreshedDoc.size),
+                    ) to refreshedDoc.fileReference
                 }
             } else {
                 throw e
@@ -1129,7 +1417,7 @@ class TelegramDriveOps(
                         ownerId = userId,
                         homeDc = doc.dcId,
                         function = ApiFunctions.uploadGetFile(loc, offset, chunkLimit, precise = false),
-                        methodFamily = "upload",
+                        methodFamily = "upload", mediaDc = true,
                         lane = "dl",
                         authHomeDc = homeDc,
                     )
@@ -1139,7 +1427,20 @@ class TelegramDriveOps(
                             if (res.bytes.size < chunkLimit) break
                             offset += res.bytes.size
                         }
-                        is UploadFileResult.CdnRedirect -> break
+                        is UploadFileResult.CdnRedirect -> {
+                            val cdnBytes = fetchCdnChunk(
+                                userId = userId,
+                                authHomeDc = homeDc,
+                                originDc = doc.dcId,
+                                redirect = res,
+                                offset = offset,
+                                limit = chunkLimit,
+                                expectedRemaining = null,
+                            )
+                            if (cdnBytes.isNotEmpty()) out.write(cdnBytes)
+                            if (cdnBytes.size < chunkLimit) break
+                            offset += cdnBytes.size
+                        }
                     }
                 }
                 out.toByteArray().takeIf { it.size >= 32 }
@@ -1294,7 +1595,7 @@ class TelegramDriveOps(
                         ownerId = userId,
                         homeDc = homeDc,
                         function = ApiFunctions.uploadSaveFilePart(tgFileId, i, chunk),
-                        methodFamily = "upload",
+                        methodFamily = "upload", mediaDc = true,
                     )
                 }
                 val md5Hex = md5.digest().joinToString("") { "%02x".format(it) }
@@ -1356,7 +1657,7 @@ class TelegramDriveOps(
                         ownerId = userId,
                         homeDc = doc.dcId,
                         function = ApiFunctions.uploadGetFile(loc, offset, UploadGetFileAlignment.ONE_MIB),
-                        methodFamily = "upload",
+                        methodFamily = "upload", mediaDc = true,
                         authHomeDc = homeDc,
                     )
                     val chunk = (res as? UploadFileResult.Data)?.bytes

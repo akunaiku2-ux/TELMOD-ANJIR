@@ -56,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -80,9 +81,16 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.VaultIcons
 import com.example.ui.components.VaultPullToRefreshBox
 import com.example.ui.components.VaultlineEmptyState
-import com.example.ui.components.VaultlineWavyLinearProgressIndicator
+import com.example.ui.components.VaultFilterChip
+import com.example.ui.components.VaultMetricTile
+import com.example.ui.components.VaultProgressBar
+import com.example.ui.components.VaultProtocol
+import com.example.ui.components.VaultProtocolChip
+import com.example.ui.components.VaultSpeedSparkline
 import com.example.ui.components.expressiveGroupShape
 import com.example.ui.theme.MonoNumericStyle
+import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.VaultSpacing
 import com.example.ui.theme.VaultlineExpressiveShapes
 import vaultline.model.DownloadTaskItem
 import vaultline.model.DownloadTaskState
@@ -192,23 +200,76 @@ fun HomeTransfersHub(
             state.downloadTasks.count { it.state == DownloadTaskState.COMPLETED } +
             state.torrents.count { it.state == DownloadTaskState.COMPLETED }
     }
+    val errorCount = remember(state.transferJobs, state.downloadTasks, state.torrents) {
+        state.transferJobs.count { it.state == JobState.FAILED } +
+            state.downloadTasks.count { it.state == DownloadTaskState.FAILED } +
+            state.torrents.count { it.state == DownloadTaskState.FAILED }
+    }
 
+    // Kecepatan agregat dari field nyata engine. TorrentItem belum mengekspos speed,
+    // jadi lane BT hanya terwakili hitungan di atas — tidak mengarang angka.
+    val downSpeed = remember(state.transferJobs, state.downloadTasks) {
+        state.transferJobs.filter { it.kind == TransferKind.DOWNLOAD }.sumOf { it.speedBytesPerSecond ?: 0L } +
+            state.downloadTasks.sumOf { it.speedBytesPerSec }
+    }
+    val upSpeed = remember(state.transferJobs) {
+        state.transferJobs.filter { it.kind == TransferKind.UPLOAD }.sumOf { it.speedBytesPerSecond ?: 0L }
+    }
+    var speedSamples by remember { mutableStateOf<List<Long>>(emptyList()) }
+    LaunchedEffect(downSpeed, upSpeed) {
+        speedSamples = (speedSamples + (downSpeed + upSpeed)).takeLast(40)
+    }
+
+    // Label tab membawa hitungan (idiom BoltTorrent "All 8"): murni turunan state existing.
+    val uploadCount = state.transferJobs.count { it.kind == TransferKind.UPLOAD }
+    val downloadCount = state.transferJobs.count { it.kind == TransferKind.DOWNLOAD }
+    val totalCount = state.transferJobs.size + state.downloadTasks.size + state.torrents.size
     val tabSpecs = listOf(
-        0 to stringResource(R.string.transfers_tab_all),
-        1 to stringResource(R.string.transfers_tab_uploads),
-        2 to stringResource(R.string.transfers_tab_downloads),
-        3 to stringResource(R.string.transfers_tab_http),
-        4 to stringResource(R.string.transfers_tab_torrents),
+        Triple(0, stringResource(R.string.transfers_tab_all), totalCount),
+        Triple(1, stringResource(R.string.transfers_tab_uploads), uploadCount),
+        Triple(2, stringResource(R.string.transfers_tab_downloads), downloadCount),
+        Triple(3, stringResource(R.string.transfers_tab_http), state.downloadTasks.size),
+        Triple(4, stringResource(R.string.transfers_tab_torrents), state.torrents.size),
+        Triple(5, stringResource(R.string.transfers_tab_active), activeCount),
+        Triple(6, stringResource(R.string.transfers_tab_queued), queuedCount),
+        Triple(7, stringResource(R.string.transfers_tab_errors), errorCount),
     )
 
+    // Tab 5/6/7 adalah filter murni-UI atas state existing (tanpa callback/VM baru).
     val filteredJobs = when (selectedTab) {
         0 -> state.transferJobs
         1 -> state.transferJobs.filter { it.kind == TransferKind.UPLOAD }
         2 -> state.transferJobs.filter { it.kind == TransferKind.DOWNLOAD }
+        5 -> state.transferJobs.filter { it.state == JobState.RUNNING || it.state == JobState.VERIFYING }
+        6 -> state.transferJobs.filter { it.state == JobState.QUEUED || it.state == JobState.PAUSED }
+        7 -> state.transferJobs.filter { it.state == JobState.FAILED }
         else -> emptyList()
     }
-    val filteredHttp = if (selectedTab == 0 || selectedTab == 3) state.downloadTasks else emptyList()
-    val filteredTorrents = if (selectedTab == 0 || selectedTab == 4) state.torrents else emptyList()
+    val filteredHttp = when (selectedTab) {
+        0, 3 -> state.downloadTasks
+        5 -> state.downloadTasks.filter {
+            it.state == DownloadTaskState.PROBING || it.state == DownloadTaskState.DOWNLOADING ||
+                it.state == DownloadTaskState.UPLOADING || it.state == DownloadTaskState.VERIFYING ||
+                it.state == DownloadTaskState.ENCRYPTING
+        }
+        6 -> state.downloadTasks.filter {
+            it.state == DownloadTaskState.QUEUED || it.state == DownloadTaskState.PAUSED
+        }
+        7 -> state.downloadTasks.filter { it.state == DownloadTaskState.FAILED }
+        else -> emptyList()
+    }
+    val filteredTorrents = when (selectedTab) {
+        0, 4 -> state.torrents
+        5 -> state.torrents.filter {
+            it.state == DownloadTaskState.PROBING || it.state == DownloadTaskState.DOWNLOADING ||
+                it.state == DownloadTaskState.UPLOADING || it.state == DownloadTaskState.VERIFYING
+        }
+        6 -> state.torrents.filter {
+            it.state == DownloadTaskState.QUEUED || it.state == DownloadTaskState.PAUSED
+        }
+        7 -> state.torrents.filter { it.state == DownloadTaskState.FAILED }
+        else -> emptyList()
+    }
     val isEmpty = filteredJobs.isEmpty() && filteredHttp.isEmpty() && filteredTorrents.isEmpty()
 
     val selectedTorrentForSheet = activeFilesTorrentId?.let { id ->
@@ -273,19 +334,19 @@ fun HomeTransfersHub(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TransferMetricTile(
+                VaultMetricTile(
                     value = activeCount.toString(),
                     label = stringResource(R.string.home_transfers_active),
                     highlight = activeCount > 0,
                     modifier = Modifier.weight(1f),
                 )
-                TransferMetricTile(
+                VaultMetricTile(
                     value = queuedCount.toString(),
                     label = stringResource(R.string.home_transfers_queued),
                     highlight = false,
                     modifier = Modifier.weight(1f),
                 )
-                TransferMetricTile(
+                VaultMetricTile(
                     value = doneCount.toString(),
                     label = stringResource(R.string.home_transfers_done),
                     highlight = false,
@@ -293,23 +354,52 @@ fun HomeTransfersHub(
                 )
             }
 
+            // Strip kecepatan agregat Tablo: angka hidup, tabular lewat MonoNumericStyle.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(VaultSpacing.sm),
+            ) {
+                Icon(
+                    Icons.Outlined.Download,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = "${stringResource(R.string.transfers_speed_down)} ${Formatters.formatSpeed(downSpeed)}",
+                    style = MonoNumericStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Icon(
+                    Icons.Outlined.Upload,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = "${stringResource(R.string.transfers_speed_up)} ${Formatters.formatSpeed(upSpeed)}",
+                    style = MonoNumericStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            if (speedSamples.size >= 2) {
+                VaultSpeedSparkline(samples = speedSamples, modifier = Modifier.fillMaxWidth())
+            }
+
             // Interactive filter pills
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(tabSpecs, key = { it.first }) { (idx, label) ->
-                    FilterChip(
+                items(tabSpecs, key = { it.first }) { (idx, label, count) ->
+                    VaultFilterChip(
                         selected = selectedTab == idx,
                         onClick = { selectedTab = idx },
-                        label = {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                            )
-                        },
-                        shape = CircleShape,
+                        label = "$label $count",
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("transfers_tab_$idx"),
@@ -321,7 +411,7 @@ fun HomeTransfersHub(
             if (isEmpty) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = VaultRadii.sheet,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
                     VaultlineEmptyState(
@@ -392,51 +482,6 @@ fun HomeTransfersHub(
 }
 
 @Composable
-private fun TransferMetricTile(
-    value: String,
-    label: String,
-    highlight: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier,
-        color = if (highlight) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
-        },
-        shape = RoundedCornerShape(16.dp),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontFeatureSettings = "tnum",
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = if (highlight) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (highlight) {
-                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
 private fun localizedTaskState(state: DownloadTaskState): Pair<String, SelfCheckStatus> = when (state) {
     DownloadTaskState.QUEUED -> stringResource(R.string.transfers_state_queued) to SelfCheckStatus.WARN
     DownloadTaskState.PROBING, DownloadTaskState.DOWNLOADING, DownloadTaskState.UPLOADING ->
@@ -459,7 +504,6 @@ private fun TransferJobCard(
     onCancel: (String) -> Unit,
     onRetry: (String) -> Unit,
 ) {
-    val progress = if (job.sizeBytes > 0L) (job.doneBytes.toFloat() / job.sizeBytes.toFloat()).coerceIn(0f, 1f) else 0f
     val (labelRes, pillStatus) = when (job.state) {
         JobState.QUEUED -> R.string.transfers_state_queued to SelfCheckStatus.WARN
         JobState.RUNNING -> R.string.transfers_state_running to SelfCheckStatus.OK
@@ -469,6 +513,7 @@ private fun TransferJobCard(
         JobState.FAILED -> R.string.transfers_state_failed to SelfCheckStatus.FAIL
         JobState.CANCELLED -> R.string.transfers_state_cancelled to SelfCheckStatus.FAIL
     }
+    val etaLabel = stringResource(R.string.transfers_eta)
     ExpressiveGroupCard(shape = expressiveGroupShape(idx, total), containerColor = containerColor) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -488,15 +533,27 @@ private fun TransferJobCard(
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
+                VaultProtocolChip(VaultProtocol.TG)
+                Spacer(modifier = Modifier.width(6.dp))
                 StatusPill(text = stringResource(labelRes), status = pillStatus)
             }
-            VaultlineWavyLinearProgressIndicator(
-                progress = progress,
-                animateWave = job.state == JobState.RUNNING,
-            )
+            VaultProgressBar(progress = {
+                if (job.sizeBytes > 0L) (job.doneBytes.toFloat() / job.sizeBytes.toFloat()).coerceIn(0f, 1f) else 0f
+            })
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "${Formatters.formatBytes(job.doneBytes)} / ${Formatters.formatBytes(job.sizeBytes)}",
+                    text = buildString {
+                        append(Formatters.formatBytes(job.doneBytes))
+                        append(" / ")
+                        append(Formatters.formatBytes(job.sizeBytes))
+                        job.speedBytesPerSecond?.let { append(" · "); append(Formatters.formatSpeed(it)) }
+                        job.etaSeconds?.takeIf { it > 0L }?.let {
+                            append(" · ")
+                            append(etaLabel)
+                            append(" ")
+                            append(Formatters.formatDuration(it * 1000L))
+                        }
+                    },
                     style = MonoNumericStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
@@ -539,7 +596,6 @@ private fun HttpTaskCard(
     onResume: (String) -> Unit,
     onCancel: (String) -> Unit,
 ) {
-    val progress = if (task.totalBytes > 0L) (task.doneBytes.toFloat() / task.totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
     val (label, status) = localizedTaskState(task.state)
     ExpressiveGroupCard(shape = expressiveGroupShape(idx, total), containerColor = containerColor) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -556,15 +612,21 @@ private fun HttpTaskCard(
                     Text("${task.connections} seg · ${task.folderTemplate}", style = MonoNumericStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(modifier = Modifier.width(6.dp))
+                VaultProtocolChip(VaultProtocol.HTTP)
+                Spacer(modifier = Modifier.width(6.dp))
                 StatusPill(text = label, status = status)
             }
-            VaultlineWavyLinearProgressIndicator(
-                progress = progress,
-                animateWave = task.state == DownloadTaskState.DOWNLOADING || task.state == DownloadTaskState.PROBING || task.state == DownloadTaskState.UPLOADING,
-            )
+            VaultProgressBar(progress = {
+                if (task.totalBytes > 0L) (task.doneBytes.toFloat() / task.totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+            })
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "${Formatters.formatBytes(task.doneBytes)} / ${if (task.totalBytes > 0) Formatters.formatBytes(task.totalBytes) else "?"}",
+                    text = buildString {
+                        append(Formatters.formatBytes(task.doneBytes))
+                        append(" / ")
+                        append(if (task.totalBytes > 0) Formatters.formatBytes(task.totalBytes) else "?")
+                        if (task.speedBytesPerSec > 0L) { append(" · "); append(Formatters.formatSpeed(task.speedBytesPerSec)) }
+                    },
                     style = MonoNumericStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
@@ -609,7 +671,6 @@ private fun TorrentCard(
     onResume: (String) -> Unit,
     onCancel: (String) -> Unit,
 ) {
-    val progress = if (torrent.totalPieces > 0) (torrent.completedPieces.toFloat() / torrent.totalPieces.toFloat()).coerceIn(0f, 1f) else 0f
     val (label, status) = localizedTaskState(torrent.state)
     val selectedFilesCount = torrent.files.count { it.priority != TorrentFilePriority.SKIP }
     val totalFilesCount = torrent.files.size
@@ -636,12 +697,13 @@ private fun TorrentCard(
                     StatusPill(text = stringResource(R.string.downloads_private_badge), status = SelfCheckStatus.WARN)
                     Spacer(modifier = Modifier.width(6.dp))
                 }
+                VaultProtocolChip(VaultProtocol.BT)
+                Spacer(modifier = Modifier.width(6.dp))
                 StatusPill(text = label, status = status)
             }
-            VaultlineWavyLinearProgressIndicator(
-                progress = progress,
-                animateWave = torrent.state == DownloadTaskState.DOWNLOADING || torrent.state == DownloadTaskState.PROBING || torrent.state == DownloadTaskState.QUEUED,
-            )
+            VaultProgressBar(progress = {
+                if (torrent.totalPieces > 0) (torrent.completedPieces.toFloat() / torrent.totalPieces.toFloat()).coerceIn(0f, 1f) else 0f
+            })
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "${Formatters.formatBytes(torrent.doneBytes)} / ${if (torrent.totalBytes > 0) Formatters.formatBytes(torrent.totalBytes) else "?"}",
@@ -754,7 +816,7 @@ fun TorrentFilesBottomSheet(
 
             if (torrent.files.isEmpty()) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.card,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {

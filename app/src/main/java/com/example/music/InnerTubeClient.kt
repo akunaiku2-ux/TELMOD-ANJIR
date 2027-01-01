@@ -80,6 +80,24 @@ sealed interface AccountMenuResult {
     data class NetworkUnavailable(val code: Int? = null) : AccountMenuResult
 }
 
+/** Profil VISIONOS 0.1 (clientID 101) persis seperti inventory yt-dlp/InnerTubeX: satu-satunya client native yang masih mengembalikan URL audio langsung (non-SABR, unciphered) secara andal di benchmark Desember 2026 — dengan syarat visitorData dikirim (watch-config) dan endpoint player Music yang dipakai. UA/OS lama di kode kita (Mac OS X 10_15_7 + osName "visionOS" 2.0) tidak pernah cocok dengan profil aslinya sehingga selalu LOGIN_REQUIRED. */
+internal const val VISIONOS_01_USER_AGENT =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
+internal const val VISIONOS_01_OS_NAME = "VISION_OS"
+internal const val VISIONOS_01_OS_VERSION = "1.3"
+
+/** IOS_PRODUCER (clientID 92): tokenless, unciphered, hanya mengembalikan muxed itag 18 — fallback progresif terakhir yang andal untuk semua jenis konten normal. */
+internal const val IOS_PRODUCER_USER_AGENT =
+    "com.google.ios.youtubeproducer/0.10 (iPhone16,2; U; CPU iOS 18_6_2 like Mac OS X;)"
+
+/**
+ * Sumber yang TIDAK boleh dipromosikan jadi client pilihan berikutnya:
+ * - IOS_PRODUCER kualitasnya rendah itag 18; mempromosikannya mengunci semua lagu berikutnya di kualitas itu.
+ * - ANDROID_VR lolos probe 1 KiB tapi otorisasi range berikutnya ditolak CDN di tengah lagu (benchmark InnerTubeX) — promosi = kegagalan berulang.
+ */
+internal fun isPromotableStreamSource(source: String): Boolean =
+    source != "IOS_PRODUCER" && source != "ANDROID_VR" && source != "ANDROID_VR_143"
+
 class InnerTubeClient {
     private val baseUrl = "https://music.youtube.com/youtubei/v1"
     private val webUserAgent =
@@ -867,8 +885,7 @@ class InnerTubeClient {
 
         val visionOsUa =
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
-        val visionOsLegacyUa =
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
+                val visionOsLegacyUa = VISIONOS_01_USER_AGENT
         val androidVrUa =
             "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
         val androidVrLegacyUa =
@@ -888,6 +905,23 @@ class InnerTubeClient {
             sendAuth = auth,
             sendOrigin = true,
             originOverride = "https://music.youtube.com",
+            sendVisitorData = true,
+            sendSts = true,
+            isWebClient = true,
+        )
+
+        // WEB_CREATOR (clientID 62, login-required): client web Studio untuk akun signed-in;
+        // jalur cipher+PoToken yang sama dengan WEB_REMIX tapi endpoint/origin Studio.
+        fun webCreatorSpec(auth: Boolean) = PlayerClientSpec(
+            endpoint = "https://studio.youtube.com/youtubei/v1/player?prettyPrint=false${currentApiKeyQuery()}",
+            clientName = "WEB_CREATOR",
+            clientVersion = "1.20260708.06.00",
+            androidSdkVersion = null,
+            userAgent = webUserAgent,
+            clientIdHeader = "62",
+            sendAuth = auth,
+            sendOrigin = true,
+            originOverride = "https://studio.youtube.com",
             sendVisitorData = true,
             sendSts = true,
             isWebClient = true,
@@ -1016,7 +1050,7 @@ class InnerTubeClient {
         )
 
         val visionOsSpec = PlayerClientSpec(
-            endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+            endpoint = "$baseUrl/player?prettyPrint=false",
             clientName = "VISIONOS",
             clientVersion = "1.02",
             androidSdkVersion = null,
@@ -1028,7 +1062,8 @@ class InnerTubeClient {
             osVersion = "26.5.23O471",
             sendAuth = false,
             sendOrigin = false,
-            sendVisitorData = false,
+            requestOriginOverride = "https://music.youtube.com",
+            sendVisitorData = true,
             sendSts = false,
             includeClientUaInBody = false,
         )
@@ -1086,8 +1121,13 @@ class InnerTubeClient {
             includeClientUaInBody = false,
         )
 
+        // VISIONOS 0.1 adalah client direct tercepat & terandal di benchmark katalog
+        // (normal+explicit, signed-in maupun guest, seek dua arah) — asal visitorData
+        // dikirim; tanpa itu server membalas LOGIN_REQUIRED. Responsnya juga tidak
+        // selalu berstatus OK meski format lengkap, jadi validasi playability dilewati
+        // khusus profil ini (format tetap wajib ada di tahap pick).
         val visionOsLegacySpec = PlayerClientSpec(
-            endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+            endpoint = "$baseUrl/player?prettyPrint=false",
             clientName = "VISIONOS",
             excludeKey = "VISIONOS_LEGACY",
             clientVersion = "0.1",
@@ -1096,55 +1136,91 @@ class InnerTubeClient {
             clientIdHeader = "101",
             deviceMake = "Apple",
             deviceModel = "RealityDevice14,1",
-            osName = "visionOS",
-            osVersion = "2.0.22N320",
+            osName = VISIONOS_01_OS_NAME,
+            osVersion = VISIONOS_01_OS_VERSION,
+            platform = "MOBILE",
             sendAuth = false,
             sendOrigin = false,
-            sendVisitorData = false,
+            requestOriginOverride = "https://music.youtube.com",
+            sendVisitorData = true,
+            sendSts = false,
+            includeClientUaInBody = false,
+            skipPlayabilityValidation = true,
+        )
+
+        // IOS_PRODUCER: fallback progresif terakhir. Tokenless & unciphered, hanya itag 18
+        // (360p muxed AAC) untuk konten normal/explicit/kids; file lengkap tanpa throttling.
+        // Kualitas rendah, jadi ditaruh paling akhir & tidak pernah dipromosikan (lihat
+        // isPromotableStreamSource) — tujuannya lagu selalu bisa diputar, bukan kualitas.
+        val iosProducerSpec = PlayerClientSpec(
+            endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+            clientName = "IOS_PRODUCER",
+            clientVersion = "0.10",
+            androidSdkVersion = null,
+            userAgent = IOS_PRODUCER_USER_AGENT,
+            clientIdHeader = "92",
+            excludeKey = "IOS_PRODUCER",
+            deviceMake = "Apple",
+            deviceModel = "iPhone16,2",
+            osName = "iPhone",
+            osVersion = "18.6.2.22G100",
+            sendAuth = false,
+            sendOrigin = false,
+            sendVisitorData = true,
             sendSts = false,
             includeClientUaInBody = false,
         )
 
         // Try fast native progressive clients first (no player.js/HTML fetch needed!) so playback starts
         // in ~1s instead of stalling ~30s on SABR/cipher web clients. Promote last working client to front.
+        // Urutan mengikuti bukti benchmark katalog client (Des 2026): VISIONOS 0.1
+        // visitor-backed adalah satu-satunya client native yang masih konsisten
+        // memberi URL langsung non-SABR untuk lagu normal, jadi ia yang pertama;
+        // client web signed-in berikutnya; IOS/ANDROID kini SABR-only di server
+        // (balasan cepat tanpa probe); ANDROID_VR diturunkan ke paling akhir karena
+        // lolos probe kecil tapi ditolak di range berikutnya; IOS_PRODUCER itag 18
+        // sebagai jaring pengaman progresif terakhir sebelum VR.
         val baseClients = if (sess != null) {
             buildList {
+                add(visionOsLegacySpec)
                 if (!initialPoToken.isNullOrBlank()) {
                     add(webRemixSpec(auth = true))
                 }
-                add(iosSpec)
-                add(iosLegacySpec)
-                add(visionOsSpec)
-                add(androidVrSpec)
-                add(androidSpec)
+                add(webCreatorSpec(auth = true))
                 if (initialPoToken.isNullOrBlank()) {
                     add(webRemixSpec(auth = true))
                 }
+                add(iosLegacySpec)
+                add(iosSpec)
+                add(visionOsSpec)
+                add(androidSpec)
                 add(mwebSpec(auth = true))
                 add(webSpec(auth = true))
                 add(tvSpec())
                 add(tvEmbeddedSpec())
                 add(webEmbeddedSpec())
+                add(iosProducerSpec)
                 add(androidVrLegacySpec)
                 add(androidMusicSpec)
-                add(visionOsLegacySpec)
+                add(androidVrSpec)
             }
         } else {
             listOf(
-                iosSpec,
+                visionOsLegacySpec,
                 iosLegacySpec,
+                iosSpec,
                 visionOsSpec,
-                androidVrSpec,
                 androidSpec,
                 tvEmbeddedSpec(),
                 tvSpec(),
-                androidVrLegacySpec,
-                androidMusicSpec,
-                visionOsLegacySpec,
-                webEmbeddedSpec(),
                 mwebSpec(auth = false),
                 webSpec(auth = false),
+                webEmbeddedSpec(),
                 webRemixSpec(auth = false),
+                iosProducerSpec,
+                androidVrLegacySpec,
+                androidMusicSpec,
+                androidVrSpec,
             )
         }
         val prefKey = preferredClientKey
@@ -1162,7 +1238,7 @@ class InnerTubeClient {
         var timeoutFallback: ResolvedStream? = null
 
         fun recordSuccess(stream: ResolvedStream): ResolvedStream {
-            preferredClientKey = stream.source
+            if (isPromotableStreamSource(stream.source)) preferredClientKey = stream.source
             synchronized(streamCacheLock) {
                 streamCache[cacheKey] = System.currentTimeMillis() to stream
             }
@@ -1212,6 +1288,7 @@ class InnerTubeClient {
                                 spec.deviceModel?.let { put("deviceModel", it) }
                                 spec.osName?.let { put("osName", it) }
                                 spec.osVersion?.let { put("osVersion", it) }
+                                spec.platform?.let { put("platform", it) }
                                 resolvedVisitorData?.let { put("visitorData", it) }
                             },
                         )
@@ -1271,8 +1348,8 @@ class InnerTubeClient {
                     body = payload,
                     userAgent = spec.userAgent,
                     extraHeaders = headers,
-                    sendOrigin = spec.sendOrigin,
-                    originOverride = spec.originOverride,
+                    sendOrigin = spec.sendOrigin || !spec.requestOriginOverride.isNullOrBlank(),
+                    originOverride = spec.requestOriginOverride ?: spec.originOverride,
                     refererOverride = spec.refererOverride,
                     includeVisitorHeader = spec.sendVisitorData,
                 )
@@ -1297,7 +1374,7 @@ class InnerTubeClient {
             sanitizePlayerJson(resp)
             val statusObj = resp.optJSONObject("playabilityStatus")
             val status = statusObj?.optString("status").orEmpty()
-            if (status.isNotBlank() && status != "OK") {
+            if (status.isNotBlank() && status != "OK" && !spec.skipPlayabilityValidation) {
                 val reason = statusObj?.optString("reason").orEmpty()
                 if (reason.contains("bot", ignoreCase = true) ||
                     reason.contains("sign in", ignoreCase = true) ||
@@ -1911,6 +1988,10 @@ class InnerTubeClient {
         val clientScreen: String? = null,
         val sendApiFormatVersion: Boolean = true,
         val isWebClient: Boolean = false,
+        val platform: String? = null,
+        val skipPlayabilityValidation: Boolean = false,
+        /** Origin/Referer khusus request player (endpoint Music); header media tidak terpengaruh. */
+        val requestOriginOverride: String? = null,
     )
 
     private data class HttpJsonResult(
@@ -2604,11 +2685,11 @@ class InnerTubeClient {
     private fun JSONObject.runsText(): String {
         val runs = optJSONArray("runs")
         if (runs != null) {
-            return buildString {
-                for (i in 0 until runs.length()) {
-                    append(runs.optJSONObject(i)?.optString("text").orEmpty())
-                }
+            val sb = StringBuilder()
+            for (i in 0 until runs.length()) {
+                sb.append(runs.optJSONObject(i)?.optString("text").orEmpty())
             }
+            return sb.toString()
         }
         return optString("simpleText")
     }
