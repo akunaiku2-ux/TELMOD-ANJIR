@@ -19,7 +19,7 @@ import java.io.File
 
 /** Skema beda file dari Drive catalog — database chat tidak pernah menyentuh Drive schema. */
 internal object ChatSchema {
-    const val VERSION = 2
+    const val VERSION = 3
 
     val CREATE_STATEMENTS: List<String> = listOf(
         """
@@ -175,7 +175,55 @@ internal object ChatSchema {
           saved_count INTEGER NOT NULL DEFAULT 0,
           PRIMARY KEY(account_id, peer_key, topic_id)
         ) STRICT
-        """.trimIndent(),
+        """.trimIndent(),,
+        """
+CREATE TABLE IF NOT EXISTS chat_outbox (
+    account_id TEXT NOT NULL,
+    local_id INTEGER NOT NULL,
+    peer_key TEXT NOT NULL,
+    topic_id INTEGER NOT NULL DEFAULT 0,
+    reply_to_msg_id INTEGER NOT NULL DEFAULT 0,
+    reply_to_top_id INTEGER NOT NULL DEFAULT 0,
+    text TEXT NOT NULL DEFAULT '',
+    entities_json TEXT NOT NULL DEFAULT '[]',
+    random_id INTEGER NOT NULL,
+    state TEXT NOT NULL DEFAULT 'PENDING',
+    fail_reason TEXT NOT NULL DEFAULT '',
+    retry_after_epoch_ms INTEGER NOT NULL DEFAULT 0,
+    server_msg_id INTEGER NOT NULL DEFAULT 0,
+    created_epoch_ms INTEGER NOT NULL DEFAULT 0,
+    updated_epoch_ms INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (account_id, local_id),
+    UNIQUE (account_id, random_id)
+) STRICT""",
+        """
+CREATE TABLE IF NOT EXISTS chat_drafts (
+    account_id TEXT NOT NULL,
+    peer_key TEXT NOT NULL,
+    topic_id INTEGER NOT NULL DEFAULT 0,
+    text TEXT NOT NULL,
+    reply_to_msg_id INTEGER NOT NULL DEFAULT 0,
+    updated_epoch_ms INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (account_id, peer_key, topic_id)
+) STRICT""",
+        """
+CREATE TABLE IF NOT EXISTS chat_bot_commands (
+    account_id TEXT NOT NULL,
+    bot_key TEXT NOT NULL,
+    command TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (account_id, bot_key, command)
+) STRICT""",
+        """
+CREATE TABLE IF NOT EXISTS chat_reply_keyboards (
+    account_id TEXT NOT NULL,
+    peer_key TEXT NOT NULL,
+    msg_id INTEGER NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'reply',
+    keyboard_json TEXT NOT NULL DEFAULT '[]',
+    updated_epoch_ms INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (account_id, peer_key, msg_id)
+) STRICT"""
         """
         CREATE TABLE IF NOT EXISTS chat_schema_meta(
           key TEXT PRIMARY KEY,
@@ -188,6 +236,7 @@ internal object ChatSchema {
         "CREATE INDEX IF NOT EXISTS idx_chat_messages_peer_date ON chat_messages(account_id, peer_key, msg_id DESC)",
         "CREATE INDEX IF NOT EXISTS idx_chat_dialogs_account ON chat_dialogs(account_id, peer_key)",
         "CREATE INDEX IF NOT EXISTS idx_chat_topics_peer ON chat_topics(account_id, peer_key, topic_id)",
+        "CREATE INDEX IF NOT EXISTS idx_chat_outbox_peer ON chat_outbox(account_id, peer_key, created_epoch_ms)",
     )
 }
 
@@ -243,6 +292,12 @@ class ChatStore internal constructor(
         }
         if ("doc_file_ref_b64" !in columns) {
             conn.execSQL("ALTER TABLE chat_messages ADD COLUMN doc_file_ref_b64 TEXT")
+        }
+        if ("poll_json" !in columns) {
+            conn.execSQL("ALTER TABLE chat_messages ADD COLUMN poll_json TEXT NOT NULL DEFAULT ''")
+        }
+        if ("markup_kind" !in columns) {
+            conn.execSQL("ALTER TABLE chat_messages ADD COLUMN markup_kind TEXT NOT NULL DEFAULT ''")
         }
         if ("photo_file_ref_b64" !in columns) {
             conn.execSQL("ALTER TABLE chat_messages ADD COLUMN photo_file_ref_b64 TEXT")
@@ -768,8 +823,8 @@ class ChatStore internal constructor(
               photo_id, photo_name, photo_width, photo_height, photo_size, photo_dc_id,
               grouped_id, reply_to_msg_id, reply_to_top_id, reply_peer_key, quote_text,
               fwd_peer_key, fwd_name, fwd_date, is_outgoing, is_pinned, views, discussion_count,
-              reactions_json, keyboard_json, saved_to_vaultline_ref, is_deleted, service_kind, doc_file_ref_b64, photo_file_ref_b64)
-            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              reactions_json, keyboard_json, saved_to_vaultline_ref, is_deleted, service_kind, doc_file_ref_b64, photo_file_ref_b64, poll_json, markup_kind)
+            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(account_id, peer_key, msg_id) DO UPDATE SET
               topic_id=excluded.topic_id, from_key=excluded.from_key, from_name=excluded.from_name,
               date=excluded.date, edit_date=excluded.edit_date, text=excluded.text, entities_json=excluded.entities_json,
@@ -785,7 +840,8 @@ class ChatStore internal constructor(
               reactions_json=excluded.reactions_json, keyboard_json=excluded.keyboard_json,
               is_deleted=0, service_kind=excluded.service_kind,
               doc_file_ref_b64=COALESCE(excluded.doc_file_ref_b64, chat_messages.doc_file_ref_b64),
-              photo_file_ref_b64=COALESCE(excluded.photo_file_ref_b64, chat_messages.photo_file_ref_b64)
+              photo_file_ref_b64=COALESCE(excluded.photo_file_ref_b64, chat_messages.photo_file_ref_b64),
+              poll_json=excluded.poll_json, markup_kind=excluded.markup_kind
             """.trimIndent(),
         ).use { st ->
             bindMessage(st, accountId, row)
@@ -838,6 +894,8 @@ class ChatStore internal constructor(
         row.serviceKind?.let { st.bindText(40, it) } ?: st.bindNull(40)
         row.docFileRefB64?.let { st.bindText(41, it) } ?: st.bindNull(41)
         row.photoFileRefB64?.let { st.bindText(42, it) } ?: st.bindNull(42)
+        st.bindText(43, row.pollJson)
+        st.bindText(44, row.markupKind)
     }
 
     private fun messageFromRow(st: SQLiteStatement, offset: Int): ChatMessageRow {
@@ -884,6 +942,8 @@ class ChatStore internal constructor(
             serviceKind = txt(38),
             docFileRefB64 = txt(39),
             photoFileRefB64 = txt(40),
+            pollJson = st.getText(offset + 41),
+            markupKind = st.getText(offset + 42),
         )
     }
 
@@ -893,7 +953,7 @@ class ChatStore internal constructor(
             "photo_id, photo_name, photo_width, photo_height, photo_size, photo_dc_id, " +
             "grouped_id, reply_to_msg_id, reply_to_top_id, reply_peer_key, quote_text, " +
             "fwd_peer_key, fwd_name, fwd_date, is_outgoing, is_pinned, views, discussion_count, " +
-            "reactions_json, keyboard_json, saved_to_vaultline_ref, is_deleted, service_kind, doc_file_ref_b64, photo_file_ref_b64"
+            "reactions_json, keyboard_json, saved_to_vaultline_ref, is_deleted, service_kind, doc_file_ref_b64, photo_file_ref_b64, poll_json, markup_kind"
 
     fun loadMessage(accountId: String, peerKey: String, msgId: Int): ChatMessageRow? =
         conn.prepare(
@@ -1004,6 +1064,18 @@ class ChatStore internal constructor(
     fun deleteMessages(accountId: String, peerKey: String, ids: List<Int>) {
         if (ids.isEmpty()) return
         inTransaction { deleteMessagesBody(accountId, peerKey, ids) }
+    }
+
+    /** Tandai satu pesan terhapus lokal (patch optimis setelah RPC delete sukses). */
+    fun markMessageDeleted(accountId: String, peerKey: String, msgId: Int) {
+        conn.prepare(
+            "UPDATE chat_messages SET is_deleted = 1 WHERE account_id = ? AND peer_key = ? AND msg_id = ?",
+        ).use { st ->
+            st.bindText(1, accountId)
+            st.bindText(2, peerKey)
+            st.bindLong(3, msgId.toLong())
+            st.step()
+        }
     }
 
     internal fun deleteMessagesBody(accountId: String, peerKey: String, ids: List<Int>) {
@@ -1287,6 +1359,7 @@ class ChatStore internal constructor(
             for (table in listOf(
                 "chat_auto_save_rules", "chat_topics", "chat_dialog_filters",
                 "chat_messages", "chat_dialogs", "chat_peers", "chat_channel_state", "chat_update_state",
+                "chat_outbox", "chat_drafts", "chat_bot_commands", "chat_reply_keyboards",
             )) {
                 conn.prepare("DELETE FROM $table WHERE account_id = ?").use { st ->
                     st.bindText(1, accountId)
@@ -1316,8 +1389,14 @@ class ChatStore internal constructor(
         upsertGroups(accountId, groups)
         for (update in updates) {
             when (update) {
-                is ChatUpdate.NewMessage -> upsertMessageBody(accountId, fullToRow(accountId, update.message, users))
-                is ChatUpdate.EditMessage -> upsertMessageBody(accountId, fullToRow(accountId, update.message, users))
+                is ChatUpdate.NewMessage -> {
+                    upsertMessageBody(accountId, fullToRow(accountId, update.message, users))
+                    persistMarkup(accountId, update.message)
+                }
+                is ChatUpdate.EditMessage -> {
+                    upsertMessageBody(accountId, fullToRow(accountId, update.message, users))
+                    persistMarkup(accountId, update.message)
+                }
                 is ChatUpdate.DeleteMessages -> {
                     val channelId = update.channelId
                     if (channelId != null) {
@@ -1358,12 +1437,42 @@ class ChatStore internal constructor(
                     }
                     applyDialogPinnedRemote(accountId, update.peer.key, update.folderId, update.pinned)
                 }
+                is ChatUpdate.ShortSentMessage -> {
+                    val entry = findOutboxByServerMsgPlaceholder(accountId, update.serverMsgId)
+                    if (entry != null) {
+                        updateOutboxState(
+                            accountId, entry.localId, "SENT",
+                            retryAfterEpochMs = 0L, serverMsgId = update.serverMsgId,
+                        )
+                    }
+                }
+                is ChatUpdate.MessageIdPair -> {
+                    val entry = findOutboxByRandomId(accountId, update.randomId)
+                    if (entry != null) {
+                        updateOutboxState(
+                            accountId, entry.localId, "SENT",
+                            retryAfterEpochMs = 0L, serverMsgId = update.serverMsgId,
+                        )
+                    }
+                }
                 is ChatUpdate.PinnedMessages -> Unit
                 is ChatUpdate.WebPage -> Unit
                 is ChatUpdate.ChannelTooLong -> Unit
                 is ChatUpdate.Other -> Unit
             }
         }
+    }
+
+    private fun persistMarkup(accountId: String, msg: ChatMessageFull) {
+        val kind = msg.markupKind
+        if (kind.isBlank()) return
+        saveReplyKeyboard(
+            accountId = accountId,
+            peerKey = msg.peer.key,
+            msgId = msg.id,
+            kind = kind,
+            keyboardJson = ChatJson.keyboardToJson(msg.keyboardRows),
+        )
     }
 
     private fun fullToRow(accountId: String, msg: ChatMessageFull, users: List<ChatUserFull>): ChatMessageRow {
@@ -1373,5 +1482,308 @@ class ChatStore internal constructor(
         } ?: msg.postAuthor
         return msg.toRow().copy(fromName = fromName)
     }
+    // ------------------------------------------------------------------
+    // Stage 3: outbox idempotent, drafts, bot commands, reply keyboards,
+    // reactions & pins lokal. Semua ter-scope account_id pertama.
+    // ------------------------------------------------------------------
+
+    /** ID lokal berikutnya untuk baris outbox (negatif, tak pernah tabrakan msgId server). */
+    fun nextOutboxLocalId(accountId: String): Long {
+        val row = conn.prepare(
+            "SELECT COALESCE(MIN(local_id), 0) FROM chat_outbox WHERE account_id = ?",
+        ).use { st ->
+            st.bindText(1, accountId)
+            if (st.step()) st.getLong(0) else 0L
+        }
+        return (row - 1).coerceAtMost(-1L)
+    }
+
+    fun enqueueOutbox(accountId: String, entry: ChatOutboxEntry): Long {
+        val now = System.currentTimeMillis()
+        conn.prepare(
+            """
+            INSERT INTO chat_outbox(account_id, local_id, peer_key, topic_id, reply_to_msg_id,
+              reply_to_top_id, text, entities_json, random_id, state, fail_reason,
+              retry_after_epoch_ms, server_msg_id, created_epoch_ms, updated_epoch_ms)
+            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', '', 0, 0, ?, ?)
+            """.trimIndent(),
+        ).use { st ->
+            st.bindText(1, accountId)
+            st.bindLong(2, entry.localId)
+            st.bindText(3, entry.peerKey)
+            st.bindLong(4, entry.topicId.toLong())
+            st.bindLong(5, entry.replyToMsgId.toLong())
+            st.bindLong(6, entry.replyToTopId.toLong())
+            st.bindText(7, entry.text)
+            st.bindText(8, entry.entitiesJson)
+            st.bindLong(9, entry.randomId)
+            st.bindLong(10, now)
+            st.bindLong(11, now)
+            st.step()
+        }
+        return entry.localId
+    }
+
+    fun findOutboxByServerMsgPlaceholder(accountId: String, serverMsgId: Int): ChatOutboxEntry? =
+        conn.prepare(
+            "SELECT $outboxColumns FROM chat_outbox WHERE account_id = ? AND server_msg_id = ? AND server_msg_id > 0 LIMIT 1",
+        ).use { st ->
+            st.bindText(1, accountId)
+            st.bindLong(2, serverMsgId.toLong())
+            if (st.step()) outboxFromRow(st) else null
+        }
+
+    fun outboxPending(accountId: String, peerKey: String? = null): List<ChatOutboxEntry> {
+        val out = ArrayList<ChatOutboxEntry>()
+        val sql = if (peerKey == null) {
+            "SELECT $outboxColumns FROM chat_outbox WHERE account_id = ? AND state IN ('PENDING', 'SENDING') " +
+                "ORDER BY created_epoch_ms, local_id"
+        } else {
+            "SELECT $outboxColumns FROM chat_outbox WHERE account_id = ? AND peer_key = ? AND state IN ('PENDING', 'SENDING') " +
+                "ORDER BY created_epoch_ms, local_id"
+        }
+        conn.prepare(sql).use { st ->
+            st.bindText(1, accountId)
+            if (peerKey != null) st.bindText(2, peerKey)
+            while (st.step()) out.add(outboxFromRow(st))
+        }
+        return out
+    }
+
+    fun outboxFailed(accountId: String): List<ChatOutboxEntry> {
+        val out = ArrayList<ChatOutboxEntry>()
+        conn.prepare(
+            "SELECT $outboxColumns FROM chat_outbox WHERE account_id = ? AND state = 'FAILED' ORDER BY created_epoch_ms, local_id",
+        ).use { st ->
+            st.bindText(1, accountId)
+            while (st.step()) out.add(outboxFromRow(st))
+        }
+        return out
+    }
+
+    fun findOutboxByRandomId(accountId: String, randomId: Long): ChatOutboxEntry? =
+        conn.prepare("SELECT $outboxColumns FROM chat_outbox WHERE account_id = ? AND random_id = ?").use { st ->
+            st.bindText(1, accountId)
+            st.bindLong(2, randomId)
+            if (st.step()) outboxFromRow(st) else null
+        }
+
+    fun findOutboxByLocalId(accountId: String, localId: Long): ChatOutboxEntry? =
+        conn.prepare("SELECT $outboxColumns FROM chat_outbox WHERE account_id = ? AND local_id = ?").use { st ->
+            st.bindText(1, accountId)
+            st.bindLong(2, localId)
+            if (st.step()) outboxFromRow(st) else null
+        }
+
+    fun updateOutboxState(
+        accountId: String,
+        localId: Long,
+        state: String,
+        failReason: String = "",
+        retryAfterEpochMs: Long = 0L,
+        serverMsgId: Int = 0,
+    ) {
+        conn.prepare(
+            """
+            UPDATE chat_outbox SET state = ?, fail_reason = ?, retry_after_epoch_ms = ?,
+              server_msg_id = CASE WHEN ? > 0 THEN ? ELSE server_msg_id END,
+              updated_epoch_ms = ?
+            WHERE account_id = ? AND local_id = ?
+            """.trimIndent(),
+        ).use { st ->
+            st.bindText(1, state)
+            st.bindText(2, failReason)
+            st.bindLong(3, retryAfterEpochMs)
+            st.bindLong(4, serverMsgId.toLong())
+            st.bindLong(5, serverMsgId.toLong())
+            st.bindLong(6, System.currentTimeMillis())
+            st.bindText(7, accountId)
+            st.bindLong(8, localId)
+            st.step()
+        }
+    }
+
+    fun deleteOutbox(accountId: String, localId: Long) {
+        conn.prepare("DELETE FROM chat_outbox WHERE account_id = ? AND local_id = ?").use { st ->
+            st.bindText(1, accountId)
+            st.bindLong(2, localId)
+            st.step()
+        }
+    }
+
+    /** Engine start: SENDING menggantung -> PENDING dengan random_id sama (idempotent). */
+    fun resetStuckSending(accountId: String) {
+        conn.prepare(
+            "UPDATE chat_outbox SET state = 'PENDING', updated_epoch_ms = ? " +
+                "WHERE account_id = ? AND state = 'SENDING'",
+        ).use { st ->
+            st.bindLong(1, System.currentTimeMillis())
+            st.bindText(2, accountId)
+            st.step()
+        }
+    }
+
+    private val outboxColumns: String =
+        "local_id, peer_key, topic_id, reply_to_msg_id, reply_to_top_id, text, entities_json, " +
+            "random_id, state, fail_reason, retry_after_epoch_ms, server_msg_id, created_epoch_ms"
+
+    private fun outboxFromRow(st: SQLiteStatement): ChatOutboxEntry = ChatOutboxEntry(
+        localId = st.getLong(0),
+        peerKey = st.getText(1),
+        topicId = st.getLong(2).toInt(),
+        replyToMsgId = st.getLong(3).toInt(),
+        replyToTopId = st.getLong(4).toInt(),
+        text = st.getText(5),
+        entitiesJson = st.getText(6),
+        randomId = st.getLong(7),
+        state = st.getText(8),
+        failReason = st.getText(9),
+        retryAfterEpochMs = st.getLong(10),
+        serverMsgId = st.getLong(11).toInt(),
+        createdEpochMs = st.getLong(12),
+    )
+
+    fun saveDraft(accountId: String, peerKey: String, topicId: Int, text: String, replyToMsgId: Int) {
+        val now = System.currentTimeMillis()
+        conn.prepare(
+            """
+            INSERT INTO chat_drafts(account_id, peer_key, topic_id, text, reply_to_msg_id, updated_epoch_ms)
+            VALUES(?, ?, ?, ?, ?, ?)
+            ON CONFLICT(account_id, peer_key, topic_id) DO UPDATE SET
+              text = excluded.text, reply_to_msg_id = excluded.reply_to_msg_id,
+              updated_epoch_ms = excluded.updated_epoch_ms
+            """.trimIndent(),
+        ).use { st ->
+            st.bindText(1, accountId)
+            st.bindText(2, peerKey)
+            st.bindLong(3, topicId.toLong())
+            st.bindText(4, text)
+            st.bindLong(5, replyToMsgId.toLong())
+            st.bindLong(6, now)
+            st.step()
+        }
+    }
+
+    fun loadDraft(accountId: String, peerKey: String, topicId: Int): ChatDraft? =
+        conn.prepare(
+            "SELECT text, reply_to_msg_id FROM chat_drafts WHERE account_id = ? AND peer_key = ? AND topic_id = ?",
+        ).use { st ->
+            st.bindText(1, accountId)
+            st.bindText(2, peerKey)
+            st.bindLong(3, topicId.toLong())
+            if (st.step()) ChatDraft(st.getText(0), st.getLong(1).toInt()) else null
+        }
+
+    fun clearDraft(accountId: String, peerKey: String, topicId: Int) {
+        conn.prepare(
+            "DELETE FROM chat_drafts WHERE account_id = ? AND peer_key = ? AND topic_id = ?",
+        ).use { st ->
+            st.bindText(1, accountId)
+            st.bindText(2, peerKey)
+            st.bindLong(3, topicId.toLong())
+            st.step()
+        }
+    }
+
+    fun saveBotCommands(accountId: String, botKey: String, commands: List<Pair<String, String>>) {
+        conn.prepare(
+            "INSERT OR REPLACE INTO chat_bot_commands(account_id, bot_key, command, description) VALUES(?, ?, ?, ?)",
+        ).use { st ->
+            for ((cmd, desc) in commands) {
+                st.bindText(1, accountId)
+                st.bindText(2, botKey)
+                st.bindText(3, cmd)
+                st.bindText(4, desc)
+                st.step()
+                st.reset()
+            }
+        }
+    }
+
+    fun loadBotCommands(accountId: String, botKey: String): List<Pair<String, String>> {
+        val out = ArrayList<Pair<String, String>>()
+        conn.prepare(
+            "SELECT command, description FROM chat_bot_commands WHERE account_id = ? AND bot_key = ? ORDER BY command",
+        ).use { st ->
+            st.bindText(1, accountId)
+            st.bindText(2, botKey)
+            while (st.step()) out.add(st.getText(0) to st.getText(1))
+        }
+        return out
+    }
+
+    fun saveReplyKeyboard(
+        accountId: String,
+        peerKey: String,
+        msgId: Int,
+        kind: String,
+        keyboardJson: String,
+    ) {
+        conn.prepare(
+            """
+            INSERT INTO chat_reply_keyboards(account_id, peer_key, msg_id, kind, keyboard_json, updated_epoch_ms)
+            VALUES(?, ?, ?, ?, ?, ?)
+            ON CONFLICT(account_id, peer_key, msg_id) DO UPDATE SET
+              kind = excluded.kind, keyboard_json = excluded.keyboard_json,
+              updated_epoch_ms = excluded.updated_epoch_ms
+            """.trimIndent(),
+        ).use { st ->
+            st.bindText(1, accountId)
+            st.bindText(2, peerKey)
+            st.bindLong(3, msgId.toLong())
+            st.bindText(4, kind)
+            st.bindText(5, keyboardJson)
+            st.bindLong(6, System.currentTimeMillis())
+            st.step()
+        }
+    }
+
+    /** Markup keyboard aktif terakhir untuk peer (msg_id terbesar): null bila diminta hide. */
+    fun loadActiveReplyKeyboard(accountId: String, peerKey: String): Pair<String, String>? =
+        conn.prepare(
+            "SELECT kind, keyboard_json FROM chat_reply_keyboards WHERE account_id = ? AND peer_key = ? " +
+                "ORDER BY msg_id DESC LIMIT 1",
+        ).use { st ->
+            st.bindText(1, accountId)
+            st.bindText(2, peerKey)
+            if (st.step()) st.getText(0) to st.getText(1) else null
+        }
+
+    /** Terapkan reaksi server ke satu pesan (toggle lokal untuk label). */
+    fun applyReactions(accountId: String, peerKey: String, msgId: Int, reactions: List<ChatReactionCount>) {
+        val json = ChatJson.reactionsToJson(reactions)
+        conn.prepare(
+            "UPDATE chat_messages SET reactions_json = ? WHERE account_id = ? AND peer_key = ? AND msg_id = ?",
+        ).use { st ->
+            st.bindText(1, json)
+            st.bindText(2, accountId)
+            st.bindText(3, peerKey)
+            st.bindLong(4, msgId.toLong())
+            st.step()
+        }
+    }
+
+    fun applyPinState(accountId: String, peerKey: String, pinnedMsgId: Int) {
+        inTransaction {
+            conn.prepare(
+                "UPDATE chat_messages SET is_pinned = 0 WHERE account_id = ? AND peer_key = ?",
+            ).use { st ->
+                st.bindText(1, accountId)
+                st.bindText(2, peerKey)
+                st.step()
+            }
+            if (pinnedMsgId > 0) {
+                conn.prepare(
+                    "UPDATE chat_messages SET is_pinned = 1 WHERE account_id = ? AND peer_key = ? AND msg_id = ?",
+                ).use { st ->
+                    st.bindText(1, accountId)
+                    st.bindText(2, peerKey)
+                    st.bindLong(3, pinnedMsgId.toLong())
+                    st.step()
+                }
+            }
+        }
+    }
+
 }
 

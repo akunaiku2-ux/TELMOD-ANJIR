@@ -842,12 +842,22 @@ object ApiFunctions {
         randomIds: List<Long>,
         toPeer: InputPeer,
         dropAuthor: Boolean = true,
+        dropMediaCaptions: Boolean = false,
+        topMsgId: Int? = null,
+        replyTo: ByteArray? = null,
     ): TlFunction<ByteArray> = RawTlFunction(TL_MESSAGES_FORWARD_MESSAGES) { w ->
-        w.writeInt(if (dropAuthor) (1 shl 11) else 0)
+        var flags = 0
+        if (dropAuthor) flags = flags or (1 shl 11)
+        if (topMsgId != null) flags = flags or (1 shl 9)
+        if (dropMediaCaptions) flags = flags or (1 shl 12)
+        if (replyTo != null) flags = flags or (1 shl 22)
+        w.writeInt(flags)
         fromPeer.serialize(w)
         w.writeVector(ids) { wr, id -> wr.writeInt(id) }
         w.writeVector(randomIds) { wr, id -> wr.writeLong(id) }
         toPeer.serialize(w)
+        if (topMsgId != null) w.writeInt(topMsgId)
+        if (replyTo != null) w.writeRaw(replyTo)
     }
 
     fun messagesGetDialogs(

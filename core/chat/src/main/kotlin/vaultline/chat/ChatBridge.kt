@@ -45,6 +45,13 @@ interface ChatBridge {
     fun isDriveWriteUnlocked(): Boolean = false
 
     /**
+     * Syarat penulisan chat interaktif Stage 3 (kirim/edit/hapus/pin/reaksi/
+     * polling/bot/typing/read). Default false = fail-closed; host app
+     * mengisi dari settings chatLocked.
+     */
+    fun isChatWriteUnlocked(): Boolean = false
+
+    /**
      * Peer tujuan Mode-2: channel penyimpanan Vaultline terpilih di host.
      * Null = belum ada channel penyimpanan terpilih/ter-hash — forward wajib
      * ditolak jujur, tidak pernah dialihkan diam-diam ke peer lain.
