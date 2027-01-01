@@ -1,68 +1,45 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 720" width="960" height="720" role="img" aria-labelledby="t d">
 <title id="t">Vaultline</title>
-<desc id="d">Wordmark Vaultline di atas brankas konsentris yang bernapas. Berkas sobek berlepas jadi kepingan, meluncur pulang, dan masuk aperture terdalam.</desc>
-<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#151019"/><stop offset="1" stop-color="#0E1015"/></linearGradient><linearGradient id="ribbon" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF86BF"/><stop offset="1" stop-color="#C7A8F5"/></linearGradient><radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FF86BF" stop-opacity="0.26"/><stop offset="1" stop-color="#FF86BF" stop-opacity="0"/></radialGradient></defs>
+<desc id="d">Wordmark Vaultline di atas brankas dengan aperture coret-tinta. Berkas sobek berlepas jadi kepingan, meluncur pulang, dan masuk ke aperture terdalam.</desc>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#151019"/><stop offset="1" stop-color="#0E1015"/></linearGradient><linearGradient id="ribbon" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF86BF"/><stop offset="1" stop-color="#FFB45A"/></linearGradient><radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FF86BF" stop-opacity="0.3"/><stop offset="1" stop-color="#FF86BF" stop-opacity="0"/></radialGradient></defs>
 <style>
   @keyframes ripple { 0% { transform: scale(0.4); opacity: 0.85; } 70% { opacity: 0; } 100% { transform: scale(2.6); opacity: 0; } }
-  @keyframes spinCW { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-  @keyframes spinCC { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
-  @keyframes pktX { 0% { transform: translateX(0px); opacity: 0; } 12% { opacity: 1; } 50% { transform: translateX(340px); opacity: 1; } 62% { opacity: 0; } 100% { transform: translateX(340px); opacity: 0; } }
-  @keyframes burst { 0% { transform: scale(0.35); opacity: 0.95; } 55% { opacity: 0; } 100% { transform: scale(2.6); opacity: 0; } }
-  @keyframes breath { 0%,100% { transform: scale(1); opacity: 0.8; } 50% { transform: scale(1.34); opacity: 1; } }
-  @keyframes floaty { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-10px); } }
-  @keyframes drift { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -280; } }
+  @keyframes pktX { 0% { transform: translateX(0px); opacity: 0; } 12% { opacity: 1; } 50% { transform: translateX(320px); opacity: 1; } 62% { opacity: 0; } 100% { transform: translateX(320px); opacity: 0; } }
   @keyframes inkDraw { 0% { stroke-dashoffset: 100; } 40% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 0; } }
   @keyframes glowPulse { 0%,100% { opacity: 0.45; transform: scale(1); } 50% { opacity: 0.9; transform: scale(1.05); } }
-  @keyframes shardUp { 0% { transform: translateY(14px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-46px); opacity: 0; } }
+  @keyframes shardUp { 0% { transform: translateY(12px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-44px); opacity: 0; } }
+  @keyframes wave { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -280; } }
+  @keyframes floaty { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-9px); } }
   .ripple { transform-box: fill-box; transform-origin: center; animation: ripple 4.4s ease-out infinite; }
-  .ripple2 { transform-box: fill-box; transform-origin: center; animation: ripple 4.4s ease-out -1.4s infinite; }
-  .ripple3 { transform-box: fill-box; transform-origin: center; animation: ripple 4.4s ease-out -2.8s infinite; }
-  .orbA { transform-box: view-box; transform-origin: 480px 300px; animation: spinCW 22s linear infinite; }
-  .orbB { transform-box: view-box; transform-origin: 480px 300px; animation: spinCC 28s linear infinite; }
-  .orbC { transform-box: view-box; transform-origin: 480px 300px; animation: spinCW 16s linear infinite; }
+  .ripple2 { transform-box: fill-box; transform-origin: center; animation: ripple 4.4s ease-out -2.2s infinite; }
   .pkt { animation: pktX 5.5s cubic-bezier(0.37,0,0.63,1) infinite; }
-  .pkt2 { animation: pktX 5.5s cubic-bezier(0.37,0,0.63,1) -1.8s infinite; }
-  .pkt3 { animation: pktX 5.5s cubic-bezier(0.37,0,0.63,1) -3.6s infinite; }
-  .arr { transform-box: fill-box; transform-origin: center; animation: burst 3.2s ease-out infinite; }
-  .arr2 { transform-box: fill-box; transform-origin: center; animation: burst 3.2s ease-out -1.6s infinite; }
-  .home { transform-box: fill-box; transform-origin: center; animation: breath 3.6s cubic-bezier(0.37,0,0.63,1) infinite; }
-  .f1 { animation: floaty 4.4s cubic-bezier(0.37,0,0.63,1) infinite; } .f2 { animation: floaty 5.6s ease-in-out -1.4s infinite; } .f3 { animation: floaty 6.4s ease-in-out -3s infinite; } .f4 { animation: floaty 5s ease-in-out -2.2s infinite; }
-  .wave { stroke-dasharray: 8 6; animation: drift 9s linear infinite; }
+  .pkt2 { animation: pktX 5.5s cubic-bezier(0.37,0,0.63,1) -2.7s infinite; }
   .ink { stroke-dasharray: 100; animation: inkDraw 5s cubic-bezier(0.37,0,0.63,1) infinite; }
   .glow { transform-box: fill-box; transform-origin: center; animation: glowPulse 5s cubic-bezier(0.37,0,0.63,1) infinite; }
   .sh1 { transform-box: fill-box; transform-origin: center; animation: shardUp 5.5s cubic-bezier(0.37,0,0.63,1) infinite; }
-  .sh2 { transform-box: fill-box; transform-origin: center; animation: shardUp 5.5s cubic-bezier(0.37,0,0.63,1) -1.8s infinite; }
-  .sh3 { transform-box: fill-box; transform-origin: center; animation: shardUp 5.5s cubic-bezier(0.37,0,0.63,1) -3.6s infinite; }
-  @media (prefers-reduced-motion: reduce) { .ripple,.ripple2,.ripple3,.orbA,.orbB,.orbC,.pkt,.pkt2,.pkt3,.arr,.arr2,.home,.f1,.f2,.f3,.f4,.wave,.ink,.glow,.sh1,.sh2,.sh3 { animation: none; } }
+  .sh2 { transform-box: fill-box; transform-origin: center; animation: shardUp 5.5s cubic-bezier(0.37,0,0.63,1) -2.7s infinite; }
+  .wave { stroke-dasharray: 8 6; animation: wave 9s linear infinite; }
+  .f1 { animation: floaty 4.8s cubic-bezier(0.37,0,0.63,1) infinite; }
+  .f2 { animation: floaty 6s ease-in-out -2s infinite; }
+  @media (prefers-reduced-motion: reduce) { .ripple,.ripple2,.pkt,.pkt2,.ink,.glow,.sh1,.sh2,.wave,.f1,.f2 { animation: none; } }
 </style>
 <rect x="0" y="0" width="960" height="720" rx="20" fill="url(#bg)"/>
 <rect x="14" y="14" width="932" height="692" rx="16" fill="none" stroke="#46506B" stroke-width="1.25"/>
-<text x="480" y="96" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="20" letter-spacing="4" fill="#C7A8F5">TELEGRAM DRIVE &#183; MTProto</text>
-<rect x="330" y="200" width="300" height="200" rx="14" fill="none" stroke="#7BCAC3" stroke-width="1.5"/>
-<rect x="372" y="226" width="216" height="148" rx="12" fill="none" stroke="#93B4F5" stroke-width="1.5"/>
-<rect x="414" y="248" width="132" height="104" rx="10" fill="none" stroke="#FFB45A" stroke-width="1.5"/>
-<rect x="446" y="268" width="68" height="64" rx="8" fill="none" class="ink" pathLength="100" stroke="#FF86BF" stroke-width="2.5"/>
-<circle class="ripple" cx="480" cy="300" r="46" fill="none" stroke="#FF86BF" stroke-width="1.5"/>
-<circle class="ripple2" cx="480" cy="300" r="46" fill="none" stroke="#FF86BF" stroke-width="1.5"/>
-<circle class="ripple3" cx="480" cy="300" r="46" fill="none" stroke="#FF86BF" stroke-width="1.5"/>
-<circle class="home" cx="480" cy="300" r="19" fill="none" stroke="#FF86BF" stroke-width="2"/>
-<circle cx="480" cy="300" r="5.5" fill="#FF86BF"/>
-<circle class="arr" cx="330" cy="300" r="12" fill="none" stroke="#C7A8F5" stroke-width="2"/>
-<circle class="arr2" cx="330" cy="300" r="12" fill="none" stroke="#C7A8F5" stroke-width="2" style="animation-delay:-1.6s"/>
-<circle class="orbA" cx="550" cy="300" r="5" fill="#FFB45A"/>
-<circle class="orbB" cx="575" cy="300" r="4" fill="#93B4F5"/>
-<circle class="orbC" cx="600" cy="300" r="3.5" fill="#7BCAC3"/>
-<circle class="pkt" cx="150" cy="300" r="6.5" fill="#FFB45A"/>
-<circle class="pkt2" cx="150" cy="300" r="6.5" fill="#FF86BF"/>
-<circle class="pkt3" cx="150" cy="300" r="6.5" fill="#C7A8F5"/>
-<path d="M150 300 H330" stroke="#46506B" stroke-width="1" stroke-dasharray="2 5"/>
-<path d="M90 432 L150 416 L120 440 L186 422 L150 446 L216 428 L176 450 L240 434 Z" fill="url(#ribbon)" opacity="0.85"/>
-<polygon class="sh1" points="108,432 122,424 116,438" fill="#FF86BF"/>
-<polygon class="sh2" points="196,426 210,418 204,430" fill="#FFB45A"/>
-<polygon class="sh3" points="284,430 298,422 292,434" fill="#C7A8F5"/>
-<circle class="f1" cx="110" cy="170" r="4.5" fill="#7BCAC3"/><circle class="f2" cx="850" cy="190" r="4.5" fill="#93B4F5"/><circle class="f3" cx="830" cy="440" r="4.5" fill="#FFB45A"/><circle class="f4" cx="130" cy="450" r="4.5" fill="#FF86BF"/>
-<ellipse class="glow" cx="480" cy="548" rx="300" ry="70" fill="url(#glow)"/>
-<text x="480" y="528" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="80" font-weight="700" letter-spacing="8" fill="#ECEFF4">VAULTLINE</text>
-<text x="480" y="592" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="30" font-weight="500" fill="#98A0AF">sobek-sobek disimpan, utuh dikembalikan</text>
-<polyline class="wave" points="110,664 180,664 200,632 220,696 240,652 260,664 320,664 340,640 360,688 380,664 440,664 460,646 480,682 500,664 560,664 580,638 600,690 620,664 680,664 700,644 720,684 740,664 850,664" fill="none" stroke="#FF86BF" stroke-width="2.2" opacity="0.6"/>
+<text x="480" y="58" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="22" letter-spacing="4" fill="#FF86BF">TELEGRAM DRIVE &#183; MTProto</text>
+<text x="480" y="92" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="20" fill="#98A0AF">berkas sobek, disimpan, lalu dikembalikan utuh</text>
+<path d="M150 255 H470" stroke="#46506B" stroke-width="1" stroke-dasharray="2 5"/>
+<rect x="320" y="140" width="320" height="170" rx="22" fill="#1C202A" stroke="#FF86BF" stroke-width="1.5"/>
+<rect x="470" y="220" width="120" height="70" rx="12" fill="none" class="ink" pathLength="100" stroke="#FF86BF" stroke-width="2.5"/>
+<circle class="ripple" cx="530" cy="255" r="40" fill="none" stroke="#FF86BF" stroke-width="1.5"/>
+<circle class="ripple2" cx="530" cy="255" r="40" fill="none" stroke="#FF86BF" stroke-width="1.5"/>
+<circle class="pkt" cx="150" cy="255" r="6" fill="#FFB45A"/>
+<circle class="pkt2" cx="150" cy="255" r="6" fill="#FF86BF"/>
+<path d="M140 400 L140 388 L180 372 L210 392 L250 376 L285 394 L320 380 L360 392 L390 384 L390 400 Z" fill="url(#ribbon)" opacity="0.9"/>
+<polygon class="sh1" points="200,384 214,376 207,392" fill="#FF86BF"/>
+<polygon class="sh2" points="330,384 344,376 337,392" fill="#FFB45A"/>
+<ellipse class="glow" cx="480" cy="520" rx="300" ry="62" fill="url(#glow)"/>
+<text x="480" y="520" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="76" font-weight="700" letter-spacing="8" fill="#ECEFF4">VAULTLINE</text>
+<polyline class="wave" points="120,640 180,640 200,620 220,660 240,632 260,640 330,640 350,618 370,662 390,640 460,640 480,624 500,656 520,640 590,640 610,620 630,660 650,640 720,640 740,622 760,658 780,640 840,640" fill="none" stroke="#FF86BF" stroke-width="2.2" opacity="0.5"/>
+<circle class="f1" cx="92" cy="152" r="4.5" fill="#FFB45A"/>
+<circle class="f2" cx="868" cy="162" r="4.5" fill="#FF86BF"/>
 </svg>

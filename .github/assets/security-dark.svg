@@ -1,86 +1,58 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 720" width="960" height="720" role="img" aria-labelledby="t d">
 <title id="t">Keamanan</title>
 <desc id="d">Keamanan Vaultline. Perisai besar menjaga dial kunci, gembok menjaga pintu masuk, dan rantai kunci menjaga setiap berkas yang bergerak dari tangan ke tangan.</desc>
-<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#151019"/><stop offset="1" stop-color="#0E1015"/></linearGradient><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#46506B"/></marker></defs>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#151019"/><stop offset="1" stop-color="#0E1015"/></linearGradient></defs>
 <style>
-  @keyframes breath { 0%,100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.05); opacity: 1; } }
+  @keyframes breath { 0%,100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.04); opacity: 1; } }
   @keyframes dial { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
   @keyframes boltY { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-4px); } }
-  @keyframes pktX { 0% { transform: translateX(0px); opacity: 0; } 12% { opacity: 1; } 50% { transform: translateX(300px); opacity: 1; } 62% { opacity: 0; } 100% { transform: translateX(300px); opacity: 0; } }
-  @keyframes tickPop { 0% { transform: scale(0.3); opacity: 0; } 35% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+  @keyframes pktX { 0% { transform: translateX(0px); opacity: 0; } 12% { opacity: 1; } 50% { transform: translateX(740px); opacity: 1; } 62% { opacity: 0; } 100% { transform: translateX(740px); opacity: 0; } }
   @keyframes shimmer { from{stroke-dashoffset:0;} to{stroke-dashoffset:-52;} }
-  @keyframes glowPulse { 0%,100% { opacity: 0.45; transform: scale(1); } 50% { opacity: 0.9; transform: scale(1.06); } }
-  @keyframes floaty { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-8px); } }
+  @keyframes glowPulse { 0%,100% { opacity: 0.45; transform: scale(1); } 50% { opacity: 0.9; transform: scale(1.05); } }
   .shield { transform-box: fill-box; transform-origin: center; animation: breath 5s cubic-bezier(0.37,0,0.63,1) infinite; }
-  .dial { transform-box: view-box; transform-origin: 220px 300px; animation: dial 14s linear infinite; }
+  .dial { transform-box: view-box; transform-origin: 220px 290px; animation: dial 14s linear infinite; }
   .bolt { transform-box: fill-box; transform-origin: center; animation: boltY 2.6s ease-in-out infinite; }
   .pkt { animation: pktX 6.5s cubic-bezier(0.37,0,0.63,1) infinite; }
-  .pkt2 { animation: pktX 6.5s cubic-bezier(0.37,0,0.63,1) -3.2s infinite; }
-  .tk { transform-box: fill-box; transform-origin: center; animation: tickPop 5s cubic-bezier(0.37,0,0.63,1) infinite; }
-  .tk2 { transform-box: fill-box; transform-origin: center; animation: tickPop 5s cubic-bezier(0.37,0,0.63,1) -1.6s infinite; }
-  .tk3 { transform-box: fill-box; transform-origin: center; animation: tickPop 5s cubic-bezier(0.37,0,0.63,1) -3.2s infinite; }
   .shim { stroke-dasharray: 7 5; animation: shimmer 8s linear infinite; }
   .glow { transform-box: fill-box; transform-origin: center; animation: glowPulse 5.2s cubic-bezier(0.37,0,0.63,1) infinite; }
-  .f1 { animation: floaty 4.8s ease-in-out infinite; } .f2 { animation: floaty 6s ease-in-out -2s infinite; } .f3 { animation: floaty 5.4s ease-in-out -3s infinite; }
-  @media (prefers-reduced-motion: reduce) { .shield,.dial,.bolt,.pkt,.pkt2,.tk,.tk2,.tk3,.shim,.glow,.f1,.f2,.f3 { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .shield,.dial,.bolt,.pkt,.shim,.glow { animation: none; } }
 </style>
 <rect x="0" y="0" width="960" height="720" rx="20" fill="url(#bg)"/>
 <rect x="14" y="14" width="932" height="692" rx="16" fill="none" stroke="#46506B" stroke-width="1.25"/>
 <text x="480" y="58" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="22" letter-spacing="4" fill="#83CCA6">KEAMANAN</text>
 <text x="480" y="90" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="20" fill="#98A0AF">setiap berkas jaga, setiap gerak awasi</text>
-<path class="glow" d="M220 200 L340 226 V344 L220 370 Z" fill="none" stroke="#83CCA6" stroke-width="1.5" opacity="0.5"/>
-<path class="shield" d="M220 190 L360 222 V340 C360 396 320 432 220 458 C120 432 80 396 80 340 V222 Z" fill="#1C202A" stroke="#83CCA6" stroke-width="2.5" stroke-linejoin="round"/>
-<circle class="dial" cx="220" cy="300" r="66" fill="none" stroke="#46506B" stroke-width="1.5"/>
-<circle class="dial" cx="220" cy="300" r="66" fill="none" stroke="#83CCA6" stroke-width="1.5" stroke-dasharray="10 14" opacity="0.8"/>
-<circle cx="220" cy="300" r="46" fill="none" stroke="#93B4F5" stroke-width="1.5"/>
-<circle class="glow" cx="220" cy="300" r="46" fill="none" stroke="#93B4F5" stroke-width="1" opacity="0.4"/>
-<path d="M220 286 V318 M220 278 a22 22 0 0 1 0 44" fill="none" stroke="#93B4F5" stroke-width="2.5" stroke-linecap="round"/>
-<path d="M214 306 h12 v6 h-12 z" fill="#93B4F5"/>
-<rect x="196" y="318" width="28" height="16" rx="4" fill="#93B4F5" fill-opacity="0.16" stroke="#93B4F5" stroke-width="1.5"/>
-<circle cx="210" cy="326" r="2" fill="#93B4F5"/>
-<text x="220" y="428" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="600" fill="#ECEFF4">dial kunci MTProto</text>
-<rect x="400" y="140" width="500" height="180" rx="18" fill="#1C202A" stroke="#7FCBC4" stroke-width="1.5"/>
-<circle class="bolt" cx="470" cy="230" r="10" fill="none" stroke="#7FCBC4" stroke-width="2"/>
-<rect x="462" y="238" width="16" height="26" rx="4" fill="#7FCBC4" fill-opacity="0.25" stroke="#7FCBC4" stroke-width="1.5"/>
-<rect x="458" y="226" width="24" height="14" rx="4" fill="#7FCBC4" fill-opacity="0.14" stroke="#7FCBC4" stroke-width="1.5"/>
-<text x="500" y="214" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="26" font-weight="700" fill="#ECEFF4">Gembok Pintu</text>
-<text x="500" y="242" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#98A0AF">percakapan Telegram terenkripsi</text>
-<text x="500" y="268" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#98A0AF">MTProto 2.0 &#183; TL 237</text>
-<text x="500" y="294" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#98A0AF">tanpa pihak tengah yang mengendap</text>
-<rect x="400" y="340" width="500" height="130" rx="18" fill="#1C202A" stroke="#46506B" stroke-width="1.5"/>
-<circle class="tk" cx="430" cy="382" r="12" fill="#83CCA6" fill-opacity="0.14" stroke="#83CCA6" stroke-width="1.5"/>
-<path d="M425 382 L428 385 L436 378" fill="none" stroke="#83CCA6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="452" y="387" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#ECEFF4">digest per berkas</text>
-<text x="452" y="407" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">cek integritas tiap keping</text>
-<circle class="tk2" cx="430" cy="430" r="12" fill="#7FCBC4" fill-opacity="0.14" stroke="#7FCBC4" stroke-width="1.5"/>
-<path d="M425 430 L428 433 L436 426" fill="none" stroke="#7FCBC4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="452" y="435" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#ECEFF4">kunci lokal</text>
-<text x="452" y="455" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">tidak keluar dari perangkat</text>
-<circle class="tk3" cx="640" cy="382" r="12" fill="#93B4F5" fill-opacity="0.14" stroke="#93B4F5" stroke-width="1.5"/>
-<path d="M635 382 L638 385 L646 378" fill="none" stroke="#93B4F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="662" y="387" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#ECEFF4">handshake aman</text>
-<text x="662" y="407" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">koneksi diverifikasi</text>
-<circle cx="640" cy="430" r="12" fill="none" stroke="#46506B" stroke-width="1.5"/>
-<text x="662" y="435" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#ECEFF4">log audit</text>
-<text x="662" y="455" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">setiap operasi terekam</text>
-<rect x="60" y="520" width="840" height="150" rx="18" fill="#1C202A" stroke="#46506B" stroke-width="1.5"/>
-<text x="84" y="552" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="700" fill="#ECEFF4">rantai kunci sepanjang transfer</text>
-<path class="shim" d="M110 596 H850" stroke="#46506B" stroke-width="1.5"/>
-<circle cx="140" cy="596" r="10" fill="#83CCA6" fill-opacity="0.14" stroke="#83CCA6" stroke-width="1.5"/>
-<path d="M136 596 a4 4 0 0 1 8 0 v3 h-8 z M137 599 v4 h6 v-4" fill="none" stroke="#83CCA6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="290" cy="596" r="10" fill="#7FCBC4" fill-opacity="0.14" stroke="#7FCBC4" stroke-width="1.5"/>
-<path d="M286 596 a4 4 0 0 1 8 0 v3 h-8 z M287 599 v4 h6 v-4" fill="none" stroke="#7FCBC4" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="440" cy="596" r="10" fill="#93B4F5" fill-opacity="0.14" stroke="#93B4F5" stroke-width="1.5"/>
-<path d="M436 596 a4 4 0 0 1 8 0 v3 h-8 z M437 599 v4 h6 v-4" fill="none" stroke="#93B4F5" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="590" cy="596" r="10" fill="#E2BA80" fill-opacity="0.14" stroke="#E2BA80" stroke-width="1.5"/>
-<path d="M586 596 a4 4 0 0 1 8 0 v3 h-8 z M587 599 v4 h6 v-4" fill="none" stroke="#E2BA80" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="740" cy="596" r="10" fill="#E6A2AE" fill-opacity="0.14" stroke="#E6A2AE" stroke-width="1.5"/>
-<path d="M736 596 a4 4 0 0 1 8 0 v3 h-8 z M737 599 v4 h6 v-4" fill="none" stroke="#E6A2AE" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="850" cy="596" r="10" fill="#66D3ED" fill-opacity="0.14" stroke="#66D3ED" stroke-width="1.5"/>
-<path d="M846 596 a4 4 0 0 1 8 0 v3 h-8 z M847 599 v4 h6 v-4" fill="none" stroke="#66D3ED" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-<circle class="pkt" cx="110" cy="610" r="5" fill="#83CCA6"/>
-<circle class="pkt2" cx="110" cy="610" r="4" fill="#93B4F5"/>
-<text x="126" y="642" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">berkas masuk</text>
-<text x="840" y="642" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">berkas tiba</text>
-<circle class="f1" cx="88" cy="140" r="4.5" fill="#83CCA6"/><circle class="f2" cx="872" cy="150" r="4.5" fill="#7FCBC4"/><circle class="f3" cx="84" cy="480" r="4.5" fill="#93B4F5"/>
+<circle class="glow" cx="220" cy="290" r="66" fill="none" stroke="#83CCA6" stroke-width="1.5" opacity="0.4"/>
+<path class="shield" d="M220 150 L340 185 V310 C340 372 300 410 220 440 C140 410 100 372 100 310 V185 Z" fill="#1C202A" stroke="#83CCA6" stroke-width="2.5" stroke-linejoin="round"/>
+<circle class="dial" cx="220" cy="290" r="66" fill="none" stroke="#46506B" stroke-width="1.5"/>
+<circle class="dial" cx="220" cy="290" r="66" fill="none" stroke="#83CCA6" stroke-width="1.5" stroke-dasharray="10 14" opacity="0.8"/>
+<circle cx="220" cy="290" r="44" fill="none" stroke="#93B4F5" stroke-width="1.5"/>
+<path d="M220 276 V302 M220 268 a20 20 0 0 1 0 40" fill="none" stroke="#93B4F5" stroke-width="2.5" stroke-linecap="round"/>
+<rect x="212" y="302" width="16" height="14" rx="4" fill="none" stroke="#93B4F5" stroke-width="1.5"/>
+<text x="220" y="426" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="600" fill="#ECEFF4">dial kunci MTProto</text>
+<rect x="420" y="130" width="480" height="140" rx="18" fill="#1C202A" stroke="#7FCBC4" stroke-width="1.5"/>
+<circle class="bolt" cx="452" cy="172" r="10" fill="none" stroke="#7FCBC4" stroke-width="2"/>
+<rect x="446" y="172" width="12" height="14" rx="3" fill="none" stroke="#7FCBC4" stroke-width="1.5"/>
+<text x="478" y="178" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="700" fill="#ECEFF4">Gembok Pintu</text>
+<text x="478" y="206" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">percakapan Telegram terenkripsi</text>
+<text x="478" y="232" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">MTProto 2.0 &#183; TL 237</text>
+<rect x="420" y="300" width="480" height="140" rx="18" fill="#1C202A" stroke="#93B4F5" stroke-width="1.5"/>
+<circle cx="452" cy="342" r="12" fill="#93B4F5" fill-opacity="0.14" stroke="#93B4F5" stroke-width="1.5"/>
+<path d="M447 342 L450 345 L457 338" fill="none" stroke="#93B4F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="478" y="348" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="700" fill="#ECEFF4">Jalur Aman</text>
+<text x="478" y="376" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">digest per berkas diverifikasi</text>
+<text x="478" y="402" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">setiap koneksi diverifikasi</text>
+<rect x="60" y="500" width="840" height="130" rx="18" fill="#1C202A" stroke="#46506B" stroke-width="1.5"/>
+<text x="84" y="534" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="700" fill="#ECEFF4">rantai kunci sepanjang transfer</text>
+<path class="shim" d="M110 580 H850" stroke="#46506B" stroke-width="1.5"/>
+<circle cx="170" cy="580" r="10" fill="#83CCA6" fill-opacity="0.14" stroke="#83CCA6" stroke-width="1.5"/>
+<path d="M166 580 a4 4 0 0 1 8 0 v3 h-8 z M167 583 v4 h6 v-4" fill="none" stroke="#83CCA6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="390" cy="580" r="10" fill="#7FCBC4" fill-opacity="0.14" stroke="#7FCBC4" stroke-width="1.5"/>
+<path d="M386 580 a4 4 0 0 1 8 0 v3 h-8 z M387 583 v4 h6 v-4" fill="none" stroke="#7FCBC4" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="610" cy="580" r="10" fill="#93B4F5" fill-opacity="0.14" stroke="#93B4F5" stroke-width="1.5"/>
+<path d="M606 580 a4 4 0 0 1 8 0 v3 h-8 z M607 583 v4 h6 v-4" fill="none" stroke="#93B4F5" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="830" cy="580" r="10" fill="#E2BA80" fill-opacity="0.14" stroke="#E2BA80" stroke-width="1.5"/>
+<path d="M826 580 a4 4 0 0 1 8 0 v3 h-8 z M827 583 v4 h6 v-4" fill="none" stroke="#E2BA80" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle class="pkt" cx="110" cy="560" r="5" fill="#83CCA6"/>
+<text x="170" y="614" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">berkas masuk</text>
+<text x="830" y="614" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">berkas tiba</text>
 </svg>
