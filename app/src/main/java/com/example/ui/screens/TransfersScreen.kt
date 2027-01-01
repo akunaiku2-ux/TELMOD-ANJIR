@@ -88,6 +88,7 @@ import com.example.ui.components.VaultProtocolChip
 import com.example.ui.components.VaultSpeedSparkline
 import com.example.ui.components.expressiveGroupShape
 import com.example.ui.theme.MonoNumericStyle
+import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.VaultSpacing
 import com.example.ui.theme.VaultlineExpressiveShapes
 import vaultline.model.DownloadTaskItem
@@ -377,7 +378,7 @@ fun HomeTransfersHub(
             if (isEmpty) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = VaultRadii.lg,
+                    shape = VaultRadii.sheet,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
                     VaultlineEmptyState(
