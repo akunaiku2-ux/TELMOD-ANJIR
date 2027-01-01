@@ -49,6 +49,11 @@ import vaultline.chat.ChatSyncEngine
 import vaultline.chat.ChatDiagnostics
 import vaultline.chat.ChatSyncState
 import vaultline.chat.ChatSyncStep
+import vaultline.chat.ChatOutboxEntry
+import vaultline.chat.ChatWriteResult
+import vaultline.chat.ChatWriteService
+import vaultline.chat.ChatDraft
+import vaultline.tl.ChatEntityInfo
 import vaultline.chat.ChatTabKind
 import vaultline.chat.ChatTopicRow
 import vaultline.chat.ChatDialogRow
@@ -232,6 +237,14 @@ data class MainUiState(
     val chatHighlightedMsgId: Int? = null,
     val chatSearchResults: List<ChatMessageRow> = emptyList(),
     val chatAutoSaveRule: ChatAutoSaveRule? = null,
+    /** Baris outbox aktif untuk pesan optimis di ruang chat (Stage 3). */
+    val chatOutbox: List<ChatOutboxEntry> = emptyList(),
+    /** Command bot tercache untuk popup saran `/` (Stage 3). */
+    val chatBotCommands: List<Pair<String, String>> = emptyList(),
+    /** Pesan toast/alert dari callback bot (Stage 3). */
+    val chatBotAnswer: ChatWriteResult.Answered? = null,
+    /** Terakhir gagal tulis — ditampilkan jujur di ruang chat (Stage 3). */
+    val chatWriteError: String? = null,
     val transferJobs: List<TransferJob> = emptyList(),
     val bots: List<BotItem> = emptyList(),
     val channels: List<ChannelItem> = emptyList(),
@@ -334,6 +347,8 @@ class VaultlineViewModel(
     private var chatStore: ChatStore? = null
     private var chatEngine: ChatSyncEngine? = null
     private var chatSaveService: ChatSaveService? = null
+    private var chatWriteService: ChatWriteService? = null
+    private var chatWriteCollectJob: Job? = null
     private var chatAccountId: String? = null
     private var chatLifecycleJob: Job? = null
     private var chatStateCollectJob: Job? = null
@@ -1811,6 +1826,10 @@ class VaultlineViewModel(
                 chatHighlightedMsgId = null,
                 chatSearchResults = emptyList(),
                 chatAutoSaveRule = null,
+                chatOutbox = emptyList(),
+                chatBotCommands = emptyList(),
+                chatBotAnswer = null,
+                chatWriteError = null,
             )
         }
         val file = chatDbFile
@@ -1820,6 +1839,12 @@ class VaultlineViewModel(
         val store = ChatStore(file, BundledSQLiteDriver())
         val bridge = EngineChatBridge()
         val saveService = ChatSaveService(store, bridge, { engine.authState.value.userId?.toString() })
+        val writeService = ChatWriteService(
+            store = store,
+            bridge = bridge,
+            accountIdProvider = { engine.authState.value.userId?.toString() },
+            isWriteUnlocked = { !engine.settings.value.chatWriteLocked && !engine.settings.value.readOnlyMode },
+        )
         val syncEngine = ChatSyncEngine(
             store = store,
             bridge = bridge,
@@ -1829,6 +1854,7 @@ class VaultlineViewModel(
         )
         chatStore = store
         chatSaveService = saveService
+        chatWriteService = writeService
         chatEngine = syncEngine
         chatLastRevision = -1L
         chatStateCollectJob = viewModelScope.launch {
@@ -1838,6 +1864,12 @@ class VaultlineViewModel(
                     chatLastRevision = syncState.revision
                     refreshChatSnapshots()
                 }
+            }
+        }
+        chatWriteCollectJob = viewModelScope.launch {
+            writeService.outboxSnapshot.collect { entries ->
+                _state.update { it.copy(chatOutbox = entries) }
+                refreshChatSnapshots()
             }
         }
         syncEngine.start()
@@ -1920,6 +1952,221 @@ class VaultlineViewModel(
                     chatTopics = if (current.chatOpenPeerKey == openPeerKey) topics else current.chatTopics,
                 )
             }
+        }
+    }
+
+
+    // ------------------------------------------------------------------
+    // Stage 3: penulisan chat interaktif (semua lewat ChatWriteService
+    // yang gated). Hasil gagal ditulis jujur ke chatWriteError.
+    // ------------------------------------------------------------------
+
+    private fun chatWriteServiceOrNull(): ChatWriteService? = chatWriteService
+
+    fun sendChatText(
+        text: String,
+        topicId: Int = 0,
+        replyToMsgId: Int = 0,
+        replyToTopId: Int = 0,
+        entities: List<ChatEntityInfo> = emptyList(),
+    ) {
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        val service = chatWriteServiceOrNull() ?: return
+        val result = service.enqueueText(peerKey, text, topicId, replyToMsgId, replyToTopId, entities)
+        when (result) {
+            is ChatWriteResult.Queued -> _state.update { it.copy(chatWriteError = null) }
+            is ChatWriteResult.Locked -> _state.update { it.copy(chatWriteError = "locked") }
+            is ChatWriteResult.Failed -> _state.update { it.copy(chatWriteError = result.reason) }
+            else -> Unit
+        }
+        if (result is ChatWriteResult.Queued) {
+            val store = chatStore
+            val accountId = chatAccountId
+            if (store != null && accountId != null) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    runCatching { store.clearDraft(accountId, peerKey, topicId) }
+                }
+            }
+        }
+    }
+
+    fun retryChatOutbox(localId: Long) {
+        chatWriteServiceOrNull()?.retryOutbox(localId)
+    }
+
+    fun discardChatOutbox(localId: Long) {
+        chatWriteServiceOrNull()?.discardOutbox(localId)
+    }
+
+    fun editChatMessage(msgId: Int, newText: String, entities: List<ChatEntityInfo> = emptyList()) {
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        val service = chatWriteServiceOrNull() ?: return
+        viewModelScope.launch {
+            val result = service.editMessage(peerKey, msgId, newText, entities)
+            reportChatWrite(result)
+            refreshChatSnapshots()
+        }
+    }
+
+    fun deleteChatMessages(ids: List<Int>) {
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        val service = chatWriteServiceOrNull() ?: return
+        viewModelScope.launch {
+            val result = service.deleteMessages(peerKey, ids)
+            reportChatWrite(result)
+            refreshChatSnapshots()
+        }
+    }
+
+    fun pinChatMessage(msgId: Int, pinned: Boolean) {
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        val service = chatWriteServiceOrNull() ?: return
+        viewModelScope.launch {
+            val result = service.setPinnedMessage(peerKey, msgId, pinned)
+            reportChatWrite(result)
+            refreshChatSnapshots()
+        }
+    }
+
+    fun toggleChatDialogPin(peerKey: String, pinned: Boolean) {
+        val service = chatWriteServiceOrNull() ?: return
+        viewModelScope.launch {
+            val result = service.toggleDialogPin(peerKey, pinned)
+            reportChatWrite(result)
+            refreshChatSnapshots()
+        }
+    }
+
+    fun forwardChatMessages(
+        fromPeerKey: String,
+        ids: List<Int>,
+        toPeerKey: String,
+        dropAuthor: Boolean = true,
+        dropMediaCaptions: Boolean = false,
+        topMsgId: Int? = null,
+    ) {
+        val service = chatWriteServiceOrNull() ?: return
+        viewModelScope.launch {
+            val result = service.forwardMessages(
+                fromPeerKey, ids, toPeerKey, dropAuthor, dropMediaCaptions, topMsgId,
+            )
+            reportChatWrite(result)
+            refreshChatSnapshots()
+        }
+    }
+
+    fun sendChatReaction(msgId: Int, emoticons: List<String>) {
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        val service = chatWriteServiceOrNull() ?: return
+        viewModelScope.launch {
+            val result = service.sendReaction(peerKey, msgId, emoticons)
+            reportChatWrite(result)
+            refreshChatSnapshots()
+        }
+    }
+
+    fun sendChatVote(msgId: Int, optionsB64: List<String>) {
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        val service = chatWriteServiceOrNull() ?: return
+        viewModelScope.launch {
+            val result = service.sendVote(peerKey, msgId, optionsB64)
+            reportChatWrite(result)
+            refreshChatSnapshots()
+        }
+    }
+
+    fun refreshChatPollResults(msgId: Int, pollHash: Long) {
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        val service = chatWriteServiceOrNull() ?: return
+        viewModelScope.launch {
+            val result = service.refreshPollResults(peerKey, msgId, pollHash)
+            reportChatWrite(result)
+            refreshChatSnapshots()
+        }
+    }
+
+    fun tapChatBotCallback(msgId: Int, dataB64: String) {
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        val service = chatWriteServiceOrNull() ?: return
+        viewModelScope.launch {
+            val result = service.getBotCallbackAnswer(peerKey, msgId, dataB64)
+            when (result) {
+                is ChatWriteResult.Answered -> _state.update { it.copy(chatBotAnswer = result) }
+                is ChatWriteResult.Failed -> _state.update { it.copy(chatWriteError = result.reason) }
+                is ChatWriteResult.Locked -> _state.update { it.copy(chatWriteError = "locked") }
+                else -> Unit
+            }
+        }
+    }
+
+    fun loadChatBotCommands(peerKey: String) {
+        val service = chatWriteServiceOrNull() ?: return
+        viewModelScope.launch {
+            val result = service.loadBotCommands(peerKey)
+            reportChatWrite(result)
+            val cached = service.cachedBotCommands(peerKey)
+            _state.update { it.copy(chatBotCommands = cached) }
+        }
+    }
+
+    fun markChatReadHistory(maxId: Int, topMsgId: Int = 0) {
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        val service = chatWriteServiceOrNull() ?: return
+        viewModelScope.launch {
+            service.markReadHistory(peerKey, maxId, topMsgId)
+        }
+    }
+
+    fun markChatReadMentions(topMsgId: Int = 0) {
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        val service = chatWriteServiceOrNull() ?: return
+        viewModelScope.launch { service.markReadMentions(peerKey, topMsgId) }
+    }
+
+    fun markChatReadReactions(topMsgId: Int = 0) {
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        val service = chatWriteServiceOrNull() ?: return
+        viewModelScope.launch { service.markReadReactions(peerKey, topMsgId) }
+    }
+
+    fun notifyChatTyping(topMsgId: Int = 0) {
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        chatWriteServiceOrNull()?.notifyTyping(peerKey, topMsgId)
+    }
+
+    fun saveChatDraft(text: String, topicId: Int = 0, replyToMsgId: Int = 0) {
+        val peerKey = _state.value.chatOpenPeerKey ?: return
+        val store = chatStore ?: return
+        val accountId = chatAccountId ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            if (text.isBlank()) {
+                runCatching { store.clearDraft(accountId, peerKey, topicId) }
+            } else {
+                runCatching { store.saveDraft(accountId, peerKey, topicId, text, replyToMsgId) }
+            }
+        }
+    }
+
+    fun loadChatDraft(peerKey: String, topicId: Int = 0): ChatDraft? {
+        val store = chatStore ?: return null
+        val accountId = chatAccountId ?: return null
+        return runCatching { store.loadDraft(accountId, peerKey, topicId) }.getOrNull()
+    }
+
+    fun consumeChatBotAnswer() {
+        _state.update { it.copy(chatBotAnswer = null) }
+    }
+
+    fun consumeChatWriteError() {
+        _state.update { it.copy(chatWriteError = null) }
+    }
+
+    private fun reportChatWrite(result: ChatWriteResult) {
+        when (result) {
+            is ChatWriteResult.Failed -> _state.update { it.copy(chatWriteError = result.reason) }
+            is ChatWriteResult.Locked -> _state.update { it.copy(chatWriteError = "locked") }
+            is ChatWriteResult.Done -> _state.update { it.copy(chatWriteError = null) }
+            else -> Unit
         }
     }
 
@@ -2204,6 +2451,8 @@ class VaultlineViewModel(
     override fun onCleared() {
         chatLifecycleJob?.cancel()
         chatStateCollectJob?.cancel()
+        chatWriteCollectJob?.cancel()
+        runCatching { chatWriteService?.close() }
         runCatching { chatEngine?.close() }
         runCatching { chatStore?.close() }
         super.onCleared()
@@ -2235,6 +2484,9 @@ class VaultlineViewModel(
         // Forward Mode-2 adalah penulisan lintas-batas: DriveWriteGate DAN
         // ChatWriteGate harus terbuka (audit B1). Transport tetap jadi backstop.
         override fun isDriveWriteUnlocked(): Boolean =
+            !engine.settings.value.readOnlyMode && !engine.settings.value.chatWriteLocked
+
+        override fun isChatWriteUnlocked(): Boolean =
             !engine.settings.value.readOnlyMode && !engine.settings.value.chatWriteLocked
 
         override suspend fun forwardTargetPeer(): vaultline.tl.InputPeer? = engine.chatForwardTargetPeer()
