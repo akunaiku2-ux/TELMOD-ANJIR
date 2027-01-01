@@ -49,6 +49,7 @@ val VaultlineTypography = Typography(
         fontSize = 28.sp,
         lineHeight = 34.sp,
         letterSpacing = (-0.6).sp,
+        fontFeatureSettings = "tnum",
     ),
     headlineMedium = TextStyle(
         fontFamily = PlusJakartaSans,
@@ -56,6 +57,7 @@ val VaultlineTypography = Typography(
         fontSize = 24.sp,
         lineHeight = 30.sp,
         letterSpacing = (-0.45).sp,
+        fontFeatureSettings = "tnum",
     ),
     headlineSmall = TextStyle(
         fontFamily = PlusJakartaSans,
@@ -63,6 +65,7 @@ val VaultlineTypography = Typography(
         fontSize = 20.sp,
         lineHeight = 26.sp,
         letterSpacing = (-0.25).sp,
+        fontFeatureSettings = "tnum",
     ),
     titleLarge = TextStyle(
         fontFamily = PlusJakartaSans,
@@ -70,6 +73,7 @@ val VaultlineTypography = Typography(
         fontSize = 18.sp,
         lineHeight = 24.sp,
         letterSpacing = (-0.2).sp,
+        fontFeatureSettings = "tnum",
     ),
     titleMedium = TextStyle(
         fontFamily = PlusJakartaSans,
@@ -77,30 +81,35 @@ val VaultlineTypography = Typography(
         fontSize = 15.5.sp,
         lineHeight = 21.sp,
         letterSpacing = (-0.1).sp,
+        fontFeatureSettings = "tnum",
     ),
     titleSmall = TextStyle(
         fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.Medium,
         fontSize = 13.5.sp,
         lineHeight = 19.sp,
+        fontFeatureSettings = "tnum",
     ),
     bodyLarge = TextStyle(
         fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
         lineHeight = 22.sp,
+        fontFeatureSettings = "tnum",
     ),
     bodyMedium = TextStyle(
         fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.Normal,
         fontSize = 13.5.sp,
         lineHeight = 19.sp,
+        fontFeatureSettings = "tnum",
     ),
     bodySmall = TextStyle(
         fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.sp,
+        fontFeatureSettings = "tnum",
     ),
     labelLarge = TextStyle(
         fontFamily = PlusJakartaSans,
@@ -108,6 +117,7 @@ val VaultlineTypography = Typography(
         fontSize = 13.sp,
         lineHeight = 18.sp,
         letterSpacing = 0.05.sp,
+        fontFeatureSettings = "tnum",
     ),
     labelMedium = TextStyle(
         fontFamily = PlusJakartaSans,
@@ -115,6 +125,7 @@ val VaultlineTypography = Typography(
         fontSize = 12.sp,
         lineHeight = 16.sp,
         letterSpacing = 0.1.sp,
+        fontFeatureSettings = "tnum",
     ),
     labelSmall = TextStyle(
         fontFamily = PlusJakartaSans,
@@ -122,6 +133,7 @@ val VaultlineTypography = Typography(
         fontSize = 11.sp,
         lineHeight = 14.sp,
         letterSpacing = 0.15.sp,
+        fontFeatureSettings = "tnum",
     ),
 )
 

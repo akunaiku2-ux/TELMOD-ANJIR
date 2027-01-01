@@ -857,7 +857,7 @@ private fun SongFullBleedPane(
                 Spacer(Modifier.weight(1f))
                 Surface(
                     shape = VaultRadii.sheet,
-                    shadowElevation = 18.dp,
+                    shadowElevation = 0.dp,
                     color = Color.Black.copy(alpha = 0.25f),
                     modifier = coverModifier,
                 ) {
@@ -1236,7 +1236,7 @@ private fun DragPillHeader(
         Box(
             modifier = Modifier
                 .size(width = 40.dp, height = 4.dp)
-                .clip(CircleShape)
+                .clip(VaultRadii.tag)
                 .background(Color.White.copy(alpha = 0.45f)),
         )
     }
@@ -1468,9 +1468,10 @@ private fun AppleMusicScrubber(
         ) {
             Text(
                 text = formatMusicTime(shownMs),
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
-                color = Color.White.copy(alpha = 0.58f),
+                color = Color.White.copy(alpha = 0.75f),
             )
             Text(
                 text = when {
@@ -1478,9 +1479,10 @@ private fun AppleMusicScrubber(
                     showTotalDuration -> formatMusicTime(durationMs)
                     else -> "-${formatMusicTime(remainingMs)}"
                 },
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
-                color = Color.White.copy(alpha = 0.58f),
+                color = Color.White.copy(alpha = 0.75f),
             )
         }
     }

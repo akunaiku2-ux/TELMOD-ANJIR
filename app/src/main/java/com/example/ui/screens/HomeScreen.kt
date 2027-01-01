@@ -17,6 +17,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -484,18 +485,21 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         VaultPrimaryButton(
+                            shape = RoundedCornerShape(8.dp),
                             text = stringResource(R.string.home_quick_import),
                             onClick = { onNavigate(AppDestination.IMPORTER) },
                             modifier = Modifier.weight(1f).testTag("home_import_button"),
                         )
                         if (!isSignedIn) {
                             VaultSecondaryButton(
+                                shape = RoundedCornerShape(8.dp),
                                 text = stringResource(R.string.home_quick_connect),
                                 onClick = { onNavigate(AppDestination.AUTH) },
                                 modifier = Modifier.weight(1f).testTag("home_auth_button"),
                             )
                         } else {
                             VaultSecondaryButton(
+                                shape = RoundedCornerShape(8.dp),
                                 text = stringResource(R.string.home_quick_channels),
                                 onClick = { onNavigate(AppDestination.CHANNELS) },
                                 modifier = Modifier.weight(1f).testTag("home_channels_button"),

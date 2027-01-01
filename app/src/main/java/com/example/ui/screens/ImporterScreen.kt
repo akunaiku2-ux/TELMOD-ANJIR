@@ -10,6 +10,7 @@ package com.example.ui.screens
  */
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -78,6 +79,7 @@ import com.example.ui.components.VaultlineExpandableSection
 import com.example.ui.components.VaultlineWavyLinearProgressIndicator
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.vaultWriteEnabledTone
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.VaultlineExpressiveShapes
 import vaultline.model.ImportVerdict
@@ -119,7 +121,8 @@ fun ImporterScreen(
             item {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     shape = RoundedCornerShape(VaultlineExpressiveShapes.cardStandard),
                 ) {
                     Column(
@@ -133,25 +136,25 @@ fun ImporterScreen(
                             Icon(
                                 imageVector = Icons.Outlined.Info,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
                                 text = stringResource(R.string.importer_rules_title),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Text(
                             text = "• ${stringResource(R.string.importer_rules_channel)}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
                             text = "• ${stringResource(R.string.importer_rules_account)}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -160,7 +163,7 @@ fun ImporterScreen(
             if (state.isLoading) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        VaultlineWavyLinearProgressIndicator(progress = 0.52f)
+                        VaultlineWavyLinearProgressIndicator(indeterminate = true)
                         state.progressMessage?.let {
                             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                         }
@@ -185,8 +188,7 @@ fun ImporterScreen(
                             ExpressiveIconBadge(
                                 icon = Icons.Outlined.CloudDownload,
                                 tint = MaterialTheme.colorScheme.primary,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                                sizeDp = 42,
+                                                                sizeDp = 42,
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -366,10 +368,12 @@ fun ImporterScreen(
                                 )
                             }
                             if (report.sourceAccountMismatch) {
+                                val warnTone = vaultWriteEnabledTone()
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
-                                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                                    color = warnTone.container,
                                     shape = VaultRadii.card,
+                                    border = BorderStroke(1.dp, warnTone.border),
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(12.dp),
@@ -379,7 +383,7 @@ fun ImporterScreen(
                                         Icon(
                                             imageVector = Icons.Outlined.WarningAmber,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            tint = warnTone.foreground,
                                             modifier = Modifier.size(20.dp),
                                         )
                                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -387,7 +391,7 @@ fun ImporterScreen(
                                                 text = stringResource(R.string.importer_mismatch_title),
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                color = warnTone.foreground,
                                             )
                                             Text(
                                                 text = stringResource(
@@ -396,7 +400,7 @@ fun ImporterScreen(
                                                     report.activeAccountUserId?.toString() ?: "—",
                                                 ),
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                color = warnTone.foreground,
                                             )
                                         }
                                     }

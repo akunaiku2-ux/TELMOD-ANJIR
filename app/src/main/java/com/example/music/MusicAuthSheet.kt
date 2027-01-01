@@ -23,6 +23,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -481,7 +482,7 @@ private fun AccountAvatarBadge(
             modifier = Modifier
                 .size(sizeDp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .then(borderMod),
             contentAlignment = Alignment.Center,
         ) {
@@ -490,7 +491,7 @@ private fun AccountAvatarBadge(
                     text = initial,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             } else {
                 Icon(
@@ -622,10 +623,11 @@ fun MusicAccountSheet(
                         Surface(
                             shape = VaultRadii.card,
                             color = if (saved.isActive) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                MaterialTheme.colorScheme.surfaceContainerHigh
                             } else {
                                 MaterialTheme.colorScheme.surfaceContainerLow
                             },
+                            border = BorderStroke(1.dp, if (saved.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(VaultRadii.card)

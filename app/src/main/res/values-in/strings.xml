@@ -211,6 +211,7 @@
     <string name="settings_theme_dark">Gelap</string>
     <string name="settings_theme_amoled">AMOLED</string>
     <string name="settings_dynamic_color">Warna Dinamis (Monet)</string>
+    <string name="settings_read_only_mode">Mode read-only</string>
     <string name="settings_language">Bahasa</string>
     <string name="settings_biometric">Kunci Biometrik Aplikasi</string>
     <string name="settings_flag_secure">Blokir Tangkapan Layar (FLAG_SECURE)</string>

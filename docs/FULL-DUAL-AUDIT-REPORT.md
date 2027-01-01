@@ -205,3 +205,31 @@ tidak ada string key baru yang direncanakan — semua label memakai key existing
 
 Render visual: sandbox tanpa JDK/emulator — kebenaran visual dititipkan ke CI (Robolectric/lint)
 + smoke test fisik pengguna (daftar di laporan akhir PR). Tidak ada klaim screenshot palsu.
+
+## 7. Audit Ulang Total + Remediasi v1.0.14 (2027-01-01, pasca-rilis v1.0.13)
+
+Audit ulang baris-per-baris sebelum instalasi membuktikan sebagian klaim absolut \u00a76
+tidak bertahan pada definisi ketat. Temuan dan perbaikan v1.0.14:
+
+| Temuan audit ulang | Perbaikan v1.0.14 |
+|---|---|
+| Radius >14.dp definitif di 8 situs (sheet YTM 28, FileProperties 18x3, FAB Files 28/18, QR 16, galeri 16, HUD media 18) | Semua ke token `VaultRadii` (maks 14.dp). Satu-satunya >14 tersisa: poster audio 32.dp, pengecualian hero media terdokumentasi |
+| Shadow nonzero di 9 situs (maks 18.dp cover YTM) | Semua `shadowElevation = 0.dp`; `.shadow(...)` YTM dihapus; permukaan pengganti diberi border 1.dp |
+| Bentuk persen (emblem blob, squircle 32%, thumbnail 30%, loader 36%) | `SoftEmblemShape`/`VaultlineEmblemShape`/`VaultlineSquircleShape` dihapus; call-site memakai token tetap `card/sheet/control/tag` |
+| Fill tonal terpilih `primaryContainer` (connected group, filter chip, baris Files, tile, FAB, loader, swatch, panel notice secondary/tertiary) | State terpilih kini netral (`surfaceContainerHighest/High`) + border aksen 1.dp; panel notice netral ber-border; peringatan memakai nada semantik `vaultWriteEnabledTone()` |
+| Border `outlineVariant` hanya ~1,1-1,3:1 terhadap permukaan tetangga | Light `#ADB6C9` (~2,0:1), Dark `#46506B` (~2,0:1), AMOLED `#424C66` (~2,1:1); dikunci `hairlineBordersStayVisibleOnAdjacentSurfaces` (>=1,6:1) |
+| Kode mati tersisa (`VaultlineAnimatedCount`, `EmptyStateCard`, `matteHairlineBorder`) | Dihapus |
+| Progress determinate palsu 0,52/0,55 saat sibuk (Importer/Bots/Extensions) | Parameter `indeterminate` baru pada `VaultlineWavyLinearProgressIndicator` (sweep animasi + semantics indeterminate); call-site sibuk memakainya |
+| Toggle lirik lingkaran 40.dp; drag-handle & bar tipis `CircleShape` di luar kategori sah | Toggle ke `VaultRadii.control`, handle/bar ke `VaultRadii.tag`. `CircleShape` tersisa hanya kategori terdokumentasi: avatar, dot status/badge, swatch aksen, lencana media, transport tengah, ujung track 3.dp |
+| `tnum` hanya di display + mono | `tnum` ditambahkan ke seluruh skala tipografi `VaultlineTypography` + label waktu seekbar YTM (alpha 0,58 -> 0,75) |
+| Tombol Impor/Hubungkan Beranda 6.dp (spek lama 8.dp) | Parameter `shape` pada `VaultPrimary/SecondaryButton`; Beranda memakai 8.dp |
+| Rail tablet: indikator pill pastel default M3 | Rail kustom netral (garis indikator 24x2dp seperti docked nav, hairline tepi, dot badge + semantics berhitung, testTag `rail_*` dipertahankan) |
+| Layar boot selalu tema gelap default | Boot memakai `ThemeMode.SYSTEM` |
+| Banner write-gate selalu `readOnly=false` hardcode | **Di-wire sungguhan**: field `AppSettingsSnapshot.readOnlyMode` (default false, JSON lama tetap ter-decode) + toggle Settings + `DriveEngine.readOnlyProvider` membaca settings yang sama sehingga pemanggilan tulis benar-benar diblokir WriteGate saat aktif. Ini pengecualian disengaja-terdokumentasi terhadap lock \u00a76 \u201cdiff core kosong\u201d (2 berkas, perilaku default identik) |
+| Search Beranda/Berkas borderless transparan | `unfocusedBorderColor = outlineVariant` |
+
+Sisa yang jujur diakui (bukan disembunyikan): poster audio 32.dp (hero media);
+cakupan `MonoCodeStyle` belum menyeluruh; terjemahan lirik tidak ada (keputusan
+desain bahasa-utama); kontras label waktu YTM di atas artwork terang bergantung
+cover; tidak ada bukti visual lokal (sandbox tanpa JDK/emulator) \u2014 smoke fisik
+tetap wajib.

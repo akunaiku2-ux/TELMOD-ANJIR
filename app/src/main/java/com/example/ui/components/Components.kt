@@ -106,13 +106,6 @@ fun expressiveGroupShape(index: Int, count: Int): Shape {
 }
 
 @Composable
-fun matteHairlineBorder(alphaScale: Float = 1f): BorderStroke =
-    BorderStroke(
-        width = 0.75.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = alphaScale.coerceIn(0f, 1f)),
-    )
-
-@Composable
 fun ExpressiveIconBadge(
     icon: ImageVector,
     tint: Color,
@@ -123,7 +116,7 @@ fun ExpressiveIconBadge(
     Box(
         modifier = modifier
             .size(sizeDp.dp)
-            .clip(RoundedCornerShape(percent = 32))
+            .clip(VaultRadii.card)
             .background(containerColor ?: tint.copy(alpha = 0.13f)),
         contentAlignment = Alignment.Center,
     ) {
@@ -341,7 +334,7 @@ fun CategoryBreakdownBar(
         modifier = modifier
             .fillMaxWidth()
             .height(6.dp)
-            .clip(CircleShape)
+            .clip(VaultRadii.tag)
             .drawBehind {
                 drawRoundRect(
                     color = trackColor,
@@ -395,21 +388,6 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, trailing: String
             )
         }
     }
-}
-
-@Composable
-fun EmptyStateCard(
-    icon: ImageVector,
-    title: String,
-    body: String,
-    modifier: Modifier = Modifier,
-) {
-    VaultlineEmptyState(
-        icon = icon,
-        title = title,
-        body = body,
-        modifier = modifier,
-    )
 }
 
 @Composable
@@ -470,7 +448,7 @@ fun QrCodeMatrix(payload: String, description: String, modifier: Modifier = Modi
     Surface(
         modifier = modifier.semantics { contentDescription = description },
         color = if (matrix != null) Color.White else MaterialTheme.colorScheme.errorContainer,
-        shape = RoundedCornerShape(16.dp),
+        shape = VaultRadii.sheet,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         if (matrix != null) {
@@ -568,13 +546,14 @@ private fun VaultRefreshIndicator(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 0.dp,
-            shadowElevation = 3.dp,
+            shadowElevation = 0.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (isRefreshing) {
                     VaultlineLoadingIndicator(
                         size = 28.dp,
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         indicatorColor = MaterialTheme.colorScheme.primary,
                     )
                 } else {

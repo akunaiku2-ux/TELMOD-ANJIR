@@ -211,6 +211,7 @@
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_theme_amoled">AMOLED</string>
     <string name="settings_dynamic_color">Dynamic Color (Monet)</string>
+    <string name="settings_read_only_mode">Read-only mode</string>
     <string name="settings_language">Language</string>
     <string name="settings_biometric">Biometric App Lock</string>
     <string name="settings_flag_secure">Block Screenshots (FLAG_SECURE)</string>

@@ -14,6 +14,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,6 +77,7 @@ import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.components.VaultlineTonalBadge
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.vaultWriteEnabledTone
 import com.example.ui.theme.MonoNumericStyle
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -229,12 +231,12 @@ fun AuthScreen(
                                         VaultlineTonalBadge(
                                             text = stringResource(if (auth.useTestDc) R.string.auth_env_test else R.string.auth_env_prod),
                                             containerColor = if (auth.useTestDc) {
-                                                MaterialTheme.colorScheme.tertiaryContainer
+                                                vaultWriteEnabledTone().container
                                             } else {
                                                 MaterialTheme.colorScheme.surfaceContainerHigh
                                             },
                                             contentColor = if (auth.useTestDc) {
-                                                MaterialTheme.colorScheme.onTertiaryContainer
+                                                vaultWriteEnabledTone().foreground
                                             } else {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                             },
@@ -314,8 +316,7 @@ fun AuthScreen(
                                     ExpressiveIconBadge(
                                         icon = Icons.Outlined.Shield,
                                         tint = MaterialTheme.colorScheme.primary,
-                                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                                        sizeDp = 42,
+                                                                                sizeDp = 42,
                                     )
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Column {
@@ -362,8 +363,9 @@ fun AuthScreen(
                             .fillMaxWidth()
                             .semantics { liveRegion = LiveRegionMode.Polite }
                             .testTag("auth_busy_banner"),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         shape = VaultRadii.card,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
                     ) {
                         Row(
                             modifier = Modifier.padding(14.dp),

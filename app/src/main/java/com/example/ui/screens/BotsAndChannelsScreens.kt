@@ -9,6 +9,7 @@ package com.example.ui.screens
  * Pool multi-bot, channel penyimpanan + auto-rollover, sama daftar tautan berbagi yang sekarang tampil lebih tenang tanpa border berisik. Tombol preset bot pake connected button group, slider kecepatan ngumpet rapi di accordion lanjutan, input token aman dari keyboard clipping, dan semua status udah terlokalisasi penuh.
  */
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -187,8 +188,8 @@ fun BotsScreen(
                             if (isCustom) {
                                 VaultlineTonalBadge(
                                     text = stringResource(R.string.bots_preset_custom),
-                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
@@ -509,8 +510,7 @@ fun ChannelsScreen(
                             ExpressiveIconBadge(
                                 icon = Icons.Outlined.Radar,
                                 tint = MaterialTheme.colorScheme.primary,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                                sizeDp = 42,
+                                                                sizeDp = 42,
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -526,7 +526,7 @@ fun ChannelsScreen(
                             }
                         }
                         if (isBusy) {
-                            VaultlineWavyLinearProgressIndicator(progress = 0.55f)
+                            VaultlineWavyLinearProgressIndicator(indeterminate = true)
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -729,7 +729,7 @@ fun ChannelsScreen(
                         index = idx,
                         count = filteredChannels.size,
                         containerColor = if (ch.isSelected) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                            MaterialTheme.colorScheme.surfaceContainerHigh
                         } else {
                             MaterialTheme.colorScheme.surfaceContainerLow
                         },
@@ -1037,13 +1037,14 @@ fun SharesScreen(
             item {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     shape = VaultRadii.sheet,
                 ) {
                     Text(
                         stringResource(R.string.shares_v1_notice),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp),
                     )
                 }

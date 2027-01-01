@@ -17,6 +17,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -216,7 +217,7 @@ fun FilesScreen(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                    unfocusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                 ),
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.cd_search)) },
                 trailingIcon = {
@@ -408,11 +409,12 @@ fun FilesScreen(
                                                 onLongClick = { onToggleSelect(item.id) },
                                             ),
                                         color = if (selected) {
-                                            MaterialTheme.colorScheme.primaryContainer
+                                            MaterialTheme.colorScheme.surfaceContainerHigh
                                         } else {
                                             MaterialTheme.colorScheme.surfaceContainerLow
                                         },
                                         shape = VaultRadii.card,
+                                        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                                     ) {
                                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             if (selected) {
@@ -433,7 +435,7 @@ fun FilesScreen(
                                                         targetPx = 192,
                                                         modifier = Modifier
                                                             .size(44.dp)
-                                                            .clip(RoundedCornerShape(percent = 30)),
+                                                            .clip(VaultRadii.control),
                                                     )
                                                 }
                                             }
@@ -474,11 +476,12 @@ fun FilesScreen(
                                                 onLongClick = { onToggleSelect(item.id) },
                                             ),
                                         color = if (selected) {
-                                            MaterialTheme.colorScheme.primaryContainer
+                                            MaterialTheme.colorScheme.surfaceContainerHigh
                                         } else {
                                             MaterialTheme.colorScheme.surfaceContainerLow
                                         },
                                         shape = shape,
+                                        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
@@ -502,7 +505,7 @@ fun FilesScreen(
                                                         targetPx = 128,
                                                         modifier = Modifier
                                                             .size(40.dp)
-                                                            .clip(RoundedCornerShape(percent = 30)),
+                                                            .clip(VaultRadii.control),
                                                     )
                                                 }
                                             }
@@ -553,7 +556,7 @@ fun FilesScreen(
                 .padding(bottom = 18.dp, start = 16.dp, end = 16.dp),
         ) {
             VaultlineHorizontalFloatingToolbar(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 IconButton(onClick = onClearSelection) {
                     Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.action_close))

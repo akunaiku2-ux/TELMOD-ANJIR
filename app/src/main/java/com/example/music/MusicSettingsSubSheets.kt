@@ -667,7 +667,7 @@ internal fun LockScreenSettingsPage(
                 .background(
                     Brush.horizontalGradient(
                         listOf(
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (lib.showLockScreenArt) 0.55f else 0.15f),
+                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (lib.showLockScreenArt) 0.55f else 0.15f),
                             MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.9f),
                         ),
                     ),
@@ -714,14 +714,14 @@ internal fun LockScreenSettingsPage(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(4.dp)
-                            .clip(CircleShape)
+                            .clip(VaultRadii.tag)
                             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)),
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(0.42f)
                                 .height(4.dp)
-                                .clip(CircleShape)
+                                .clip(VaultRadii.tag)
                                 .background(MaterialTheme.colorScheme.primary),
                         )
                     }
@@ -742,7 +742,7 @@ internal fun LockScreenSettingsPage(
                     Icon(Icons.Rounded.SkipPrevious, contentDescription = null, modifier = Modifier.size(24.dp))
                     Surface(
                         modifier = Modifier.size(40.dp),
-                        shape = CircleShape,
+                        shape = VaultRadii.control,
                         color = MaterialTheme.colorScheme.primary,
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -1254,13 +1254,13 @@ internal fun SettingsValueContent(
                 if (!badge.isNullOrBlank()) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Text(
                             text = badge,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }

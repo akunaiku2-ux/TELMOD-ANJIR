@@ -362,7 +362,7 @@ private fun MediaTile(
     val tint = categoryTint(false, item.category)
     val isVideo = item.category == FileCategory.VIDEO
     val interactionSource = remember { MutableInteractionSource() }
-    val corner = if (compact) 8.dp else 16.dp
+    val corner = if (compact) 8.dp else VaultRadii.lg
     Surface(
         modifier = Modifier
             .fillMaxWidth()

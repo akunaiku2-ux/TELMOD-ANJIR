@@ -1090,7 +1090,7 @@ fun InAppMediaPlayer(
         ) {
             Surface(
                 color = Color.Black.copy(alpha = 0.72f),
-                shape = CircleShape,
+                shape = VaultRadii.card,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -1116,7 +1116,7 @@ fun InAppMediaPlayer(
         ) {
             Surface(
                 color = Color.Black.copy(alpha = 0.72f),
-                shape = RoundedCornerShape(18.dp),
+                shape = VaultRadii.card,
             ) {
                 when (hudMode) {
                     "brightness", "volume" -> Row(
@@ -1229,7 +1229,7 @@ fun InAppMediaPlayer(
         if (rules.isLocked && controlsVisible && !isInPipMode) {
             Surface(
                 color = Color.Black.copy(alpha = 0.65f),
-                shape = CircleShape,
+                shape = VaultRadii.card,
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .padding(start = 20.dp)

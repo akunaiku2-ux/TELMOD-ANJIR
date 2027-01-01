@@ -86,7 +86,7 @@ import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.VaultlineExpressiveShapes
-import com.example.ui.theme.VaultlineSquircleShape
+import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.staggeredEntrance
 import com.example.ui.theme.statusForegroundFor
 import com.example.ui.theme.statusOkForeground
@@ -190,7 +190,7 @@ fun MusicToolsScreen(
                                     Box(
                                         modifier = Modifier
                                             .size(48.dp)
-                                            .clip(VaultlineSquircleShape)
+                                            .clip(VaultRadii.card)
                                             .background(
                                                 if (account.isSignedIn) {
                                                     StatusOkColor.copy(alpha = 0.14f)
