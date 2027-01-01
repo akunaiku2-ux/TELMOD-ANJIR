@@ -169,14 +169,24 @@ class ChatSyncEngineTest {
         installDialogsHandler()
         bridge.online = false
         engine.start()
-        assertTrue(awaitCondition { engine.state.value.syncStep == ChatSyncStep.OFFLINE })
+        assertTrue(
+            "OFFLINE step not published, state=${engine.state.value}",
+            awaitCondition { engine.state.value.syncStep == ChatSyncStep.OFFLINE },
+        )
         assertTrue(!engine.state.value.online)
         assertTrue(!engine.state.value.syncing)
         assertEquals(0, engine.diagnosticsSnapshot().dialogCount)
         // Koneksi pulih: start() ulang harus me-rekick bootstrap (bukan no-op).
         bridge.online = true
-        assertTrue(awaitCondition { engine.start(); store.loadDialogs("A").isNotEmpty() })
-        assertTrue(awaitCondition { engine.state.value.syncStep == ChatSyncStep.DONE })
+        assertTrue(
+            "dialogs never loaded after retry, state=${engine.state.value} " +
+                "rpcDialogs=${bridge.rpcCount(TL_MESSAGES_GET_DIALOGS)} err=${engine.state.value.lastError}",
+            awaitCondition { engine.start(); store.loadDialogs("A").isNotEmpty() },
+        )
+        assertTrue(
+            "DONE step not reached, state=${engine.state.value}",
+            awaitCondition { engine.state.value.syncStep == ChatSyncStep.DONE },
+        )
         assertTrue(!engine.state.value.syncing)
         assertEquals(1, engine.diagnosticsSnapshot().dialogCount)
         assertEquals(1, engine.diagnosticsSnapshot().messageCount)
