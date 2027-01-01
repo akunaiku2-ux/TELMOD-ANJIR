@@ -10,7 +10,7 @@
 | Stage | Scope (judul prompt) | Status |
 | --- | --- | --- |
 | Stage 1 | Scoped `WriteGate` split + 5-tab layout (`Beranda · Chat · Berkas [Folder \| Galeri] · Musik · Alat`) + honest Stage-1 `Chat` shell | `COMPLETE` |
-| Stage 2 | (sesuai prompt Stage 2 — belum dibuka) | `NOT_STARTED` |
+| Stage 2 | Standalone `core/chat` sync engine (`pts`/`qts`/`seq`/`channel_pts`) + per-account SQLite/FTS5 + live dialog tabs + read-only viewer + Save to Vaultline/Auto-Save | `IN_PROGRESS` |
 | Stage 3 | (sesuai prompt Stage 3 — belum dibuka) | `NOT_STARTED` |
 | Stage 4 | (sesuai prompt Stage 4 — belum dibuka) | `NOT_STARTED` |
 | Stage 5 | (sesuai prompt Stage 5 — belum dibuka) | `NOT_STARTED` |
@@ -34,8 +34,25 @@
 - APK: `Vaultline-v1.0.18-release.apk` — 11123357 bytes, SHA-256 `466a89c36507dba50516b5e2bdf26c9888b1ad72667869be52c740e9e89ec703` (sidecar `.sha256` resmi), signed release, v1.0.18 (vc19). Release: https://github.com/akunaiku2-ux/TELMOD-ANJIR/releases/tag/v1.0.18 · Run: https://github.com/akunaiku2-ux/TELMOD-ANJIR/actions/runs/53173524743
 - Catatan main lanjutan: setelah merge Stage 1, main maju ke `0e06f89` via PR #21 (chore font SVG oleh pemilik repo, tidak terkait Stage 1). Tag rilis sengaja tetap di `fa1ebc1`.
 
+## Stage 2 — bukti & tautan
+
+- Prompt arsip (byte-for-byte): [`STAGE-02-MASTER-PROMPT.md`](STAGE-02-MASTER-PROMPT.md)
+  — 576 baris, 34584 byte, sha256 `569ddf41775c8c4d49b2c88a33c0e9ee9a0687624a259df7a4a1bfdb3fe487b6`
+- Audit pra-perubahan: [`STAGE-02-AUDIT.md`](STAGE-02-AUDIT.md)
+- Ledger evaluasi: [`STAGE-02-EVALUATION.md`](STAGE-02-EVALUATION.md)
+- Working branch: `arena/685c4497-telmod-anjir`
+  (prompt menamai `feat/chat-stage2-sync-reader-and-save`; branch sesi
+  platform terkunci — deviasi dicatat jujur di PR)
+- Base: `80a7aa47dd3d85e3542c3d79da0b012db6bdf522` (`main`, Stage 1 COMPLETE, v1.0.18 / vc19)
+- PR: _(diisi saat PR dibuka)_
+- Merge commit SHA: _(diisi setelah merge)_
+- CI run (PR): _(diisi setelah hijau)_
+- Post-merge main CI: _(diisi setelah merge)_
+- Release tag: _(direncanakan `v1.0.19`, diisi setelah rilis)_
+- APK: _(diisi setelah `release-apk.yml` selesai)_
+
 ## Aturan pemulihan konteks
 
-Sesi AI baru: baca `STAGE-TRACKER.md` ini → `STAGE-01-MASTER-PROMPT.md` →
+Sesi AI baru: baca `STAGE-TRACKER.md` ini → arsip prompt tahap aktif (`STAGE-01-MASTER-PROMPT.md`/`STAGE-02-MASTER-PROMPT.md`) → ledger evaluasi tahap aktif →
 `STAGE-01-EVALUATION.md`, lalu `git status` + `git log -n 10`. Stage 1 =
 `COMPLETE` hanya setelah merge + CI main hijau + APK rilis terverifikasi.
