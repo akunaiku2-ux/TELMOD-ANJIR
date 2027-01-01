@@ -16,7 +16,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import vaultline.tl.TL_MESSAGES_GET_DIALOGS
+import vaultline.tl.TL_MESSAGES_GET_DIALOG_FILTERS
 import vaultline.tl.TL_UPDATES_GET_DIFFERENCE
+import vaultline.tl.TL_UPDATES_GET_STATE
 import java.io.File
 import java.nio.file.Files
 
@@ -147,4 +150,84 @@ class ChatSyncEngineTest {
         assertNull(store.loadMessage("A", "u42", 1))
         assertEquals("punya b", store.loadMessage("B", "u42", 1)?.text)
     }
+    // --- Hotfix v1.0.20: kegagalan runtime nyata (offline->online, error, timeout) ---
+
+    private fun installDialogsHandler() {
+        bridge.rpcHandler = { function ->
+            when (function.constructorId) {
+                TL_UPDATES_GET_STATE -> ChatTlTestEncoder.stateResponse(100)
+                TL_UPDATES_GET_DIFFERENCE -> ChatTlTestEncoder.differenceEmpty()
+                TL_MESSAGES_GET_DIALOGS -> ChatTlTestEncoder.dialogsWithOneUserDialog()
+                TL_MESSAGES_GET_DIALOG_FILTERS -> ChatTlTestEncoder.filtersEmpty()
+                else -> throw ChatRpcException("unexpected rpc ${function.constructorId}")
+            }
+        }
+    }
+
+    @Test
+    fun offlineBootstrapPublishesOfflineStateThenRetryLoadsDialogs() = runBlocking {
+        installDialogsHandler()
+        bridge.online = false
+        engine.start()
+        assertTrue(
+            "OFFLINE step not published, state=${engine.state.value}",
+            awaitCondition { engine.state.value.syncStep == ChatSyncStep.OFFLINE },
+        )
+        assertTrue(!engine.state.value.online)
+        assertTrue(!engine.state.value.syncing)
+        assertEquals(0, engine.diagnosticsSnapshot().dialogCount)
+        // Koneksi pulih: start() ulang harus me-rekick bootstrap (bukan no-op).
+        bridge.online = true
+        assertTrue(
+            "dialogs never loaded after retry, state=${engine.state.value} " +
+                "rpcDialogs=${bridge.rpcCount(TL_MESSAGES_GET_DIALOGS)} err=${engine.state.value.lastError}",
+            awaitCondition { engine.start(); store.loadDialogs("A").isNotEmpty() },
+        )
+        assertTrue(
+            "DONE step not reached, state=${engine.state.value}",
+            awaitCondition { engine.state.value.syncStep == ChatSyncStep.DONE },
+        )
+        assertTrue(!engine.state.value.syncing)
+        assertEquals(1, engine.diagnosticsSnapshot().dialogCount)
+        assertEquals(1, engine.diagnosticsSnapshot().messageCount)
+    }
+
+    @Test
+    fun rpcFailureSurfacesErrorAndClearsSyncing() = runBlocking {
+        bridge.rpcHandler = { throw ChatRpcException("AUTH_KEY_UNREGISTERED", code = 401) }
+        engine.start()
+        assertTrue(awaitCondition { engine.state.value.lastError?.contains("AUTH_KEY_UNREGISTERED") == true })
+        assertTrue(awaitCondition { engine.state.value.syncStep == ChatSyncStep.ERROR })
+        assertTrue(!engine.state.value.syncing)
+    }
+
+    @Test
+    fun rpcHangTimesOutAsErrorAndReleasesMutex() = runBlocking {
+        val slowEngine = ChatSyncEngine(
+            store = store,
+            bridge = bridge,
+            accountIdProvider = { account },
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            gapDelayMs = 30L,
+            rpcTimeoutMs = 300L,
+        )
+        try {
+            bridge.rpcHandler = {
+                kotlinx.coroutines.delay(60_000L)
+                ChatTlTestEncoder.stateResponse(100)
+            }
+            slowEngine.start()
+            assertTrue(awaitCondition(timeoutMs = 8_000L) {
+                slowEngine.state.value.lastError?.contains("timeout", ignoreCase = true) == true
+            })
+            assertTrue(!slowEngine.state.value.syncing)
+            // Mutex bebas: panggilan berikutnya selesai (bukan hang selamanya).
+            installDialogsHandler()
+            slowEngine.refreshDialogs()
+            assertTrue(store.loadDialogs("A").isNotEmpty())
+        } finally {
+            slowEngine.close()
+        }
+    }
+
 }

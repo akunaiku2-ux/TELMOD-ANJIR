@@ -46,7 +46,9 @@ import vaultline.chat.ChatSaveService
 import vaultline.chat.ChatSavedRef
 import vaultline.chat.ChatStore
 import vaultline.chat.ChatSyncEngine
+import vaultline.chat.ChatDiagnostics
 import vaultline.chat.ChatSyncState
+import vaultline.chat.ChatSyncStep
 import vaultline.chat.ChatTabKind
 import vaultline.chat.ChatTopicRow
 import vaultline.chat.ChatDialogRow
@@ -220,6 +222,7 @@ data class MainUiState(
     val chatFilter: ChatFilter = ChatFilter.ALL,
     val chatDialogs: List<ChatDialogSnapshot> = emptyList(),
     val chatSync: ChatSyncState = ChatSyncState(),
+    val chatDiagnostics: ChatDiagnostics? = null,
     val chatOpenPeerKey: String? = null,
     val chatOpenPeer: ChatStore.PeerRow? = null,
     val chatOpenTopicId: Int = 0,
@@ -1789,6 +1792,7 @@ class VaultlineViewModel(
             current.copy(
                 chatDialogs = emptyList(),
                 chatSync = ChatSyncState(accountId = accountId, signedIn = accountId != null),
+                chatDiagnostics = null,
                 chatOpenPeerKey = null,
                 chatOpenPeer = null,
                 chatOpenTopicId = 0,
@@ -1802,6 +1806,7 @@ class VaultlineViewModel(
         }
         val file = chatDbFile
         if (accountId == null || file == null) return
+        try {
         file.parentFile?.mkdirs()
         val store = ChatStore(file, BundledSQLiteDriver())
         val bridge = EngineChatBridge()
@@ -1828,6 +1833,26 @@ class VaultlineViewModel(
         }
         syncEngine.start()
         refreshChatSnapshots()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // Kegagalan setup (DB/bridge/engine) wajib terlihat sebagai error
+            // jujur di UI — tidak boleh mati diam-diam meninggalkan spinner.
+            val message = Regex("\\d{7,}").replace(e.message ?: e.javaClass.simpleName, "***")
+                .take(180).ifBlank { "Chat gagal dimulai" }
+            _state.update { current ->
+                current.copy(
+                    chatSync = ChatSyncState(
+                        accountId = accountId,
+                        signedIn = true,
+                        online = false,
+                        lastError = message,
+                        syncStep = ChatSyncStep.ERROR,
+                        lastAttemptMs = System.currentTimeMillis(),
+                    ),
+                )
+            }
+        }
     }
 
     fun ensureChatStarted() {
@@ -1881,6 +1906,7 @@ class VaultlineViewModel(
                 current.copy(
                     chatDialogs = dialogs,
                     chatSync = syncEngine.state.value,
+                    chatDiagnostics = runCatching { syncEngine.diagnosticsSnapshot() }.getOrNull(),
                     chatMessages = if (sameOpenChat) messages else current.chatMessages,
                     chatTopics = if (current.chatOpenPeerKey == openPeerKey) topics else current.chatTopics,
                 )
@@ -2195,7 +2221,7 @@ class VaultlineViewModel(
 
         override fun floodWaitRemainingSeconds(): Int = engine.chatFloodWaitRemainingSeconds()
 
-        override fun isOnline(): Boolean = engine.connectionState.value != ConnectionState.DISCONNECTED
+        override fun isOnline(): Boolean = engine.isChatSessionOnline()
 
         override fun isDriveWriteUnlocked(): Boolean = !engine.settings.value.readOnlyMode
 

@@ -19,9 +19,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.sync.withLock
 import vaultline.tl.ApiFunctions
 import vaultline.tl.ChatTlDecoder
@@ -37,6 +40,26 @@ data class ChatDialogSnapshot(
     val peer: ChatStore.PeerRow?,
 )
 
+/** Langkah sinkron terakhir — dipakai UI (status jujur) + lembar diagnostik. */
+enum class ChatSyncStep {
+    IDLE, GET_STATE, GET_DIFFERENCE, GET_DIALOGS, GET_FILTERS, DONE, ERROR, OFFLINE, FLOOD_WAIT,
+}
+
+/** Snapshot diagnostik bebas rahasia buat lembar diagnostik di UI. */
+data class ChatDiagnostics(
+    val accountId: String? = null,
+    val online: Boolean = false,
+    val syncing: Boolean = false,
+    val syncStep: ChatSyncStep = ChatSyncStep.IDLE,
+    val lastError: String? = null,
+    val dialogCount: Int = 0,
+    val messageCount: Int = 0,
+    val totalUnread: Int = 0,
+    val floodWaitSeconds: Int = 0,
+    val lastSyncMs: Long = 0L,
+    val lastAttemptMs: Long = 0L,
+)
+
 data class ChatSyncState(
     val accountId: String? = null,
     val signedIn: Boolean = false,
@@ -48,6 +71,8 @@ data class ChatSyncState(
     val totalUnread: Int = 0,
     val hasLocalData: Boolean = false,
     val revision: Long = 0L,
+    val syncStep: ChatSyncStep = ChatSyncStep.IDLE,
+    val lastAttemptMs: Long = 0L,
 )
 
 class ChatSyncException(message: String) : Exception(message)
@@ -71,6 +96,7 @@ class ChatSyncEngine(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val clockMs: () -> Long = { System.currentTimeMillis() },
     private val gapDelayMs: Long = 500L,
+    private val rpcTimeoutMs: Long = 45_000L,
     private val autoSaveHook: (suspend (String) -> Unit)? = null,
 ) {
     private val operationMutex = Mutex()
@@ -85,6 +111,8 @@ class ChatSyncEngine(
 
     @Volatile
     private var started = false
+
+    private val bootstrapping = AtomicBoolean(false)
 
     @Volatile
     private var activeAccountId: String? = null
@@ -120,16 +148,26 @@ class ChatSyncEngine(
     }
 
     fun start() {
-        if (started || closed) return
-        started = true
-        bridge.addUpdateListener(updateListener)
+        if (closed) return
+        if (!started) {
+            started = true
+            bridge.addUpdateListener(updateListener)
+        }
+        // Panggilan ulang (tab dibuka lagi / koneksi pulih) me-rekick bootstrap
+        // hanya bila percobaan sebelumnya sudah tuntas — tidak pernah dobel.
+        if (!bootstrapping.compareAndSet(false, true)) return
         scope.launch {
             try {
                 operationMutex.withLock { bootstrapLocked() }
             } catch (e: CancellationException) {
+                // TimeoutCancellationException dari lapisan MTProto sudah
+                // diterjemahkan rpcLocked menjadi kegagalan biasa; yang sampai
+                // sini murni pembatalan coroutine itu sendiri.
                 throw e
             } catch (e: Throwable) {
                 recordFailure(e)
+            } finally {
+                bootstrapping.set(false)
             }
         }
     }
@@ -161,7 +199,7 @@ class ChatSyncEngine(
             try {
                 refreshDialogsLocked(accountId)
                 refreshFiltersLocked(accountId)
-                publishLocked(accountId)
+                publishLocked(accountId, success = true)
                 notifyDataApplied(accountId)
             } catch (e: CancellationException) {
                 throw e
@@ -188,7 +226,7 @@ class ChatSyncEngine(
             val accountId = currentAccountLocked() ?: return@withLock
             try {
                 syncChannelLocked(accountId, peerKey)
-                publishLocked(accountId)
+                publishLocked(accountId, success = true)
                 notifyDataApplied(accountId)
             } catch (e: CancellationException) {
                 throw e
@@ -213,7 +251,7 @@ class ChatSyncEngine(
             try {
                 fetchHistoryLocked(accountId, peerKey, beforeId, limit.coerceIn(1, 100))
                 local = localHistoryLocked(accountId, peerKey, beforeId, limit, topicId)
-                publishLocked(accountId)
+                publishLocked(accountId, success = true)
                 notifyDataApplied(accountId)
             } catch (e: CancellationException) {
                 throw e
@@ -366,19 +404,22 @@ class ChatSyncEngine(
             _state.value = ChatSyncState(signedIn = false, online = bridge.isOnline())
             return
         }
+        _state.update { it.copy(lastAttemptMs = clockMs()) }
         if (!bridge.isOnline()) {
+            setStepLocked(ChatSyncStep.OFFLINE)
             publishLocked(accountId)
             return
         }
         try {
             if (store.loadUpdateState(accountId) == null) {
+                setStepLocked(ChatSyncStep.GET_STATE)
                 val serverState = fetchServerStateLocked()
                 store.saveUpdateState(accountId, serverState.toStoreState())
             }
             syncDifferenceLocked(accountId)
             refreshDialogsLocked(accountId)
             refreshFiltersLocked(accountId)
-            publishLocked(accountId)
+            publishLocked(accountId, success = true)
             notifyDataApplied(accountId)
         } catch (e: CancellationException) {
             throw e
@@ -390,9 +431,13 @@ class ChatSyncEngine(
     private suspend fun syncDifferenceLocked(accountIdIn: String? = null) {
         val accountId = accountIdIn ?: currentAccountLocked() ?: return
         if (!bridge.isOnline() || floodRemainingSeconds() > 0) {
+            setStepLocked(
+                if (floodRemainingSeconds() > 0) ChatSyncStep.FLOOD_WAIT else ChatSyncStep.OFFLINE,
+            )
             publishLocked(accountId)
             return
         }
+        setStepLocked(ChatSyncStep.GET_DIFFERENCE)
         setSyncingLocked(accountId, true)
         try {
             var state = store.loadUpdateState(accountId)
@@ -468,6 +513,7 @@ class ChatSyncEngine(
     }
 
     private suspend fun refreshDialogsLocked(accountId: String) {
+        setStepLocked(ChatSyncStep.GET_DIALOGS)
         for (folderId in intArrayOf(0, 1)) {
             var offsetDate = 0
             var offsetId = 0
@@ -511,6 +557,7 @@ class ChatSyncEngine(
     }
 
     private suspend fun refreshFiltersLocked(accountId: String) {
+        setStepLocked(ChatSyncStep.GET_FILTERS)
         val raw = rpcLocked(ChatTlFunctions.messagesGetDialogFilters(), "messages")
         val filters = ChatTlDecoder.decodeDialogFilters(TlReader(raw))
         if (filters.isNotEmpty()) store.upsertDialogFilters(accountId, filters)
@@ -906,7 +953,14 @@ class ChatSyncEngine(
             throw ChatRpcException("FLOOD_WAIT_$remaining", floodWaitSeconds = remaining)
         }
         try {
-            return bridge.rpc(function, family)
+            return withTimeoutOrNull(rpcTimeoutMs) { bridge.rpc(function, family) }
+                ?: throw ChatSyncException("RPC timeout after ${rpcTimeoutMs}ms")
+        } catch (e: TimeoutCancellationException) {
+            // withTimeout internal MtprotoClient (30 dtk) melempar ini — BUKAN
+            // pembatalan coroutine pemanggil. Terjemahkan jadi kegagalan biasa
+            // supaya recordFailure jalan dan mutex tidak terkunci abadi.
+            if (!scope.isActive) throw e.cause ?: e
+            throw ChatSyncException("RPC timeout after ${rpcTimeoutMs}ms")
         } catch (e: CancellationException) {
             throw e
         } catch (e: ChatRpcException) {
@@ -918,6 +972,41 @@ class ChatSyncEngine(
             if (seconds != null) throw ChatRpcException("FLOOD_WAIT_$seconds", floodWaitSeconds = seconds)
             throw e
         }
+    }
+
+    private fun setStepLocked(step: ChatSyncStep) {
+        _state.update { current ->
+            if (current.syncStep == step) current else current.copy(syncStep = step)
+        }
+    }
+
+    /** Snapshot diagnostik untuk UI: hitungan lokal + langkah/error terakhir.
+     * Tidak pernah memuat phone/auth_key/access_hash/token. */
+    fun diagnosticsSnapshot(): ChatDiagnostics {
+        val accountId = accountIdProvider()?.trim()?.takeIf { it.isNotEmpty() }
+        val current = _state.value
+        if (accountId == null) {
+            return ChatDiagnostics(
+                accountId = null,
+                online = runCatching { bridge.isOnline() }.getOrDefault(false),
+                syncStep = current.syncStep,
+                lastSyncMs = current.lastSyncMs,
+                lastAttemptMs = current.lastAttemptMs,
+            )
+        }
+        return ChatDiagnostics(
+            accountId = accountId,
+            online = runCatching { bridge.isOnline() }.getOrDefault(false),
+            syncing = current.syncing,
+            syncStep = current.syncStep,
+            lastError = current.lastError,
+            dialogCount = runCatching { store.countDialogs(accountId) }.getOrDefault(0),
+            messageCount = runCatching { store.countMessages(accountId) }.getOrDefault(0),
+            totalUnread = current.totalUnread,
+            floodWaitSeconds = floodRemainingSeconds(),
+            lastSyncMs = current.lastSyncMs,
+            lastAttemptMs = current.lastAttemptMs,
+        )
     }
 
     private fun recordFailure(e: Throwable) {
@@ -934,6 +1023,8 @@ class ChatSyncEngine(
                     signedIn = accountId != null,
                     floodWaitSeconds = seconds,
                     lastError = "FLOOD_WAIT_$seconds",
+                    syncStep = ChatSyncStep.FLOOD_WAIT,
+                    lastAttemptMs = clockMs(),
                     revision = current.revision + 1,
                 )
             }
@@ -949,6 +1040,8 @@ class ChatSyncEngine(
                     accountId = accountId,
                     signedIn = accountId != null,
                     lastError = message,
+                    syncStep = ChatSyncStep.ERROR,
+                    lastAttemptMs = clockMs(),
                     revision = current.revision + 1,
                 )
             }
@@ -966,6 +1059,7 @@ class ChatSyncEngine(
                 online = bridge.isOnline(),
                 floodWaitSeconds = floodRemainingSeconds(),
                 lastError = if (success) null else current.lastError,
+                syncStep = if (success) ChatSyncStep.DONE else current.syncStep,
                 lastSyncMs = if (success) clockMs() else current.lastSyncMs,
                 totalUnread = unread,
                 hasLocalData = hasData,
@@ -1007,7 +1101,9 @@ class ChatSyncEngine(
             is ChatSyncException -> e.message ?: "Sync gagal"
             else -> e.message ?: e.javaClass.simpleName
         }
-        return raw.take(180).ifBlank { "Sync gagal" }
+        // Redaksi deret digit panjang (nomor telepon/id) — kode RPC seperti
+        // AUTH_KEY_UNREGISTERED/FLOOD_WAIT_30 tetap terbaca apa adanya.
+        return raw.replace(Regex("\\d{7,}"), "***").take(180).ifBlank { "Sync gagal" }
     }
 
     private fun notifyDataApplied(accountId: String) {

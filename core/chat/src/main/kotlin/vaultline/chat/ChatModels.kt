@@ -154,6 +154,7 @@ internal fun ChatMessageFull.toRow(peerKeyOverride: String? = null): ChatMessage
         discussionCount = discussionCount,
         reactionsJson = ChatJson.reactionsToJson(reactions),
         keyboardJson = ChatJson.keyboardToJson(keyboardRows),
+        serviceKind = serviceKind,
     )
 }
 
@@ -169,7 +170,5 @@ internal fun ChatDialogFull.toRow(): ChatDialogRow = ChatDialogRow(
     folderId = folderId,
     ttlPeriod = ttlPeriod,
 )
-
-internal val ChatPeerRef.isBotChatPeer: Boolean get() = false
 
 internal fun peerKindOf(peerKey: String): TgPeerKind? = ChatPeerRef.of(peerKey)?.kind

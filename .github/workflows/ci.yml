@@ -92,7 +92,7 @@ jobs:
           echo "::group::Gradle failure lines"
           grep -E "^e: |error:|FAILED|AssertionError|expected:|Unresolved reference" /tmp/gradle-test.log | head -60 || true
           echo "::endgroup::"
-          grep -h -E "<failure|<error" core/chat/build/test-results/test/*.xml core/tl/build/test-results/test/*.xml app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -40 | while IFS= read -r line; do echo "::error::$line"; done || true
+          grep -h -B1 -E "<failure|<error" core/chat/build/test-results/test/*.xml core/tl/build/test-results/test/*.xml app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -40 | while IFS= read -r line; do echo "::error::$line"; done || true
           echo "::group::Execution-failure context"
           grep -A45 "Execution failed for task" /tmp/gradle-test.log | head -60 || true
           echo "::endgroup::"

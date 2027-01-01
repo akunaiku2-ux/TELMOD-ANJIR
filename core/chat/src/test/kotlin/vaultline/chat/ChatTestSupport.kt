@@ -162,6 +162,34 @@ object ChatTlTestEncoder {
         emptyVector(this); emptyVector(this); emptyVector(this); emptyVector(this)
     }.toByteArray()
 
+    /** Halaman dialogs berisi satu dialog user + top-message-nya (skema Layer 237). */
+    fun dialogsWithOneUserDialog(): ByteArray {
+        val dialog = TlWriter(256).apply {
+            writeInt(vaultline.tl.TL_DIALOG)
+            writeInt(0) // flags
+            writeRaw(peerUser(42L))
+            writeInt(1) // top_message
+            writeInt(1); writeInt(0); writeInt(0) // read inbox/outbox/unread
+            writeInt(0); writeInt(0); writeInt(0) // mentions/reactions/poll
+            writeInt(0x99622c0c.toInt()); writeInt(0) // notify settings empty
+        }.toByteArray()
+        val w = TlWriter(1024)
+        w.writeInt(TL_MESSAGES_DIALOGS)
+        w.writeInt(0) // flags
+        rawVector(w, listOf(dialog))
+        rawVector(w, listOf(textMessage(1, peerUser(42L), text = "halo dari dialog")))
+        emptyVector(w) // chats
+        val user = TlWriter(256).apply {
+            writeInt(vaultline.tl.TL_USER)
+            writeInt(1 or (1 shl 1) or (1 shl 2)) // access_hash, first, last
+            writeInt(0)
+            writeLong(42L); writeLong(4242L)
+            writeString("Budi"); writeString("Tester")
+        }.toByteArray()
+        rawVector(w, listOf(user))
+        return w.toByteArray()
+    }
+
     fun filtersEmpty(): ByteArray = TlWriter(64).apply {
         writeInt(TL_MESSAGES_DIALOG_FILTERS_RESULT); writeInt(0); emptyVector(this)
     }.toByteArray()
