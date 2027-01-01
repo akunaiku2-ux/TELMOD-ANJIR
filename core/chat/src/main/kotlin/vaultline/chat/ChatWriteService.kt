@@ -25,9 +25,9 @@ import vaultline.tl.ChatTlFunctions
 import vaultline.tl.InputPeer
 import vaultline.tl.TgPeerKind
 import vaultline.tl.ChatPeerRef
-import ChatReactionCount
+import vaultline.tl.ChatReactionCount
 import vaultline.tl.ChatUpdate
-import InputUser
+import vaultline.tl.InputUser
 import vaultline.tl.TlReader
 
 /** Hasil operasi tulis chat (jujur: gagal = alasan, tidak pernah diam-diam). */
