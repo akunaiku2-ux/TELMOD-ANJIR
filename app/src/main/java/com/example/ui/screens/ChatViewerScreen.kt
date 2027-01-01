@@ -678,10 +678,9 @@ private fun ChatViewerContent(
                 LazyColumn(
                     state = listState,
                     reverseLayout = true,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().testTag("chat_viewer_list:$peerKey"),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
-                    testTag = "chat_viewer_list:$peerKey",
                 ) {
                     if (state.chatLoadingHistory) {
                         item(key = "loading-older") {
