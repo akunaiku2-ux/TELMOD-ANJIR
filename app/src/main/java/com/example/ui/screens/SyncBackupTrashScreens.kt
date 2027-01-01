@@ -73,15 +73,15 @@ import com.example.R
 import com.example.ui.Formatters
 import com.example.ui.MainUiState
 import com.example.ui.components.ExpressiveIconBadge
-import com.example.ui.components.VaultConfirmDialog
+import com.example.ui.components.ExpressiveConfirmDialog
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.VaultlineEmptyState
 import com.example.ui.components.VaultlineExpandableSection
 import com.example.ui.components.VaultlineSegmentedItem
 import com.example.ui.components.VaultlineTonalBadge
 import com.example.ui.theme.MonoCodeStyle
-import com.example.ui.theme.VaultRadii
-import com.example.ui.theme.vaultWriteEnabledTone
+import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.theme.expressiveWriteEnabledTone
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.StatusOkColor
@@ -145,12 +145,12 @@ fun SyncInspectorScreen(
                             VaultlineTonalBadge(
                                 text = "${stringResource(R.string.sync_pending_ops)}: ${status?.pendingOutboxCount ?: 0}",
                                 containerColor = if ((status?.pendingOutboxCount ?: 0) > 0) {
-                                    vaultWriteEnabledTone().container
+                                    expressiveWriteEnabledTone().container
                                 } else {
                                     MaterialTheme.colorScheme.surfaceContainerHigh
                                 },
                                 contentColor = if ((status?.pendingOutboxCount ?: 0) > 0) {
-                                    vaultWriteEnabledTone().foreground
+                                    expressiveWriteEnabledTone().foreground
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
@@ -161,7 +161,7 @@ fun SyncInspectorScreen(
                         }
                         Button(
                             onClick = onSyncNow,
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
@@ -177,7 +177,7 @@ fun SyncInspectorScreen(
                         ) {
                             FilledTonalButton(
                                 onClick = onExportSnapshot,
-                                shape = VaultRadii.control,
+                                shape = ExpressiveRadii.control,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -191,7 +191,7 @@ fun SyncInspectorScreen(
                             }
                             FilledTonalButton(
                                 onClick = onImportSnapshot,
-                                shape = VaultRadii.control,
+                                shape = ExpressiveRadii.control,
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -224,7 +224,7 @@ fun SyncInspectorScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = VaultRadii.card,
+                        shape = ExpressiveRadii.card,
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -336,7 +336,7 @@ fun BackupHubScreen(
                     )
                     Button(
                         onClick = { showAddSheet = true },
-                        shape = VaultRadii.control,
+                        shape = ExpressiveRadii.control,
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("backup_open_sheet_button"),
@@ -364,7 +364,7 @@ fun BackupHubScreen(
                 item {
                     FilledTonalButton(
                         onClick = onRunNow,
-                        shape = VaultRadii.control,
+                        shape = ExpressiveRadii.control,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
@@ -500,7 +500,7 @@ fun BackupHubScreen(
                     onValueChange = { uri = it },
                     label = { Text(stringResource(R.string.cd_folder)) },
                     singleLine = true,
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     trailingIcon = {
                         IconButton(
                             onClick = onPickFolder,
@@ -519,7 +519,7 @@ fun BackupHubScreen(
                     onValueChange = { exclusions = it },
                     label = { Text(stringResource(R.string.backup_exclusions_hint)) },
                     singleLine = true,
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     modifier = Modifier.fillMaxWidth().testTag("backup_exclusions_input"),
                 )
                 Column(
@@ -543,7 +543,7 @@ fun BackupHubScreen(
                                 StatusOkColor.copy(alpha = 0.14f)
                             }
                             val fg = if (skipped) statusFailForeground() else statusOkForeground()
-                            Surface(color = bg, shape = VaultRadii.tag) {
+                            Surface(color = bg, shape = ExpressiveRadii.tag) {
                                 Text(
                                     text = if (skipped) "⊘ $name" else "✓ $name",
                                     style = MonoCodeStyle,
@@ -570,12 +570,12 @@ fun BackupHubScreen(
                     },
                     isError = !templateValid,
                     singleLine = true,
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     modifier = Modifier.fillMaxWidth().testTag("backup_template_input"),
                 )
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = VaultRadii.card,
+                    shape = ExpressiveRadii.card,
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -606,7 +606,7 @@ fun BackupHubScreen(
                         }
                     },
                     enabled = uri.isNotBlank() && templateValid,
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 50.dp)
@@ -704,7 +704,7 @@ fun TrashAndPinsScreen(
                             }
                             FilledTonalButton(
                                 onClick = { onRestore(item.id) },
-                                shape = VaultRadii.control,
+                                shape = ExpressiveRadii.control,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.action_restore))
@@ -748,7 +748,7 @@ fun TrashAndPinsScreen(
                             }
                             FilledTonalButton(
                                 onClick = { onCancelPurge(pending.channelId, pending.messageId) },
-                                shape = VaultRadii.control,
+                                shape = ExpressiveRadii.control,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.action_cancel))
@@ -788,7 +788,7 @@ fun TrashAndPinsScreen(
                             )
                             FilledTonalButton(
                                 onClick = { onUnpin(item) },
-                                shape = VaultRadii.control,
+                                shape = ExpressiveRadii.control,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.action_remove_pin))
@@ -802,7 +802,7 @@ fun TrashAndPinsScreen(
 
     pendingPurgeItem?.let { item ->
         val isImportedChannel = item.sourceOrigin == "imported_channel"
-        VaultConfirmDialog(
+        ExpressiveConfirmDialog(
             title = if (isImportedChannel) stringResource(R.string.scanner_imported_warning_title)
             else stringResource(R.string.dialog_purge_title),
             body = stringResource(R.string.dialog_purge_single_body, item.name),

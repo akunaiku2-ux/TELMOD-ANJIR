@@ -84,7 +84,7 @@ import com.example.ui.components.VaultlineFilterChipRow
 import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.components.categoryTint
 import com.example.ui.components.expressiveGroupShape
-import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.pressScale
 import vaultline.model.FileCategory
@@ -202,7 +202,7 @@ fun GalleryScreen(
                     }
                     // Compact unified view controls pill
                     Surface(
-                        shape = VaultRadii.control,
+                        shape = ExpressiveRadii.control,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -362,7 +362,7 @@ private fun MediaTile(
     val tint = categoryTint(false, item.category)
     val isVideo = item.category == FileCategory.VIDEO
     val interactionSource = remember { MutableInteractionSource() }
-    val corner = if (compact) 8.dp else VaultRadii.lg
+    val corner = if (compact) 8.dp else ExpressiveRadii.lg
     Surface(
         modifier = Modifier
             .fillMaxWidth()
