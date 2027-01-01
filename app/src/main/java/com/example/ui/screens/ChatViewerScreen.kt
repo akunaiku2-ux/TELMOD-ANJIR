@@ -117,6 +117,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import vaultline.chat.ChatOutboxEntry
 import vaultline.chat.ChatWriteResult
+import vaultline.chat.ChatWriteService
 import vaultline.tl.ChatKeyboardButton
 import vaultline.tl.ChatPollInfo
 import vaultline.tl.ChatPollOption
