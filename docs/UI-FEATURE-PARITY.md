@@ -176,7 +176,7 @@ engine, skema, crypto, importer, atau write gate.
   Tink/Keystore, write gate, importer, transfer, botpool, sync, stream.
 - Proporsi TeleDrive diadopsi sebagai token Vaultline (tipografi judul
   24/22sp, top bar Berkas ramping + search inline, baris Berkas ~62dp,
-  kapsul segmented `VaultSegmentedFilter`, galeri default 4 kolom rapat
+  kapsul segmented `VaultlineConnectedButtonGroup`, galeri default 4 kolom rapat
   4dp, dock 60dp); nol peniruan branding/ikon TeleDrive.
 - Test baru: `LyricsClockTotalRepairTest`, `FormattersLocaleTest`,
   `TotalRepairLyricsPlayerTest`.
@@ -205,3 +205,36 @@ Diambil sebelum restrukturisasi tab Stage 1 apa pun (detail:
 - Satu-satunya rute ke Galeri standalone: tab dock/rail itu sendiri.
   Tile kategori Beranda (Gambar/Video) menuju Berkas terfilter kategori —
   bukan Galeri (terverifikasi grep; lihat audit Stage 1 §4).
+
+## Stage 1 — relokasi navigasi (tab Chat + Berkas terpadu)
+
+- Urutan tab root berubah menjadi `Beranda · Chat · Berkas · Musik · Alat`
+  (sumber tunggal `ROOT_TAB_DESTINATIONS` + `TopTabSpec` MainActivity).
+  Tab `Galeri` standalone **RELOCATED** menjadi pane `GALERI` di dalam tab
+  Berkas; `AppDestination.GALLERY` tetap ada sebagai alias rute lama yang
+  selalu dialihkan ViewModel (`navigateTo` → Berkas mode GALERI), termasuk
+  deep-link dan saved state. Nol rute lama yang mati.
+- `FilesScreen` dan `GalleryScreen` sendiri **PRESERVED penuh** (semua
+  callback, testTag, filter, sort, grid/list, load-more, viewer); keduanya
+  kini dipanggil oleh `BerkasScreen` dengan `showHeaderTitle = false`
+  karena segmented `[ Folder | Galeri ]` adalah konteks header tunggal
+  (nol double top-bar). Keduanya dibungkus `SaveableStateProvider` per mode
+  di dalam `rememberSaveableStateHolder` — scroll/filter/posisi pane
+  bertahan melewati pergantian mode dan tab root.
+- testTag literal unik (metode sama dengan baseline): 137 → 145, nol
+  DROPPED (diverifikasi `comm` in-base vs now). Penambahan:
+  `berkas_mode_folder`, `berkas_mode_gallery`, `chat_action_accounts`,
+  `chat_action_berkas`, `chat_action_channels`, `chat_action_drive_gate`,
+  `settings_chat_gate_row`, `settings_drive_gate_row`, plus testTag dinamis
+  `chat_filter_<mode>`, `chat_filter_strip`, `chat_account_chip`,
+  `chat_security_shortcut`, `chat_gate_card` di shell Chat.
+- Strings EN=ID 1268=1268 (44 key Stage 1 baru di kedua locale, nol duplikat,
+  `music_*` tetap 467). Nol string hardcode baru di Kotlin.
+- Baris toggle read-only tunggal di Keamanan **RELOCATED** menjadi dua baris
+  gerbang (`Izin Tulis Drive` + `Izin Tulis Chat`, `WriteGateScopeRow`)
+  dengan dialog konfirmasi yang sama di Keamanan dan tab Chat. Banner
+  `ExpressiveWriteGateCard` di Keamanan tetap mencerminkan DriveWriteGate
+  saja, konsisten dengan badge Beranda/Berkas/Transfers.
+- Tile kategori Beranda (Gambar/Video) tidak berubah sama sekali: tetap
+  menuju Berkas terfilter kategori (audit Stage 1 §4 membuktikan tile itu
+  tidak pernah menjadi rute Galeri).
