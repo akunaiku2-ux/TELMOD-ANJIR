@@ -365,7 +365,7 @@ private fun ChatViewerContent(
     var voicePeaks by remember(peerKey) { mutableStateOf<List<Float>>(emptyList()) }
     var voiceWasPlaying by remember(peerKey) { mutableStateOf(false) }
     var showVoicePermissionRationale by remember(peerKey) { mutableStateOf(false) }
-    val s4ViewModelOwner = androidx.lifecycle.compose.LocalViewModelStoreOwner.current
+    val s4ViewModelOwner = androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner.current
     val s4MusicVm: MusicViewModel? = if (s4ViewModelOwner != null) {
         androidx.lifecycle.viewmodel.compose.viewModel<MusicViewModel>(
             viewModelStoreOwner = s4ViewModelOwner,
