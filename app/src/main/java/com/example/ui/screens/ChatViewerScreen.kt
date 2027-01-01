@@ -1143,7 +1143,6 @@ private fun ChatViewerContent(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChatMessageBubble(
     row: ChatMessageRow,
