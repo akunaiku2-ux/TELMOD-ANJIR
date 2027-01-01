@@ -54,3 +54,62 @@
 - PASS: 22 · FAIL: 0 · BLOCKED: 0 · PENDING: 0.
 - Stage 2 dinyatakan COMPLETE setelah merge PR #24 (`9897433…`), CI main hijau
   (53185498611), tag `v1.0.19`, dan release APK (run 53186329762) terverifikasi.
+
+## Hotfix v1.0.20 — kegagalan runtime perangkat nyata (2027-01-01)
+
+> Instalasi v1.0.19 di ponsel nyata (akun TD-FILM, Wi-Fi menyala): tab `Chat`
+> macet di pill `Offline` + spinner `Memuat percakapan` abadi, padahal build
+> Stage 2 hijau. Penilaian jujur: baris **S2-R13** (live Chat tab) dan sebagian
+> **S2-R18** sebelumnya berstatus PASS berbasis bukti compile/mock — perilaku
+> live-nya TIDAK terbukti. Hotfix ini menurunkan klaim tersebut lalu
+> memverifikasi ulang dengan bukti nyata di bawah. S2-R13/S2-R18 kembali PASS
+> hanya setelah bukti hotfix ini ada.
+
+### Akar masalah (terlacak di jalur produksi, bukan mock)
+
+1. `DriveEngine._connectionState` hanya diubah alur login (`startQrLogin`,
+   `sendCode`, auth success, `logout`). `DriveEngine.open()` memulihkan sesi
+   terautentikasi dari profil tersimpan tanpa menyentuhnya → selamanya
+   `DISCONNECTED` sejak cold start. `EngineChatBridge.isOnline()` di
+   `VaultlineViewModel.kt` mempercayainya → engine chat permanen offline:
+   bootstrap early-return, semua RPC `Offline` dari `rpcLocked`.
+2. `ChatScreen.kt` menampilkan spinner saat `syncing || !hasLocalData` —
+   setelah percobaan selesai/gagal/offline dengan cache kosong, kondisi itu
+   abadi → spinner tanpa akhir, tanpa error, tanpa jalan keluar selain
+   pull-refresh yang ikut gagal oleh (1).
+3. `ChatSyncEngine.start()` sekali-jalan: pemulihan koneksi tidak pernah
+   me-rekick bootstrap; masuk tab Chat lagi adalah no-op.
+4. `TimeoutCancellationException` dari `withTimeout` internal
+   `MtprotoClient` (30 dtk) adalah `CancellationException` — engine
+   melemparnya sebagai pembatalan coroutine sehingga `recordFailure` tidak
+   pernah jalan.
+5. Badan kartu gerbang chat adalah satu string statis ber-`maxLines=2`
+   → terpotong terlihat (`...atau di Keam...`); keadaan padlock terbuka
+   tidak terbantahkan secara visual.
+6. `messageService` dibuang diam-diam oleh decoder → riwayat berlubang.
+
+### Baris hotfix
+
+| Req ID | Requirement | Status | Exact File & Line Evidence | Test / CI Proof | Notes |
+| --- | --- | --- | --- | --- | --- |
+| S2-H1 | Online dari sesi terautentikasi, bukan connectionState login; Airplane+Wi-Fi = ONLINE | PASS | `ChatSessionPolicy` + `DriveEngine.isChatSessionOnline()`; `open()` set CONNECTING utk sesi restore; `EngineChatBridge.isOnline()` | `ChatSessionPolicyTest` hijau; tidak ada ConnectivityManager/transport check di jalur chat | Keterjangkauan DC diputuskan MTProto saat RPC |
+| S2-H2 | Tidak ada spinner abadi; offline/error = kartu jujur + Coba lagi; cache tampil langsung | PASS | `ChatScreen.kt` cabang empty-state baru + `ChatSyncProblemCard` (`chat_retry_button`) | `ChatSyncEngineTest` offline/error/timeout hijau; compile+lint CI | Spinner hanya saat `syncing` |
+| S2-H3 | Bootstrap di-rekick setelah kegagalan/offline; timeout RPC jadi error, mutex bebas | PASS | `ChatSyncEngine.start()` (AtomicBoolean), `rpcLocked` (withTimeoutOrNull + TimeoutCancellationException → ChatSyncException) | Test offline→retry, RPC error, RPC hang 60s→timeout 300ms lalu `refreshDialogs` selesai | — |
+| S2-H4 | Lembar diagnostik redaksi dari pill status | PASS | `ChatDiagnosticsSheet` + `ChatSyncEngine.diagnosticsSnapshot()` + `ChatStore.countDialogs/countMessages`; error di-redaksi digit ≥7 | Test diagnostics counts hijau | Tanpa phone/auth_key/access_hash/token |
+| S2-H5 | Ikon+copy gerbang dinamis tanpa truncasi (EN+ID) | PASS | `chat_gate_body_locked/active`, tint primer saat Aktif, tanpa maxLines | `ChatStringsGateTest` (kelengkapan kalimat + paritas 1376=1376) | Kunci lama `chat_gate_body` dihapus dari kedua locale |
+| S2-H6 | TL Layer 237 payload nyata + messageService tidak dibuang | PASS | `ChatTlDecoder.decodeMessage` cabang messageService; audit bit-level user/channel/dialog/message vs `schemas/telegram.tl` (bot=flags14 benar, bukan bug) | `ChatTlTest` baru: user bot/verified, channel megagroup/forum, dialogsNotModified, messageService, unknown-update skip di difference | Catatan: konstanta `TL_CHAT_PHOTO_EMPTY` kode = photoEmpty Photo #2331b22d (dipakai hanya utk media Photo) — bukan jalur chatPhoto skema #37c1011c yang di-skip struktural |
+
+### Penilaian ulang baris lama
+
+- **S2-R13** (live Chat tab): PASS lama DITURUNKAN (bukti mock/compile saja),
+  lalu **PASS ulang** via S2-H1/H2/H3 + CI PR #27 hijau (run 53189944338).
+- **S2-R18** (comprehensive tests): PASS lama DITURUNKAN untuk perilaku live,
+  lalu **PASS ulang** dengan engine-vs-SQLite-nyata, timeout, policy, dan
+  payload TL di atas.
+- Baris lain (R01–R12, R14–R17, R19–R22) tidak berubah status; tidak ditemukan
+  bukti baru yang membatalkannya. Batasan `messages.getHistory` tanpa
+  `top_msg_id` tetap tercatat di S2-R12.
+- Rilis hotfix: PR #27 merged `bf6e90d8…`; main CI dispatch 53190863597
+  success; tag `v1.0.20` (vc21); release run 53191550041 success;
+  `Vaultline-v1.0.20-release.apk` 11317413 bytes (+ sidecar `.sha256` 96B;
+  nilai hash tidak dikutip — CDN aset terblokir di sandbox sesi).

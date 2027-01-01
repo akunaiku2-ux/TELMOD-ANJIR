@@ -58,6 +58,17 @@
   `Vaultline-v1.0.19-release.apk.sha256` (96 bytes) terbit bersama APK (nilai SHA tidak
   dikutip di sini karena CDN unduhan aset terblokir di sandbox sesi ini; ukuran aset
   terverifikasi via API release). Release: https://github.com/akunaiku2-ux/TELMOD-ANJIR/releases/tag/v1.0.19 · Run: https://github.com/akunaiku2-ux/TELMOD-ANJIR/actions/runs/53186329762
+- Hotfix runtime v1.0.20 (PR #27, merged `bf6e90d8c917875cd40721e071d96b64e0d9a557`):
+  tab Chat di ponsel nyata macet `Offline` + spinner abadi. Akar: `_connectionState`
+  DriveEngine tak pernah ter-set pada restore sesi cold-start sehingga bridge chat
+  permanen offline; empty-state ChatScreen menganggap `!hasLocalData` sebagai loading
+  selamanya; `start()` engine sekali-jalan; `TimeoutCancellationException` MTProto
+  tertelan sebagai cancellation. Perbaikan: online berbasis sesi + `syncStep` +
+  timeout RPC + re-kick bootstrap + kartu error/offline jujur + lembar diagnostik
+  redaksi + copy/ikon gerbang dinamis + messageService disimpan. Detail & penilaian
+  ulang jujur: lihat bagian Hotfix di `STAGE-02-EVALUATION.md`.
+  Main CI 53190863597 success · tag `v1.0.20` (vc21) · release run 53191550041 ·
+  APK `Vaultline-v1.0.20-release.apk` 11317413 bytes (+ sidecar `.sha256`).
 - Batasan diketahui: pagination halaman lama topik forum memakai `messages.getHistory`
   yang skemanya tidak punya parameter `top_msg_id` — topik jarang dapat tidak lengkap;
   bukan pagination forum penuh (di luar scope Stage 2).
