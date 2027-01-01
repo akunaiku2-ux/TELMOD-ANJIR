@@ -63,6 +63,7 @@ import com.example.ui.components.ExpressiveIconBadge
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.VaultIcons
 import com.example.ui.components.expressiveGroupShape
+import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.StatusOkColor
