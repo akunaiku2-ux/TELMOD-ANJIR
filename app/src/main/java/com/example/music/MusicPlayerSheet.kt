@@ -9,7 +9,9 @@ package com.example.music
  * Antarmuka pemutar musik penuh adaptasi gaya Apple Music × BitChord: sampul full-bleed memudar ke gradien gelap album, info codec inline ke Stats for Nerds, badge sumber lirik yang bisa diketuk buat buka pengaturan provider, penanda segmen SponsorBlock halus di scrubber, transport besar polos, slider volume hardware STREAM_MUSIC real-time, sheet multi-akun & tambah akun Google, dialog tambah ke playlist akun/lokal, plus mode lirik & layar penuh.
  */
 
-import android.content.BroadcastReceiver
+import import com.example.ui.theme.VaultRadii
+import com.example.ui.components.VaultProgressBar
+android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -164,18 +166,14 @@ fun DockedMusicMiniPlayer(
 
     var dragAccumPx by remember { mutableFloatStateOf(0f) }
     val swipeThresholdPx = with(LocalDensity.current) { 52.dp.toPx() }
-    val progress = if (state.durationMs > 0L) {
-        (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(VaultRadii.card)
             .background(Brush.verticalGradient(listOf(bgTop, bgBot)))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), VaultRadii.card)
             .pointerInput(track.videoId) {
                 detectHorizontalDragGestures(
                     onDragStart = { dragAccumPx = 0f },
@@ -206,7 +204,7 @@ fun DockedMusicMiniPlayer(
                     contentDescription = track.title,
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(9.dp)),
+                        .clip(VaultRadii.control),
                     iconSize = 20.dp,
                 )
                 Spacer(Modifier.width(12.dp))
@@ -262,19 +260,17 @@ fun DockedMusicMiniPlayer(
                     )
                 }
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .background(Color.White.copy(alpha = 0.12f)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progress)
-                        .fillMaxHeight()
-                        .background(Color.White.copy(alpha = 0.88f)),
-                )
-            }
+            VaultProgressBar(
+                progress = {
+                    if (state.durationMs > 0L) {
+                        (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                },
+                color = Color.White.copy(alpha = 0.88f),
+                trackColor = Color.White.copy(alpha = 0.12f),
+            )
         }
     }
 }
@@ -336,17 +332,17 @@ fun NowPlayingSheet(
     val lib = state.library
     val haptic = LocalHapticFeedback.current
     val targetTop = when (lib.playerThemeMode) {
-        PlayerThemeMode.DEFAULT -> lerp(palette.dominant, Color(0xFF1A1A1E), 0.36f)
+        PlayerThemeMode.DEFAULT -> lerp(palette.dominant, Color(0xFF1A1A1E), 0.55f)
         PlayerThemeMode.LEGACY -> lerp(palette.dominant, Color(0xFF121216), 0.62f)
         PlayerThemeMode.SIMPLE -> Color(0xFF101014)
     }
     val targetMid = when (lib.playerThemeMode) {
-        PlayerThemeMode.DEFAULT -> lerp(palette.deep, Color(0xFF141418), 0.44f)
+        PlayerThemeMode.DEFAULT -> lerp(palette.deep, Color(0xFF141418), 0.58f)
         PlayerThemeMode.LEGACY -> lerp(palette.deep, Color(0xFF0E0E12), 0.68f)
         PlayerThemeMode.SIMPLE -> Color(0xFF0C0C0F)
     }
     val targetBottom = when (lib.playerThemeMode) {
-        PlayerThemeMode.DEFAULT -> lerp(palette.deep, Color(0xFF0A0A0D), 0.66f)
+        PlayerThemeMode.DEFAULT -> lerp(palette.deep, Color(0xFF0A0A0D), 0.70f)
         PlayerThemeMode.LEGACY -> Color(0xFF08080A)
         PlayerThemeMode.SIMPLE -> Color(0xFF070709)
     }
@@ -860,7 +856,7 @@ private fun SongFullBleedPane(
                 )
                 Spacer(Modifier.weight(1f))
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = VaultRadii.sheet,
                     shadowElevation = 18.dp,
                     color = Color.Black.copy(alpha = 0.25f),
                     modifier = coverModifier,
@@ -894,9 +890,9 @@ private fun SongFullBleedPane(
                     Row(
                         modifier = Modifier
                             .heightIn(min = 32.dp)
-                            .clip(CircleShape)
+                            .clip(VaultRadii.control)
                             .background(Color.White.copy(alpha = 0.08f))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                            .border(0.8.dp, Color.White.copy(alpha = 0.22f), VaultRadii.control)
                             .clickable(onClick = onOpenStats)
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                             .testTag("music_source_badge"),
@@ -1023,9 +1019,9 @@ private fun SongFullBleedPane(
                     Row(
                         modifier = Modifier
                             .heightIn(min = 32.dp)
-                            .clip(CircleShape)
+                            .clip(VaultRadii.control)
                             .background(Color.White.copy(alpha = 0.09f))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                            .border(0.8.dp, Color.White.copy(alpha = 0.16f), VaultRadii.control)
                             .clickable(onClick = onOpenStats)
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                             .testTag("music_source_badge"),

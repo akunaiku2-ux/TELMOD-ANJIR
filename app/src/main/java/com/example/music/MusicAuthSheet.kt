@@ -9,7 +9,8 @@ package com.example.music
  * Sheet login WebView & pengelola multi-akun Google YouTube Music: bersihin token "; wv" & "Version/x.x" biar 2FA lancar, batasi navigasi cuma ke host resmi Google/YouTube HTTPS, dukung mode Tambah Akun baru (bersihin cookie WebView sementara tanpa ngehapus akun tersimpan!), daftar ganti akun satu ketukan, hapus akun per item, maupun keluar semua akun.
  */
 
-import android.annotation.SuppressLint
+import import com.example.ui.theme.VaultRadii
+android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
@@ -554,7 +555,7 @@ fun MusicAccountSheet(
 
             // Active Account Hero Card
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = VaultRadii.card,
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -619,7 +620,7 @@ fun MusicAccountSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     savedAccounts.forEach { saved ->
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = VaultRadii.card,
                             color = if (saved.isActive) {
                                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                             } else {
@@ -627,7 +628,7 @@ fun MusicAccountSheet(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(VaultRadii.card)
                                 .clickable {
                                     if (!saved.isActive) {
                                         onSwitchAccount(saved.id)
