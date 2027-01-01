@@ -1017,7 +1017,7 @@ private fun ChatViewerContent(
         }
 
         if (pickerForMsgId != null) {
-            val available = remember { ChatWriteService.FALLBACK_REACTIONS }
+            val available: List<String> = ChatWriteService.FALLBACK_REACTIONS
             ReactionPickerSheet(
                 reactions = available,
                 onPick = { emoji ->
