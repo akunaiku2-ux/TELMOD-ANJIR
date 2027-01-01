@@ -391,6 +391,26 @@ class ChatStore internal constructor(
         if ("doc_waveform_b64" !in columns) {
             conn.execSQL("ALTER TABLE chat_messages ADD COLUMN doc_waveform_b64 TEXT")
         }
+        // Stage 4: payload_json pada chat_media_transfers untuk DB v4 lama.
+        conn.execSQL(
+            "CREATE TABLE IF NOT EXISTS chat_media_transfers (" +
+                "transfer_id TEXT NOT NULL, account_id TEXT NOT NULL, " +
+                "chat_key TEXT NOT NULL DEFAULT '', msg_id INTEGER NOT NULL DEFAULT 0, " +
+                "kind TEXT NOT NULL, direction TEXT NOT NULL, " +
+                "remote_doc_id INTEGER NOT NULL DEFAULT 0, remote_access_hash INTEGER, " +
+                "remote_file_ref_b64 TEXT, total_size INTEGER NOT NULL DEFAULT 0, " +
+                "completed_parts INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'pending', " +
+                "error TEXT, created_at INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0, " +
+                "payload_json TEXT NOT NULL DEFAULT '', " +
+                "PRIMARY KEY(account_id, transfer_id)) STRICT",
+        )
+        val transferColumns = HashSet<String>()
+        conn.prepare("PRAGMA table_info(chat_media_transfers)").use { st ->
+            while (st.step()) transferColumns.add(st.getText(1))
+        }
+        if ("payload_json" !in transferColumns) {
+            conn.execSQL("ALTER TABLE chat_media_transfers ADD COLUMN payload_json TEXT NOT NULL DEFAULT ''")
+        }
         val oldVersion = conn.prepare("SELECT value FROM chat_schema_meta WHERE key = 'version'").use { st ->
             if (st.step()) st.getText(0) else null
         }
@@ -1790,6 +1810,18 @@ class ChatStore internal constructor(
             st.bindText(7, row.statusRedacted)
             st.step()
         }
+    }
+
+    // Stage 4: meta KV kecil (endpoint UnifiedPush TIDAK pernah di-log).
+    fun chatMetaKvPut(accountId: String, key: String, value: String) {
+        ChatMetaKv.put(conn, accountId, key, value)
+    }
+
+    fun chatMetaKvGet(accountId: String, key: String): String? =
+        ChatMetaKv.get(conn, accountId, key)
+
+    fun chatMetaKvDelete(accountId: String, key: String) {
+        ChatMetaKv.delete(conn, accountId, key)
     }
 
     fun wipeAccount(accountId: String) {

@@ -189,8 +189,17 @@ private data class TopTabSpec(
 )
 
 class MainActivity : FragmentActivity() {
+
+    companion object {
+        const val EXTRA_CHAT_PEER_KEY: String = "vaultline.chat.peer_key"
+        const val EXTRA_CHAT_TOPIC_ID: String = "vaultline.chat.topic_id"
+        const val EXTRA_CHAT_ACCOUNT_ID: String = "vaultline.chat.account_id"
+    }
     private val pendingSharedUris = mutableStateOf<List<Uri>>(emptyList())
     private val pendingMagnet = mutableStateOf<String?>(null)
+    // Stage 4: deep link notifikasi chat (account_id, peer_key, topic_id).
+    private val pendingChatPeerKey = mutableStateOf<String?>(null)
+    private val pendingChatTopicId = mutableStateOf<Int?>(null)
     private val pendingTorrentUri = mutableStateOf<Uri?>(null)
     private val isInPipModeState = mutableStateOf(false)
     @Volatile private var isVideoViewerActive: Boolean = false
@@ -215,6 +224,13 @@ class MainActivity : FragmentActivity() {
         }
 
         setContent {
+            val pendingChatPeer = pendingChatPeerKey.value
+            val pendingChatTopic = pendingChatTopicId.value
+            LaunchedEffect(pendingChatPeer, pendingChatTopic) {
+                if (pendingChatPeer != null) {
+                    // Ditangani VaultlineApp via parameter di bawah.
+                }
+            }
             val sharedUris = pendingSharedUris.value
             val incomingMagnet = pendingMagnet.value
             val incomingTorrentUri = pendingTorrentUri.value
@@ -388,6 +404,12 @@ class MainActivity : FragmentActivity() {
                                 onRemoveAccount = { id, deleteLocal ->
                                     coroutineScope.launch { app.removeAccount(id, deleteLocal) }
                                 },
+                                pendingChatPeerKey = pendingChatPeer,
+                                pendingChatTopicId = pendingChatTopic,
+                                onConsumeChatDeepLink = {
+                                    pendingChatPeerKey.value = null
+                                    pendingChatTopicId.value = null
+                                },
                             )
                         }
                     }
@@ -431,6 +453,11 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun captureIncomingIntent(intent: Intent?) {
+        // Stage 4: deep link notifikasi chat.
+        intent?.getStringExtra(EXTRA_CHAT_PEER_KEY)?.takeIf { it.isNotBlank() }?.let { peer ->
+            pendingChatPeerKey.value = peer
+            pendingChatTopicId.value = intent.getIntExtra(EXTRA_CHAT_TOPIC_ID, 0).takeIf { it > 0 }
+        }
         val magnet = extractIncomingMagnet(intent)
         val torrent = extractIncomingTorrentUri(intent)
         val shared = extractSharedUris(intent)
@@ -568,12 +595,78 @@ private fun VaultlineRoot(
     onAddAccount: (String) -> Unit,
     onSwitchAccount: (String) -> Unit,
     onRemoveAccount: (String, Boolean) -> Unit,
+    pendingChatPeerKey: String? = null,
+    pendingChatTopicId: Int? = null,
+    onConsumeChatDeepLink: () -> Unit = {},
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val musicVm: MusicViewModel = viewModel(
         factory = ViewModelProvider.AndroidViewModelFactory.getInstance(activity.application),
     )
     val musicState by musicVm.state.collectAsStateWithLifecycle()
+    // Stage 4: jembatan YTM <-> catatan suara + UnifiedPush + worker sync.
+    LaunchedEffect(musicVm) {
+        com.example.chat.YtmVoiceFocus.attach(musicVm)
+    }
+    DisposableEffect(vm, ctx) {
+        vm.bindChatAppContext(ctx)
+        vm.bindChatDeepLinkNavigator { peer, topic ->
+            vm.navigateTo(AppDestination.CHAT)
+            vm.openChatPeerByKey(peer, topic)
+        }
+        com.example.chat.UnifiedPushBridgeHolder.handler = { endpoint, pub, auth ->
+            vm.onChatPushEndpoint(endpoint, pub, auth)
+        }
+        com.example.chat.UnifiedPushBridgeHolder.failureHandler = { reason ->
+            vm.onChatPushRegistrationFailed(reason)
+        }
+        com.example.chat.UnifiedPushBridgeHolder.unregisterHandler = {
+            vm.onChatPushUnregistered()
+        }
+        com.example.chat.ChatSyncWorker.hook = {
+            vm.runChatBackgroundSync()
+        }
+        // Stage 4: izin notifikasi (API 33+) + worker periodik adaptif.
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                ctx,
+                android.Manifest.permission.POST_NOTIFICATIONS,
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                (ctx as? android.app.Activity)?.requestPermissions(
+                    arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                    4801,
+                )
+            }
+        }
+        runCatching {
+            val constraints = androidx.work.Constraints.Builder()
+                .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                .build()
+            val periodic = androidx.work.PeriodicWorkRequestBuilder<com.example.chat.ChatSyncWorkerImpl>(
+                60,
+                java.util.concurrent.TimeUnit.MINUTES,
+            ).setConstraints(constraints).build()
+            androidx.work.WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
+                "vaultline-chat-sync",
+                androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+                periodic,
+            )
+        }
+        onDispose {
+            com.example.chat.UnifiedPushBridgeHolder.handler = null
+            com.example.chat.UnifiedPushBridgeHolder.failureHandler = null
+            com.example.chat.UnifiedPushBridgeHolder.unregisterHandler = null
+            com.example.chat.ChatSyncWorker.hook = null
+        }
+    }
+    LaunchedEffect(pendingChatPeerKey, pendingChatTopicId, state.authState.step) {
+        val peer = pendingChatPeerKey
+        if (peer != null && state.authState.step == vaultline.model.AuthStep.AUTHENTICATED) {
+            vm.openChatDeepLink(peer, pendingChatTopicId ?: 0)
+            onConsumeChatDeepLink()
+        }
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1144,6 +1237,9 @@ private fun VaultlineRoot(
                                     onClearCache = { cats -> vm.clearCache(cats, includePinned = false) },
                                     onClearAllCache = { vm.clearAllCache(includePinned = false) },
                                     onUpdateSettings = vm::updateSettings,
+                                    onPushToggle = { enabled -> vm.setChatPushEnabled(this@MainActivity, enabled) },
+                                    onClearChatMediaCache = { vm.clearChatMediaCache() },
+                                    onChatCacheStats = { vm.chatCacheStats() },
                                 )
                                 AppDestination.PROXIES -> ProxiesScreen(
                                     state = state,

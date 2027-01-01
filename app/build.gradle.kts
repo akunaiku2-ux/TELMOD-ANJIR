@@ -128,6 +128,7 @@ dependencies {
   implementation(libs.androidx.media3.ui)
   implementation(libs.androidx.media3.session)
   implementation(libs.androidx.work.runtime.ktx)
+  implementation(libs.unifiedpush.connector)
   implementation(libs.androidx.biometric)
   implementation(libs.coil3.compose)
   implementation(libs.kotlinx.coroutines.android)

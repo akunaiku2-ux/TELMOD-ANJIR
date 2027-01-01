@@ -1533,4 +1533,20 @@
     <string name="chat_s4_gif_unsave">Remove saved GIF</string>
     <string name="chat_s4_speed">Speed</string>
     <string name="chat_s4_view_full">View full size</string>
+    <string name="chat_s4_push_title">Push notifications (optional, Firebase-free)</string>
+    <string name="chat_s4_push_body">Off by default. When enabled, Vaultline registers this device with Telegram using UnifiedPush (token_type 10, WebPush). No Firebase or Google services are used.</string>
+    <string name="chat_s4_push_enable">Enable push notifications</string>
+    <string name="chat_s4_push_disable">Disable push notifications</string>
+    <string name="chat_s4_push_enabled_on">Push notifications enabled</string>
+    <string name="chat_s4_push_unavailable">UnifiedPush distributor not available on this device</string>
+    <string name="chat_s4_push_failed">Push registration failed</string>
+    <string name="chat_s4_push_endpoint">Endpoint</string>
+    <string name="chat_s4_cache_title">Chat media cache</string>
+    <string name="chat_s4_cache_body">Cached chat photos, voice notes and documents. Protected items are never deleted. Clearing only removes files inside the chat media cache.</string>
+    <string name="chat_s4_cache_clear">Clear chat media cache</string>
+    <string name="chat_s4_cache_size">Cached</string>
+    <string name="chat_s4_noti_messages">Vaultline chat messages</string>
+    <string name="chat_s4_noti_sync">Vaultline background sync</string>
+    <string name="chat_s4_noti_new_message">New message</string>
+    <string name="chat_s4_noti_open_chat">Open chat</string>
 </resources>
