@@ -874,7 +874,7 @@ private fun skipInputStickerSetS4(r: TlReader): Boolean = when (r.readInt()) {
     0x1cf671a0, // inputStickerSetTonGifts
     -> true
     TL_S4_INPUT_STICKER_SET_ID -> { r.readLong(); r.readLong(); true }
-    TL_S4_INPUT_STICKER_SET_SHORT_NAME, 0xe67f520e -> { r.readString(); true }
+    TL_S4_INPUT_STICKER_SET_SHORT_NAME, 0xe67f520eL.toInt() -> { r.readString(); true }
     else -> false
 }
 
