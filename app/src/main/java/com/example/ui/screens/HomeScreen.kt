@@ -109,7 +109,6 @@ import com.example.ui.theme.VaultlineMotion
 import com.example.ui.theme.pressScale
 import com.example.ui.theme.staggeredEntrance
 import com.example.ui.theme.statusOkForeground
-import vaultline.model.AuthStep
 import vaultline.model.CategoryStorageStat
 import vaultline.model.FileCategory
 import vaultline.model.FileItem
@@ -140,7 +139,7 @@ fun HomeScreen(
     thumbsDir: File? = null,
     modifier: Modifier = Modifier,
 ) {
-    val isSignedIn = state.authState.step == AuthStep.AUTHENTICATED
+    val isSignedIn = state.authState.isSignedIn
     val recentSlice = state.recentFiles.take(12)
     val orderedCategories = remember {
         listOf(

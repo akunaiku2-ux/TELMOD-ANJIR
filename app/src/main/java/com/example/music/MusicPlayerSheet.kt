@@ -16,7 +16,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
-import android.os.Build
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -165,6 +166,8 @@ fun DockedMusicMiniPlayer(
     )
 
     var dragAccumPx by remember { mutableFloatStateOf(0f) }
+    var dragFromSystemEdge by remember { mutableStateOf(false) }
+    val systemEdgeZonePx = with(LocalDensity.current) { 24.dp.toPx() }
     val swipeThresholdPx = with(LocalDensity.current) { 52.dp.toPx() }
 
     Box(
@@ -175,7 +178,10 @@ fun DockedMusicMiniPlayer(
             .background(Brush.verticalGradient(listOf(bgTop, bgBot)))
             .pointerInput(track.videoId) {
                 detectHorizontalDragGestures(
-                    onDragStart = { dragAccumPx = 0f },
+                    onDragStart = { start ->
+                        dragAccumPx = 0f
+                        dragFromSystemEdge = start.x < systemEdgeZonePx || start.x > size.width - systemEdgeZonePx
+                    },
                     onDragEnd = {
                         when {
                             dragAccumPx <= -swipeThresholdPx -> onSkipNext()
@@ -184,7 +190,7 @@ fun DockedMusicMiniPlayer(
                         dragAccumPx = 0f
                     },
                     onDragCancel = { dragAccumPx = 0f },
-                    onHorizontalDrag = { _, dragAmount -> dragAccumPx += dragAmount },
+                    onHorizontalDrag = { _, dragAmount -> if (!dragFromSystemEdge) dragAccumPx += dragAmount },
                 )
             }
             .clickable(onClick = onExpand)
@@ -208,13 +214,16 @@ fun DockedMusicMiniPlayer(
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
+                    var miniTitleOverflow by remember(track.title) { mutableStateOf(false) }
                     Text(
                         text = track.title,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White,
                         maxLines = 1,
-                        modifier = Modifier.basicMarquee(),
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { miniTitleOverflow = it.hasVisualOverflow },
+                        modifier = if (miniTitleOverflow) Modifier.basicMarquee(initialDelayMillis = 1400, iterationDelayMillis = 2800) else Modifier,
                     )
                     Text(
                         text = track.artist,
@@ -259,6 +268,7 @@ fun DockedMusicMiniPlayer(
                     )
                 }
             }
+            Box(modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 7.dp).clip(CircleShape)) {
             ExpressiveProgressBar(
                 progress = {
                     if (state.durationMs > 0L) {
@@ -270,6 +280,7 @@ fun DockedMusicMiniPlayer(
                 color = Color.White.copy(alpha = 0.88f),
                 trackColor = Color.White.copy(alpha = 0.12f),
             )
+            }
         }
     }
 }
@@ -385,7 +396,10 @@ fun NowPlayingSheet(
             ) + fadeOut(tween(180))
         },
     ) {
-        BackHandler {
+        var predictiveBackProgress by remember { mutableFloatStateOf(0f) }
+        PredictiveBackHandler(enabled = true) { backProgress ->
+            backProgress.collect { event -> predictiveBackProgress = event.progress }
+            predictiveBackProgress = 0f
             when {
                 isFullscreenLyrics -> isFullscreenLyrics = false
                 state.nowPlayingTab != NowPlayingTab.SONG -> vm.setNowPlayingTab(NowPlayingTab.SONG)
@@ -396,6 +410,12 @@ fun NowPlayingSheet(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    val p = predictiveBackProgress.coerceIn(0f, 1f)
+                    scaleX = 1f - 0.07f * p
+                    scaleY = 1f - 0.05f * p
+                    alpha = 1f - 0.35f * p
+                }
                 .background(Brush.verticalGradient(listOf(gradTop, gradMid, gradBottom)))
                 .testTag("music_now_playing_sheet"),
             contentAlignment = Alignment.TopCenter,
@@ -595,11 +615,13 @@ fun NowPlayingSheet(
                                 },
                                 modifier = Modifier
                                     .size(72.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.92f))
                                     .testTag("music_player_play_pause"),
                             ) {
                                 if (state.isBuffering) {
                                     CircularProgressIndicator(
-                                        color = controlTint,
+                                        color = gradBottom,
                                         strokeWidth = 3.dp,
                                         modifier = Modifier.size(38.dp),
                                     )
@@ -607,8 +629,8 @@ fun NowPlayingSheet(
                                     Icon(
                                         imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                         contentDescription = stringResource(if (state.isPlaying) R.string.action_pause else R.string.action_resume),
-                                        tint = controlTint,
-                                        modifier = Modifier.size(58.dp),
+                                        tint = gradBottom,
+                                        modifier = Modifier.size(40.dp),
                                     )
                                 }
                             }
@@ -682,9 +704,14 @@ fun NowPlayingSheet(
                             )
                         }
 
-                        // Tiny centered device name (Screenshots 1 & 3)
+                        // Label output audio manusiawi; nama client/teknis tinggal di Stats for Nerds.
+                        val outputDeviceLabel = state.audioOutputInfo
+                            .substringAfter("AudioTrack · ", "")
+                            .substringBefore(" · ")
+                            .takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.music_output_phone_speaker)
                         Text(
-                            text = Build.MODEL.orEmpty(),
+                            text = outputDeviceLabel,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                             color = Color.White.copy(alpha = 0.50f),
@@ -796,8 +823,6 @@ private fun SongFullBleedPane(
             track.localUri != null -> localBadgeLabel
             isOffline -> offlineBadgeLabel
             state.fxPreset != AudioFxPreset.NORMAL -> state.fxPreset.name.lowercase().replaceFirstChar { it.titlecase() }
-            !state.streamStats?.sourceClient.isNullOrBlank() && state.streamStats?.sourceClient != "FAILED" ->
-                state.streamStats?.sourceClient
             else -> null
         }
     }
@@ -1112,13 +1137,16 @@ private fun SongFullBleedPane(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    var npTitleOverflow by remember(track.videoId, track.title) { mutableStateOf(false) }
                     Text(
                         text = track.title,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                         maxLines = 1,
-                        modifier = Modifier.basicMarquee(),
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { npTitleOverflow = it.hasVisualOverflow },
+                        modifier = if (npTitleOverflow) Modifier.basicMarquee(initialDelayMillis = 1600, iterationDelayMillis = 3200) else Modifier,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
@@ -1272,7 +1300,7 @@ private fun CompactTrackHeader(
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
                 maxLines = 1,
-                modifier = Modifier.basicMarquee(),
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = track.artist,

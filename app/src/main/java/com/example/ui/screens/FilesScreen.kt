@@ -35,7 +35,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -178,7 +180,9 @@ fun FilesScreen(
     onRefresh: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val fileListState = rememberLazyListState()
+    val folderScrollKey = "${state.breadcrumbs.lastOrNull()?.id.orEmpty()}_${state.filesQuickMode.name}_${state.isGridView}"
+    val fileListState = rememberSaveable(key = "files_list_$folderScrollKey", saver = LazyListState.Saver) { LazyListState() }
+    val fileGridState = rememberSaveable(key = "files_grid_$folderScrollKey", saver = LazyGridState.Saver) { LazyGridState() }
     val coroutineScope = rememberCoroutineScope()
     var showSortMenu by remember { mutableStateOf(false) }
     var showFabMenu by remember { mutableStateOf(false) }
@@ -220,23 +224,24 @@ fun FilesScreen(
                 placeholder = { Text(stringResource(R.string.files_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 shape = ExpressiveRadii.control,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    unfocusedBorderColor = Color.Transparent,
                 ),
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.cd_search)) },
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.cd_search), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                 trailingIcon = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (state.searchQuery.isNotEmpty()) {
                             IconButton(onClick = { onSearchChanged("") }) {
-                                Icon(Icons.Outlined.Clear, contentDescription = stringResource(R.string.action_close))
+                                Icon(Icons.Outlined.Clear, contentDescription = stringResource(R.string.action_close), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         Box {
                             ExpressiveIconButton(
                                 icon = Icons.AutoMirrored.Outlined.Sort,
                                 contentDescription = stringResource(R.string.files_sort_name),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 onClick = { showSortMenu = true },
                                 modifier = Modifier.testTag("files_sort_button"),
                             )
@@ -273,6 +278,7 @@ fun FilesScreen(
                             Icon(
                                 imageVector = if (state.isGridView) Icons.Outlined.ViewList else Icons.Outlined.GridView,
                                 contentDescription = stringResource(R.string.cd_toggle_view),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -394,6 +400,7 @@ fun FilesScreen(
                             }
                         } else if (gridMode) {
                             LazyVerticalGrid(
+                                state = fileGridState,
                                 columns = GridCells.Adaptive(minSize = 156.dp),
                                 contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 104.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),

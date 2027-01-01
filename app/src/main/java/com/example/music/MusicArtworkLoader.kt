@@ -298,7 +298,13 @@ fun MusicArtwork(
     var shownForUrl by remember(url) { mutableStateOf(false) }
 
     LaunchedEffect(url) {
-        bitmap = MusicArtworkLoader.load(context.cacheDir, url)
+        var attempts = 0
+        while (attempts < 3) {
+            bitmap = MusicArtworkLoader.load(context.cacheDir, url)
+            if (bitmap != null) break
+            attempts++
+            if (attempts < 3) kotlinx.coroutines.delay(700L)
+        }
         shownForUrl = true
     }
     val fadeAlpha by animateFloatAsState(

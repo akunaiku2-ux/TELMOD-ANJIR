@@ -5,6 +5,9 @@
  */
 package com.example.music
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+
 /**
  * Layar tab Musik ala Aeri × BitChord: header bersih dengan tombol pengaturan YTM dan avatar akun Google multi-akun di kanan atas (tanpa tumpang tindih dengan Alat), tab atas Beranda/Jelajah/Cari/Koleksi berikon Vaultline + label aktif, pull-to-refresh di feed & Koleksi buat sinkronisasi akun, manajemen playlist akun/lokal, recap statistik, dan pemindai audio lokal MediaStore.
  */
@@ -126,6 +129,9 @@ fun MusicScreen(
     var renameTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var localCollectionView by remember { mutableStateOf<LocalCollectionKind?>(null) }
     var openLocalPlaylistId by remember { mutableStateOf<String?>(null) }
+    val musicSubTabStateHolder = rememberSaveableStateHolder()
+    BackHandler(enabled = openLocalPlaylistId != null) { openLocalPlaylistId = null }
+    BackHandler(enabled = localCollectionView != null) { localCollectionView = null }
     var pendingExport by remember { mutableStateOf<Pair<MusicPlaylist, String>?>(null) }
     var showFxFromSettings by remember { mutableStateOf(false) }
 
@@ -300,6 +306,7 @@ fun MusicScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
                     .padding(horizontal = 6.dp),
             ) {
                 data class MusicTabSpec(
@@ -362,8 +369,9 @@ fun MusicScreen(
                     }
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
+            musicSubTabStateHolder.SaveableStateProvider(key = state.activeSubTab.name) {
             when (state.activeSubTab) {
                 MusicSubTab.HOME -> FeedTabContent(
                     moods = state.homeMoods,
@@ -443,6 +451,7 @@ fun MusicScreen(
                     onDownloadOffline = vm::downloadTrackOffline,
                     onOpenAccount = { if (state.account.isSignedIn) vm.openAccountSheet() else vm.openLoginSheet() },
                 )
+            }
             }
         }
     }
@@ -759,6 +768,17 @@ private fun SleekTonalPill(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+private fun stripShelfEmojiResidue(text: String): String {
+    val cleaned = StringBuilder()
+    var i = 0
+    while (i < text.length) {
+        val cp = text.codePointAt(i)
+        if (cp < 0x1F000 && cp !in 0x2190..0x2BFF && cp !in 0xFE00..0xFE0F) cleaned.appendCodePoint(cp)
+        i += Character.charCount(cp)
+    }
+    return cleaned.toString().replace(Regex("\\s{2,}"), " ").trim()
+}
+
 private fun FeedTabContent(
     moods: List<MusicMoodChip>,
     selectedMoodParams: String?,
@@ -852,7 +872,7 @@ private fun FeedTabContent(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (shelf.title.isNotBlank()) {
                         Text(
-                            text = shelf.title,
+                            text = stripShelfEmojiResidue(shelf.title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,

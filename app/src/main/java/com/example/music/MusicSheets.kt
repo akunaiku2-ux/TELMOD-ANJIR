@@ -355,6 +355,7 @@ internal fun MusicCarouselCard(
                 color = subColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }

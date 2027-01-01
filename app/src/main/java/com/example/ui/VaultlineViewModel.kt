@@ -360,6 +360,11 @@ class VaultlineViewModel(
             _state.update { it.copy(selectedIds = emptySet()) }
             return true
         }
+        if (_state.value.destination == AppDestination.FILES && _state.value.searchQuery.isNotBlank()) {
+            _state.update { it.copy(searchQuery = "") }
+            refreshFiles()
+            return true
+        }
         if (_state.value.destination == AppDestination.FILES && _state.value.breadcrumbs.size > 1) {
             _state.update {
                 it.copy(

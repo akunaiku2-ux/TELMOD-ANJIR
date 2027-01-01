@@ -207,6 +207,10 @@ fun VaultlineEmptyState(
                     onClick = onAction,
                     shape = ExpressiveRadii.control,
                     modifier = btnMod,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
                 ) {
                     if (actionIcon != null) {
                         Icon(actionIcon, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -453,8 +457,8 @@ fun VaultlineFabMenu(
     toggleContentDescription: String,
     modifier: Modifier = Modifier,
     toggleTestTag: String = "fab_menu_toggle",
-    iconTint: Color = MaterialTheme.colorScheme.primary,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    iconTint: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
 ) {
     if (expanded) {
         BackHandler { onExpandedChange(false) }
