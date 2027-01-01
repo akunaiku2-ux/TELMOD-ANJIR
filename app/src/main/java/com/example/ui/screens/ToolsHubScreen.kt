@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
@@ -71,7 +72,6 @@ import com.example.ui.theme.StatusWarnColor
 import com.example.ui.theme.staggeredEntrance
 import com.example.ui.theme.statusForegroundFor
 import com.example.ui.theme.statusOkForeground
-import vaultline.model.AuthStep
 
 private data class ToolEntry(
     val destination: AppDestination,
@@ -95,7 +95,7 @@ fun ToolsHubScreen(
     val activeProxies = state.proxies.count { it.isActive }
     val pendingOps = state.syncStatus?.pendingOutboxCount ?: 0
     val reclaimable = state.cacheStats?.totalReclaimableBytes ?: 0L
-    val isAuthed = state.authState.step == AuthStep.AUTHENTICATED
+    val isAuthed = state.authState.isSignedIn
     val badgeActive = stringResource(R.string.tools_badge_active)
     val hasActiveEncryption = state.encryptionKeys.any { it.isActiveForNewUploads }
 
@@ -236,8 +236,10 @@ fun ToolsHubScreen(
         ),
     )
 
+    val toolsListState = rememberLazyListState()
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
+            state = toolsListState,
             modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp),
             contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -342,7 +344,11 @@ fun ToolsHubScreen(
                             modifier = Modifier.padding(bottom = 4.dp),
                         )
                         entries.forEachIndexed { idx, entry ->
-                            val resolvedTint = entry.iconTint ?: MaterialTheme.colorScheme.onSurfaceVariant
+                            val (tonalContainer, tonalContent) = when ((secIndex + idx) % 3) {
+                                0 -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+                                1 -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+                                else -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+                            }
                             ExpressiveGroupCard(
                                 shape = expressiveGroupShape(idx, entries.size),
                                 onClick = { onNavigate(entry.destination) },
@@ -354,11 +360,11 @@ fun ToolsHubScreen(
                                 ) {
                                     ExpressiveIconBadge(
                                         icon = entry.icon,
-                                        tint = entry.iconTint?.let { statusForegroundFor(it) } ?: resolvedTint,
+                                        tint = entry.iconTint?.let { statusForegroundFor(it) } ?: tonalContent,
                                         containerColor = if (entry.iconTint != null) {
                                             entry.iconTint.copy(alpha = 0.13f)
                                         } else {
-                                            MaterialTheme.colorScheme.surfaceContainerHigh
+                                            tonalContainer
                                         },
                                     )
                                     Spacer(modifier = Modifier.width(14.dp))

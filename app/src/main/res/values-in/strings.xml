@@ -813,7 +813,7 @@
     <string name="torrent_files_waiting">Mengambil metadata torrent dari peer/DHT… Daftar berkas akan muncul otomatis.</string>
     <string name="torrent_dht_hint">Tracker + DHT aktif</string>
 
-    <string name="music_tab_home">Beranda</string>
+    <string name="music_tab_home">Untukmu</string>
     <string name="music_tab_explore">Jelajah</string>
     <string name="music_tab_search">Cari</string>
     <string name="music_tab_library">Koleksi</string>
@@ -1275,6 +1275,7 @@
     <string name="music_settings_on">Aktif</string>
     <string name="music_settings_off">Mati</string>
     <string name="music_badge_local">Lokal</string>
+    <string name="music_output_phone_speaker">Speaker ponsel</string>
     <string name="music_badge_offline">Luring</string>
     <string name="music_state_on">AKTIF</string>
     <string name="music_state_off">NONAKTIF</string>

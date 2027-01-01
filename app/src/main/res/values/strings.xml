@@ -813,7 +813,7 @@
     <string name="torrent_files_waiting">Fetching torrent metadata from peers/DHT… File list will appear automatically.</string>
     <string name="torrent_dht_hint">Tracker + DHT active</string>
 
-    <string name="music_tab_home">Home</string>
+    <string name="music_tab_home">For You</string>
     <string name="music_tab_explore">Explore</string>
     <string name="music_tab_search">Search</string>
     <string name="music_tab_library">Library</string>
@@ -1275,6 +1275,7 @@
     <string name="music_settings_on">On</string>
     <string name="music_settings_off">Off</string>
     <string name="music_badge_local">Local</string>
+    <string name="music_output_phone_speaker">Phone speaker</string>
     <string name="music_badge_offline">Offline</string>
     <string name="music_state_on">ON</string>
     <string name="music_state_off">OFF</string>

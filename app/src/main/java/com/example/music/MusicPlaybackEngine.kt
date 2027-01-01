@@ -301,9 +301,9 @@ class MusicPlaybackEngine(
         }
         val isBuiltInSpeaker = activeDevice == null
         val deviceLabel = when {
-            activeDevice == null -> Build.MODEL ?: "Speaker"
+            activeDevice == null -> "Speaker"
             activeDevice === usbDevice -> activeDevice.productName?.toString()?.takeIf { it.isNotBlank() } ?: "USB DAC"
-            else -> activeDevice.productName?.toString()?.takeIf { it.isNotBlank() } ?: Build.MODEL ?: "Audio"
+            else -> activeDevice.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Audio"
         }
         val sampleRateHz = getAudioDecoderStats()?.first?.takeIf { it > 0 }
             ?: runCatching { audioManager?.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull() }.getOrNull()

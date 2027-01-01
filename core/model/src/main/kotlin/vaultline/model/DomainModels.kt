@@ -460,7 +460,10 @@ data class AuthState(
     val isBusy: Boolean = false,
     val authBusyMessage: String? = null,
     val authError: String? = null,
-)
+) {
+    /** Satu-satunya sumber kebenaran status masuk untuk semua layar (Beranda, Pusat Kontrol, Auth). */
+    val isSignedIn: Boolean get() = step == AuthStep.AUTHENTICATED
+}
 
 @Serializable
 enum class ConnectionState {

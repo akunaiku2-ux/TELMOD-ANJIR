@@ -67,3 +67,11 @@ allowed-tools: Read, Write, Edit, Glob, Grep
 - [ ] Target ≥48.dp; aman font 1.5×–2.0×; kontras ≥4.5:1 semua mode
 - [ ] Progress hidup memakai lambda draw-phase; Lazy memakai key/contentType
 - [ ] CI hijau (unit test + lint + assembleDebug)
+
+- [ ] Back topmost-first dicek: dialog → sheet → NP/lirik → seleksi →
+      pencarian → sub-menu/folder → sub-tab → root; overlay state lokal
+      punya `BackHandler(enabled = ...)` sendiri
+- [ ] Scroll semua tab/sub-tab/folder/sub-menu tidak reset ke 0;
+      `SaveableStateHolder`/`rememberSaveable` ber-key eksplisit
+- [ ] Gesture horizontal kustom tidak mencuri edge-back sistem
+      (zona aman tepi); tidak ada marquee global di kartu feed

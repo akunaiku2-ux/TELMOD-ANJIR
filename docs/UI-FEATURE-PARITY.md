@@ -148,3 +148,15 @@ Berkas memakai `ExpressiveAZRail` overlay saat nama terurut naik.
 Diff `core/` terhadap basis overhaul hanya satu baris default preferensi
 `dynamicColor` di `AppSettingsSnapshot` (false → true); nol perubahan
 engine, skema, crypto, importer, atau write gate.
+
+## Bukti paritas perbaikan back/scroll/motion (2027-01-01, v1.0.16)
+
+- testTag literals tetap 250 unik (tidak ada yang dibuang/diubah).
+- Strings EN=ID 1223=1223 (satu kunci baru `music_output_phone_speaker`
+  di kedua locale); `music_*` 466=466.
+- Auth: predikat tunggal `AuthState.isSignedIn` dipakai Beranda dan
+  Pusat Kontrol, dikunci `AuthStateSingleSourceTest` di core model.
+- Formatter ukuran dikunci `FormattersTest` ("0 B" dengan spasi).
+- Diff `core/*` hanya properti computed aditif `AuthState.isSignedIn`;
+  nol perubahan skema SQLite, MTProto, Tink/Keystore, write gate,
+  importer, transfer, dan engine.
