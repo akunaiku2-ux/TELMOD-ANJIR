@@ -209,6 +209,8 @@ data class ChatMessageFull(
     val discussionCount: Int = 0,
     val reactions: List<ChatReactionCount> = emptyList(),
     val keyboardRows: List<List<ChatKeyboardButton>> = emptyList(),
+    /** Jenis pesan layanan ("service") bila ctor messageService; null untuk pesan biasa. */
+    val serviceKind: String? = null,
 )
 
 data class ChatUserFull(
@@ -646,8 +648,31 @@ object ChatTlDecoder {
             return null
         }
         if (ctor == TL_MESSAGE_SERVICE) {
-            TlStructuralSkipper.skipValue(r)
-            return null
+            // messageService (Layer 237): flags, id, from_id bit8, peer_id,
+            // saved_peer_id bit28, reply_to bit3, date, action, reactions
+            // bit20, ttl_period bit25. Action tidak diterjemahkan (Stage 2
+            // hanya menampilkan label layanan), tapi pesan tetap disimpan
+            // agar riwayat/top_message dialog tidak berlubang diam-diam.
+            r.readInt()
+            val sFlags = r.readInt()
+            val sId = r.readInt()
+            val sFrom = if ((sFlags and (1 shl 8)) != 0) decodePeer(r) else null
+            val sPeer = decodePeer(r) ?: return null
+            if ((sFlags and (1 shl 28)) != 0) decodePeer(r)
+            var sReplyTop = 0
+            if ((sFlags and (1 shl 3)) != 0) {
+                sReplyTop = decodeReplyHeader(r)?.second ?: 0
+            }
+            val sDate = r.readInt()
+            TlStructuralSkipper.skipValue(r) // action
+            if ((sFlags and (1 shl 20)) != 0) decodeReactions(r)
+            if ((sFlags and (1 shl 25)) != 0) r.readInt() // ttl_period
+            return ChatMessageFull(
+                id = sId, peer = sPeer, fromId = sFrom, date = sDate,
+                isOutgoing = (sFlags and (1 shl 1)) != 0,
+                topicId = sReplyTop,
+                serviceKind = "service",
+            )
         }
         if (ctor != TL_MESSAGE) { TlStructuralSkipper.skipValue(r); return null }
         r.readInt()

@@ -183,4 +183,37 @@ class ChatStoreTest {
         }
         assertNull(store.loadMessage("A", "u42", 1))
     }
+    @Test
+    fun countsTopicsAndFilterUpsertsExerciseStrictBindings() {
+        store.upsertMessages(
+            "A",
+            listOf(
+                row(msgId = 1, text = "satu"),
+                row(msgId = 2, text = "dua"),
+            ),
+        )
+        store.upsertMessages("B", listOf(row(msgId = 1, text = "milik b")))
+        store.upsertDialog("A", ChatDialogRow(peerKey = "u42", topMessageId = 2, unreadCount = 1))
+        assertEquals(1, store.countDialogs("A"))
+        assertEquals(2, store.countMessages("A"))
+        assertEquals(1, store.countMessages("B"))
+        store.upsertTopic(
+            "A", "ch9",
+            ChatTopicRow(topicId = 5, title = "Umum", unreadCount = 3, topMessageId = 55, isPinned = true),
+        )
+        val topics = store.loadTopics("A", "ch9")
+        assertEquals(1, topics.size)
+        assertEquals("Umum", topics.single().title)
+        assertTrue(topics.single().isPinned)
+        // Jalur tulis STRICT lain (filter) tidak boleh melempar type-mismatch.
+        store.upsertDialogFilters(
+            "A",
+            listOf(
+                vaultline.tl.ChatDialogFilterFull(
+                    id = 7, title = "Kerja", includePeerKeys = listOf("u42", "ch9"),
+                ),
+            ),
+        )
+    }
+
 }

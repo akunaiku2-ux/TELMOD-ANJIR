@@ -1226,6 +1226,20 @@ class ChatStore internal constructor(
         }
     }
 
+    fun countDialogs(accountId: String): Int =
+        conn.prepare("SELECT COUNT(*) FROM chat_dialogs WHERE account_id = ?").use { st ->
+            st.bindText(1, accountId)
+            if (st.step()) st.getLong(0).toInt() else 0
+        }
+
+    fun countMessages(accountId: String): Int =
+        conn.prepare(
+            "SELECT COUNT(*) FROM chat_messages WHERE account_id = ? AND is_deleted = 0",
+        ).use { st ->
+            st.bindText(1, accountId)
+            if (st.step()) st.getLong(0).toInt() else 0
+        }
+
     fun totalUnread(accountId: String): Int =
         conn.prepare("SELECT COALESCE(SUM(unread_count), 0) FROM chat_dialogs WHERE account_id = ?").use { st ->
             st.bindText(1, accountId)

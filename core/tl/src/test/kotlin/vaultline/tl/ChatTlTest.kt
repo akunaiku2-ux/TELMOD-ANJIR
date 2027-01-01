@@ -191,4 +191,113 @@ class ChatTlTest {
         assertEquals(25, r.readInt())
         r.ensureConsumed()
     }
+    // --- Hotfix v1.0.20: payload nyata Layer 237 (skema telegram.tl repo) ---
+
+    private fun userBytes(flags: Int, id: Long, accessHash: Long?, firstName: String?): ByteArray {
+        val w = TlWriter(256)
+        w.writeInt(TL_USER)
+        w.writeInt(flags)
+        w.writeInt(0) // flags2
+        w.writeLong(id)
+        if ((flags and 1) != 0) w.writeLong(accessHash ?: 0L)
+        if ((flags and (1 shl 1)) != 0) w.writeString(firstName ?: "")
+        if ((flags and (1 shl 14)) != 0) w.writeInt(3) // bot_info_version (bit14 sama dgn bot)
+        return w.toByteArray()
+    }
+
+    @Test
+    fun decodeUserBotVerifiedFlagsMatchSchemaLayer237() {
+        // user#b1b8cc83: bot=flags14, verified=flags17, scam=24, fake=26.
+        val bot = ChatTlDecoder.decodeUser(
+            TlReader(userBytes((1 shl 14) or (1 shl 17) or 1 or (1 shl 1), 42L, 99L, "Botty")),
+        )!!
+        assertTrue(bot.isBot)
+        assertTrue(bot.isVerified)
+        assertEquals(99L, bot.accessHash)
+        assertEquals("Botty", bot.firstName)
+        val human = ChatTlDecoder.decodeUser(TlReader(userBytes(1 or (1 shl 1), 7L, 5L, "Manusia")))!!
+        assertTrue(!human.isBot)
+    }
+
+    @Test
+    fun decodeChannelMegagroupForumFlagsMatchSchema() {
+        // channel#7ad15240: broadcast=5, verified=7, megagroup=8, forum=30, access=13.
+        val w = TlWriter(256)
+        w.writeInt(TL_CHANNEL)
+        w.writeInt((1 shl 13) or (1 shl 6) or (1 shl 8) or (1 shl 30) or (1 shl 7))
+        w.writeInt(0) // flags2
+        w.writeLong(777L)
+        w.writeLong(1234L) // access_hash bit13
+        w.writeString("Forum Besar")
+        w.writeString("forumbesar") // username bit6
+        w.writeInt(TL_CHAT_PHOTO_EMPTY) // photo
+        w.writeInt(1_700_000_000) // date
+        val ch = ChatTlDecoder.decodeChatOrChannel(TlReader(w.toByteArray()))!!
+        assertEquals(TgPeerKind.CHANNEL, ch.kind)
+        assertTrue(ch.isMegagroup)
+        assertTrue(ch.isForum)
+        assertTrue(ch.isVerified)
+        assertTrue(!ch.isBroadcast)
+        assertEquals(1234L, ch.accessHash)
+    }
+
+    @Test
+    fun decodeDialogsNotModifiedReturnsEmptyPage() {
+        val w = TlWriter(32)
+        w.writeInt(TL_MESSAGES_DIALOGS_NOT_MODIFIED)
+        w.writeInt(9) // count
+        val page = ChatTlDecoder.decodeDialogsPage(TlReader(w.toByteArray()))
+        assertTrue(page.dialogs.isEmpty())
+        assertTrue(!page.isSlice)
+    }
+
+    @Test
+    fun decodeMessageServiceKeepsServiceRow() {
+        // messageService#7a800e0a: flags, id, from_id bit8, peer_id, date, action.
+        val w = TlWriter(256)
+        w.writeInt(TL_MESSAGE_SERVICE)
+        w.writeInt((1 shl 8) or 1) // out + from_id
+        w.writeInt(9)
+        w.writeRaw(peerUser(42L)) // from_id
+        w.writeRaw(peerChannel(777L)) // peer_id
+        w.writeInt(1_700_000_100) // date
+        w.writeInt(0xb6aef7b0.toInt()) // messageActionEmpty
+        val msg = ChatTlDecoder.decodeMessage(TlReader(w.toByteArray()))!!
+        assertEquals(9, msg.id)
+        assertEquals("ch777", msg.peer.key)
+        assertEquals("u42", msg.fromId?.key)
+        assertEquals("service", msg.serviceKind)
+        assertTrue(msg.isOutgoing)
+    }
+
+    @Test
+    fun decodeDifferenceSkipsUnhandledUpdateKindWithoutLosingNewMessage() {
+        // other_updates berisi updateUserStatus (tidak diterjemahkan decoder
+        // chat, tapi dikenal skip-table) SEBELUM updateNewMessage — batch
+        // tidak boleh runtuh dan pesan baru tetap terbaca.
+        val unknown = TlWriter(64).apply {
+            writeInt(0xe5bdf8de.toInt()) // updateUserStatus
+            writeLong(42L)
+            writeInt(0x009d05049) // userStatusEmpty
+        }.toByteArray()
+        val w = TlWriter(1024)
+        w.writeInt(TL_UPDATES_DIFFERENCE_SLICE)
+        w.writeInt(0) // flags
+        rawVector(w, listOf(textMessage(11, peerUser(42L), "tetap terbaca", date = 1_700_000_200)))
+        emptyVector(w) // new_encrypted_messages
+        val newUpd = TlWriter(512).apply {
+            writeInt(TL_UPDATE_NEW_MESSAGE)
+            writeRaw(textMessage(11, peerUser(42L), "tetap terbaca", date = 1_700_000_200))
+            writeInt(101); writeInt(1)
+        }.toByteArray()
+        rawVector(w, listOf(unknown, newUpd))
+        emptyVector(w) // chats
+        emptyVector(w) // users
+        TlUpdatesState(101, 0, 1_700_000_200, 0, 0).serialize(w)
+        val diff = ChatTlDecoder.decodeDifference(TlReader(w.toByteArray()))
+        assertTrue(diff.updates.size == 1)
+        assertEquals(11, diff.newMessages.single().id)
+        assertEquals(101, diff.state?.pts)
+    }
+
 }
