@@ -1,6 +1,5 @@
 package com.example.chat
 
-import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -71,7 +70,7 @@ object ChatNotify {
             .setStyle(style)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setVisibility(
-                if (lockscreenPrivate) Notification.VISIBILITY_SECRET else Notification.VISIBILITY_PRIVATE,
+                if (lockscreenPrivate) NotificationCompat.VISIBILITY_SECRET else NotificationCompat.VISIBILITY_PRIVATE,
             )
             .setAutoCancel(true)
             .setContentIntent(openIntent(context, peerKey, topicId))
