@@ -1403,8 +1403,23 @@ class TelegramDriveOps(
         part: FilePartRecord,
     ): Pair<ByteArray, Boolean>? {
         val doc = refreshPartMetadata(userId, homeDc, listOf(part)).values.firstOrNull() ?: return null
-        val thumbType = doc.thumbSizeType?.takeIf { it.isNotEmpty() }
-        if (thumbType != null) {
+        // Satu retry terikat: bila crisp gagal karena file_reference berputar di antara
+        // refresh dan upload.getFile (FILE_REFERENCE_EXPIRED), muat ulang metadata sekali
+        // lalu coba lagi dengan reference segar — bukan langsung menyerah ke stripped/null.
+        fetchCrispThumbnail(userId, homeDc, doc)?.let { return it }
+        val refreshed = refreshPartMetadata(userId, homeDc, listOf(part)).values.firstOrNull() ?: doc
+        fetchCrispThumbnail(userId, homeDc, refreshed)?.let { return it }
+        return refreshed.strippedThumb?.takeIf { it.size >= 3 }?.let { it to true }
+    }
+
+    /** Unduh thumbnail ukuran penuh; null bila gagal (eksal apa pun) — pemanggil yang retry. */
+    private suspend fun fetchCrispThumbnail(
+        userId: Long,
+        homeDc: Int,
+        doc: TgDocumentInfo,
+    ): Pair<ByteArray, Boolean>? {
+        val thumbType = doc.thumbSizeType?.takeIf { it.isNotEmpty() } ?: return null
+        run {
             val crisp = runCatching {
                 val loc = InputDocumentFileLocation(doc.id, doc.accessHash, doc.fileReference, thumbSize = thumbType)
                 val out = java.io.ByteArrayOutputStream()
@@ -1447,8 +1462,7 @@ class TelegramDriveOps(
             }.getOrNull()
             if (crisp != null) return crisp to false
         }
-        val stripped = doc.strippedThumb?.takeIf { it.size >= 3 } ?: return null
-        return stripped to true
+        return null
     }
 
     suspend fun backfillPartSizes(userId: Long, homeDc: Int): Int {

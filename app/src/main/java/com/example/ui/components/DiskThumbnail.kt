@@ -88,17 +88,24 @@ fun DiskThumbnail(
         }
     }
 
-    LaunchedEffect(fileId, isFolder, thumbsDir, autoFetch, engine, category, bitmap == null) {
+    // Auth step adalah KEY effect: tile yang pertama terkomposisi sebelum sesi siap
+    // (startup / ganti akun) kini fetch ulang begitu sesi AUTHENTICATED, bukan menunggu
+    // rekomposisi kebetulan. Fetch jalan di scope pipeline — dispose tile tidak membatalkan.
+    val authStep = engine?.authState?.value?.step
+    LaunchedEffect(fileId, isFolder, thumbsDir, autoFetch, engine, category, bitmap == null, authStep, thumbRev) {
         val shouldFetch = autoFetch &&
             !isFolder &&
             bitmap == null &&
             engine != null &&
             thumbsDir != null &&
-            engine.authState.value.step == AuthStep.AUTHENTICATED &&
+            authStep == AuthStep.AUTHENTICATED &&
             (category == FileCategory.IMAGE || category == FileCategory.VIDEO || category == FileCategory.AUDIO || category == FileCategory.DOCUMENT)
         if (shouldFetch) {
-            ThumbnailPipeline.ensureAutoThumb(engine, fileId, category)
+            ThumbnailPipeline.enqueueAutoThumb(engine, fileId, category)
         }
+    }
+    val fetchFailed = remember(fileId, thumbRev, authStep) {
+        !isFolder && thumbsDir != null && ThumbnailPipeline.isRemoteMissed(fileId)
     }
 
     val validBitmap = bitmap?.takeIf { !it.isRecycled }
@@ -120,11 +127,16 @@ fun DiskThumbnail(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // State jujur: ikon redup berarti thumbnail memang gagal diambil
+                    // (bukan sedang loading) — beda dengan ikon penuh saat loading/belum fetch.
                     Icon(
                         imageVector = categoryIcon(isFolder, category),
                         contentDescription = stringResource(if (isFolder) R.string.cd_folder else R.string.cd_file),
-                        tint = tint,
+                        tint = if (fetchFailed) tint.copy(alpha = 0.35f) else tint,
                         modifier = Modifier.size(iconSize),
                     )
                 }
