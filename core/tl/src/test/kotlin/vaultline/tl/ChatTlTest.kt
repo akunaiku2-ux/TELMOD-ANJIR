@@ -230,7 +230,7 @@ class ChatTlTest {
         w.writeLong(1234L) // access_hash bit13
         w.writeString("Forum Besar")
         w.writeString("forumbesar") // username bit6
-        w.writeInt(TL_CHAT_PHOTO_EMPTY) // photo
+        w.writeInt(0x37c1011c) // chatPhotoEmpty per skema (tanpa field); TL_CHAT_PHOTO_EMPTY di kode = photoEmpty Photo
         w.writeInt(1_700_000_000) // date
         val ch = ChatTlDecoder.decodeChatOrChannel(TlReader(w.toByteArray()))!!
         assertEquals(TgPeerKind.CHANNEL, ch.kind)
