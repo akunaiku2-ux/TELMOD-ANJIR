@@ -87,6 +87,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import android.widget.Toast
 import com.example.deviceBiometricAvailable
 import androidx.compose.ui.platform.testTag
@@ -825,6 +826,7 @@ fun SettingsScreen(
 ) {
     val s = state.settings
     val context = LocalContext.current
+    val resources = LocalResources.current
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp).imePadding(),
@@ -1036,7 +1038,7 @@ fun SettingsScreen(
                         }
                         SettingToggle(stringResource(R.string.settings_biometric), s.biometricLockEnabled) { v ->
                             if (v && !deviceBiometricAvailable(context)) {
-                                Toast.makeText(context, context.getString(R.string.msg_biometric_unavailable), Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, resources.getString(R.string.msg_biometric_unavailable), Toast.LENGTH_LONG).show()
                             } else {
                                 onUpdate { it.copy(biometricLockEnabled = v) }
                             }
