@@ -33,7 +33,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberSaveableLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -112,7 +112,13 @@ fun GalleryScreen(
         )
     }
     val gridState = rememberSaveable(saver = gridStateSaver) { LazyGridState() }
-    val listState = rememberSaveableLazyListState()
+    val listStateSaver = remember {
+        Saver<LazyListState, Int>(
+            save = { it.firstVisibleItemIndex },
+            restore = { LazyListState(firstVisibleItemIndex = it) },
+        )
+    }
+    val listState = rememberSaveable(saver = listStateSaver) { LazyListState() }
 
     val grouped = remember(state.galleryItems) {
         state.galleryItems.groupBy { Formatters.formatDayHeader(it.modifiedMs) }
