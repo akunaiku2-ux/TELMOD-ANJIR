@@ -11,7 +11,7 @@ package com.example.music
 
 import com.example.ui.theme.VaultRadii
 import com.example.ui.components.VaultProgressBar
-android.content.BroadcastReceiver
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
