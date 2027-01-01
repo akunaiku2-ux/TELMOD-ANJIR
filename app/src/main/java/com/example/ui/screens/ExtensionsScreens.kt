@@ -113,7 +113,7 @@ import com.example.ui.components.VaultlineEmptyState
 import com.example.ui.components.VaultlineSegmentedItem
 import com.example.ui.components.VaultlineWavyLinearProgressIndicator
 import com.example.ui.theme.MonoCodeStyle
-import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.StatusWarnColor
@@ -183,7 +183,7 @@ fun AccountsManagerScreen(
                     )
                     Button(
                         onClick = { showAddDialog = true },
-                        shape = VaultRadii.control,
+                        shape = ExpressiveRadii.control,
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("add_account_button"),
@@ -218,7 +218,7 @@ fun AccountsManagerScreen(
                             Box(
                                 modifier = Modifier
                                     .size(46.dp)
-                                    .clip(VaultRadii.card)
+                                    .clip(ExpressiveRadii.card)
                                     .background(
                                         if (isActive) MaterialTheme.colorScheme.surfaceContainerHigh
                                         else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -281,7 +281,7 @@ fun AccountsManagerScreen(
                             if (!isActive) {
                                 Button(
                                     onClick = { onSwitchAccount(acc.accountId) },
-                                    shape = VaultRadii.control,
+                                    shape = ExpressiveRadii.control,
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
                                         .testTag("switch_account_${acc.accountId}")
@@ -297,7 +297,7 @@ fun AccountsManagerScreen(
                                     deleteLocal = false
                                     pendingRemove = acc
                                 },
-                                shape = VaultRadii.control,
+                                shape = ExpressiveRadii.control,
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -372,7 +372,7 @@ fun AccountsManagerScreen(
                     onValueChange = { newName = it },
                     label = { Text(stringResource(R.string.accounts_name_label)) },
                     singleLine = true,
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     modifier = Modifier.fillMaxWidth().testTag("new_account_name_input"),
                 )
             },
@@ -383,7 +383,7 @@ fun AccountsManagerScreen(
                         newName = ""
                         showAddDialog = false
                     },
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     modifier = Modifier.testTag("confirm_add_account_button"),
                 ) {
                     Text(stringResource(R.string.accounts_add))
@@ -426,7 +426,7 @@ fun AccountsManagerScreen(
                         onRemoveAccount(target.accountId, deleteLocal)
                         pendingRemove = null
                     },
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
@@ -489,7 +489,7 @@ fun EncryptionWizardScreen(
         ) {
             item {
                 Surface(
-                    shape = VaultRadii.card,
+                    shape = ExpressiveRadii.card,
                     color = StatusWarnColor.copy(alpha = 0.14f),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -532,7 +532,7 @@ fun EncryptionWizardScreen(
                             onValueChange = { label = it },
                             label = { Text(stringResource(R.string.encryption_key_label)) },
                             singleLine = true,
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             modifier = Modifier.fillMaxWidth().testTag("encryption_label_input"),
                         )
                         OutlinedTextField(
@@ -540,7 +540,7 @@ fun EncryptionWizardScreen(
                             onValueChange = { hint = it },
                             label = { Text(stringResource(R.string.encryption_key_hint)) },
                             singleLine = true,
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
@@ -548,7 +548,7 @@ fun EncryptionWizardScreen(
                             onValueChange = { passphrase = it },
                             label = { Text(stringResource(R.string.encryption_passphrase)) },
                             singleLine = true,
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Password,
@@ -582,7 +582,7 @@ fun EncryptionWizardScreen(
                                 passphrase = ""
                             },
                             enabled = label.isNotBlank() && passphrase.length >= 8,
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 50.dp)
@@ -640,7 +640,7 @@ fun EncryptionWizardScreen(
                             } else {
                                 FilledTonalButton(
                                     onClick = { onSetActiveKey(key.keyId) },
-                                    shape = VaultRadii.control,
+                                    shape = ExpressiveRadii.control,
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) {
                                     Text(stringResource(R.string.encryption_set_active))
@@ -811,7 +811,7 @@ fun AddDownloadDialog(
                         onValueChange = { url = it },
                         label = { Text(stringResource(R.string.downloads_url_label)) },
                         singleLine = true,
-                        shape = VaultRadii.control,
+                        shape = ExpressiveRadii.control,
                         modifier = Modifier.fillMaxWidth().testTag("http_download_url_input"),
                     )
                     Text(
@@ -829,7 +829,7 @@ fun AddDownloadDialog(
                         onValueChange = { checksum = it },
                         label = { Text(stringResource(R.string.downloads_checksum_label)) },
                         singleLine = true,
-                        shape = VaultRadii.control,
+                        shape = ExpressiveRadii.control,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     SwitchRow(stringResource(R.string.downloads_allow_lan), allowLan) { allowLan = it }
@@ -855,12 +855,12 @@ fun AddDownloadDialog(
                         onValueChange = { magnetUri = it },
                         label = { Text(stringResource(R.string.downloads_magnet_label)) },
                         maxLines = 3,
-                        shape = VaultRadii.control,
+                        shape = ExpressiveRadii.control,
                         modifier = Modifier.fillMaxWidth().testTag("magnet_uri_input"),
                     )
                     FilledTonalButton(
                         onClick = { torrentPicker.launch(arrayOf("application/x-bittorrent", "application/octet-stream", "*/*")) },
-                        shape = VaultRadii.control,
+                        shape = ExpressiveRadii.control,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) {
                         Icon(Icons.Outlined.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -883,7 +883,7 @@ fun AddDownloadDialog(
                     label = { Text(stringResource(R.string.downloads_template_label)) },
                     isError = !AutoFolderTemplate.validate(template),
                     singleLine = true,
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 SwitchRow(stringResource(R.string.downloads_sort_mime), sortByMime) { sortByMime = it }
@@ -915,7 +915,7 @@ fun AddDownloadDialog(
                         }
                     },
                     enabled = if (tabIndex == 0) url.trim().startsWith("http") else (magnetUri.trim().startsWith("magnet:") || pickedTorrentBytes != null),
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("confirm_start_download_button"),
                 ) {
                     Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1019,7 +1019,7 @@ fun ChannelScannerSheet(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.errorContainer,
-                    shape = VaultRadii.card,
+                    shape = ExpressiveRadii.card,
                 ) {
                     Text(
                         text = err,
@@ -1037,7 +1037,7 @@ fun ChannelScannerSheet(
                     FilledTonalButton(
                         onClick = onScanNewest,
                         enabled = !state.isScanningChannel,
-                        shape = VaultRadii.control,
+                        shape = ExpressiveRadii.control,
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -1053,7 +1053,7 @@ fun ChannelScannerSheet(
                     FilledTonalButton(
                         onClick = onScanNext,
                         enabled = !state.isScanningChannel,
-                        shape = VaultRadii.control,
+                        shape = ExpressiveRadii.control,
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1074,7 +1074,7 @@ fun ChannelScannerSheet(
             Button(
                 onClick = onImportSelected,
                 enabled = selectedCount > 0,
-                shape = VaultRadii.control,
+                shape = ExpressiveRadii.control,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
@@ -1294,7 +1294,7 @@ fun EncryptedConfigCard(
                 onValueChange = { passphrase = it },
                 label = { Text(stringResource(R.string.config_passphrase_label)) },
                 singleLine = true,
-                shape = VaultRadii.control,
+                shape = ExpressiveRadii.control,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Password,
@@ -1313,7 +1313,7 @@ fun EncryptedConfigCard(
                         }
                     },
                     enabled = passphrase.length >= 8,
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("export_config_button"),
                 ) {
                     Text(stringResource(R.string.config_export))
@@ -1321,7 +1321,7 @@ fun EncryptedConfigCard(
                 FilledTonalButton(
                     onClick = { importLauncher.launch(arrayOf("*/*")) },
                     enabled = passphrase.length >= 8,
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,

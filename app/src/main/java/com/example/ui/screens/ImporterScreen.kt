@@ -10,7 +10,6 @@ package com.example.ui.screens
  */
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -78,8 +77,8 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.VaultlineExpandableSection
 import com.example.ui.components.VaultlineWavyLinearProgressIndicator
 import com.example.ui.theme.MonoCodeStyle
-import com.example.ui.theme.VaultRadii
-import com.example.ui.theme.vaultWriteEnabledTone
+import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.theme.expressiveWriteEnabledTone
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.VaultlineExpressiveShapes
 import vaultline.model.ImportVerdict
@@ -122,7 +121,6 @@ fun ImporterScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     shape = RoundedCornerShape(VaultlineExpressiveShapes.cardStandard),
                 ) {
                     Column(
@@ -221,7 +219,7 @@ fun ImporterScreen(
                                 }
                             },
                             singleLine = true,
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             modifier = Modifier.fillMaxWidth().testTag("importer_pg_uri_input"),
                         )
                         OutlinedTextField(
@@ -230,7 +228,7 @@ fun ImporterScreen(
                             label = { Text(stringResource(R.string.importer_user_id_optional)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Button(
@@ -240,7 +238,7 @@ fun ImporterScreen(
                                 onConnectPostgres(submitted, userIdFilter)
                             },
                             enabled = !state.isLoading && pgUri.isNotBlank(),
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 50.dp)
@@ -368,12 +366,11 @@ fun ImporterScreen(
                                 )
                             }
                             if (report.sourceAccountMismatch) {
-                                val warnTone = vaultWriteEnabledTone()
+                                val warnTone = expressiveWriteEnabledTone()
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     color = warnTone.container,
-                                    shape = VaultRadii.card,
-                                    border = BorderStroke(1.dp, warnTone.border),
+                                    shape = ExpressiveRadii.card,
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(12.dp),
@@ -420,7 +417,7 @@ fun ImporterScreen(
                                     )
                                     FilledTonalButton(
                                         onClick = onOpenChannels,
-                                        shape = VaultRadii.control,
+                                        shape = ExpressiveRadii.control,
                                         modifier = Modifier.heightIn(min = 48.dp).testTag("importer_open_channels_button"),
                                     ) {
                                         Icon(Icons.Outlined.Dns, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -438,7 +435,7 @@ fun ImporterScreen(
                                 FilledTonalButton(
                                     onClick = onBackfillSizes,
                                     enabled = !state.isLoading,
-                                    shape = VaultRadii.control,
+                                    shape = ExpressiveRadii.control,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
@@ -514,7 +511,7 @@ fun ImporterScreen(
                     FilledTonalButton(
                         onClick = onPickDump,
                         enabled = !state.isLoading,
-                        shape = VaultRadii.control,
+                        shape = ExpressiveRadii.control,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
@@ -546,7 +543,7 @@ fun ImporterScreen(
                     ) {
                         FilledTonalButton(
                             onClick = onVerifySamples,
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -560,7 +557,7 @@ fun ImporterScreen(
                         }
                         FilledTonalButton(
                             onClick = onBackfillSizes,
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 contentColor = MaterialTheme.colorScheme.onSurface,
@@ -612,7 +609,7 @@ private fun ImporterMetricTile(
     Surface(
         modifier = modifier,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = VaultRadii.card,
+        shape = ExpressiveRadii.card,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),

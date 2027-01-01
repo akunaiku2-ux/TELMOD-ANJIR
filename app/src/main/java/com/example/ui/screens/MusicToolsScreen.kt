@@ -9,7 +9,6 @@ package com.example.ui.screens
  * Hub manajemen sistem YouTube Music khusus di tab Alat Vaultline — sengaja terpisah total dari pengaturan pemutar di header tab Musik biar nol tumpang tindih: ngurus akses akun Google, batas & pembersihan cache (artwork/lirik/temp), serta daftar file unduhan musik offline.
  */
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,7 +85,7 @@ import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.VaultlineExpressiveShapes
-import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.theme.staggeredEntrance
 import com.example.ui.theme.statusForegroundFor
 import com.example.ui.theme.statusOkForeground
@@ -190,7 +189,7 @@ fun MusicToolsScreen(
                                     Box(
                                         modifier = Modifier
                                             .size(48.dp)
-                                            .clip(VaultRadii.card)
+                                            .clip(ExpressiveRadii.card)
                                             .background(
                                                 if (account.isSignedIn) {
                                                     StatusOkColor.copy(alpha = 0.14f)
@@ -293,10 +292,6 @@ fun MusicToolsScreen(
                                         onClick = musicVm::signOutYouTubeMusic,
                                         colors = ButtonDefaults.outlinedButtonColors(
                                             contentColor = statusForegroundFor(StatusFailColor),
-                                        ),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            StatusFailColor.copy(alpha = 0.4f),
                                         ),
                                         modifier = Modifier
                                             .heightIn(min = 48.dp)

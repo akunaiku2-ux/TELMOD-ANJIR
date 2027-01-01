@@ -63,7 +63,7 @@ import com.example.ui.components.ExpressiveIconBadge
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.VaultIcons
 import com.example.ui.components.expressiveGroupShape
-import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.StatusOkColor
@@ -282,7 +282,7 @@ fun ToolsHubScreen(
                         Box(
                             modifier = Modifier
                                 .size(46.dp)
-                                .clip(VaultRadii.card)
+                                .clip(ExpressiveRadii.card)
                                 .background(
                                     if (isAuthed) StatusOkColor.copy(alpha = 0.14f)
                                     else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -382,7 +382,7 @@ fun ToolsHubScreen(
                                         val bTint = entry.badgeTint
                                         Surface(
                                             color = bTint?.copy(alpha = 0.14f) ?: MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            shape = VaultRadii.tag,
+                                            shape = ExpressiveRadii.tag,
                                         ) {
                                             Text(
                                                 text = badgeText,

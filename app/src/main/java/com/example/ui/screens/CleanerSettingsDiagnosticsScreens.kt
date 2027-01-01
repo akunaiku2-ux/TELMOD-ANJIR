@@ -14,7 +14,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -109,7 +108,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
 import com.example.ui.Formatters
 import com.example.ui.MainUiState
-import com.example.ui.components.CategoryBreakdownBar
+import com.example.ui.components.ExpressiveSegmentedBar
 import com.example.ui.components.ConnectedOption
 import com.example.ui.components.ExpressiveIconBadge
 import com.example.ui.components.SectionHeader
@@ -118,14 +117,14 @@ import com.example.ui.components.StorageSegment
 import com.example.ui.components.ToolbarActionChip
 import com.example.ui.components.VaultlineConnectedButtonGroup
 import com.example.ui.components.VaultlineEmptyState
-import com.example.ui.components.VaultWriteGateBanner
+import com.example.ui.components.ExpressiveWriteGateCard
 import com.example.ui.components.VaultlineExpandableSection
 import com.example.ui.components.VaultlineHorizontalFloatingToolbar
 import com.example.ui.components.VaultlineSegmentedItem
-import com.example.ui.components.VaultSecondaryButton
-import com.example.ui.components.VaultStatusBadge
-import com.example.ui.components.VaultBadgeTone
-import com.example.ui.theme.VaultRadii
+import com.example.ui.components.ExpressiveTonalButton
+import com.example.ui.components.ExpressiveStatusPill
+import com.example.ui.components.ExpressiveBadgeTone
+import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusWarnColor
@@ -225,7 +224,7 @@ fun CleanerPermissionsScreen(
                             }
                         }
 
-                        CategoryBreakdownBar(
+                        ExpressiveSegmentedBar(
                             segments = listOf(
                                 StorageSegment(mediaBytes.toFloat() / barTotal, MaterialTheme.colorScheme.primary),
                                 StorageSegment(thumbBytes.toFloat() / barTotal, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)),
@@ -304,7 +303,7 @@ fun CleanerPermissionsScreen(
 
                         Button(
                             onClick = { showClearAllConfirm = true },
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 50.dp)
@@ -370,7 +369,7 @@ fun CleanerPermissionsScreen(
                                     label = { Text(stringResource(R.string.cache_custom_mib)) },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
-                                    shape = VaultRadii.control,
+                                    shape = ExpressiveRadii.control,
                                     modifier = Modifier.weight(1f),
                                 )
                                 Text(
@@ -460,7 +459,7 @@ fun CleanerPermissionsScreen(
                                             runCatching { context.startActivity(fallback) }
                                         }
                                 },
-                                shape = VaultRadii.control,
+                                shape = ExpressiveRadii.control,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.perm_open_settings))
@@ -506,7 +505,7 @@ fun CleanerPermissionsScreen(
                                                 runCatching { context.startActivity(fallback) }
                                             }
                                     },
-                                    shape = VaultRadii.control,
+                                    shape = ExpressiveRadii.control,
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) {
                                     Text(stringResource(R.string.perm_open_settings))
@@ -539,7 +538,7 @@ fun CleanerPermissionsScreen(
                         showClearAllConfirm = false
                         onClearAllCache()
                     },
-                    shape = VaultRadii.control,
+                    shape = ExpressiveRadii.control,
                     modifier = Modifier.testTag("cache_clear_all_confirm"),
                 ) {
                     Text(stringResource(R.string.cache_clear_all))
@@ -576,7 +575,7 @@ private fun CacheCategoryRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        VaultSecondaryButton(
+        ExpressiveTonalButton(
             text = stringResource(R.string.cache_clear_one),
             onClick = onClear,
             enabled = bytes > 0L,
@@ -644,7 +643,7 @@ fun ProxiesScreen(
                             onValueChange = { label = it },
                             label = { Text(stringResource(R.string.proxy_label_field)) },
                             singleLine = true,
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -653,7 +652,7 @@ fun ProxiesScreen(
                                 onValueChange = { host = it },
                                 label = { Text(stringResource(R.string.proxy_host_field)) },
                                 singleLine = true,
-                                shape = VaultRadii.control,
+                                shape = ExpressiveRadii.control,
                                 modifier = Modifier.weight(2f).testTag("proxy_host_input"),
                             )
                             OutlinedTextField(
@@ -662,7 +661,7 @@ fun ProxiesScreen(
                                 label = { Text(stringResource(R.string.proxy_port_field)) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
-                                shape = VaultRadii.control,
+                                shape = ExpressiveRadii.control,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -671,7 +670,7 @@ fun ProxiesScreen(
                             onValueChange = { username = it },
                             label = { Text(stringResource(R.string.proxy_username_label)) },
                             singleLine = true,
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
@@ -679,7 +678,7 @@ fun ProxiesScreen(
                             onValueChange = { secret = it },
                             label = { Text(stringResource(R.string.proxy_secret_label)) },
                             singleLine = true,
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = if (showSecret) KeyboardType.Text else KeyboardType.Password,
@@ -719,7 +718,7 @@ fun ProxiesScreen(
                                 }
                             },
                             enabled = host.isNotBlank(),
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 50.dp)
@@ -736,8 +735,7 @@ fun ProxiesScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        shape = VaultRadii.card,
+                        shape = ExpressiveRadii.card,
                     ) {
                         Row(
                             modifier = Modifier.padding(14.dp),
@@ -795,7 +793,7 @@ fun ProxiesScreen(
                             }
                             FilledTonalButton(
                                 onClick = { onProbe(proxy) },
-                                shape = VaultRadii.control,
+                                shape = ExpressiveRadii.control,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.action_probe))
@@ -895,13 +893,12 @@ fun SettingsScreen(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .heightIn(min = 48.dp)
-                                                .clip(VaultRadii.card)
+                                                .clip(ExpressiveRadii.card)
                                                 .clickable { onUpdate { it.copy(accentPalette = palette, dynamicColor = false) } }
                                                 .semantics { contentDescription = label }
                                                 .testTag("accent_${palette.name.lowercase()}"),
-                                            shape = VaultRadii.card,
+                                            shape = ExpressiveRadii.card,
                                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1048,7 +1045,7 @@ fun SettingsScreen(
                 // Banner kontekstual di zona keamanan: state gerbang tulis dibaca langsung
                 // dari AppSettingsSnapshot.readOnlyMode — setting yang sama dengan yang
                 // dibaca DriveEngine.readOnlyProvider untuk memblokir pemanggilan tulis.
-                VaultWriteGateBanner(
+                ExpressiveWriteGateCard(
                     readOnly = s.readOnlyMode,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1177,7 +1174,7 @@ fun DiagnosticsAboutScreen(
                         ) {
                             Button(
                                 onClick = onRunSelfCheck,
-                                shape = VaultRadii.control,
+                                shape = ExpressiveRadii.control,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -1191,7 +1188,7 @@ fun DiagnosticsAboutScreen(
                             }
                             FilledTonalButton(
                                 onClick = onExportLogs,
-                                shape = VaultRadii.control,
+                                shape = ExpressiveRadii.control,
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1335,7 +1332,7 @@ fun DiagnosticsAboutScreen(
                                 onCopyNotice()
                             },
                             enabled = state.logLines.isNotEmpty(),
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -1348,7 +1345,7 @@ fun DiagnosticsAboutScreen(
                         FilledTonalButton(
                             onClick = onClearLogs,
                             enabled = state.logLines.isNotEmpty(),
-                            shape = VaultRadii.control,
+                            shape = ExpressiveRadii.control,
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1414,14 +1411,14 @@ fun NoteEditorScreen(
                 onValueChange = { onDraftChange(it, state.activeNoteContent) },
                 label = { Text(stringResource(R.string.note_filename_label)) },
                 singleLine = true,
-                shape = VaultRadii.control,
+                shape = ExpressiveRadii.control,
                 modifier = Modifier.fillMaxWidth().testTag("note_filename_input"),
             )
             if (state.isNotePreviewMode) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = VaultRadii.sheet,
+                    shape = ExpressiveRadii.sheet,
                 ) {
                     Text(
                         state.activeNoteContent,
@@ -1434,7 +1431,7 @@ fun NoteEditorScreen(
                     value = state.activeNoteContent,
                     onValueChange = { onDraftChange(state.activeNoteName, it) },
                     label = { Text(stringResource(R.string.note_content_label)) },
-                    shape = VaultRadii.sheet,
+                    shape = ExpressiveRadii.sheet,
                     modifier = Modifier.fillMaxWidth().weight(1f).testTag("note_content_input"),
                 )
             }
@@ -1456,7 +1453,7 @@ fun NoteEditorScreen(
             Button(
                 onClick = onSave,
                 enabled = state.activeNoteName.isNotBlank(),
-                shape = VaultRadii.control,
+                shape = ExpressiveRadii.control,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("note_save_button"),
             ) {
                 Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1547,13 +1544,13 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    VaultStatusBadge(
+                    ExpressiveStatusPill(
                         text = stringResource(
                             R.string.theme_summary_label,
                             stringResource(paletteLabelRes(s.accentPalette)),
                             stringResource(themeModeLabelRes(s.themeMode)),
                         ),
-                        toneKind = VaultBadgeTone.INFO,
+                        toneKind = ExpressiveBadgeTone.INFO,
                     )
                 }
                 Box(
@@ -1578,14 +1575,14 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                                 modifier = Modifier
                                     .fillMaxWidth(0.7f)
                                     .height(6.dp)
-                                    .clip(VaultRadii.tag)
+                                    .clip(ExpressiveRadii.tag)
                                     .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)),
                             )
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(0.45f)
                                     .height(5.dp)
-                                    .clip(VaultRadii.tag)
+                                    .clip(ExpressiveRadii.tag)
                                     .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
                             )
                         }
@@ -1593,7 +1590,7 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                             modifier = Modifier
                                 .width(44.dp)
                                 .height(16.dp)
-                                .clip(VaultRadii.tag)
+                                .clip(ExpressiveRadii.tag)
                                 .background(MaterialTheme.colorScheme.primary),
                         )
                     }
@@ -1612,7 +1609,7 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                             modifier = Modifier
                                 .weight(1f)
                                 .height(10.dp)
-                                .clip(VaultRadii.tag)
+                                .clip(ExpressiveRadii.tag)
                                 .background(chipColor),
                         )
                     }
@@ -1630,7 +1627,7 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                     modifier = Modifier
                         .width(36.dp)
                         .height(14.dp)
-                        .clip(VaultRadii.tag)
+                        .clip(ExpressiveRadii.tag)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 ) {
                     Box(
