@@ -50,4 +50,6 @@ object Formatters {
             String.format(Locale.US, "%d:%02d", minutes, seconds)
         }
     }
+
+    fun formatSpeed(bytesPerSec: Long): String = formatBytes(bytesPerSec.coerceAtLeast(0L)) + "/s"
 }
