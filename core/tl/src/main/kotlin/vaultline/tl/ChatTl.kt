@@ -584,7 +584,7 @@ object ChatTlDecoder {
         }
         return when (r.peekInt()) {
             0xbb92ba95.toInt() -> plain("unknown")
-            0xfa04579d -> plain("mention")
+            0xfa04579d.toInt() -> plain("mention")
             0x6f635b0d -> plain("hashtag")
             0x6cef8ac7 -> plain("botCommand")
             0x6ed02538 -> plain("url")
@@ -998,7 +998,7 @@ object ChatTlDecoder {
         val typeCtor = r.readInt()
         return when (typeCtor) {
             0xc9dd90e9.toInt() -> ChatKeyboardButton(text, "text")
-            0xdf3d36f9 -> ChatKeyboardButton(text, "requestPhone")
+            0xdf3d36f9.toInt() -> ChatKeyboardButton(text, "requestPhone")
             0x9beee140.toInt() -> ChatKeyboardButton(text, "requestGeo")
             0xaacfff84.toInt() -> {
                 val f = r.readInt()
@@ -1387,10 +1387,10 @@ object ChatTlDecoder {
                 // berikutnya diturunkan dari dialog terakhir (sam seperti
                 // decoder DriveTl legacy), bukan dibaca dari stream.
                 val lastDialog = dialogs.asReversed().firstOrNull { d ->
-                    d.topMessage > 0 && messages.any { it.msgId == d.topMessage }
+                    d.topMessage > 0 && messages.any { it.id == d.topMessage }
                 }
                 val offId = lastDialog?.topMessage ?: 0
-                val offDate = messages.firstOrNull { it.msgId == offId }?.date ?: 0
+                val offDate = messages.firstOrNull { it.id == offId }?.date ?: 0
                 DialogsPage(dialogs, messages, users, chats, topics, true, count, offDate, offId, lastDialog?.peer?.key)
             }
             TL_MESSAGES_PEER_DIALOGS -> {
