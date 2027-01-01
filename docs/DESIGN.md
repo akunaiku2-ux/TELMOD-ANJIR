@@ -247,3 +247,81 @@ VaultConfirmDialog(
 diperlukan lagi**: sesi AI berikutnya wajib bekerja dari `docs/DESIGN.md`,
 `.agents/skills/vaultline-ui/SKILL.md`, `docs/UI-FEATURE-PARITY.md`, dan token/komponen
 `Vault*` di `app/` — bukan dari tebakan atau ingatan model.
+
+## 15. Zone B — Calm Music-First Surface (musik & playback imersif)
+
+Permukaan musik Vaultline dibagi dua zona yang tidak saling menabrak:
+
+- **Zone A — Precision Utility** (semua §1–14 di atas): Home/Explore/Search YTM, Library,
+  Downloads, Queue sheet, Settings/Audio Sources/EQ/Stats. Permukaan tenang, border 1.dp,
+  radius 4/6/10/14.dp, satu aksen hemat, `tnum` untuk durasi/bitrate/hitungan, `codeMono`
+  untuk codec/MIME/videoId. Stats for Nerds = panel key-value presisi; **nol URL stream
+  bertanda tangan** yang pernah tampil di layar mana pun.
+- **Zone B — Calm Music-First**: Mini-Player dock, Now Playing, dan Synced Lyrics layar penuh.
+  Artwork memimpin, teks dijamin terbaca: scrim artwork-derived yang **sangat teredam**
+  (bukan blur bertumpuk mahal) sehingga kontras teks ≥4.5:1 pada art terang maupun gelap;
+  radius artwork 10–14.dp; baris aktif putih penuh lawan baris tidak-aktif yang diredam tenang
+  (tanpa box-di-dalam-box); sapuan kata-per-kata halus di atas garis aktif; sub-line vokal latar
+  lebih kecil dan lebih redup; target sentuh ≥48.dp; progress dibaca tertunda
+  (`progress: () -> Float` / derivedState) — nol recompose pohon per tick.
+
+Aturan Zone B yang mengikat kode `music/` ada di `.agents/skills/vaultline-ytm/SKILL.md`;
+kontrak fitur ada di `docs/YTM-FEATURE-PARITY.md`; audit & blueprint di
+`docs/YTM-AUDIT-AND-BLUEPRINT.md`.
+
+## 16. Visual Reference Findings — BitChord & Aeri (multimodal)
+
+12 gambar dibuka dengan vision dari clone lokal `/tmp/vaultline-ytm-refs/_visual-board/`
+(semuanya **dihapus** setelah analisis; nol gambar pihak ketiga masuk git). Semua tangkapan
+aeri adalah build desktop/web (Rust) — prinsipnya dipetakan ke mobile, bukan layout-nya disalin.
+Repo BitChord tidak membundel screenshot UI; CDN gambar eksternalnya terblokir proxy sandbox
+(curl SSL error) — dicatat jujur, tidak ada observasi karangan.
+
+| # | File sumber (clone) | Jenis | Observasi visual konkret | Keputusan Vaultline |
+|---|---|---|---|---|
+| 1 | `aeri/site/img/app/now-playing-1600.webp` | UI desktop asli | Scrim merah-cokelat teredam dari artwork; artwork kotak radius ~12dp kiri; lirik kanan, baris aktif putih tebal, kata terucap tersapu sebagian pada garis aktif; bar bawah hitam dengan hairline progress merah di tepi atas; transport tengah lingkaran putih | Mini-player: hairline progress di tepi atas dock + transport tengah yang tenang; Now Playing: scrim teredam, bukan blur berat |
+| 2 | `aeri/site/img/app/colorful-vocals-1600.webp` | UI desktop asli | Scrim navy dalam; sapuan karaoke kata-per-kata jelas (kata terucap putih penuh, sisanya abu); sub-line vokal latar lebih kecil/redup; spasi baris lega, tanpa border per-baris | Lirik Zone B: sapuan kata wajib efisien (cursor binary search + derivedState), sub-line latar diperkecil — kita sudah punya fondasinya (`LyricWord`) |
+| 3 | `aeri/docs/readme/home.jpg` | UI desktop asli | Sidebar Home/Explore/Library; search pill atas; chip mood (Sleep/Relax/Workout…); grid Quick picks 4 kolom dengan jumlah putar muted; carousel kartu kotak; bar mini bawah | Zone A: mood chips + quick picks berbingkai hairline; jumlah putar `tnum` muted — pola yang sudah dipakai kartu musik Vaultline |
+| 4 | `aeri/docs/readme/search.jpg` | UI desktop asli | Kartu Top result (art lingkaran + audience + tombol play); daftar Songs dengan plays & durasi rata-kanan; baris Artists lingkaran; grid Albums. Latar tint teal kuat dari artwork | Pelajaran negatif parsial: tint latar terlalu kuat berisiko kontras — Vaultline menahan tint (Zone B scrim teredam, teks tetap ≥4.5:1) |
+| 5 | `aeri/docs/readme/artist.jpg` | UI desktop asli | Hero banner nama artis di atas gambar + subscriber; pill Play/Shuffle/Radio; Top songs: judul, album muted huruf besar, plays rata-kanan, menu ⋮ per baris | Halaman detail Zone A: pill aksi + kolom plays `tnum`; tanpa shadow kartu |
+| 6 | `aeri/docs/readme/hero.jpg` | Komposit promosi | Tiga jendela aplikasi bertumpuk (art promosi); jendela tengah memperlihatkan Now Playing + lirik + segmented Lyrics/Up next | Dicatat sebagai promosi, bukan bukti UI murni; hanya pola segmented Lyrics/Up next yang diadopsi |
+| 7 | `aeri/site/img/app/expressive-1600.webp` | UI desktop asli | Scrim nyaris hitam; artwork kotak; judul/artist tengah di bawah artwork; baris aktif putih vs tidak-aktif abu ~40% | Validasi: scrim gelap-netral paling aman untuk kontras; baris tidak-aktif diredam tanpa hilang keterbacaan |
+| 8 | `aeri/site/img/app/spinning-record-1600.webp` | UI desktop asli | Artwork dipotong lingkaran besar (metafora vinyl); sapuan kata "Stop the wedding" sebagian terang; scrim cokelat-plum | Artwork lingkaran = varian tema opsional; default Vaultline tetap kotak radius 10–14dp (konsisten VaultRadii) |
+| 9 | `aeri/docs/readme/settings-themes.jpg` | UI desktop asli | Galeri tema komunitas: grid kartu pratinjau + nama + author, satu terpilih bercentang; termasuk tema "Glassy Blur" | Penolakan eksplisit: tema blur bertumpuk mahal di perangkat menengah — Vaultline tidak mengadopsi glassmorphism blur; kedalaman cukup hairline + scrim |
+| 10 | `aeri/site/img/app/material3-1600.webp` | UI desktop asli | Artwork pastel terang (putih/pink) tetap terbaca karena scrim gelap menahannya; badge **E** eksplisit di judul lagu dan di mini-bar; sapuan kata pada baris aktif | Badge `E` mungil netral untuk lagu eksplisit (Zone A detail, bukan aksen warna); scrim wajib menahan art terang |
+| 11 | `BitChord/Banner.png` | Art promosi (bukan UI) | Tiga ponsel di latar bokeh bintang: tengah Now Playing full-bleed artwork oranye, judul kiri-bawah, cuplikan lirik + progress tipis dengan waktu `tnum` `0:30 / -2:49`, transport glif besar; kiri lirik besar; kanan kartu artis | **Ditolak sebagai bukti UI** — hanya arah artistik (artwork full-bleed + waktu `tnum`) yang dicatat; screenshot UI BitChord tidak tersedia di repo/proxy sandbox |
+| 12 | `aeri/site/img/app/home-tall-1440.webp` | UI desktop asli | Beranda penuh: kartu playlist kolase 2×2, Song mixes 3 kolom baris lagu dengan plays, baris terpilih ber-fill lebih terang, carousel Throwbacks; mini-bar bawah dengan badge E | Zone A library: baris terpilih = fill surface kontras (bukan glow); badge E kecil; grid 3-kolom desktop **tidak** dipindah ke telepon (1 kolom + rail adaptif) |
+
+## 17. Contoh Kotlin DO / DON'T — YTM
+
+```kotlin
+// ✅ DO — mini-player: hairline + progress draw-phase, nol recompose per tick.
+VaultProgressBar(progress = { positionMsProvider() / durationMs.toFloat() })
+
+// ✅ DO — lirik aktif via binary search + derivedStateOf (pola MusicPlayerPanels).
+val activeIdx by remember(lines, offsetMs) {
+    derivedStateOf { activeLyricIndex(lines, framePosState.longValue + offsetMs) }
+}
+
+// ❌ DON'T — seluruh state diganti tiap tick lalu dibaca setara pohon penuh.
+// _state.update { it.copy(positionMs = pos) } // hanya untuk pemilik state di VM;
+// UI membaca lewat flow posisi terpisah / lambda baca-tunda, bukan collect menyeluruh.
+
+// ✅ DO — sensor rahasia: Stats menampilkan codec/sumber, tidak pernah URL stream.
+// Text("Sumber: androidsdk · opus · 128 kbps", style = VaultTypography.metricSmall)
+
+// ❌ DON'T — menampilkan URL bertanda tangan / cookie di diagnostics.
+// Text(streamUrl) // JANGAN: URL kedaluwarsa + token di dalamnya bukan untuk layar pengguna.
+
+// ✅ DO — simpan antrean atomik QueueSnapshot (store), restore tanpa autoplay di init VM.
+
+// ❌ DON'T — toggle tanpa jalur nyata.
+Switch(checked = proxyEnabled, onCheckedChange = { /* tidak meng-wire OkHttp/Engine */ })
+```
+
+## 18. Siklus hidup dokumen YTM
+
+Clone referensi dan `_visual-board/` di `/tmp/vaultline-ytm-refs/` bersifat sementara dan
+**dihapus** di akhir misi. Sesi berikutnya bekerja dari `docs/YTM-AUDIT-AND-BLUEPRINT.md`,
+`docs/YTM-FEATURE-PARITY.md`, `.agents/skills/vaultline-ytm/SKILL.md`, dan §15–17 dokumen ini —
+tanpa perlu menebak ulang dari ingatan model.

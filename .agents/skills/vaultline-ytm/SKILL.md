@@ -1,0 +1,72 @@
+---
+name: vaultline-ytm
+description: "Vaultline Embedded YouTube Music (YTM) skill. Load whenever creating, modifying, refactoring, or reviewing anything under music/ (InnerTube client, stream resolver, playback engine/service, queue, lyrics, offline downloads, auth, music UI) or shared host integration points for music. Mandates GPL clean-room rules, Keystore/Tink sealing + secret redaction, rapid-skip/MediaSession invariants, Hybrid 2-Zone UI (Precision Utility + Calm Music-First), and YTM parity sync."
+allowed-tools: Read, Write, Edit, Glob, Grep
+---
+
+# vaultline-ytm — Embedded YouTube Music Client
+
+> Skill permanen proyek Vaultline untuk subsistem YTM. Berlaku untuk semua pekerjaan
+> pada `app/src/main/java/com/example/music/` dan titik integrasi host-nya.
+> Sumber kebenaran: `docs/YTM-AUDIT-AND-BLUEPRINT.md` (audit+blueprint),
+> `docs/YTM-FEATURE-PARITY.md` (kontrak 1-ke-1), `docs/DESIGN.md` §15 (Zone B Calm Music-First).
+> Aturan UI umum tetap `docs/DESIGN.md` + skill `vaultline-ui`.
+
+## Wajib sebelum menulis kode YTM
+
+1. **Baca blueprint + parity**: cari dulu resolver/engine/store existing; jangan karang jalur paralel baru.
+2. **Cek lisensi referensi**: BitChord & aeri = GPL-3.0. Cleaner hanya boleh mempelajari
+   arsitektur, state machine, urutan fallback, dan grammar visual — lalu menulis kode
+   orisinal idiomatik. **Nol** paste verbatim (kode, shader, parser, layout, aset, nama),
+   dan **nol** screenshot/assets pihak ketiga masuk git (board visual hanya di `/tmp`, hapus di cleanup).
+3. **Parity**: setiap callback VM, route, testTag, MediaSession command, intent service,
+   dan string key EN/ID yang disentuh harus tetap terhubung. Perubahan wajib dicatat di
+   `docs/YTM-FEATURE-PARITY.md`. Nol fitur bekerja boleh DROPPED/MISSING; stub mati hanya
+   boleh REMOVED_STUB dengan disclosure eksplisit.
+
+## Aturan keras
+
+- **Isolasi host.** Jangan sentuh `core/*` non-YTM, skema SQLite cloud, write gate,
+  Keystore/Tink sealing host, signing, atau viewer non-musik. File host bersama
+  (MainActivity, manifest, tema) hanya bila integrasi musik memang menuntut.
+- **Rahasia tersegel & teredaksi.** Cookie/token/auth/proxy credential lewat
+  `AndroidKeystoreSealer` existing (pola `MusicAuthManager`). Dilarang log/print URL
+  stream bertanda tangan, cookie, header auth, visitor/session token — di logcat,
+  diagnostics, error banner, maupun Stats for Nerds. `attemptLog` hanya nama client + codec.
+- **Rapid-skip aman.** Setiap request async per-lagu punya Job sendiri
+  (`playJob`/`lyricsJob`/`preloadJob`/`sponsorJob`/…) yang di-cancel sebelum request baru;
+  respons dari job yang sudah di-cancel tidak boleh menulis state. Track berubah =
+  artwork palette, lirik, dan SponsorBlock lagu lama wajib dibatalkan/dimuat ulang.
+- **Audio focus & noisy.** Atribut audio USAGE_MEDIA dengan handleAudioFocus dari engine;
+  pause-on-becoming-noisy dan media-button BT/headset lewat MediaSession yang sama —
+  jangan tambah jalur audio kedua.
+- **Tick posisi terisolasi.** Posisi berubah tiap 80–350ms: pembaca progress memakai
+  lambda `() -> Float` di draw phase atau `derivedStateOf`/flow posisi terpisah —
+  jangan buat seluruh pohon Now Playing recompose per tick. Lirik aktif dicari dengan
+  binary search (`activeLyricIndex`), bukan scan linear per frame.
+- **Persistensi antrean.** Antrean/indeks/mode disimpan atomik (`music_queue.json`:
+  tmp+fsync+.bak+rename) dan dipulihkan **tanpa autoplay**. Saver distinct-key tidak boleh
+  memasukkan posisi (anti tulis per-tick) dan tidak boleh mulai sebelum restore selesai.
+- **Download offline atomik.** Selalu `.part` → verifikasi → rename; `.part` yatim dibersihkan;
+  cache eviction tidak boleh menghapus unduhan tersimpan.
+- **Zero fake toggle.** Setiap switch/chip/button musik harus ter-wire end-to-end atau
+  dihapus dengan disclosure. Dilarang toggle proxy/EQ/speed yang tidak mengubah jalur nyata mana pun.
+- **Bilingual + tnum.** String baru selalu EN+ID berpasangan; angka hidup (durasi, bitrate,
+  sample rate, offset lirik, hitungan) memakai style `tnum`; codec/MIME/videoId memakai `codeMono`.
+- **Zone B untuk permukaan imersif.** Mini-player, Now Playing, dan lirik layar penuh memakai
+  Calm Music-First dari DESIGN.md §15: scrim artwork teredam berat (kontras teks ≥4.5:1 di art
+  terang maupun gelap), hairline 1dp, radius artwork 10–14dp, target ≥48.dp, tanpa blur bertumpuk
+  mahal dan tanpa box-di-dalam-box di baris lirik. Permukaan utilitas YTM tetap Zone A Precision Utility.
+- **Header file.** File `.kt` baru wajib header lisensi AGENTS.md §4.
+
+## Checklist pra-serah (wajib lulus semua)
+
+- [ ] Blueprint + parity dibaca; jalur existing dipakai ulang, bukan karangan paralel
+- [ ] Nol kode verbatim GPL; nol gambar/aset referensi di working tree & history
+- [ ] Tidak ada cookie/token/URL bertanda tangan di log/diagnostics/Stats
+- [ ] Rapid-skip: job lama ter-cancel; tidak ada state lagu lama yang nyangkut (lirik/SponsorBlock/artwork)
+- [ ] Tick posisi tidak recompose daftar/pohon yang tak terkait; lirik via binary search
+- [ ] Antrean restore setelah process-death tanpa autoplay; download tetap atomik `.part`
+- [ ] String EN/ID paritas; angka `tnum`; target sentuh ≥48.dp; kontras terang/gelap/artwork masuk akal
+- [ ] `git diff --stat <base>...HEAD` tidak menyentuh modul non-YTM yang dilarang
+- [ ] `docs/YTM-FEATURE-PARITY.md` sinkron; test terkait ditambahkan untuk logika yang diubah
