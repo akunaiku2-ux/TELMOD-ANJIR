@@ -120,9 +120,9 @@ Audit penuh: [`STAGE-02-INDEPENDENT-AUDIT.md`](STAGE-02-INDEPENDENT-AUDIT.md).
 Verdict awal per gate: G1 FAIL, G2 PASS+B3, G3 PASS+B4, G4 FAIL, G5 PASS+B1,
 G6 PASS, G7 PASS+C2, G8 PASS+A3, G9 PASS, G10 FAIL (A3/B1), G11 PASS→diperluas,
 G12 FAIL (B2). **Tidak ada P0.** Semua defect di bawah difix di branch audit
-dengan test regresi permanen; status FAIL→PASS final mengikuti CI PR hijau
-(run + URL dicatat di laporan akhir sesi dan commit bukti pasca-CI — bagian
-ini ditulis sebelum CI selesai dan sengaja tidak mengklaim hijau lebih dulu).
+dengan test regresi permanen; status FAIL→PASS terverifikasi CI PR #30 run
+53194373444 **success** di `42dd56f` (commit bukti ini mencatatnya dan head
+yang sama wajib hijau ulang sebelum merge).
 
 | ID | Sev | Fix | Bukti (file & test) |
 | --- | --- | --- | --- |

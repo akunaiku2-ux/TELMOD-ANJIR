@@ -211,6 +211,7 @@ Test regresi permanen yang ditambahkan sesi audit ini (byte TL asli / SQLite asl
 | B5 | `dialogsSliceFallbackOffsetWhenTopMessageMissing` | `ChatUpdateDecodeTest.kt` |
 | B1/B2/C1/C2/C4 | perbaikan kode langsung (bridge dua gerbang, CI `:core:engine:test`, label OFFLINE, copy jujur EN+ID, pts awal channel 0) | `VaultlineViewModel.kt`, `ci.yml`, `ChatSyncEngine.kt`, `strings.xml` |
 
-Status CI/PR/merge/rilis dicatat di `STAGE-02-EVALUATION.md` (bagian audit) dan
-laporan akhir sesi — dokumen ini tidak mengklaim hijau sebelum run benar-benar
-hijau.
+Status CI: PR #30 CI run 53194373444 **success** di `42dd56f` (termasuk
+`:core:engine:test` yang baru diikutkan CI). Commit bukti sesudahnya mencatat
+run ini di EVALUATION + TRACKER dan head tersebut wajib hijau ulang sebelum
+merge; merge/tag/rilis mengikuti gerbang yang sama (URL di laporan akhir).

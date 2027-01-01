@@ -81,6 +81,9 @@
   asli hilang saat kompaksi sesi; lihat header arsip + §5 audit) — 135 baris,
   7716 byte, sha256 `178f69b650a3d481ac9adf77150d59adcbc566eafcd3a748446e488ab0eb2c2f`.
   Batasan lama "getHistory tanpa top_msg_id" **selesai** lewat A2.
+  PR: #30 — https://github.com/akunaiku2-ux/TELMOD-ANJIR/pull/30
+  (CI run 53194373444 success di `42dd56f`; merge commit + tag v1.0.21 dicatat
+  di laporan akhir sesi audit).
 - Batasan diketahui: pagination halaman lama topik forum kini lewat `getReplies`
   (A2 di atas); thread-of-thread (balasan di dalam topik) tetap di luar scope Stage 2.
 
