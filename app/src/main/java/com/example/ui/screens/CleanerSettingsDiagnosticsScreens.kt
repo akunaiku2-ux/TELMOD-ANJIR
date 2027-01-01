@@ -121,11 +121,10 @@ import com.example.ui.components.VaultWriteGateBanner
 import com.example.ui.components.VaultlineExpandableSection
 import com.example.ui.components.VaultlineHorizontalFloatingToolbar
 import com.example.ui.components.VaultlineSegmentedItem
-import com.example.ui.theme.CategoryArchiveColor
+import com.example.ui.components.VaultSecondaryButton
+import com.example.ui.components.VaultStatusBadge
+import com.example.ui.components.VaultBadgeTone
 import com.example.ui.theme.VaultRadii
-import com.example.ui.theme.CategoryDocColor
-import com.example.ui.theme.CategoryImageColor
-import com.example.ui.theme.CategoryVideoColor
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusWarnColor
@@ -228,11 +227,11 @@ fun CleanerPermissionsScreen(
 
                         CategoryBreakdownBar(
                             segments = listOf(
-                                StorageSegment(mediaBytes.toFloat() / barTotal, CategoryVideoColor),
-                                StorageSegment(thumbBytes.toFloat() / barTotal, CategoryImageColor),
-                                StorageSegment(docsBytes.toFloat() / barTotal, CategoryDocColor),
+                                StorageSegment(mediaBytes.toFloat() / barTotal, MaterialTheme.colorScheme.primary),
+                                StorageSegment(thumbBytes.toFloat() / barTotal, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)),
+                                StorageSegment(docsBytes.toFloat() / barTotal, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)),
                                 StorageSegment(partialBytes.toFloat() / barTotal, StatusWarnColor),
-                                StorageSegment(logBytes.toFloat() / barTotal, CategoryArchiveColor),
+                                StorageSegment(logBytes.toFloat() / barTotal, MaterialTheme.colorScheme.outline),
                             ),
                             trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         )
@@ -248,21 +247,21 @@ fun CleanerPermissionsScreen(
                         CacheCategoryRow(
                             label = stringResource(R.string.cache_cat_media),
                             bytes = mediaBytes,
-                            color = CategoryVideoColor,
+                            color = MaterialTheme.colorScheme.primary,
                             onClear = { onClearCache(setOf(CacheCategory.MEDIA)) },
                             testTag = "cache_clear_media",
                         )
                         CacheCategoryRow(
                             label = stringResource(R.string.cache_cat_thumb),
                             bytes = thumbBytes,
-                            color = CategoryImageColor,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                             onClear = { onClearCache(setOf(CacheCategory.THUMBNAIL)) },
                             testTag = "cache_clear_thumb",
                         )
                         CacheCategoryRow(
                             label = stringResource(R.string.cache_cat_docs),
                             bytes = docsBytes,
-                            color = CategoryDocColor,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                             onClear = { onClearCache(setOf(CacheCategory.DOCS)) },
                             testTag = "cache_clear_docs",
                         )
@@ -276,7 +275,7 @@ fun CleanerPermissionsScreen(
                         CacheCategoryRow(
                             label = stringResource(R.string.cache_cat_logs),
                             bytes = logBytes,
-                            color = CategoryArchiveColor,
+                            color = MaterialTheme.colorScheme.outline,
                             onClear = { onClearCache(setOf(CacheCategory.LOG)) },
                             testTag = "cache_clear_logs",
                         )
@@ -305,7 +304,7 @@ fun CleanerPermissionsScreen(
 
                         Button(
                             onClick = { showClearAllConfirm = true },
-                            shape = CircleShape,
+                            shape = VaultRadii.control,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 50.dp)
@@ -461,7 +460,7 @@ fun CleanerPermissionsScreen(
                                             runCatching { context.startActivity(fallback) }
                                         }
                                 },
-                                shape = CircleShape,
+                                shape = VaultRadii.control,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.perm_open_settings))
@@ -507,7 +506,7 @@ fun CleanerPermissionsScreen(
                                                 runCatching { context.startActivity(fallback) }
                                             }
                                     },
-                                    shape = CircleShape,
+                                    shape = VaultRadii.control,
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) {
                                     Text(stringResource(R.string.perm_open_settings))
@@ -540,7 +539,7 @@ fun CleanerPermissionsScreen(
                         showClearAllConfirm = false
                         onClearAllCache()
                     },
-                    shape = CircleShape,
+                    shape = VaultRadii.control,
                     modifier = Modifier.testTag("cache_clear_all_confirm"),
                 ) {
                     Text(stringResource(R.string.cache_clear_all))
@@ -577,18 +576,12 @@ private fun CacheCategoryRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        FilledTonalButton(
+        VaultSecondaryButton(
+            text = stringResource(R.string.cache_clear_one),
             onClick = onClear,
             enabled = bytes > 0L,
-            shape = CircleShape,
-            colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            ),
-            modifier = Modifier.heightIn(min = 48.dp).testTag(testTag),
-        ) {
-            Text(stringResource(R.string.cache_clear_one))
-        }
+            modifier = Modifier.testTag(testTag),
+        )
     }
 }
 
@@ -726,7 +719,7 @@ fun ProxiesScreen(
                                 }
                             },
                             enabled = host.isNotBlank(),
-                            shape = CircleShape,
+                            shape = VaultRadii.control,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 50.dp)
@@ -801,7 +794,7 @@ fun ProxiesScreen(
                             }
                             FilledTonalButton(
                                 onClick = { onProbe(proxy) },
-                                shape = CircleShape,
+                                shape = VaultRadii.control,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.action_probe))
@@ -1190,7 +1183,7 @@ fun DiagnosticsAboutScreen(
                         ) {
                             Button(
                                 onClick = onRunSelfCheck,
-                                shape = CircleShape,
+                                shape = VaultRadii.control,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -1204,7 +1197,7 @@ fun DiagnosticsAboutScreen(
                             }
                             FilledTonalButton(
                                 onClick = onExportLogs,
-                                shape = CircleShape,
+                                shape = VaultRadii.control,
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1348,7 +1341,7 @@ fun DiagnosticsAboutScreen(
                                 onCopyNotice()
                             },
                             enabled = state.logLines.isNotEmpty(),
-                            shape = CircleShape,
+                            shape = VaultRadii.control,
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -1361,7 +1354,7 @@ fun DiagnosticsAboutScreen(
                         FilledTonalButton(
                             onClick = onClearLogs,
                             enabled = state.logLines.isNotEmpty(),
-                            shape = CircleShape,
+                            shape = VaultRadii.control,
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1469,7 +1462,7 @@ fun NoteEditorScreen(
             Button(
                 onClick = onSave,
                 enabled = state.activeNoteName.isNotBlank(),
-                shape = CircleShape,
+                shape = VaultRadii.control,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("note_save_button"),
             ) {
                 Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1560,22 +1553,14 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                    ) {
-                        Text(
-                            text = stringResource(
-                                R.string.theme_summary_label,
-                                stringResource(paletteLabelRes(s.accentPalette)),
-                                stringResource(themeModeLabelRes(s.themeMode)),
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
-                    }
+                    VaultStatusBadge(
+                        text = stringResource(
+                            R.string.theme_summary_label,
+                            stringResource(paletteLabelRes(s.accentPalette)),
+                            stringResource(themeModeLabelRes(s.themeMode)),
+                        ),
+                        toneKind = VaultBadgeTone.INFO,
+                    )
                 }
                 Box(
                     modifier = Modifier

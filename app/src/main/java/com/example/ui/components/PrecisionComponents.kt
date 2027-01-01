@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Search
@@ -62,12 +61,9 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.MonoNumericStyle
-import com.example.ui.theme.StatusOkLightText
-import com.example.ui.theme.StatusOkDarkText
-import com.example.ui.theme.StatusWarnDarkText
-import com.example.ui.theme.StatusWarnLightText
-import com.example.ui.theme.StatusFailDarkText
-import com.example.ui.theme.StatusFailLightText
+import com.example.ui.theme.statusFailForeground
+import com.example.ui.theme.statusOkForeground
+import com.example.ui.theme.statusWarnForeground
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.StatusWarnColor
@@ -92,28 +88,6 @@ fun VaultPanel(
 ) {
     Surface(
         modifier = modifier,
-        shape = shape,
-        color = color,
-        shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, borderColor),
-    ) {
-        Column(content = content)
-    }
-}
-
-/** Varian panel yang bisa diketuk; target sentuh dijaga minimal 48.dp oleh pemanggil layout. */
-@Composable
-fun VaultClickablePanel(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    shape: Shape = VaultRadii.card,
-    color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 48.dp),
         shape = shape,
         color = color,
         shadowElevation = 0.dp,
@@ -361,25 +335,6 @@ fun VaultLoadingState(modifier: Modifier = Modifier) {
     }
 }
 
-/** State error yang bisa ditindaklanjuti, di atas VaultlineEmptyState existing. */
-@Composable
-fun VaultErrorState(
-    title: String,
-    body: String,
-    modifier: Modifier = Modifier,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null,
-) {
-    VaultlineEmptyState(
-        icon = Icons.Outlined.ErrorOutline,
-        title = title,
-        body = body,
-        modifier = modifier,
-        actionLabel = actionLabel,
-        onAction = onAction,
-    )
-}
-
 /** Header seksi presisi: judul + hitungan `tnum` opsional + aksi trailing opsional. */
 @Composable
 fun VaultSectionHeader(
@@ -430,17 +385,17 @@ fun VaultStatusBadge(
             MaterialTheme.colorScheme.outlineVariant,
         )
         VaultBadgeTone.OK -> Triple(
-            StatusOkLightText,
+            statusOkForeground(),
             StatusOkColor.copy(alpha = 0.12f),
             StatusOkColor.copy(alpha = 0.45f),
         )
         VaultBadgeTone.WARN -> Triple(
-            StatusWarnLightText,
+            statusWarnForeground(),
             StatusWarnColor.copy(alpha = 0.12f),
             StatusWarnColor.copy(alpha = 0.45f),
         )
         VaultBadgeTone.FAIL -> Triple(
-            StatusFailLightText,
+            statusFailForeground(),
             StatusFailColor.copy(alpha = 0.12f),
             StatusFailColor.copy(alpha = 0.45f),
         )
@@ -465,53 +420,6 @@ fun VaultStatusBadge(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = VaultSpacing.sm - 2.dp, vertical = VaultSpacing.xs - 2.dp),
         )
-    }
-}
-
-/**
- * Baris daftar generik: slot ikon depan, judul, subjudul/metadata, slot kanan.
- * Kontrak modifier sekali di root; klik opsional dengan target minimal 48.dp.
- */
-@Composable
-fun VaultListRow(
-    title: String,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-    leading: (@Composable () -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = null,
-    onClick: (() -> Unit)? = null,
-) {
-    Row(
-        modifier = modifier
-            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = VaultSpacing.lg, vertical = VaultSpacing.md),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(VaultSpacing.md),
-    ) {
-        leading?.invoke()
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        trailing?.invoke()
     }
 }
 
@@ -565,24 +473,6 @@ fun VaultSecondaryButton(
             )
             Box(modifier = Modifier.size(VaultSpacing.sm))
         }
-        Text(text = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/** Tombol ghost teks untuk aksi tenang (batal, tautan aksi internal). */
-@Composable
-fun VaultGhostButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    androidx.compose.material3.TextButton(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 48.dp),
-        enabled = enabled,
-        shape = VaultRadii.control,
-    ) {
         Text(text = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

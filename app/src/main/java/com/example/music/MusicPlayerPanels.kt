@@ -9,6 +9,7 @@ package com.example.music
  * Kumpulan panel pendukung pemutar musik gaya Apple Music: lirik sinkron karaoke murni bahasa utama (tanpa terjemahan) dengan sapuan kata halus mengikuti tempo, skala huruf & rata tengah, romanisasi, tombol salin lirik + chip Karaoke + shortcut pilih provider, antrean radio drag-to-reorder, sheet Opsi Lainnya (`•••`), Stats for Nerds berisi log diagnostik, efek audio/EQ 5-band, dan sleep timer fade-out.
  */
 
+import com.example.ui.theme.VaultRadii
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -167,12 +168,12 @@ internal fun TonalPillChip(
         label = "pill_fg",
     )
     Surface(
-        shape = CircleShape,
+        shape = VaultRadii.control,
         color = bg,
         modifier = modifier
             .heightIn(min = 38.dp)
             .minimumInteractiveComponentSize()
-            .clip(CircleShape)
+            .clip(VaultRadii.control)
             .clickable(onClick = onClick)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
     ) {
@@ -623,7 +624,7 @@ internal fun LyricsPane(
                 .padding(horizontal = 20.dp, vertical = 68.dp),
         ) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = VaultRadii.card,
                 color = Color(0xFF1A1A20).copy(alpha = 0.92f),
             ) {
                 Row(

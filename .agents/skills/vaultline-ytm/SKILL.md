@@ -70,3 +70,7 @@ allowed-tools: Read, Write, Edit, Glob, Grep
 - [ ] String EN/ID paritas; angka `tnum`; target sentuh ≥48.dp; kontras terang/gelap/artwork masuk akal
 - [ ] `git diff --stat <base>...HEAD` tidak menyentuh modul non-YTM yang dilarang
 - [ ] `docs/YTM-FEATURE-PARITY.md` sinkron; test terkait ditambahkan untuk logika yang diubah
+
+- **Kunci Misi 4:** Zone A YTM memakai token `VaultRadii` (tidak ada radius utilitas 16–24.dp baru);
+  mini-player berborder 1.dp + `VaultProgressBar {}` draw-phase; scrim Now Playing DEFAULT lerp
+  ≥0.55; toggle tanpa jalur nyata (proxy/Songs-Video/Smart Shuffle) tetap dilarang sebagai stub.

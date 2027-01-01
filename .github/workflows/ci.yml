@@ -84,6 +84,16 @@ jobs:
           set -o pipefail
           ./gradlew :core:model:test :core:tl:test :core:tl-codegen:test :core:mtproto:test :core:client:test :core:transfer:test :core:botpool:test :core:sync:test :core:importer:test :core:stream:test :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-test.log
 
+      # Permukaan error Gradle ke annotation check-run agar kegagalan terbaca tanpa
+      # mengunduh log blob mentah. Exit code langkah test tetap menentukan lulus/gagal.
+      - name: Surface failure diagnostics
+        if: failure()
+        run: |
+          echo "::group::Gradle failure lines"
+          grep -E "^e: |error:|FAILED|AssertionError|expected:|Unresolved reference" /tmp/gradle-test.log | head -60 || true
+          echo "::endgroup::"
+          grep -E "^e: |error:|FAILED|Unresolved reference" /tmp/gradle-test.log | head -40 | while IFS= read -r line; do echo "::error::$line"; done || true
+
       - name: Lint (app)
         run: |
           set -o pipefail

@@ -98,8 +98,8 @@ import androidx.compose.animation.core.tween
 import com.example.R
 import com.example.ui.Formatters
 import com.example.ui.components.VaultIcons
+import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.MonoNumericStyle
-import com.example.ui.theme.VaultlineExpressiveShapes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -608,7 +608,7 @@ fun MusicScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp),
-            shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
+            shape = VaultRadii.sheet,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.music_new_playlist)) },
             text = {
@@ -657,7 +657,7 @@ fun MusicScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp),
-            shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
+            shape = VaultRadii.sheet,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.music_playlist_rename)) },
             text = {
@@ -814,7 +814,7 @@ private fun FeedTabContent(
             } else if (error != null && shelves.isEmpty()) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = VaultRadii.card,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -948,7 +948,7 @@ private fun SearchTabContent(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
+            shape = VaultRadii.card,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
             modifier = Modifier
@@ -1073,7 +1073,7 @@ private fun SearchTabContent(
             } else if (state.searchError != null) {
                 item(key = "search_err") {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = VaultRadii.card,
                         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1191,11 +1191,11 @@ private fun LibraryTabContent(
         if (!state.account.isSignedIn) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = VaultRadii.card,
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(VaultRadii.card)
                         .clickable(onClick = onOpenAccount),
                 ) {
                     Row(
@@ -1216,7 +1216,7 @@ private fun LibraryTabContent(
                 FilledTonalButton(
                     onClick = onSyncAccount,
                     enabled = !state.isSyncingAccount,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.card,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
@@ -1267,12 +1267,12 @@ private fun LibraryTabContent(
         // Stats / Recap card
         item {
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = VaultRadii.card,
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.50f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 68.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(VaultRadii.card)
                     .clickable(onClick = onOpenStats)
                     .testTag("music_stats_card"),
             ) {
@@ -1319,7 +1319,7 @@ private fun LibraryTabContent(
                 }
                 FilledTonalButton(
                     onClick = onNewPlaylist,
-                    shape = CircleShape,
+                    shape = VaultRadii.control,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("music_new_playlist_button"),
@@ -1334,12 +1334,12 @@ private fun LibraryTabContent(
         items(lib.playlists, key = { it.id }) { pl ->
             var menuOpen by remember { mutableStateOf(false) }
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = VaultRadii.card,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 60.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(VaultRadii.card)
                     .clickable { onOpenLocalPlaylist(pl) },
             ) {
                 Row(
@@ -1448,12 +1448,12 @@ private fun LibraryTabContent(
             item(key = "sync_hist_btn") {
                 val accHistLabel = stringResource(R.string.music_account_history)
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.card,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(VaultRadii.card)
                         .clickable { onOpenCollection(LocalCollectionKind.ACCOUNT_HISTORY) },
                 ) {
                     Row(
@@ -1541,12 +1541,12 @@ private fun LibraryTabContent(
         } else if (state.localAudioTracks.isNotEmpty()) {
             item(key = "local_audio_count") {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.card,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 54.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(VaultRadii.card)
                         .clickable { onOpenCollection(LocalCollectionKind.LOCAL_AUDIO) },
                 ) {
                     Row(
@@ -1615,7 +1615,7 @@ private fun LibraryTabContent(
         } else if (lib.likedTracks.isEmpty() && lib.playlists.isEmpty() && state.localAudioTracks.isEmpty()) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = VaultRadii.card,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -1642,11 +1642,11 @@ private fun LibraryStatCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = VaultRadii.card,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier
             .heightIn(min = 82.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(VaultRadii.card)
             .clickable(onClick = onClick),
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -142,6 +142,7 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.VaultlineConnectedButtonGroup
 import com.example.ui.components.VaultlineSegmentedColumn
 import com.example.ui.components.VaultlineSegmentedItem
+import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.statusForegroundFor
@@ -657,7 +658,7 @@ internal fun LockScreenSettingsPage(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(24.dp),
+        shape = VaultRadii.sheet,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Box(

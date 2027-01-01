@@ -95,6 +95,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.VaultlineEmblemShape
 import com.example.ui.theme.VaultlineExpressiveShapes
 import com.example.ui.theme.VaultlineMotion
@@ -205,7 +206,7 @@ fun VaultlineEmptyState(
             if (tonalAction) {
                 FilledTonalButton(
                     onClick = onAction,
-                    shape = CircleShape,
+                    shape = VaultRadii.control,
                     modifier = btnMod,
                 ) {
                     if (actionIcon != null) {
@@ -217,7 +218,7 @@ fun VaultlineEmptyState(
             } else {
                 Button(
                     onClick = onAction,
-                    shape = CircleShape,
+                    shape = VaultRadii.control,
                     modifier = btnMod,
                 ) {
                     if (actionIcon != null) {
@@ -384,12 +385,12 @@ fun <T> VaultlineFilterChipRow(
             )
             val interactionSource = remember { MutableInteractionSource() }
             Surface(
-                shape = CircleShape,
+                shape = VaultRadii.control,
                 color = bg,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .pressScale(interactionSource, pressedScale = 0.96f)
-                    .clip(CircleShape)
+                    .clip(VaultRadii.control)
                     .semantics {
                         this.role = Role.Tab
                         this.selected = isSelected
@@ -494,7 +495,7 @@ fun VaultlineFabMenu(
                 ) {
                     items.forEach { item ->
                         Surface(
-                            shape = CircleShape,
+                            shape = VaultRadii.control,
                             color = if (item.enabled) {
                                 MaterialTheme.colorScheme.surfaceContainerHigh
                             } else {
@@ -503,7 +504,7 @@ fun VaultlineFabMenu(
                             shadowElevation = 4.dp,
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
-                                .clip(CircleShape)
+                                .clip(VaultRadii.control)
                                 .clickable(enabled = item.enabled) {
                                     onExpandedChange(false)
                                     item.onClick()
@@ -573,7 +574,7 @@ fun VaultlineHorizontalFloatingToolbar(
 ) {
     Surface(
         modifier = modifier.heightIn(min = 56.dp),
-        shape = CircleShape,
+        shape = VaultRadii.control,
         color = containerColor,
         shadowElevation = 6.dp,
         tonalElevation = 0.dp,
@@ -827,7 +828,7 @@ fun VaultlineTonalBadge(
     Surface(
         modifier = modifier,
         color = containerColor,
-        shape = CircleShape,
+        shape = VaultRadii.tag,
     ) {
         Text(
             text = text,
@@ -874,7 +875,7 @@ fun ToolbarActionChip(
 ) {
     FilledTonalButton(
         onClick = onClick,
-        shape = CircleShape,
+        shape = VaultRadii.control,
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = containerColor,
             contentColor = contentColor,

@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.Formatters
+import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.MonoNumericStyle
 
 @Composable
@@ -134,7 +135,7 @@ internal fun FeedShimmerPlaceholder() {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(148.dp)
-                .clip(RoundedCornerShape(22.dp))
+                .clip(VaultRadii.sheet)
                 .background(brush),
         )
         Box(
@@ -150,7 +151,7 @@ internal fun FeedShimmerPlaceholder() {
                     Box(
                         modifier = Modifier
                             .size(136.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(VaultRadii.card)
                             .background(brush),
                     )
                     Box(
@@ -213,14 +214,14 @@ internal fun HeroFeaturedCard(
     val gradEnd = palette.deep
 
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = VaultRadii.sheet,
         color = gradEnd,
         border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.14f)),
         shadowElevation = 6.dp,
         modifier = modifier
             .fillMaxWidth()
             .height(148.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(VaultRadii.sheet)
             .clickable(onClick = onClick)
             .testTag("music_hero_card"),
     ) {
@@ -245,8 +246,8 @@ internal fun HeroFeaturedCard(
                     contentDescription = item.title,
                     modifier = Modifier
                         .size(118.dp)
-                        .shadow(14.dp, RoundedCornerShape(16.dp))
-                        .clip(RoundedCornerShape(16.dp)),
+                        .shadow(14.dp, VaultRadii.card)
+                        .clip(VaultRadii.card),
                     iconSize = 36.dp,
                 )
                 Column(
@@ -309,7 +310,7 @@ internal fun MusicCarouselCard(
     Column(
         modifier = Modifier
             .width(152.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(VaultRadii.card)
             .clickable(onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -319,8 +320,8 @@ internal fun MusicCarouselCard(
                 contentDescription = item.title,
                 modifier = Modifier
                     .fillMaxSize()
-                    .shadow(6.dp, if (isArtist) CircleShape else RoundedCornerShape(16.dp))
-                    .clip(if (isArtist) CircleShape else RoundedCornerShape(16.dp)),
+                    .shadow(6.dp, if (isArtist) CircleShape else VaultRadii.card)
+                    .clip(if (isArtist) CircleShape else VaultRadii.card),
                 iconSize = 36.dp,
             )
             if (!isArtist) {
@@ -522,7 +523,7 @@ internal fun MusicDetailBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(210.dp)
-                        .clip(RoundedCornerShape(18.dp)),
+                        .clip(VaultRadii.card),
                 ) {
                     MusicArtwork(
                         url = thumbUrl,
@@ -1005,7 +1006,7 @@ internal fun MusicStatsSheet(
 
             if (totalPlays == 0) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.card,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -1019,14 +1020,14 @@ internal fun MusicStatsSheet(
             } else {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = VaultRadii.card,
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                         modifier = Modifier.weight(1f),
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text(
                                 text = "$totalPlays",
-                                style = MaterialTheme.typography.headlineMedium,
+                                style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
@@ -1038,14 +1039,14 @@ internal fun MusicStatsSheet(
                         }
                     }
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = VaultRadii.card,
                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
                         modifier = Modifier.weight(1f),
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text(
                                 text = "$uniqueTracks",
-                                style = MaterialTheme.typography.headlineMedium,
+                                style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
@@ -1058,14 +1059,14 @@ internal fun MusicStatsSheet(
                     }
                     if (estimatedListenMs > 0L) {
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = VaultRadii.card,
                             color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.60f),
                             modifier = Modifier.weight(1f),
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Text(
                                     text = Formatters.formatDuration(estimatedListenMs),
-                                    style = MaterialTheme.typography.titleLarge,
+                                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.ExtraBold,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                                     maxLines = 1,
@@ -1172,7 +1173,7 @@ internal fun MusicStatsSheet(
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(topArtists, key = { it.key }) { (artist, count) ->
                                     Surface(
-                                        shape = CircleShape,
+                                        shape = VaultRadii.control,
                                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                                         border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                                     ) {

@@ -308,7 +308,7 @@ val activeIdx by remember(lines, offsetMs) {
 // UI membaca lewat flow posisi terpisah / lambda baca-tunda, bukan collect menyeluruh.
 
 // ✅ DO — sensor rahasia: Stats menampilkan codec/sumber, tidak pernah URL stream.
-// Text("Sumber: androidsdk · opus · 128 kbps", style = VaultTypography.metricSmall)
+// Text("Sumber: androidsdk · opus · 128 kbps", style = MonoNumericStyle)
 
 // ❌ DON'T — menampilkan URL bertanda tangan / cookie di diagnostics.
 // Text(streamUrl) // JANGAN: URL kedaluwarsa + token di dalamnya bukan untuk layar pengguna.
@@ -325,3 +325,24 @@ Clone referensi dan `_visual-board/` di `/tmp/vaultline-ytm-refs/` bersifat seme
 **dihapus** di akhir misi. Sesi berikutnya bekerja dari `docs/YTM-AUDIT-AND-BLUEPRINT.md`,
 `docs/YTM-FEATURE-PARITY.md`, `.agents/skills/vaultline-ytm/SKILL.md`, dan §15–17 dokumen ini —
 tanpa perlu menebak ulang dari ingatan model.
+
+## 19. Kunci Misi 4 — Dual Audit (2026-12-31, permanen)
+
+Bukti dan angka pasca-remediasi hidup di `docs/FULL-DUAL-AUDIT-REPORT.md` §6. Larangan yang
+tidak boleh regresi lagi:
+
+- `dynamicColor` default **harus tetap false** (opt-in pengguna saja); terkunci oleh
+  `PrecisionThemeDefaultsTest`. Jangan pernah memasang dynamic scheme sebagai default.
+- `MaterialTheme.shapes` wajib tetap jembatan `VaultRadii` 4/6/10/14/14.dp; tidak ada
+  radius utilitas >14.dp yang baru, dan `VaultlineExpressiveShapes` tidak boleh membengkak
+  melebihi 14.dp.
+- Tombol/chip/kartu/badge utilitas **dilarang** `CircleShape`/pil penuh; yang lingkaran hanya
+  dot status, avatar, swatch, lencana centang kecil, dan kontrol transport media.
+- Kotak pelangi per kategori dan `Category*Color` dilarang kembali; komposisi dibaca dari
+  label + tangga monokrom satu aksen.
+- Komponen `Vault*` tanpa call-site produksi dilarang ditambahkan; komponen tak terpakai
+  dihapus (bukti: census grep di laporan misi 4).
+- Mini-player YTM wajib berborder 1.dp dan progress draw-phase (`VaultProgressBar {}`);
+  scrim Now Playing DEFAULT tidak boleh kembali ke lerp <0.5.
+- Toggle YTM tanpa jalur nyata (proxy/Songs-Video/Smart Shuffle) tetap terlarang sebagai
+  stub — blueprint-only sampai benar-benar ter-wire.

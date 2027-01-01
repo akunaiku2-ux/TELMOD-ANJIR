@@ -184,7 +184,7 @@ fun AccountsManagerScreen(
                     )
                     Button(
                         onClick = { showAddDialog = true },
-                        shape = CircleShape,
+                        shape = VaultRadii.control,
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("add_account_button"),
@@ -282,7 +282,7 @@ fun AccountsManagerScreen(
                             if (!isActive) {
                                 Button(
                                     onClick = { onSwitchAccount(acc.accountId) },
-                                    shape = CircleShape,
+                                    shape = VaultRadii.control,
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
                                         .testTag("switch_account_${acc.accountId}")
@@ -298,7 +298,7 @@ fun AccountsManagerScreen(
                                     deleteLocal = false
                                     pendingRemove = acc
                                 },
-                                shape = CircleShape,
+                                shape = VaultRadii.control,
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -384,7 +384,7 @@ fun AccountsManagerScreen(
                         newName = ""
                         showAddDialog = false
                     },
-                    shape = CircleShape,
+                    shape = VaultRadii.control,
                     modifier = Modifier.testTag("confirm_add_account_button"),
                 ) {
                     Text(stringResource(R.string.accounts_add))
@@ -427,7 +427,7 @@ fun AccountsManagerScreen(
                         onRemoveAccount(target.accountId, deleteLocal)
                         pendingRemove = null
                     },
-                    shape = CircleShape,
+                    shape = VaultRadii.control,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
@@ -583,7 +583,7 @@ fun EncryptionWizardScreen(
                                 passphrase = ""
                             },
                             enabled = label.isNotBlank() && passphrase.length >= 8,
-                            shape = CircleShape,
+                            shape = VaultRadii.control,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 50.dp)
@@ -641,7 +641,7 @@ fun EncryptionWizardScreen(
                             } else {
                                 FilledTonalButton(
                                     onClick = { onSetActiveKey(key.keyId) },
-                                    shape = CircleShape,
+                                    shape = VaultRadii.control,
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) {
                                     Text(stringResource(R.string.encryption_set_active))
@@ -861,7 +861,7 @@ fun AddDownloadDialog(
                     )
                     FilledTonalButton(
                         onClick = { torrentPicker.launch(arrayOf("application/x-bittorrent", "application/octet-stream", "*/*")) },
-                        shape = CircleShape,
+                        shape = VaultRadii.control,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) {
                         Icon(Icons.Outlined.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -916,7 +916,7 @@ fun AddDownloadDialog(
                         }
                     },
                     enabled = if (tabIndex == 0) url.trim().startsWith("http") else (magnetUri.trim().startsWith("magnet:") || pickedTorrentBytes != null),
-                    shape = CircleShape,
+                    shape = VaultRadii.control,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("confirm_start_download_button"),
                 ) {
                     Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1038,7 +1038,7 @@ fun ChannelScannerSheet(
                     FilledTonalButton(
                         onClick = onScanNewest,
                         enabled = !state.isScanningChannel,
-                        shape = CircleShape,
+                        shape = VaultRadii.control,
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -1054,7 +1054,7 @@ fun ChannelScannerSheet(
                     FilledTonalButton(
                         onClick = onScanNext,
                         enabled = !state.isScanningChannel,
-                        shape = CircleShape,
+                        shape = VaultRadii.control,
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1075,7 +1075,7 @@ fun ChannelScannerSheet(
             Button(
                 onClick = onImportSelected,
                 enabled = selectedCount > 0,
-                shape = CircleShape,
+                shape = VaultRadii.control,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
@@ -1314,7 +1314,7 @@ fun EncryptedConfigCard(
                         }
                     },
                     enabled = passphrase.length >= 8,
-                    shape = CircleShape,
+                    shape = VaultRadii.control,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("export_config_button"),
                 ) {
                     Text(stringResource(R.string.config_export))
@@ -1322,7 +1322,7 @@ fun EncryptedConfigCard(
                 FilledTonalButton(
                     onClick = { importLauncher.launch(arrayOf("*/*")) },
                     enabled = passphrase.length >= 8,
-                    shape = CircleShape,
+                    shape = VaultRadii.control,
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,
