@@ -41,137 +41,151 @@ jobs:
       - name: Validasi keras aset SVG
         run: |
           python3 - <<'PY'
-          import pathlib, re, sys
+          import pathlib, re, sys, traceback
           import xml.etree.ElementTree as ET
 
-          assets = pathlib.Path(".github/assets")
-          svgs = sorted(assets.glob("*.svg")) if assets.exists() else []
-          errors = []
+          try:
+              assets = pathlib.Path(".github/assets")
+              svgs = sorted(assets.glob("*.svg")) if assets.exists() else []
+              errors = []
 
-          def variant(p):
-              return p.name.rsplit("-", 1)[-1].removesuffix(".svg")
+              def variant(p):
+                  return p.name.rsplit("-", 1)[-1].removesuffix(".svg")
 
-          for p in svgs:
-              text = p.read_text(encoding="utf-8", errors="replace")
-              try:
-                  ET.fromstring(text)
-              except ET.ParseError as e:
-                  errors.append(f"{p.name}: XML tidak well-formed ({e})")
-                  continue
-              low = text.lower()
-              for bad, why in [
-                  ("<script", "mengandung <script>"),
-                  ("foreignobject", "mengandung foreignObject"),
-                  ("<image", "mengandung <image>"),
-                  ("<foreignobject", "mengandung foreignObject"),
-                  ("url(http", "referensi eksternal url(http"),
-                  ("@import", "mengandung @import eksternal"),
-              ]:
-                  if bad in low:
-                      errors.append(f"{p.name}: {why} — SVG README wajib pure SVG mandiri")
-              if re.search(r'\son[a-z]+\s*=', text, re.I):
-                  errors.append(f"{p.name}: mengandung handler on* — dilarang di SVG README")
-              if 'href="http' in low or "href='http" in low:
-                  errors.append(f"{p.name}: href eksternal — dilarang di SVG README")
-              if "@keyframes" in text and "prefers-reduced-motion" not in text:
-                  errors.append(f"{p.name}: animasi tanpa prefers-reduced-motion")
-              if p.stat().st_size > 81920:
-                  errors.append(f"{p.name}: ukuran {p.stat().st_size} byte melebihi hard cap 80 KB")
-              stem = p.name.rsplit("-", 1)[0]
-              other = assets / f"{stem}-{'light' if variant(p) == 'dark' else 'dark'}.svg"
-              if not other.exists():
-                  errors.append(f"{p.name}: pasangan {other.name} tidak ditemukan")
-              # transform-box pada selector yang memakai scale/rotate
-              for cls in set(re.findall(r'\.([a-zA-Z][a-zA-Z0-9_-]*)\s*\{[^}]*animation:', text)):
-                  m = re.search(r'\.' + re.escape(cls) + r'\s*\{([^}]*)\}', text)
-                  if not m:
+              for p in svgs:
+                  text = p.read_text(encoding="utf-8", errors="replace")
+                  try:
+                      ET.fromstring(text)
+                  except ET.ParseError as e:
+                      errors.append(f"{p.name}: XML tidak well-formed ({e})")
                       continue
-                  block = m.group(1)
-                  km = re.search(r'animation:\s*([a-zA-Z0-9_-]+)', block)
-                  if not km:
-                      continue
-                  kf = re.search(r'@keyframes\s+' + re.escape(km.group(1)) + r'\s*\{(.*?)\}\s*(?:@keyframes|</style)', text, re.S)
-                  if kf and re.search(r'scale\(|rotate\(', kf.group(1)) and "transform-box" not in block:
-                      errors.append(f"{p.name}: .{cls} memakai scale/rotate tanpa transform-box: fill-box")
+                  low = text.lower()
+                  for bad, why in [
+                      ("<script", "mengandung <script>"),
+                      ("foreignobject", "mengandung foreignObject"),
+                      ("<image", "mengandung <image>"),
+                      ("url(http", "referensi eksternal url(http"),
+                      ("@import", "mengandung @import eksternal"),
+                  ]:
+                      if bad in low:
+                          errors.append(f"{p.name}: {why} — SVG README wajib pure SVG mandiri")
+                  if re.search(r'\son[a-z]+\s*=', text, re.I):
+                      errors.append(f"{p.name}: mengandung handler on* — dilarang di SVG README")
+                  if 'href="http' in low or "href='http" in low:
+                      errors.append(f"{p.name}: href eksternal — dilarang di SVG README")
+                  if "@keyframes" in text and "prefers-reduced-motion" not in text:
+                      errors.append(f"{p.name}: animasi tanpa prefers-reduced-motion")
+                  if p.stat().st_size > 81920:
+                      errors.append(f"{p.name}: ukuran {p.stat().st_size} byte melebihi hard cap 80 KB")
+                  stem = p.name.rsplit("-", 1)[0]
+                  other = assets / f"{stem}-{'light' if variant(p) == 'dark' else 'dark'}.svg"
+                  if not other.exists():
+                      errors.append(f"{p.name}: pasangan {other.name} tidak ditemukan")
+                  for cls in set(re.findall(r'\.([a-zA-Z][a-zA-Z0-9_-]*)\s*\{[^}]*animation:', text)):
+                      m = re.search(r'\.' + re.escape(cls) + r'\s*\{([^}]*)\}', text)
+                      if not m:
+                          continue
+                      block = m.group(1)
+                      km = re.search(r'animation:\s*([a-zA-Z0-9_-]+)', block)
+                      if not km:
+                          continue
+                      kf = re.search(r'@keyframes\s+' + re.escape(km.group(1)) + r'\s*\{(.*?)\}\s*(?:@keyframes|</style)', text, re.S)
+                      if kf and re.search(r'scale\(|rotate\(', kf.group(1)) and "transform-box" not in block:
+                          errors.append(f"{p.name}: .{cls} memakai scale/rotate tanpa transform-box: fill-box")
 
-          if errors:
-              for e in errors:
-                  print(f"::error title=README Guard::{e}")
+              if errors:
+                  for e in errors:
+                      print(f"::error title=README Guard::{e}")
+                  sys.exit(1)
+              print(f"Validasi keras SVG lolos: {len(svgs)} berkas.")
+          except SystemExit:
+              raise
+          except Exception:
+              print("::error title=README Guard::validasi SVG memakai traceback tidak terduga")
+              print(traceback.format_exc())
               sys.exit(1)
-          print(f"Validasi keras SVG lolos: {len(svgs)} berkas.")
           PY
 
       - name: Validasi keras README (path, picture, embed)
         run: |
           python3 - <<'PY'
-          import pathlib, re, sys, os
+          import pathlib, re, sys, os, traceback
 
-          readme = pathlib.Path("README.md")
-          if not readme.exists():
-              print("::error title=README Guard::README.md tidak ditemukan")
+          try:
+              readme = pathlib.Path("README.md")
+              if not readme.exists():
+                  print("::error title=README Guard::README.md tidak ditemukan")
+                  sys.exit(1)
+              text = readme.read_text(encoding="utf-8", errors="replace")
+              errors = []
+
+              for ext in (".mp4", ".mov", ".webm", ".gif"):
+                  if ext in text.lower():
+                      errors.append(f"README.md: referensi {ext} ditemukan — video/GIF dilarang, pakai SVG")
+
+              for i, pic in enumerate(re.findall(r"<picture>.*?</picture>", text, re.S)):
+                  if "prefers-color-scheme: dark" in pic and "prefers-color-scheme: light" not in pic:
+                      errors.append(f"README.md: <picture> #{i+1} punya dark tanpa light")
+                  if "<img" not in pic:
+                      errors.append(f"README.md: <picture> #{i+1} tanpa <img> fallback")
+
+              refs = re.findall(r'(?:srcset|src)="([^"]+)"', text) + re.findall(r"\]\(([^)]+)\)", text)
+              for r in refs:
+                  if r.startswith(("http", "mailto", "#")):
+                      continue
+                  if not os.path.exists(r):
+                      errors.append(f"README.md: path relatif '{r}' tidak ditemukan")
+
+              if errors:
+                  for e in errors:
+                      print(f"::error title=README Guard::{e}")
+                  sys.exit(1)
+              print("Validasi keras README lolos.")
+          except SystemExit:
+              raise
+          except Exception:
+              print("::error title=README Guard::validasi README memakai traceback tidak terduga")
+              print(traceback.format_exc())
               sys.exit(1)
-          text = readme.read_text(encoding="utf-8", errors="replace")
-          errors = []
-
-          # blok embed video/GIF/screenshot
-          for ext in (".mp4", ".mov", ".webm", ".gif"):
-              if ext in text.lower():
-                  errors.append(f"README.md: referensi {ext} ditemukan — video/GIF dilarang, pakai SVG")
-
-          # setiap <picture> dengan dark wajib punya light dan <img> fallback
-          for i, pic in enumerate(re.findall(r"<picture>.*?</picture>", text, re.S)):
-              if "prefers-color-scheme: dark" in pic and "prefers-color-scheme: light" not in pic:
-                  errors.append(f"README.md: <picture> #{i+1} punya dark tanpa light")
-              if "<img" not in pic:
-                  errors.append(f"README.md: <picture> #{i+1} tanpa <img> fallback")
-
-          # path relatif dan aset SVG harus ada
-          refs = re.findall(r'(?:srcset|src)="([^"]+)"', text) + re.findall(r"\]\(([^)]+)\)", text)
-          for r in refs:
-              if r.startswith(("http", "mailto", "#")):
-                  continue
-              if not os.path.exists(r):
-                  errors.append(f"README.md: path relatif '{r}' tidak ditemukan")
-
-          if errors:
-              for e in errors:
-                  print(f"::error title=README Guard::{e}")
-              sys.exit(1)
-          print("Validasi keras README lolos.")
           PY
 
       # ---- Lapis 2: suara prosa (advisori, tidak memblokir) ----
       - name: Suara prosa (advisori)
         run: |
           python3 - <<'PY'
-          import pathlib, re
+          import pathlib, re, traceback
 
-          readme = pathlib.Path("README.md")
-          text = readme.read_text(encoding="utf-8", errors="replace") if readme.exists() else ""
-          warnings = []
+          try:
+              readme = pathlib.Path("README.md")
+              text = readme.read_text(encoding="utf-8", errors="replace") if readme.exists() else ""
+              warnings = []
 
-          if re.search(r"(?i)\b(aku|akupun|akulah|diriku)\b", text):
-              warnings.append("kata orang pertama tunggal ditemukan — suara surat memakai orang kedua saja")
+              if re.search(r"(?i)\b(aku|akupun|akulah|diriku)\b", text):
+                  warnings.append("kata orang pertama tunggal ditemukan — suara surat memakai orang kedua saja")
 
-          prose = re.sub(r"```.*?```", " ", text, flags=re.S)
-          prose = re.sub(r"`[^`]*`", " ", prose)
-          prose = re.sub(r"https?://\S+", " ", prose)
-          prose = re.sub(r"<[^>]+>", " ", prose)
-          prose = re.sub(r"\]\([^)]*\)", "] ", prose)
-          if ":" in prose:
-              warnings.append("titik dua dalam prosa ditemukan — bebasnya hanya perintah exact, URL, dan atribut picture")
+              prose = re.sub(r"```.*?```", " ", text, flags=re.S)
+              prose = re.sub(r"`[^`]*`", " ", prose)
+              prose = re.sub(r"https?://\S+", " ", prose)
+              prose = re.sub(r"<[^>]+>", " ", prose)
+              prose = re.sub(r"\]\([^)]*\)", "] ", prose)
+              if ":" in prose:
+                  warnings.append("titik dua dalam prosa ditemukan — bebasnya hanya perintah exact, URL, dan atribut picture")
 
-          banned = ["yang mana", "sehubungan dengan itu", "dalam rangka",
-                    "guna mewujudkan", "kendati demikian", "berkenaan dengan",
-                    "terlepas dari hal tersebut", "seamless", "sleek", "delve"]
-          low = text.lower()
-          for b in banned:
-              if b in low:
-                  warnings.append(f"frasa terlarang '{b}' (lihat skill repo-readme)")
+              banned = ["yang mana", "sehubungan dengan itu", "dalam rangka",
+                        "guna mewujudkan", "kendati demikian", "berkenaan dengan",
+                        "terlepas dari hal tersebut", "seamless", "sleek", "delve"]
+              low = text.lower()
+              for b in banned:
+                  if b in low:
+                      warnings.append(f"frasa terlarang '{b}' (lihat skill repo-readme)")
 
-          for w in warnings:
-              print(f"::warning title=README Guard::{w}")
-          print(f"Suara prosa selesai: {len(warnings)} warning (advisori).")
+              for w in warnings:
+                  print(f"::warning title=README Guard::{w}")
+              print(f"Suara prosa selesai: {len(warnings)} warning (advisori).")
+          except Exception:
+              # advisori — jangan pernah memblokir karena suara prosa
+              print(f"::warning title=README Guard::pemeriksa suara prosa gagal (advisori)")
+              print(traceback.format_exc())
           PY
 
       # ---- Lapis 3: pengingat sinkronisasi (advisori, exit 0) ----
@@ -179,51 +193,58 @@ jobs:
         if: always()
         run: |
           python3 - <<'PY'
-          import os, subprocess, sys
-
-          base = os.environ.get("PR_BASE_SHA") or os.environ.get("PUSH_BEFORE_SHA")
-          head = os.environ.get("PR_HEAD_SHA") or os.environ.get("GITHUB_SHA")
-          if not base or not head or base == head:
-              print("Pengingat sinkronisasi: tidak ada diff yang bisa dibaca, lewat.")
-              raise SystemExit(0)
+          import os, subprocess, sys, re, traceback
 
           try:
-              out = subprocess.check_output(
-                  ["git", "diff", "--name-only", f"{base}...{head}"],
-                  stderr=subprocess.DEVNULL, text=True,
-              ).split()
-          except subprocess.CalledProcessError:
-              print("Pengingat sinkronisasi: git diff gagal, lewat.")
-              raise SystemExit(0)
+              base = os.environ.get("PR_BASE_SHA") or os.environ.get("PUSH_BEFORE_SHA")
+              head = os.environ.get("PR_HEAD_SHA") or os.environ.get("GITHUB_SHA")
+              if not base or not head or base == head:
+                  print("Pengingat sinkronisasi: tidak ada diff yang bisa dibaca, lewat.")
+                  raise SystemExit(0)
 
-          # jalur bernilai tinggi yang harus memicu evaluasi README
-          high_signal = [
-              r"^settings\.gradle\.kts$", r"^build\.gradle\.kts$",
-              r"^app/", r"^core/", r"^schemas/", r"^public/",
-              r"^LICENSE$", r"^NOTICE$", r"^\.github/workflows/",
-              r"^gradle/", r"^build\.gradle",
-          ]
-          touched = [f for f in out if any(re.match(p, f) for p in high_signal)]
-          readme_touched = "README.md" in out or any(f.startswith(".github/assets/") for f in out)
+              try:
+                  out = subprocess.check_output(
+                      ["git", "diff", "--name-only", f"{base}...{head}"],
+                      stderr=subprocess.DEVNULL, text=True,
+                  ).split()
+              except subprocess.CalledProcessError:
+                  print("Pengingat sinkronisasi: git diff gagal, lewat.")
+                  raise SystemExit(0)
 
-          if touched and not readme_touched:
-              msg = (
-                  "PR menyentuh jalur bernilai tinggi tanpa README.md — "
-                  "evaluasi matriks MUST UPDATE/SKIP di .agents/skills/repo-readme/SKILL.md "
-                  "dan perbarui README bila tertrigger."
-              )
-              print(f"::warning title=README Guard::{msg}")
-              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
-                  fh.write(f"## Pengingat sinkronisasi README\n\n{msg}\n\nTerkandung jalur: {', '.join(touched[:10])}\n")
-          else:
-              print("Pengingat sinkronisasi: tidak ada jalur bernilai tinggi yang tertrigger.")
+              high_signal = [
+                  r"^settings\.gradle\.kts$", r"^build\.gradle\.kts$",
+                  r"^app/", r"^core/", r"^schemas/", r"^public/",
+                  r"^LICENSE$", r"^NOTICE$", r"^\.github/workflows/",
+                  r"^gradle/", r"^build\.gradle",
+              ]
+              touched = [f for f in out if any(re.match(p, f) for p in high_signal)]
+              readme_touched = "README.md" in out or any(f.startswith(".github/assets/") for f in out)
+
+              if touched and not readme_touched:
+                  msg = (
+                      "PR menyentuh jalur bernilai tinggi tanpa README.md — "
+                      "evaluasi matriks MUST UPDATE/SKIP di .agents/skills/repo-readme/SKILL.md "
+                      "dan perbarui README bila tertrigger."
+                  )
+                  print(f"::warning title=README Guard::{msg}")
+                  summary = os.environ.get("GITHUB_STEP_SUMMARY", "")
+                  if summary:
+                      with open(summary, "a", encoding="utf-8") as fh:
+                          fh.write(f"## Pengingat sinkronisasi README\n\n{msg}\n\nTerkandung jalur: {', '.join(touched[:10])}\n")
+              else:
+                  print("Pengingat sinkronisasi: tidak ada jalur bernilai tinggi yang tertrigger.")
+          except SystemExit:
+              raise
+          except Exception:
+              # advisori — jangan pernah memblokir
+              print("::warning title=README Guard::pengingat sinkronisasi gagal (advisori)")
+              print(traceback.format_exc())
           PY
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PUSH_BEFORE_SHA: ${{ github.event.before }}
           GITHUB_SHA: ${{ github.sha }}
-          GITHUB_STEP_SUMMARY: ${{ github.step_summary }}
 
       - name: Ringkasan
         if: always()
