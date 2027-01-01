@@ -24,6 +24,19 @@ const val TL_UPDATE_DELETE_MESSAGES: Int = 0xa20db0e5L.toInt()
 const val TL_UPDATE_DELETE_CHANNEL_MESSAGES: Int = 0xc32d5b12L.toInt()
 const val TL_UPDATE_READ_HISTORY_INBOX: Int = 0x9e84bc99L.toInt()
 const val TL_UPDATE_CHANNEL_TOO_LONG: Int = 0x0f4e4e5a
+const val TL_UPDATE_READ_HISTORY_OUTBOX: Int = 0x2f2f21bf
+const val TL_UPDATE_WEB_PAGE: Int = 0x7f891213
+const val TL_UPDATE_READ_MESSAGES_CONTENTS: Int = 0xf8227181L.toInt()
+const val TL_UPDATE_READ_CHANNEL_INBOX: Int = 0x922e6e10L.toInt()
+const val TL_UPDATE_READ_CHANNEL_OUTBOX: Int = 0xb75f99a9L.toInt()
+const val TL_UPDATE_CHANNEL_WEB_PAGE: Int = 0x2f2ba99f
+const val TL_UPDATE_PINNED_MESSAGES: Int = 0xed85eab5L.toInt()
+const val TL_UPDATE_PINNED_CHANNEL_MESSAGES: Int = 0x5bb98608
+const val TL_UPDATE_DIALOG_PINNED: Int = 0x6e6fe51c
+const val TL_UPDATE_CHANNEL_MESSAGE_VIEWS: Int = 0xf226ac08L.toInt()
+const val TL_UPDATE_CHANNEL_READ_MESSAGES_CONTENTS: Int = 0x25f324f7
+const val TL_DIALOG_PEER: Int = 0xe56dbf05L.toInt()
+const val TL_MESSAGES_GET_REPLIES: Int = 0x22ddd30c
 const val TL_CHAT_FWD_HEADER: Int = 0x4e4df4bb
 const val TL_CHAT_REPLY_HEADER: Int = 0xddb5ab75L.toInt()
 const val TL_CHAT_REPLY_STORY_HEADER: Int = 0x0e5af939
@@ -102,6 +115,28 @@ object ChatTlFunctions {
         w.writeInt(offsetId)
         w.writeInt(offsetTopic)
         w.writeInt(limit.coerceIn(1, 100))
+    }
+
+    fun messagesGetReplies(
+        peer: InputPeer,
+        msgId: Int,
+        offsetId: Int = 0,
+        offsetDate: Int = 0,
+        addOffset: Int = 0,
+        limit: Int = 100,
+        maxId: Int = 0,
+        minId: Int = 0,
+        hash: Long = 0L,
+    ): TlFunction<ByteArray> = RawTlFunction(TL_MESSAGES_GET_REPLIES) { w ->
+        peer.serialize(w)
+        w.writeInt(msgId)
+        w.writeInt(offsetId)
+        w.writeInt(offsetDate)
+        w.writeInt(addOffset)
+        w.writeInt(limit.coerceIn(1, 100))
+        w.writeInt(maxId)
+        w.writeInt(minId)
+        w.writeLong(hash)
     }
 
     fun messagesGetDiscussionMessage(peer: InputPeer, msgId: Int): TlFunction<ByteArray> =
@@ -307,6 +342,57 @@ sealed interface ChatUpdate {
     }
 
     data class Other(override val pts: Int, override val ptsCount: Int) : ChatUpdate
+
+    /** Tanda-baca keluar user (updateReadHistoryOutbox#2f2f21bf): pts resmi. */
+    data class ReadHistoryOutbox(
+        val peer: ChatPeerRef,
+        val maxId: Int,
+        override val pts: Int,
+        override val ptsCount: Int,
+    ) : ChatUpdate
+
+    /** Tanda-baca masuk channel (updateReadChannelInbox#922e6e10): pts tanpa pts_count. */
+    data class ReadChannelInbox(
+        val channelId: Long,
+        val maxId: Int,
+        val stillUnreadCount: Int,
+        override val pts: Int,
+    ) : ChatUpdate {
+        override val ptsCount: Int = 1
+    }
+
+    /** Tanda-baca keluar channel (updateReadChannelOutbox#b75f99a9): tanpa pts. */
+    data class ReadChannelOutbox(val channelId: Long, val maxId: Int) : ChatUpdate {
+        override val pts: Int = 0
+        override val ptsCount: Int = 0
+    }
+
+    /** Pesan disematkan user/channel (updatePinned*Messages): pts resmi, advance saja di Stage 2. */
+    data class PinnedMessages(
+        val peer: ChatPeerRef?,
+        val channelId: Long?,
+        val messageIds: List<Int>,
+        val pinned: Boolean,
+        override val pts: Int,
+        override val ptsCount: Int,
+    ) : ChatUpdate
+
+    /** WebPage berubah (updateWebPage / updateChannelWebPage): pts resmi, konten diabaikan Stage 2. */
+    data class WebPage(
+        val channelId: Long?,
+        override val pts: Int,
+        override val ptsCount: Int,
+    ) : ChatUpdate
+
+    /** Dialog di-pin/unpin live (updateDialogPinned#6e6fe51c): seq-based, tanpa pts. */
+    data class DialogPinned(
+        val peer: ChatPeerRef,
+        val folderId: Int,
+        val pinned: Boolean,
+    ) : ChatUpdate {
+        override val pts: Int = 0
+        override val ptsCount: Int = 0
+    }
 }
 
 data class ChatDifference(
@@ -1204,6 +1290,93 @@ object ChatTlDecoder {
                 }
                 ChatUpdate.ChannelTooLong(channelId, pts)
             }
+            TL_UPDATE_READ_HISTORY_OUTBOX -> {
+                r.readInt()
+                val peer = decodePeer(r) ?: return null
+                val maxId = r.readInt()
+                val pts = r.readInt(); val ptsCount = r.readInt()
+                ChatUpdate.ReadHistoryOutbox(peer, maxId, pts, ptsCount)
+            }
+            TL_UPDATE_READ_MESSAGES_CONTENTS -> {
+                r.readInt()
+                val flags = r.readInt()
+                decodeIntVector(r) // messages: konten dibaca, Stage 2 advance pts saja
+                val pts = r.readInt(); val ptsCount = r.readInt()
+                if ((flags and 1) != 0) r.readInt() // date
+                ChatUpdate.Other(pts, ptsCount)
+            }
+            TL_UPDATE_WEB_PAGE -> {
+                r.readInt()
+                TlStructuralSkipper.skipValue(r) // webpage
+                val pts = r.readInt(); val ptsCount = r.readInt()
+                ChatUpdate.WebPage(null, pts, ptsCount)
+            }
+            TL_UPDATE_READ_CHANNEL_INBOX -> {
+                r.readInt()
+                val flags = r.readInt()
+                if ((flags and 1) != 0) r.readInt() // folder_id
+                val channelId = r.readLong()
+                val maxId = r.readInt()
+                val stillUnread = r.readInt()
+                val pts = r.readInt()
+                ChatUpdate.ReadChannelInbox(channelId, maxId, stillUnread, pts)
+            }
+            TL_UPDATE_READ_CHANNEL_OUTBOX -> {
+                r.readInt()
+                val channelId = r.readLong()
+                val maxId = r.readInt()
+                ChatUpdate.ReadChannelOutbox(channelId, maxId)
+            }
+            TL_UPDATE_CHANNEL_WEB_PAGE -> {
+                r.readInt()
+                val channelId = r.readLong()
+                TlStructuralSkipper.skipValue(r) // webpage
+                val pts = r.readInt(); val ptsCount = r.readInt()
+                ChatUpdate.WebPage(channelId, pts, ptsCount)
+            }
+            TL_UPDATE_PINNED_MESSAGES -> {
+                r.readInt()
+                val flags = r.readInt()
+                val peer = decodePeer(r)
+                val ids = decodeIntVector(r)
+                val pts = r.readInt(); val ptsCount = r.readInt()
+                ChatUpdate.PinnedMessages(peer, null, ids, (flags and 1) != 0, pts, ptsCount)
+            }
+            TL_UPDATE_PINNED_CHANNEL_MESSAGES -> {
+                r.readInt()
+                val flags = r.readInt()
+                val channelId = r.readLong()
+                val ids = decodeIntVector(r)
+                val pts = r.readInt(); val ptsCount = r.readInt()
+                ChatUpdate.PinnedMessages(null, channelId, ids, (flags and 1) != 0, pts, ptsCount)
+            }
+            TL_UPDATE_DIALOG_PINNED -> {
+                r.readInt()
+                val flags = r.readInt()
+                val folderId = if ((flags and (1 shl 1)) != 0) r.readInt() else 0
+                val peerCtor = r.readInt()
+                if (peerCtor != TL_DIALOG_PEER) {
+                    TlStructuralSkipper.skipValue(r)
+                    null
+                } else {
+                    val peer = decodePeer(r)
+                    if (peer == null) null else ChatUpdate.DialogPinned(peer, folderId, (flags and 1) != 0)
+                }
+            }
+            TL_UPDATE_CHANNEL_MESSAGE_VIEWS -> {
+                r.readInt()
+                r.readLong(); r.readInt(); r.readInt() // channel_id, id, views: tanpa pts, no-op
+                ChatUpdate.Other(0, 0)
+            }
+            TL_UPDATE_CHANNEL_READ_MESSAGES_CONTENTS -> {
+                r.readInt()
+                val flags = r.readInt()
+                r.readLong() // channel_id
+                if ((flags and 1) != 0) r.readInt() // top_msg_id
+                if ((flags and (1 shl 1)) != 0) decodePeer(r) // saved_peer_id
+                decodeIntVector(r) // messages
+                ChatUpdate.Other(0, 0)
+            }
             else -> {
                 TlStructuralSkipper.skipValue(r)
                 null
@@ -1226,8 +1399,12 @@ object ChatTlDecoder {
                 val users = runCatching { decodeUsers(r) }.getOrDefault(emptyList())
                 val groups = runCatching { decodeGroups(r) }.getOrDefault(emptyList())
                 val date = runCatching { r.readInt() }.getOrDefault(0)
-                if (ctor == TL_UPDATES_COMBINED) runCatching { r.readInt() } // seq_start
-                ChatUpdatesEnvelope(updates, users, groups, date)
+                var seqEnd = 0
+                if (ctor == TL_UPDATES_COMBINED) {
+                    runCatching { r.readInt() } // seq_start
+                    seqEnd = runCatching { r.readInt() }.getOrDefault(0) // seq (terakhir)
+                }
+                ChatUpdatesEnvelope(updates, users, groups, date, seqEnd)
             }
             TL_UPDATE_SHORT_MESSAGE -> {
                 val upd = runCatching { decodeShortUserMessage(r) }.getOrNull()
@@ -1414,9 +1591,18 @@ object ChatTlDecoder {
                 val lastDialog = dialogs.asReversed().firstOrNull { d ->
                     d.topMessage > 0 && messages.any { it.id == d.topMessage }
                 }
-                val offId = lastDialog?.topMessage ?: 0
-                val offDate = messages.firstOrNull { it.id == offId }?.date ?: 0
-                DialogsPage(dialogs, messages, users, chats, topics, true, count, offDate, offId, lastDialog?.peer?.key)
+                // Fallback B5: bila pesan atas dialog terakhir tidak ikut di vektor,
+                // offset diambil dari pesan tertua di vektor (date/id/peer) supaya
+                // pagination tidak berhenti diam-diam di offset 0.
+                val fallbackMsg = if (lastDialog == null) {
+                    messages.minWithOrNull(compareBy<ChatMessageFull> { it.date }.thenBy { it.id })
+                } else null
+                val offId = lastDialog?.topMessage ?: fallbackMsg?.id ?: 0
+                val offDate = messages.firstOrNull { it.id == offId }?.date ?: fallbackMsg?.date ?: 0
+                DialogsPage(
+                    dialogs, messages, users, chats, topics, true, count, offDate, offId,
+                    lastDialog?.peer?.key ?: fallbackMsg?.peer?.key,
+                )
             }
             TL_MESSAGES_PEER_DIALOGS -> {
                 val flags = r.readInt()
