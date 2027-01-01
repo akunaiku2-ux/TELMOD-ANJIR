@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 720" width="960" height="720" role="img" aria-labelledby="t d">
+<title id="t">Fitur Vaultline</title>
+<desc id="d">Enam kartu fitur Vaultline. Berkas pulang ke awan MTProto, gerbang tulis, chat yang menanti, brankas bersama, potongan berkas, dan impor rumah lama.</desc>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F8F9FC"/><stop offset="1" stop-color="#EEF1F7"/></linearGradient></defs>
+<style>
+  @keyframes cardGlow { 0%,100%{opacity:0.12;} 50%{opacity:0.5;} }
+  @keyframes floaty { 0%,100%{transform:translateY(0px);} 50%{transform:translateY(-7px);} }
+  @keyframes drift { from{stroke-dashoffset:0;} to{stroke-dashoffset:-56;} }
+  @keyframes beadX { from{transform:translateX(0px);} to{transform:translateX(920px);} }
+  @keyframes pulse { 0%,100%{transform:scale(1);opacity:0.7;} 50%{transform:scale(1.18);opacity:1;} }
+  .cg1 { transform-box: fill-box; transform-origin: center; animation: cardGlow 5s ease-in-out infinite; }
+  .cg2 { transform-box: fill-box; transform-origin: center; animation: cardGlow 5s ease-in-out -0.8s infinite; }
+  .cg3 { transform-box: fill-box; transform-origin: center; animation: cardGlow 5s ease-in-out -1.6s infinite; }
+  .cg4 { transform-box: fill-box; transform-origin: center; animation: cardGlow 5s ease-in-out -2.4s infinite; }
+  .cg5 { transform-box: fill-box; transform-origin: center; animation: cardGlow 5s ease-in-out -3.2s infinite; }
+  .cg6 { transform-box: fill-box; transform-origin: center; animation: cardGlow 5s ease-in-out -4s infinite; }
+  .f1 { animation: floaty 5s cubic-bezier(0.37,0,0.63,1) infinite; } .f2 { animation: floaty 6.4s ease-in-out -2s infinite; } .f3 { animation: floaty 7s ease-in-out -3.5s infinite; }
+  .flow { stroke-dasharray: 8 5; animation: drift 10s linear infinite; }
+  .bead { transform-box: fill-box; transform-origin: center; animation: beadX 14s cubic-bezier(0.37,0,0.63,1) infinite alternate; }
+  .dot { transform-box: fill-box; transform-origin: center; animation: pulse 3.6s cubic-bezier(0.37,0,0.63,1) infinite; }
+  @media (prefers-reduced-motion: reduce) { .cg1,.cg2,.cg3,.cg4,.cg5,.cg6,.f1,.f2,.f3,.flow,.bead,.dot { animation: none; } }
+</style>
+<rect x="0" y="0" width="960" height="720" rx="20" fill="url(#bg)"/>
+<rect x="14" y="14" width="932" height="692" rx="16" fill="none" stroke="#ADB6C9" stroke-width="1.25"/>
+<text x="480" y="58" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="22" letter-spacing="4" fill="#8A6FC9">FITUR</text>
+<text x="480" y="90" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="20" fill="#5A616E">enam kemampuan, satu janji kecil yang diulang dengan sabar</text>
+<rect x="20" y="140" width="290" height="230" rx="18" fill="#FFFFFF" stroke="#9BB6F2" stroke-width="1.5"/>
+<rect class="cg1" x="20" y="140" width="290" height="230" rx="18" fill="none" stroke="#9BB6F2" stroke-width="1.5" opacity="0.4"/>
+<circle cx="66" cy="204" r="26" fill="#9BB6F2" fill-opacity="0.16" stroke="#9BB6F2" stroke-width="1.5"/>
+<circle cx="52" cy="206" r="9" fill="#12151A"/><circle cx="66" cy="200" r="13" fill="#12151A"/><circle cx="80" cy="206" r="9" fill="#12151A"/><rect x="52" y="206" width="28" height="7" rx="3.5" fill="#12151A"/>
+<path d="M66 180 V168 M58 172 L66 162 L74 172" fill="none" stroke="#12151A" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44" y="264" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#12151A">Pulang ke awan</text>
+<text x="44" y="298" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#5A616E">berbicara lewat MTProto</text>
+<text x="44" y="324" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#5A616E">TL Layer 237</text>
+<rect x="335" y="140" width="290" height="230" rx="18" fill="#FFFFFF" stroke="#EEA7B1" stroke-width="1.5"/>
+<rect class="cg2" x="335" y="140" width="290" height="230" rx="18" fill="none" stroke="#EEA7B1" stroke-width="1.5" opacity="0.4"/>
+<circle cx="381" cy="204" r="26" fill="#EEA7B1" fill-opacity="0.16" stroke="#EEA7B1" stroke-width="1.5"/>
+<path d="M372 198 a9 9 0 0 1 18 0" fill="none" stroke="#12151A" stroke-width="4" stroke-linecap="round"/>
+<rect x="366" y="204" width="30" height="20" rx="5" fill="#12151A"/>
+<circle cx="381" cy="214" r="3.5" fill="#FFFFFF"/>
+<text x="359" y="264" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#12151A">Gerbang tulis</text>
+<text x="359" y="298" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#5A616E">writeGateStateProvider</text>
+<text x="359" y="324" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#5A616E">gagal-tutup sejak awal</text>
+<rect x="650" y="140" width="290" height="230" rx="18" fill="#FFFFFF" stroke="#7FCBC4" stroke-width="1.5"/>
+<rect class="cg3" x="650" y="140" width="290" height="230" rx="18" fill="none" stroke="#7FCBC4" stroke-width="1.5" opacity="0.4"/>
+<circle cx="696" cy="204" r="26" fill="#7FCBC4" fill-opacity="0.16" stroke="#7FCBC4" stroke-width="1.5"/>
+<rect x="674" y="190" width="44" height="26" rx="10" fill="#12151A"/>
+<path d="M686 216 L680 228 L694 216 Z" fill="#12151A"/>
+<circle cx="706" cy="198" r="2.5" fill="#7FCBC4"/><circle cx="714" cy="203" r="2.5" fill="#7FCBC4"/>
+<text x="674" y="264" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#12151A">Chat yang menanti</text>
+<text x="674" y="298" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#5A616E">tab Chat, status gerbang</text>
+<text x="674" y="324" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#5A616E">dan hitungan channel</text>
+<rect x="20" y="400" width="290" height="230" rx="18" fill="#FFFFFF" stroke="#B496E6" stroke-width="1.5"/>
+<rect class="cg4" x="20" y="400" width="290" height="230" rx="18" fill="none" stroke="#B496E6" stroke-width="1.5" opacity="0.4"/>
+<circle cx="66" cy="464" r="26" fill="#B496E6" fill-opacity="0.16" stroke="#B496E6" stroke-width="1.5"/>
+<circle cx="57" cy="452" r="6" fill="#12151A"/><circle cx="75" cy="452" r="6" fill="#12151A"/>
+<path d="M42 478 a12 12 0 0 1 24 0 M60 478 a12 12 0 0 1 24 0" fill="none" stroke="#12151A" stroke-width="4" stroke-linecap="round"/>
+<text x="44" y="528" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#12151A">Brankas bersama</text>
+<text x="44" y="562" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#5A616E">multi-akun dan bot-pool</text>
+<text x="44" y="588" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#5A616E">dari satu tempat</text>
+<rect x="335" y="400" width="290" height="230" rx="18" fill="#FFFFFF" stroke="#EEC07E" stroke-width="1.5"/>
+<rect class="cg5" x="335" y="400" width="290" height="230" rx="18" fill="none" stroke="#EEC07E" stroke-width="1.5" opacity="0.4"/>
+<circle cx="381" cy="464" r="26" fill="#EEC07E" fill-opacity="0.16" stroke="#EEC07E" stroke-width="1.5"/>
+<rect x="363" y="444" width="36" height="40" rx="5" fill="#12151A"/>
+<path d="M369 482 L397 454 M397 482 L369 454" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+<text x="359" y="528" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#12151A">Potongan 512 MiB</text>
+<text x="359" y="562" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#5A616E">hash dan ukuran dicek</text>
+<text x="359" y="588" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#5A616E">sebelum dirakit pulang</text>
+<rect x="650" y="400" width="290" height="230" rx="18" fill="#FFFFFF" stroke="#7FC19E" stroke-width="1.5"/>
+<rect class="cg6" x="650" y="400" width="290" height="230" rx="18" fill="none" stroke="#7FC19E" stroke-width="1.5" opacity="0.4"/>
+<circle cx="696" cy="464" r="26" fill="#7FC19E" fill-opacity="0.16" stroke="#7FC19E" stroke-width="1.5"/>
+<path d="M696 446 L676 464 V480 H716 V464 Z" fill="#12151A"/>
+<rect x="692" y="470" width="8" height="10" fill="#FFFFFF"/>
+<path d="M718 458 L730 458 M724 452 L730 458 L724 464" fill="none" stroke="#12151A" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="674" y="528" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#12151A">Impor rumah lama</text>
+<text x="674" y="562" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#5A616E">teldrive v2, PostgreSQL</text>
+<text x="674" y="588" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#5A616E">read-only tanpa ubah</text>
+<path class="flow" d="M14 670 H946" stroke="#ADB6C9" stroke-width="1" stroke-dasharray="8 5"/>
+<circle class="bead" cx="14" cy="670" r="5.5" fill="#F2A0BE"/>
+<circle class="dot" cx="480" cy="118" r="4" fill="#F2A0BE"/>
+<text x="40" y="700" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#5A616E">janji kecil yang diulang berulang</text>
+</svg>

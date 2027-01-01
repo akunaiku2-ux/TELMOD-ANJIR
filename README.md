@@ -34,6 +34,14 @@ Vaultline tidak berusaha menjadi segalanya sekaligus. Ia hanya menjaga satu janj
 | Dua bahasa, satu napas | Antarmuka tersedia dalam Bahasa Inggris dan Bahasa Indonesia. |
 | Rahasia tidur di brankas kecilnya sendiri | Kredensial Telegram disegel dengan Android Keystore dan Google Tink. Vaultline tidak butuh Firebase dan tidak memasang analytics. |
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/feature-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset=".github/assets/feature-light.svg">
+  <img alt="Enam kartu fitur Vaultline, berkas pulang ke awan MTProto, gerbang tulis, chat yang menanti, brankas bersama, potongan berkas, dan impor rumah lama" src=".github/assets/feature-dark.svg">
+</picture>
+
+Enam kemampuan itu berjejer rapi seperti enam kunci di laci, masing-masing mengunci satu janji dan tidak mencampur aduk janji yang lain. Berkas pulang lewat MTProto 2.0 di TL Layer 237, gerbang tulis berdiri gagal-tutup sejak langkah pertama, chat menunggu dengan jujur sampai giliran tiba, banyak wajah berkumpul dalam satu brankas, berkas besar diiris per 512 MiB dan diperiksa sidik jarinya sebelum dirakit, lalu rumah lama dari teldrive v2 dan PostgreSQL diajak pindah tanpa diubah-ubah.
+
 ## Penjaga di balik pintu brankas
 
 Semua urusan berkas bermuara pelan di `DriveEngine`, penjaga gerbang yang mencatat siapa datang, siapa pergi, dan berkas apa yang sedang dititipkan ke rumahnya. Antarmuka tidak langsung mengobrol dengan jaringan yang jauh, dan katalog pun tidak menulis ke awan seenaknya. Urutannya dijaga tetap sama dari waktu ke waktu, supaya kepulangan berkasmu tidak berubah jadi teka-teki tengah malam yang dingin.
@@ -45,6 +53,14 @@ Semua urusan berkas bermuara pelan di `DriveEngine`, penjaga gerbang yang mencat
 </picture>
 
 Katalog SQLite bekerja *offline-first* seperti buku catatan tua yang tetap bisa dibuka saat sinyal sedang merajuk dan jaringan pergi jauh. Daftar berkasmu tidak ikut lumpuh hanya karena malam sedang sepi dari sambungan. Sinkronisasi menyusul belakangan dengan sabar, tanpa memaksa siapa pun pulang sebelum waktunya. Di ruang sebelah, musik YTM berdiam tenang dengan lirik karaoke dari InnerTube dan aturan *clean-room* yang dijaganya sendiri seperti janji kecil di dalam rumah.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/sync-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset=".github/assets/sync-light.svg">
+  <img alt="Sinkronisasi Vaultline, perangkat, katalog SQLite, dan Telegram Cloud dihubungkan oleh paket delta yang naik turun" src=".github/assets/sync-dark.svg">
+</picture>
+
+Perjalanan delta itu berjalan dua arah dengan tata bahasa yang sama. Perubahan kecil dari perangkat naik satu per satu, disambut katalog yang mencatatnya tanpa menunggu malam menjadi gelap, lalu paket *sync* turun membawa kembali apa yang berubah di rumah jauh sana. Kedua arah bergerak tanpa saling menyela, seperti dua orang yang saling menulis surat tanpa pernah mengintip isi surat yang sedang dibaca lawan.
 
 ## Potongan demi potongan, sampai pulang
 
@@ -73,6 +89,14 @@ Paketnya berbasis `arm64-v8a` dan disiapkan untuk ukuran halaman 16 KB. Kredensi
 ## Posisi keamanan dan privasi
 
 Vaultline menjaga rahasia dengan cara yang sederhana, tanpa hias. Berikut batas-batasnya, apa adanya dan bisa kamu periksa sendiri di [docs/security.md](docs/security.md).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/security-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset=".github/assets/security-light.svg">
+  <img alt="Keamanan Vaultline, Android Keystore di kiri, segel XChaCha20Poly1305 di tengah, dan WriteGate yang gagal-tutup di kanan" src=".github/assets/security-dark.svg">
+</picture>
+
+Gambar di atas merangkum bagaimana rahasia tidur dan bagaimana gerbang berjaga. Di sebelah kiri, Android Keystore memegang master key 256-bit yang menyegel credensial lewat AES-GCM. Di tengah, segel Tink mengunci rahasia dengan XChaCha20Poly1305, bernapas tenang tanpa pernah lengah. Di sebelah kanan, WriteGate berdiri gagal-tutup, sehingga panggilan tulis berhenti di gerbang dan tidak ada yang menyelinap masuk diam-diam ke rumahmu.
 
 | Aspek | Faktanya |
 | --- | --- |
