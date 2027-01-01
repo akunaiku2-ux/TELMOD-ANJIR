@@ -113,7 +113,19 @@ PRESERVED dengan pemetaan di `docs/UI-FEATURE-PARITY.md`. Tidak ditemukan elemen
 | `contentType` lazy belum ada | 6/8 | Files grid + Gallery items | FIXED |
 | Library komponen belum lengkap (badge/header/surface/button/dialog) | 6 | Primitif baru sesi ini | FIXED |
 | `LocalVaultColors` belum terpasang | 6 | Data class + provider di `VaultlineTheme` | FIXED |
-| PR tanpa CI otomatis | 9 | Workflow `pr-check.yml` minimal (test+lint+assembleDebug) | FIXED |
+| PR tanpa CI otomatis | 9 | Workflow `ci.yml` minimal (test+lint+assembleDebug) | FIXED |
 | Postur outlineVariant outdoor | 7 | Dicatat untuk QA perangkat (keputusan palet) | DEFERRED w/ rationale |
 | List Transfers non-lazy | — | Konflik nested-scroll; butuh refactor + uji perangkat | DEFERRED w/ rationale |
 | Pane list-detail tablet | 3 | Rail sudah ada; pane penuh pekerjaan lanjutan | DEFERRED w/ rationale |
+
+## Verifikasi akhir sesi 2 (2026-12-31)
+
+Seluruh baris FIXED pada tabel remediasi di atas kini terimplementasi di kode:
+`LocalVaultColors` terpasang di `VaultlineTheme`, suite `Vault*` lengkap di
+`PrecisionComponents.kt` (sparkline kini batang vertikal), tab Transfers membawa
+hitungan + filter Active/Queued/Errors murni-UI, banner gerbang tulis kontekstual
+di Settings (tanpa banner shell persisten), `contentType` pada Files/Gallery,
+dialog purge Trash memakai `VaultConfirmDialog`, dan workflow `ci.yml` memberi
+check otomatis pada setiap pull request ke `main` (test + lint + assembleDebug)
+tanpa menyentuh jalur release/signing/secrets. Gerbang merge diputuskan dari
+status check pada HEAD PR terbaru — bukan dari klaim dokumen ini.

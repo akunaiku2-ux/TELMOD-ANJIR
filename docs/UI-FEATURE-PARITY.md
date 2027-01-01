@@ -11,12 +11,12 @@ Setiap elemen yang dipindah harus RELOCATED dengan jalur baru yang eksplisit.
 |---|---|---|---|---|---|
 | c8ee7b6 | testTag | 250 | 250 | 0 | 0 |
 | c8ee7b6 | VM methods | 142 | 142 | 0 | 0 |
-| c8ee7b6/values | string keys | 1207 | 1217 | 0 | 10 |
-| c8ee7b6/values-in | string keys | 1207 | 1217 | 0 | 10 |
+| c8ee7b6/values | string keys | 1207 | 1221 | 0 | 14 |
+| c8ee7b6/values-in | string keys | 1207 | 1221 | 0 | 14 |
 | 46a5c3e | testTag | 250 | 250 | 0 | 0 |
 | 46a5c3e | VM methods | 140 | 142 | 0 | 2 |
-| 46a5c3e/values | string keys | 1201 | 1217 | 0 | 16 |
-| 46a5c3e/values-in | string keys | 1201 | 1217 | 0 | 16 |
+| 46a5c3e/values | string keys | 1201 | 1221 | 0 | 20 |
+| 46a5c3e/values-in | string keys | 1201 | 1221 | 0 | 20 |
 | hooks | rememberLauncherForActivityResult | 26 | 26 | 0 | 0 |
 | hooks | BackHandler | 19 | 19 | 0 | 0 |
 
@@ -88,3 +88,12 @@ Total literal: 250 (himpunan unik 250; sisanya varian interpolasi pada file yang
 
 **DROPPED: 0 · MISSING: 0.** Seluruh testTag, callback VM, route (AppDestination),
 launcher SAF, BackHandler, dan kunci string baseline terverifikasi hadir di HEAD.
+
+## Verifikasi akhir sesi 2 (2026-12-31)
+
+- String EN/ID: 1221 = 1221, himpunan kunci identik (missing=[] dua arah).
+- testTag literal: 250 di HEAD, identik dengan baseline `c8ee7b6` dan `main` (`46a5c3e`).
+- Register RELOCATED/ADDED di atas kini terimplementasi persis seperti tertulis
+  (tab hitungan + filter Active/Queued/Errors, sparkline batang, banner kontekstual
+  Settings, dialog purge `VaultConfirmDialog`, `contentType` Files/Gallery).
+- `git diff c8ee7b6..HEAD -- core/` kosong.
