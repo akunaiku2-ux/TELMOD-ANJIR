@@ -59,7 +59,9 @@ object ChatChunkPlanner {
             val remaining = totalBytes - offset
             val boundaryRoom = ONE_MIB - (offset % ONE_MIB)
             val wanted = minOf(remaining, boundaryRoom)
-            val aligned = ((wanted + align - 1L) / align * align).coerceAtMost(boundaryRoom)
+            // Bulatkan ke atas ke alignment, tapi TIDAK pernah melampaui
+            // sisa byte file (chunk terakhir) maupun batas 1 MiB.
+            val aligned = ((wanted + align - 1L) / align * align).coerceAtMost(wanted)
             out.add(ChatChunk(offset, aligned.toInt()))
             offset += aligned
         }
@@ -295,6 +297,12 @@ class ChatMediaEngine(
                             } else {
                                 b
                             }
+                        }
+                        if (plain.size < chunk.limit) {
+                            // Byte pendek dari server/CDN: jangan pernah
+                            // menambal dengan nol lewat setLength.
+                            persist(ChatMediaTransferStatus.FAILED, errorCode = "SIZE_MISMATCH", done = bytesDone, parts = completedParts)
+                            return@withContext ChatDownloadOutcome.Failed(reason = "SIZE_MISMATCH")
                         }
                         if (plain.isNotEmpty()) {
                             raf.seek(chunk.offset)
