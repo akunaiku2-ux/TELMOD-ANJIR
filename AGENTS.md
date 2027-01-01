@@ -67,3 +67,7 @@ Taruh komentar tepat di bawah deklarasi `<?xml ...?>` (jika ada):
 ## 6. Sistem Desain UI
 
 Seluruh pekerjaan UI wajib mengikuti `docs/DESIGN.md` (Precision Utility: token sebelum nilai, radius presisi untuk permukaan utilitas, angka `tnum`, paritas string EN/ID 100%) dan memuat skill `.agents/skills/vaultline-ui/SKILL.md` sebelum menulis kode Compose. Peta per layar ada di `docs/UI-AUDIT-MATRIX.md`; kontrak fitur 1-ke-1 ada di `docs/UI-FEATURE-PARITY.md` dan wajib tetap sinkron setiap kali kontrol interaktif berubah. Laporan audit ganda dan bukti pasca-remediasinya ada di `docs/FULL-DUAL-AUDIT-REPORT.md` (kunci anti-regresi: dynamic-color default mati, radius presisi maks 14.dp, nol pil utilitas, nol komponen `Vault*` mati). Khusus subsistem YouTube Music (paket `music/`), wajib juga mengikuti `docs/YTM-AUDIT-AND-BLUEPRINT.md`, `docs/YTM-FEATURE-PARITY.md`, dan skill `.agents/skills/vaultline-ytm/SKILL.md` (clean-room GPL-3.0 atas BitChord/aeri, redaksi rahasia, persistensi antrean atomik, Zone B Calm Music-First di DESIGN.md §15). Aturan header lisensi di atas tetap berlaku untuk semua file `.kt` baru.
+
+## 7. README & Aset SVG Repo
+
+Pekerjaan apa pun yang menyentuh `README.md` atau `.github/assets/*.svg` wajib memuat skill `.agents/skills/repo-readme/SKILL.md` terlebih dahulu (identitas dari kode hidup, claim ledger, suara surat Indonesia non-formal, SVG murni dark/light dengan reduced-motion). Penjaga non-blocking-nya ada di `.github/workflows/readme-guard.yml`; jangan sentuh kode runtime, build script, atau workflow signing hanya demi README.
