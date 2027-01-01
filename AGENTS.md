@@ -66,4 +66,4 @@ Taruh komentar tepat di bawah deklarasi `<?xml ...?>` (jika ada):
 
 ## 6. Sistem Desain UI
 
-Seluruh pekerjaan UI wajib mengikuti `docs/DESIGN.md` (Precision Utility: token sebelum nilai, radius presisi untuk permukaan utilitas, angka `tnum`, paritas string EN/ID 100%). Peta per layar ada di `docs/UI-AUDIT-MATRIX.md`. Aturan header lisensi di atas tetap berlaku untuk semua file `.kt` baru.
+Seluruh pekerjaan UI wajib mengikuti `docs/DESIGN.md` (Precision Utility: token sebelum nilai, radius presisi untuk permukaan utilitas, angka `tnum`, paritas string EN/ID 100%) dan memuat skill `.agents/skills/vaultline-ui/SKILL.md` sebelum menulis kode Compose. Peta per layar ada di `docs/UI-AUDIT-MATRIX.md`; kontrak fitur 1-ke-1 ada di `docs/UI-FEATURE-PARITY.md` dan wajib tetap sinkron setiap kali kontrol interaktif berubah. Aturan header lisensi di atas tetap berlaku untuk semua file `.kt` baru.

@@ -165,3 +165,85 @@ liar di permukaan utilitas yang sudah dimigrasi, nol gradien dekoratif ungu→pi
 nol bayangan ≥4dp pada kartu harian, nol shimmer infinit dekoratif, nol campuran keluarga
 ikon, nol angka live tanpa `tnum`, nol teks terpotong pada skala font besar. Pengecualian
 media (scrim video, gradien sampul musik) dicatat eksplisit di matriks, bukan disembunyikan.
+
+## 11. Reference Audit Table (kode + arsitektur)
+
+| Repo sumber | Lisensi terverifikasi | Prinsip yang diadopsi | Adaptasi desktop → Android | Yang secara eksplisit **ditolak** |
+|---|---|---|---|---|
+| BoltTorrent (`Piwqust/BoltTorrent`) | GPL-3.0 | Tablo (tile metrik + sparkline + list) vs Classic (sidebar+table+pane); token palettes + bridge; `sizes`/`density`; `tnum` diekspor sebagai font feature | Menu bar → bottom nav/rail; pane detail → bottom sheet; target 48dp | **Seluruh kode Rust** (GPL — hanya konsep geometri/hierarki yang diambil); branding & nama; art promosi kuning/lime sebagai warna UI |
+| gpui-kit (`longbridge/gpui-kit`) | Apache-2.0 (`LICENSE-APACHE`) | Design thesis: token sebelum nilai; peran semantik; badge kebanyakan netral; radius konsentris `inner≈outer−gap`; skala spacing 2/4/8/12/16/24/32; copy objek+verb; checklist aksesibilitas & design-review | Hover/focus/keyboard → sentuh + TalkBack; jendela resize → WindowSizeClass via BoxWithConstraints | Density desktop ekstrim (teks 11px rapat) untuk konten baca; konvensi macOS/Windows |
+| shadcn-compose (`ronjunevaldoz/shadcn-compose`) | Apache-2.0 | Token `@Immutable` (radius/tema); anatomi tombol Default/Secondary/Outline/Ghost/Destructive/Link; dialog berbingkai hairline | Varian tombol dipetakan ke `VaultButton` suite di atas M3 yang sudah ada | Dependensi Gradle-nya (clean-room native); copy dialog generik "Are you absolutely sure?" |
+| RikkaUi (`rainxchzed/RikkaUi`) | Apache-2.0 | Skala netral Zinc; kartu hairline lapang; badge semantik langka; secret termasker + ikon salin | Kartu status mobile sepadan dengan Status Panel Vaultline | Palet Zinc mentah sebagai tema (Vaultline punya 12 palet matte sendiri) |
+| compose-unstyled (`composablehorizons/compose-unstyled`) | MIT | Primitive renderless per komponen; theming token propagation; focus ring & escape handler sebagai pola perilaku | Prinsip separation perilaku/tampilan; slot API ala chrisbanes | Library-nya sebagai dependensi; screenshot fixture regresinya terbukti nyaris kosong (bukan bukti desain) |
+| ui-design-skills (`rshzrh/ui-design-skills`) | MIT | Workflow dua fase token-dulu + self-audit wajib; daftar ban pola slop | Self-audit Fase 6/8 misi diterapkan | Batasan skill minSdk≥34 (repo ini minSdk 26 — adaptasi sadar); template kode apa adanya |
+| chrisbanes/skills | Apache-2.0 | Kontrak komponen: `modifier` pemanggil sekali di root, slot untuk konten variabel, primitif untuk kontrak tetap | Diterapkan verbatim sebagai konvensi API komponen `Vault*` | — |
+| android/skills (`android/skills`) | Apache-2.0 | Audit performa Compose per kategori (state/stability, lazy, graphics); edge-to-edge; adaptive | Fase deferral lambda untuk progress/sparkline; rail via lebar jendela | Baseline Profiles/benchmark sebagai kewajiban sesi ini (di luar cakupan tanpa perangkat) |
+
+## 12. Visual Reference Findings (audit multimodal)
+
+10 gambar dibuka dengan vision dari clone lokal `/tmp/vaultline-design-refs/_visual-board/`
+(semuanya **dihapus** setelah analisis; nol gambar pihak ketiga pernah masuk git).
+Tidak ada unduhan URL eksternal yang diperlukan — seluruhnya dari bundel repo.
+
+| # | File sumber (di clone) | Jenis | Observasi visual konkret | Keputusan desain Vaultline |
+|---|---|---|---|---|
+| 1 | `BoltTorrent/docs/media/releases/2.9.4/cover.png` | Art promosi (bukan UI) | Blok kuning/biru kontras tinggi + motif bar chart | **Ditolak sebagai bukti UI** — hanya dicatat bahwa idiom bar-chart adalah identitas visual BoltTorrent |
+| 2 | `BoltTorrent/.../2.9.4/classic.webp` | UI Classic (gelap) asli | Canvas nyaris hitam; panel dipisah hairline+langkah tonal, nol shadow; aksen lime hemat (tombol Add, angka up) + biru untuk down/progress; kolom rata kanan tabular; status = ikon kecil + teks (tanpa pill warna-warni); baris terpilih = fill halus + bar kiri aksen; pane detail: % raksasa + piece-map + sparkline batang + statistik dua kolom | Memvalidasi: strip metrik + sparkline batang + chip protokol hemat warna; status tetap berlabel teks (`StatusPill`) agar tak bertumpu pada warna |
+| 3 | `BoltTorrent/.../2.4.0/chart.webp` | UI Tablo (terang) | Angka kecepatan raksasa + unit kecil + titik live; sparkline **batang padat** di atas rel abu; pill range waktu; pill filter dengan hitungan ("All 8" terisi solid, "Active 3" outline hairline) | Sparkline diganti batang (Fase 7); label tab Transfers kini membawa hitungan; pill terpilih solid (perilaku FilterChip M3 existing sejalan) |
+| 4 | `BoltTorrent/.../2.4.0/table.png` | UI Classic (terang, lama) | Header grup state + hitungan ("Downloading 4"); glyph status lingkaran terisi; ETA teks polos; bar tipis 4px + % rata kanan; aksi inline monokrom (pause/folder/`…`) pada baris fokus; fuel hairline antar baris | Aksi inline kartu transfer dipertahankan (bukan dipindah ke menu) — sesuai referensi; grup per-state dicatat sebagai evolusi lanjutan |
+| 5 | `gpui-kit/examples/tig/screenshots/split-dark.png` | App desktop GPUI (gelap) | Layout 3-pane hairline; diff merah/hijau **muted transparan**, bukan blok garang; teks mono 12px; metadata sekunder abu kecil; nol shadow | Mono untuk diagnostik/path (sudah `codeMono`); warna semantik selalu versi muted+border, bukan fill pekat |
+| 6 | `gpui-kit/website/public/og-dark.png` | Branding OG (bukan UI) | Logo + tagline di atas hitam | Dicatat non-bukti UI; tidak ada keputusan diambil |
+| 7 | `shadcn-compose/docs/previews/button_variants_dark.png` | Lembar komponen | Default putih, Secondary abu gelap, Outline hairline transparan, Ghost polos, Destructive merah **lembut**, Link bergaris bawah; radius kecil ±8px | Suite `VaultButton` (Primary/Secondary/Outline/Ghost/Danger) memetakan 1:1; destructive = `error` container lembut, bukan merah neon |
+| 8 | `shadcn-compose/docs/previews/alert_dialog_states_dark.png` | Lembar komponen | Dialog tengah: border hairline, judul bold, isi abu 2 baris, Cancel outline + Continue soft-red; radius ±8px; scrim abu rata | `VaultConfirmDialog`: hairline + Cancel outline + tombol destruktif soft; title wajib menyebut objek (menolak copy generik gambar ini) |
+| 9 | `RikkaUi/docs/preview.png` | Landing + kartu komponen (Zinc terang) | Kartu putih hairline radius ±12px, padding lapang; badge langka ("3 active" hitam, "High" merah, "Live"); switch hitam/putih; secret termasker `sk-…` + ikon salin; banner "Rate Limited" merah lembut | Memvalidasi Status Panel: badge netral dulu, semantik hanya untuk state nyata (rate-limited/cooldown); pola secret termasker + salin sejalan Importer |
+| 10 | `compose-unstyled/visual-regressions/.../bottom-sheet-demo.png` | Fixture regresi | **Nyaris kosong**: hanya outline sheet putih + drag handle — konten tidak ter-render | Dicatat sebagai tidak informatif; tidak ada observasi yang dikarang dari gambar ini. Pola sheet diambil dari kode library, bukan gambar ini |
+
+Tambahan dari kode (bukan gambar): BoltTorrent `settings.png` (Classic, terang) menunjukkan
+grup pengaturan berbingkai hairline, label+deskripsi+kontrol kanan, field path belum-terpilih
+digambar **border putus-putus** — diadopsi sebagai catatan pola untuk field path Importer/
+Backup di masa depan (belum diterapkan; mekanisme M3 tidak punya varian dashed bawaan).
+
+## 13. Contoh Kotlin DO / DON'T
+
+```kotlin
+// ✅ DO — panel presisi: permukaan tenang, border 1.dp, radius token, angka tnum.
+VaultPanel(modifier = Modifier.fillMaxWidth()) {
+    Text("5.9 MB/s", style = VaultMetricLarge) // fontFeatureSettings = "tnum" bawaan
+    VaultProgressBar(progress = { job.doneBytes.toFloat() / job.sizeBytes.coerceAtLeast(1) })
+}
+
+// ❌ DON'T — kartu bayangan berat, radius liar, angka tanpa tnum, hex berserakan.
+Card(shadowElevation = 8.dp, shape = RoundedCornerShape(26.dp)) {
+    Text("5.9 MB/s", color = Color(0xFF5B8CFF))
+}
+
+// ✅ DO — target sentuh ≥48.dp tanpa height kaku (aman font 2.0x + label ID panjang).
+Button(
+    onClick = onSave,
+    shape = VaultRadii.control,
+    modifier = Modifier.heightIn(min = 48.dp).testTag("note_save_button"),
+) { Text(stringResource(R.string.action_save)) }
+
+// ❌ DON'T — height tetap memotong teks Indonesia yang panjang.
+Button(onClick = onSave, modifier = Modifier.height(40.dp)) { Text("Simpan") }
+
+// ✅ DO — konfirmasi destruktif menyebut objeknya (pola GPUI), bukan "Are you sure?".
+VaultConfirmDialog(
+    title = stringResource(R.string.dialog_purge_title),
+    body = stringResource(R.string.dialog_purge_single_body, item.name),
+    confirmLabel = stringResource(R.string.action_purge),
+    destructive = true,
+    onConfirm = { onPurge(item.id) },
+    onDismiss = { pendingPurgeItem = null },
+)
+
+// ✅ DO — gerbang tulis: komponen jujur menunggu state nyata dari core.
+// VaultWriteGateBanner(readOnly = writeGateReadOnly) — hanya pasang bila state ada.
+```
+
+## 14. Siklus hidup dokumen ini
+
+`/tmp/vaultline-design-refs/` dan `_visual-board/` bersifat sementara dan **tidak pernah
+diperlukan lagi**: sesi AI berikutnya wajib bekerja dari `docs/DESIGN.md`,
+`.agents/skills/vaultline-ui/SKILL.md`, `docs/UI-FEATURE-PARITY.md`, dan token/komponen
+`Vault*` di `app/` — bukan dari tebakan atau ingatan model.
