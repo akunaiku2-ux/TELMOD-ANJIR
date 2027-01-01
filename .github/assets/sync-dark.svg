@@ -100,6 +100,6 @@
 <rect x="84" y="540" width="700" height="20" rx="10" fill="#46506B"/>
 <rect x="84" y="540" width="518" height="20" rx="10" fill="#93B4F5" opacity="0.85"/>
 <rect class="shim" x="84" y="540" width="700" height="20" rx="10" fill="url(#shim)"/>
-<text x="84" y="636" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" fill="#98A0AF">cuma yang berubah yang disync</text>
+<text x="84" y="636" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" fill="#98A0AF">cuma perubahan yang dikirim</text>
 
 </svg>
