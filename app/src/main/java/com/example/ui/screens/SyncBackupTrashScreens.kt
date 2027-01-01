@@ -81,6 +81,7 @@ import com.example.ui.components.VaultlineExpandableSection
 import com.example.ui.components.VaultlineSegmentedItem
 import com.example.ui.components.VaultlineTonalBadge
 import com.example.ui.theme.MonoCodeStyle
+import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.StatusOkColor
@@ -224,7 +225,7 @@ fun SyncInspectorScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = VaultRadii.card,
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -500,7 +501,7 @@ fun BackupHubScreen(
                     onValueChange = { uri = it },
                     label = { Text(stringResource(R.string.cd_folder)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.control,
                     trailingIcon = {
                         IconButton(
                             onClick = onPickFolder,
@@ -519,7 +520,7 @@ fun BackupHubScreen(
                     onValueChange = { exclusions = it },
                     label = { Text(stringResource(R.string.backup_exclusions_hint)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.control,
                     modifier = Modifier.fillMaxWidth().testTag("backup_exclusions_input"),
                 )
                 Column(
@@ -570,12 +571,12 @@ fun BackupHubScreen(
                     },
                     isError = !templateValid,
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.control,
                     modifier = Modifier.fillMaxWidth().testTag("backup_template_input"),
                 )
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = VaultRadii.card,
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -675,6 +676,13 @@ fun TrashAndPinsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            ExpressiveIconBadge(
+                                icon = Icons.Outlined.DeleteOutline,
+                                tint = MaterialTheme.colorScheme.error,
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                sizeDp = 38,
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     item.name,
@@ -684,7 +692,13 @@ fun TrashAndPinsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    Formatters.formatBytes(item.sizeBytes),
+                                    buildString {
+                                        append(Formatters.formatBytes(item.sizeBytes))
+                                        item.trashedAtMs?.takeIf { it > 0L }?.let {
+                                            append(" · ")
+                                            append(Formatters.formatDateTime(it))
+                                        }
+                                    },
                                     style = MonoNumericStyle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

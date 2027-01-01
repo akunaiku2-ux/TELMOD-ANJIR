@@ -377,7 +377,7 @@ fun HomeTransfersHub(
             if (isEmpty) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = VaultRadii.lg,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
                     VaultlineEmptyState(
@@ -782,7 +782,7 @@ fun TorrentFilesBottomSheet(
 
             if (torrent.files.isEmpty()) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.card,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {

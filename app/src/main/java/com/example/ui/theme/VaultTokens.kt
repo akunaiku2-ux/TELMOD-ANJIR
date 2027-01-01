@@ -134,3 +134,9 @@ fun vaultSourceTgTone(): VaultChipTone = if (LocalIsDarkTheme.current) {
 } else {
     VaultChipTone(Color(0xFF3D4A61), Color(0xFFEAEEF5), Color(0xFFB3BED1))
 }
+
+/** Kanvas poster placeholder pemutar: selalu gelap apa pun tema, biar sampul kosong tetap kebaca. */
+val MediaPosterCanvas = Color(0xFF1F2937)
+
+/** Kanvas kosong viewer PDF: gelap konstan supaya halaman putih terbaca sebagai halaman. */
+val PdfViewerCanvas = Color(0xFF14171D)

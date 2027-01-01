@@ -77,6 +77,7 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.VaultlineExpandableSection
 import com.example.ui.components.VaultlineWavyLinearProgressIndicator
 import com.example.ui.theme.MonoCodeStyle
+import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.VaultlineExpressiveShapes
 import vaultline.model.ImportVerdict
@@ -218,7 +219,7 @@ fun ImporterScreen(
                                 }
                             },
                             singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = VaultRadii.control,
                             modifier = Modifier.fillMaxWidth().testTag("importer_pg_uri_input"),
                         )
                         OutlinedTextField(
@@ -227,7 +228,7 @@ fun ImporterScreen(
                             label = { Text(stringResource(R.string.importer_user_id_optional)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = VaultRadii.control,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Button(
@@ -368,7 +369,7 @@ fun ImporterScreen(
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     color = MaterialTheme.colorScheme.tertiaryContainer,
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = VaultRadii.card,
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(12.dp),
@@ -607,7 +608,7 @@ private fun ImporterMetricTile(
     Surface(
         modifier = modifier,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(16.dp),
+        shape = VaultRadii.card,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),

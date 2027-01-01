@@ -98,6 +98,7 @@ import com.example.ui.components.VaultlineSegmentedItem
 import com.example.ui.components.VaultlineTonalBadge
 import com.example.ui.components.VaultlineWavyLinearProgressIndicator
 import com.example.ui.theme.MonoCodeStyle
+import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.VaultlineExpressiveShapes
 import vaultline.model.BotItem
@@ -300,7 +301,7 @@ fun BotsScreen(
                                 autoCorrectEnabled = false,
                             ),
                             singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = VaultRadii.control,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("bot_token_input"),
@@ -600,7 +601,7 @@ fun ChannelsScreen(
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = MaterialTheme.colorScheme.errorContainer,
-                                shape = RoundedCornerShape(16.dp),
+                                shape = VaultRadii.card,
                             ) {
                                 Text(
                                     text = err,
@@ -976,7 +977,7 @@ fun ChannelsScreen(
                     onValueChange = { title = it },
                     label = { Text(stringResource(R.string.channels_title_label)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.control,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -984,7 +985,7 @@ fun ChannelsScreen(
                     onValueChange = { prefix = it },
                     label = { Text(stringResource(R.string.channels_prefix_label)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.control,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
@@ -1051,7 +1052,7 @@ fun SharesScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = VaultRadii.lg,
                 ) {
                     Text(
                         stringResource(R.string.shares_v1_notice),

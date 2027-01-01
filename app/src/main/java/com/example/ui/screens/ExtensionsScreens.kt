@@ -113,6 +113,7 @@ import com.example.ui.components.VaultlineEmptyState
 import com.example.ui.components.VaultlineSegmentedItem
 import com.example.ui.components.VaultlineWavyLinearProgressIndicator
 import com.example.ui.theme.MonoCodeStyle
+import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.StatusWarnColor
@@ -372,7 +373,7 @@ fun AccountsManagerScreen(
                     onValueChange = { newName = it },
                     label = { Text(stringResource(R.string.accounts_name_label)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.control,
                     modifier = Modifier.fillMaxWidth().testTag("new_account_name_input"),
                 )
             },
@@ -489,7 +490,7 @@ fun EncryptionWizardScreen(
         ) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = VaultRadii.card,
                     color = StatusWarnColor.copy(alpha = 0.14f),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -532,7 +533,7 @@ fun EncryptionWizardScreen(
                             onValueChange = { label = it },
                             label = { Text(stringResource(R.string.encryption_key_label)) },
                             singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = VaultRadii.control,
                             modifier = Modifier.fillMaxWidth().testTag("encryption_label_input"),
                         )
                         OutlinedTextField(
@@ -540,7 +541,7 @@ fun EncryptionWizardScreen(
                             onValueChange = { hint = it },
                             label = { Text(stringResource(R.string.encryption_key_hint)) },
                             singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = VaultRadii.control,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
@@ -548,7 +549,7 @@ fun EncryptionWizardScreen(
                             onValueChange = { passphrase = it },
                             label = { Text(stringResource(R.string.encryption_passphrase)) },
                             singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = VaultRadii.control,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Password,
@@ -811,7 +812,7 @@ fun AddDownloadDialog(
                         onValueChange = { url = it },
                         label = { Text(stringResource(R.string.downloads_url_label)) },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = VaultRadii.control,
                         modifier = Modifier.fillMaxWidth().testTag("http_download_url_input"),
                     )
                     Text(
@@ -829,7 +830,7 @@ fun AddDownloadDialog(
                         onValueChange = { checksum = it },
                         label = { Text(stringResource(R.string.downloads_checksum_label)) },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = VaultRadii.control,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     SwitchRow(stringResource(R.string.downloads_allow_lan), allowLan) { allowLan = it }
@@ -855,7 +856,7 @@ fun AddDownloadDialog(
                         onValueChange = { magnetUri = it },
                         label = { Text(stringResource(R.string.downloads_magnet_label)) },
                         maxLines = 3,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = VaultRadii.control,
                         modifier = Modifier.fillMaxWidth().testTag("magnet_uri_input"),
                     )
                     FilledTonalButton(
@@ -883,7 +884,7 @@ fun AddDownloadDialog(
                     label = { Text(stringResource(R.string.downloads_template_label)) },
                     isError = !AutoFolderTemplate.validate(template),
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.control,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 SwitchRow(stringResource(R.string.downloads_sort_mime), sortByMime) { sortByMime = it }
@@ -1019,7 +1020,7 @@ fun ChannelScannerSheet(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.errorContainer,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.card,
                 ) {
                     Text(
                         text = err,
@@ -1294,7 +1295,7 @@ fun EncryptedConfigCard(
                 onValueChange = { passphrase = it },
                 label = { Text(stringResource(R.string.config_passphrase_label)) },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = VaultRadii.control,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Password,

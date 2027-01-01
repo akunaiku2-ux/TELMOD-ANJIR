@@ -121,6 +121,7 @@ import com.example.ui.components.VaultlineHorizontalFloatingToolbar
 import com.example.ui.components.categoryTint
 import com.example.ui.components.expressiveGroupShape
 import com.example.ui.theme.MonoCodeStyle
+import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.VaultlineExpressiveShapes
 import com.example.ui.theme.VaultlineMotion
@@ -233,7 +234,7 @@ fun FilesScreen(
                             DropdownMenu(
                                 expanded = showSortMenu,
                                 onDismissRequest = { showSortMenu = false },
-                                shape = RoundedCornerShape(20.dp),
+                                shape = VaultRadii.lg,
                             ) {
                                 listOf(
                                     SortField.NAME to R.string.files_sort_name,
@@ -395,7 +396,7 @@ fun FilesScreen(
                                     Surface(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(20.dp))
+                                            .clip(VaultRadii.card)
                                             .combinedClickable(
                                                 onClick = {
                                                     if (state.selectedIds.isNotEmpty()) onToggleSelect(item.id)
@@ -409,7 +410,7 @@ fun FilesScreen(
                                         } else {
                                             MaterialTheme.colorScheme.surfaceContainerLow
                                         },
-                                        shape = RoundedCornerShape(20.dp),
+                                        shape = VaultRadii.card,
                                     ) {
                                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             if (selected) {
@@ -620,7 +621,7 @@ fun FilesScreen(
                     value = folderName,
                     onValueChange = { folderName = it },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.control,
                     modifier = Modifier.fillMaxWidth().testTag("new_folder_input"),
                 )
             },
@@ -678,7 +679,7 @@ fun FilesScreen(
                     value = updated,
                     onValueChange = { updated = it },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = VaultRadii.control,
                     modifier = Modifier.fillMaxWidth().testTag("rename_input"),
                 )
             },
@@ -741,7 +742,7 @@ fun FilesScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = VaultRadii.card,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {

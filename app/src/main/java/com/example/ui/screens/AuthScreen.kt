@@ -75,6 +75,7 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.components.VaultlineTonalBadge
 import com.example.ui.theme.MonoCodeStyle
+import com.example.ui.theme.VaultRadii
 import com.example.ui.theme.MonoNumericStyle
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -193,7 +194,7 @@ fun AuthScreen(
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
-                                shape = RoundedCornerShape(18.dp),
+                                shape = VaultRadii.card,
                             ) {
                                 Column(
                                     modifier = Modifier.padding(16.dp),
@@ -362,7 +363,7 @@ fun AuthScreen(
                             .semantics { liveRegion = LiveRegionMode.Polite }
                             .testTag("auth_busy_banner"),
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = VaultRadii.card,
                     ) {
                         Row(
                             modifier = Modifier.padding(14.dp),
@@ -388,7 +389,7 @@ fun AuthScreen(
                             .semantics { liveRegion = LiveRegionMode.Polite }
                             .testTag("auth_error_banner"),
                         color = StatusFailColor.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = VaultRadii.card,
                     ) {
                         Row(
                             modifier = Modifier.padding(14.dp),
@@ -479,7 +480,7 @@ fun AuthScreen(
                                         label = { Text(stringResource(R.string.auth_api_id)) },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         singleLine = true,
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = VaultRadii.control,
                                         modifier = Modifier.fillMaxWidth().testTag("auth_api_id_input"),
                                     )
                                     OutlinedTextField(
@@ -489,7 +490,7 @@ fun AuthScreen(
                                         visualTransformation = PasswordVisualTransformation(),
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                                         singleLine = true,
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = VaultRadii.control,
                                         modifier = Modifier.fillMaxWidth().testTag("auth_api_hash_input"),
                                     )
                                     Text(
@@ -545,7 +546,7 @@ fun AuthScreen(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                 singleLine = true,
                                 enabled = !isBusy,
-                                shape = RoundedCornerShape(16.dp),
+                                shape = VaultRadii.control,
                                 modifier = Modifier.fillMaxWidth().testTag("auth_phone_input"),
                             )
                             Row(
@@ -657,7 +658,7 @@ fun AuthScreen(
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
                                     enabled = !isBusy,
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = VaultRadii.control,
                                     modifier = Modifier.fillMaxWidth().testTag("auth_otp_input"),
                                 )
                                 Button(
@@ -707,7 +708,7 @@ fun AuthScreen(
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                                     singleLine = true,
                                     enabled = !isBusy,
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = VaultRadii.control,
                                     modifier = Modifier.fillMaxWidth().testTag("auth_2fa_input"),
                                 )
                                 Button(

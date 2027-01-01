@@ -163,6 +163,7 @@ import com.example.ui.Formatters
 import com.example.ui.components.DiskThumbnail
 import com.example.ui.components.ExtraFileProperty
 import com.example.ui.components.FilePropertiesSheet
+import com.example.ui.theme.MediaPosterCanvas
 import com.example.ui.theme.MonoNumericStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -760,7 +761,7 @@ fun InAppMediaPlayer(
             ) {
                 Surface(
                     shape = RoundedCornerShape(32.dp),
-                    color = Color(0xFF1F2937),
+                    color = MediaPosterCanvas,
                     modifier = Modifier.size(188.dp),
                 ) {
                     val thumbsDir = remember(engine) { engine?.thumbsCacheDir() }
