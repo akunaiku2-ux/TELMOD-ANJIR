@@ -352,12 +352,11 @@ private fun ChatViewerContent(
     LaunchedEffect(state.chatBotAnswer) {
         val answer = state.chatBotAnswer ?: return@LaunchedEffect
         scope.launch { vm.consumeChatBotAnswer() }
+        val answerUrl = answer.url
+        val answerMessage = answer.message
         when {
-            !answer.url.isNullOrBlank() -> openSafeUrl(
-                viewerContext,
-                answer.url,
-            )
-            !answer.message.isNullOrBlank() -> vm.emitMessage(answer.message)
+            !answerUrl.isNullOrBlank() -> openSafeUrl(viewerContext, answerUrl)
+            !answerMessage.isNullOrBlank() -> vm.emitMessage(answerMessage)
         }
     }
 
