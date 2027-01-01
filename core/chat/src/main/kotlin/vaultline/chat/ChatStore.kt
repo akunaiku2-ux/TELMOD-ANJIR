@@ -1090,7 +1090,7 @@ class ChatStore internal constructor(
             val like = "%$esc%"
             val out = ArrayList<ChatMessageRow>()
             val sql = buildString {
-                append("SELECT m.$messageColumnsField FROM chat_messages m ")
+                append("SELECT $messageColumnsField FROM chat_messages m ")
                 append("WHERE (m.text LIKE ? ESCAPE '!' OR m.from_name LIKE ? ESCAPE '!') ")
                 append("AND m.account_id = ? AND m.is_deleted = 0 ")
                 if (peerKey != null) append("AND m.peer_key = ? ")
@@ -1110,7 +1110,7 @@ class ChatStore internal constructor(
         val match = trimmed.split(Regex("\\s+")).joinToString(" AND ") { "\"${escapeFtsPhrase(it)}\"" }
         val out = ArrayList<ChatMessageRow>()
         val sql = buildString {
-            append("SELECT m.$messageColumnsField FROM chat_messages_fts ")
+            append("SELECT $messageColumnsField FROM chat_messages_fts ")
             append("JOIN chat_messages m ON m.rowid = chat_messages_fts.rowid ")
             append("WHERE chat_messages_fts MATCH ? AND m.account_id = ? AND m.is_deleted = 0 ")
             if (peerKey != null) append("AND m.peer_key = ? ")
