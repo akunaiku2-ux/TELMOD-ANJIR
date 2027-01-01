@@ -3,34 +3,38 @@
 <desc id="d">Wordmark Vaultline di atas lapisan brankas konsentris yang bernapas. Satu paket berangkat dari kepingan yang sobek, meluncur pulang, dan masuk aperture terdalam.</desc>
 <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2B2630"/><stop offset="1" stop-color="#241F28"/></linearGradient></defs>
 <style>
-  @keyframes pktX { 0% { transform: translateX(0px); opacity: 0; } 10% { opacity: 1; } 52% { transform: translateX(380px); opacity: 1; } 64% { opacity: 0; } 100% { transform: translateX(380px); opacity: 0; } }
-  @keyframes burst { 0% { transform: scale(0.4); opacity: 0.9; } 60% { opacity: 0; } 100% { transform: scale(1.8); opacity: 0; } }
-  @keyframes breath { 0%,100% { transform: scale(1); opacity: 0.85; } 50% { transform: scale(1.18); opacity: 1; } }
-  @keyframes floaty { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-5px); } }
+  @keyframes pktX { 0% { transform: translateX(0px); opacity: 0; } 12% { opacity: 1; } 50% { transform: translateX(380px); opacity: 1; } 62% { opacity: 0; } 100% { transform: translateX(380px); opacity: 0; } }
+  @keyframes burst { 0% { transform: scale(0.35); opacity: 0.95; } 55% { opacity: 0; } 100% { transform: scale(2.3); opacity: 0; } }
+  @keyframes breath { 0%,100% { transform: scale(1); opacity: 0.82; } 50% { transform: scale(1.32); opacity: 1; } }
+  @keyframes floaty { 0%,100% { transform: translateY(0px); } 50% { transform: translateY(-9px); } }
   @keyframes drift { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -280; } }
-  @keyframes inkDraw { 0% { stroke-dashoffset: 100; } 45% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 0; } }
-  .pkt { animation: pktX 6s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
-  .arr { transform-box: fill-box; transform-origin: center; animation: burst 3.4s ease-out infinite; }
-  .home { transform-box: fill-box; transform-origin: center; animation: breath 4.2s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
-  .f1 { animation: floaty 5s cubic-bezier(0.37, 0, 0.63, 1) infinite; } .f2 { animation: floaty 6.5s ease-in-out -2s infinite; } .f3 { animation: floaty 7.5s ease-in-out -4.2s infinite; }
-  .wave { stroke-dasharray: 7 5; animation: drift 12s linear infinite; }
-  .ink { stroke-dasharray: 100; animation: inkDraw 7s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
-  @media (prefers-reduced-motion: reduce) { .pkt, .arr, .home, .f1, .f2, .f3, .wave, .ink { animation: none; } }
+  @keyframes inkDraw { 0% { stroke-dashoffset: 100; } 40% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 0; } }
+  .pkt { animation: pktX 5.5s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+  .pkt2 { animation: pktX 5.5s cubic-bezier(0.37, 0, 0.63, 1) -2.8s infinite; }
+  .arr { transform-box: fill-box; transform-origin: center; animation: burst 3.2s ease-out infinite; }
+  .arr2 { transform-box: fill-box; transform-origin: center; animation: burst 3.2s ease-out -1.6s infinite; }
+  .home { transform-box: fill-box; transform-origin: center; animation: breath 3.6s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+  .f1 { animation: floaty 4.4s cubic-bezier(0.37, 0, 0.63, 1) infinite; } .f2 { animation: floaty 5.6s ease-in-out -1.4s infinite; } .f3 { animation: floaty 6.4s ease-in-out -3s infinite; }
+  .wave { stroke-dasharray: 8 6; animation: drift 9s linear infinite; }
+  .ink { stroke-dasharray: 100; animation: inkDraw 5s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+  @media (prefers-reduced-motion: reduce) { .pkt, .pkt2, .arr, .arr2, .home, .f1, .f2, .f3, .wave, .ink { animation: none; } }
 </style>
 <rect x="0" y="0" width="960" height="720" rx="20" fill="url(#bg)"/>
 <rect x="14" y="14" width="932" height="692" rx="16" fill="none" stroke="#47404D" stroke-width="1.25"/>
-<text x="480" y="96" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13" letter-spacing="3" fill="#B0A4B5">TELEGRAM DRIVE &#183; MTProto</text>
-<rect x="340" y="210" width="280" height="180" rx="14" fill="none" stroke="#47404D" stroke-width="1.5"/>
-<rect x="380" y="235" width="200" height="130" rx="12" fill="none" stroke="#47404D" stroke-width="1.5"/>
-<rect x="420" y="255" width="120" height="90" rx="10" fill="none" stroke="#47404D" stroke-width="1.5"/>
-<rect x="450" y="275" width="60" height="50" rx="8" fill="none" class="ink" pathLength="100" stroke="#D9A89C" stroke-width="2"/>
-<circle class="home" cx="480" cy="300" r="16" fill="none" stroke="#D9A89C" stroke-width="1.5"/>
-<circle cx="480" cy="300" r="4" fill="#D9A89C"/>
-<circle class="arr" cx="340" cy="300" r="10" fill="none" stroke="#D9A89C" stroke-width="1.5" style="animation-delay:-2.2s"/>
-<circle class="pkt" cx="180" cy="300" r="5" fill="#D9A89C"/>
-<path d="M180 300 H340" stroke="#47404D" stroke-width="1" stroke-dasharray="2 5"/>
-<circle class="f1" cx="120" cy="180" r="3" fill="#B0A4B5"/><circle class="f2" cx="840" cy="200" r="3" fill="#B0A4B5"/><circle class="f3" cx="820" cy="430" r="3" fill="#B0A4B5"/>
-<text x="480" y="512" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="58" font-weight="700" letter-spacing="6" fill="#EFE6DF">VAULTLINE</text>
-<text x="480" y="566" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#B0A4B5">sobek-sobek disimpan, utuh dikembalikan</text>
-<polyline class="wave" points="120,656 180,656 200,642 220,670 240,654 260,656 320,656 340,646 360,666 380,656 440,656 460,648 480,668 500,656 560,656 580,644 600,664 620,656 680,656 700,646 720,666 740,656 840,656" fill="none" stroke="#D9A89C" stroke-width="1.5" opacity="0.5"/>
+<text x="480" y="96" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="18" letter-spacing="4" fill="#B0A4B5">TELEGRAM DRIVE &#183; MTProto</text>
+<rect x="330" y="200" width="300" height="200" rx="14" fill="none" stroke="#47404D" stroke-width="1.5"/>
+<rect x="372" y="226" width="216" height="148" rx="12" fill="none" stroke="#47404D" stroke-width="1.5"/>
+<rect x="414" y="248" width="132" height="104" rx="10" fill="none" stroke="#47404D" stroke-width="1.5"/>
+<rect x="446" y="268" width="68" height="64" rx="8" fill="none" class="ink" pathLength="100" stroke="#D9A89C" stroke-width="2.5"/>
+<circle class="home" cx="480" cy="300" r="19" fill="none" stroke="#D9A89C" stroke-width="2"/>
+<circle cx="480" cy="300" r="5.5" fill="#D9A89C"/>
+<circle class="arr" cx="330" cy="300" r="12" fill="none" stroke="#D9A89C" stroke-width="2" style="animation-delay:-2.2s"/>
+<circle class="arr2" cx="330" cy="300" r="12" fill="none" stroke="#D9A89C" stroke-width="2" style="animation-delay:-0.8s"/>
+<circle class="pkt" cx="150" cy="300" r="6.5" fill="#D9A89C"/>
+<circle class="pkt2" cx="150" cy="300" r="6.5" fill="#D9A89C"/>
+<path d="M150 300 H330" stroke="#47404D" stroke-width="1" stroke-dasharray="2 5"/>
+<circle class="f1" cx="110" cy="170" r="4.5" fill="#B0A4B5"/><circle class="f2" cx="850" cy="190" r="4.5" fill="#B0A4B5"/><circle class="f3" cx="830" cy="440" r="4.5" fill="#B0A4B5"/>
+<text x="480" y="520" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="68" font-weight="700" letter-spacing="7" fill="#EFE6DF">VAULTLINE</text>
+<text x="480" y="578" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="26" font-weight="500" fill="#B0A4B5">sobek-sobek disimpan, utuh dikembalikan</text>
+<polyline class="wave" points="110,664 180,664 200,648 220,680 240,658 260,664 320,664 340,652 360,676 380,664 440,664 460,654 480,674 500,664 560,664 580,646 600,668 620,664 680,664 700,652 720,676 740,664 850,664" fill="none" stroke="#D9A89C" stroke-width="2.2" opacity="0.55"/>
 </svg>
