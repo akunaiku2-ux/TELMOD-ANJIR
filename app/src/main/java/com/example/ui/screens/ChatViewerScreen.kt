@@ -2755,7 +2755,7 @@ private fun ChatAlbumBubble(
     }
 }
 
-private fun mediaLabelRes(mediaKind: String): Int = when (mediaKind.lowercase()) {
+internal fun mediaLabelRes(mediaKind: String): Int = when (mediaKind.lowercase()) {
     "photo" -> R.string.chat_media_photo
     "video" -> R.string.chat_media_video
     "video_note" -> R.string.chat_media_video_note
@@ -2767,7 +2767,7 @@ private fun mediaLabelRes(mediaKind: String): Int = when (mediaKind.lowercase())
     else -> R.string.chat_media_other
 }
 
-private fun mediaIcon(mediaKind: String): ImageVector = when (mediaKind.lowercase()) {
+internal fun mediaIcon(mediaKind: String): ImageVector = when (mediaKind.lowercase()) {
     "photo", "gif", "sticker" -> Icons.Outlined.Image
     "video", "video_note" -> Icons.Outlined.Videocam
     "audio" -> Icons.Outlined.MusicNote
