@@ -14,6 +14,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -265,7 +266,7 @@ fun MusicScreen(
                             modifier = Modifier
                                 .size(30.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -274,7 +275,7 @@ fun MusicScreen(
                                     text = initial,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
                             } else {
                                 Icon(
@@ -356,7 +357,7 @@ fun MusicScreen(
                             modifier = Modifier
                                 .fillMaxWidth(if (selected) 0.56f else 0f)
                                 .height(3.dp)
-                                .clip(CircleShape)
+                                .clip(VaultRadii.tag)
                                 .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent),
                         )
                     }
@@ -1192,7 +1193,8 @@ private fun LibraryTabContent(
             item {
                 Surface(
                     shape = VaultRadii.card,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(VaultRadii.card)
@@ -1268,7 +1270,8 @@ private fun LibraryTabContent(
         item {
             Surface(
                 shape = VaultRadii.card,
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.50f),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 68.dp)

@@ -748,7 +748,7 @@ internal fun LyricsPane(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(CircleShape)
+                            .clip(VaultRadii.control)
                             .background(
                                 if (state.library.romanizeLyrics) {
                                     Color.White
@@ -773,7 +773,7 @@ internal fun LyricsPane(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(CircleShape)
+                            .clip(VaultRadii.control)
                             .background(
                                 if (showSyncBar) {
                                     Color.White
@@ -1151,7 +1151,7 @@ internal fun MoreOptionsSheet(
                 modifier = Modifier
                     .padding(vertical = 12.dp)
                     .size(width = 38.dp, height = 4.dp)
-                    .clip(CircleShape)
+                    .clip(VaultRadii.tag)
                     .background(Color.White.copy(alpha = 0.35f)),
             )
         },
@@ -1340,7 +1340,7 @@ internal fun StatsForNerdsSheet(
                 modifier = Modifier
                     .padding(vertical = 12.dp)
                     .size(width = 38.dp, height = 4.dp)
-                    .clip(CircleShape)
+                    .clip(VaultRadii.tag)
                     .background(Color.White.copy(alpha = 0.35f)),
             )
         },
@@ -1499,7 +1499,7 @@ internal fun AudioFxBottomSheet(
                 modifier = Modifier
                     .padding(vertical = 12.dp)
                     .size(width = 38.dp, height = 4.dp)
-                    .clip(CircleShape)
+                    .clip(VaultRadii.tag)
                     .background(Color.White.copy(alpha = 0.35f)),
             )
         },
@@ -1813,7 +1813,7 @@ internal fun SleepTimerBottomSheet(
                 modifier = Modifier
                     .padding(vertical = 12.dp)
                     .size(width = 38.dp, height = 4.dp)
-                    .clip(CircleShape)
+                    .clip(VaultRadii.tag)
                     .background(Color.White.copy(alpha = 0.35f)),
             )
         },

@@ -107,21 +107,17 @@ fun VaultMetricTile(
     sublabel: String? = null,
 ) {
     val container = if (highlight) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        MaterialTheme.colorScheme.surfaceContainerHighest
     } else {
         MaterialTheme.colorScheme.surfaceContainer
     }
-    val contentColor = if (highlight) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
+    val contentColor = MaterialTheme.colorScheme.onSurface
     Surface(
         modifier = modifier,
         color = container,
         shape = VaultRadii.card,
         shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = VaultSpacing.md, vertical = VaultSpacing.sm + 2.dp),
@@ -400,8 +396,8 @@ fun VaultStatusBadge(
             StatusFailColor.copy(alpha = 0.45f),
         )
         VaultBadgeTone.INFO -> Triple(
-            MaterialTheme.colorScheme.onPrimaryContainer,
-            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.primary,
+            MaterialTheme.colorScheme.surfaceContainerHigh,
             MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
         )
     }
@@ -431,12 +427,13 @@ fun VaultPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     loading: Boolean = false,
+    shape: Shape = VaultRadii.control,
 ) {
     Button(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
         enabled = enabled && !loading,
-        shape = VaultRadii.control,
+        shape = shape,
     ) {
         if (loading) {
             CircularProgressIndicator(
@@ -458,12 +455,13 @@ fun VaultSecondaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     loading: Boolean = false,
+    shape: Shape = VaultRadii.control,
 ) {
     FilledTonalButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
         enabled = enabled && !loading,
-        shape = VaultRadii.control,
+        shape = shape,
     ) {
         if (loading) {
             CircularProgressIndicator(

@@ -216,8 +216,8 @@ internal fun HeroFeaturedCard(
     Surface(
         shape = VaultRadii.sheet,
         color = gradEnd,
-        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.14f)),
-        shadowElevation = 6.dp,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        shadowElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
             .height(148.dp)
@@ -246,7 +246,6 @@ internal fun HeroFeaturedCard(
                     contentDescription = item.title,
                     modifier = Modifier
                         .size(118.dp)
-                        .shadow(14.dp, VaultRadii.card)
                         .clip(VaultRadii.card),
                     iconSize = 36.dp,
                 )
@@ -281,7 +280,6 @@ internal fun HeroFeaturedCard(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .shadow(10.dp, CircleShape)
                         .clip(CircleShape)
                         .background(Color.White),
                     contentAlignment = Alignment.Center,
@@ -320,7 +318,6 @@ internal fun MusicCarouselCard(
                 contentDescription = item.title,
                 modifier = Modifier
                     .fillMaxSize()
-                    .shadow(6.dp, if (isArtist) CircleShape else VaultRadii.card)
                     .clip(if (isArtist) CircleShape else VaultRadii.card),
                 iconSize = 36.dp,
             )
@@ -588,8 +585,7 @@ internal fun MusicDetailBottomSheet(
                         contentDescription = detail.title,
                         modifier = Modifier
                             .size(76.dp)
-                            .shadow(10.dp, RoundedCornerShape(14.dp))
-                            .clip(RoundedCornerShape(14.dp)),
+                            .clip(VaultRadii.sheet),
                         iconSize = 28.dp,
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -1021,7 +1017,7 @@ internal fun MusicStatsSheet(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Surface(
                         shape = VaultRadii.card,
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.weight(1f),
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
@@ -1029,18 +1025,18 @@ internal fun MusicStatsSheet(
                                 text = "$totalPlays",
                                 style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
                                 text = stringResource(R.string.music_stats_total_plays),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
                     Surface(
                         shape = VaultRadii.card,
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.weight(1f),
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
@@ -1048,19 +1044,19 @@ internal fun MusicStatsSheet(
                                 text = "$uniqueTracks",
                                 style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
                                 text = stringResource(R.string.music_stats_unique_tracks),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
                     if (estimatedListenMs > 0L) {
                         Surface(
                             shape = VaultRadii.card,
-                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.60f),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier.weight(1f),
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
@@ -1068,13 +1064,13 @@ internal fun MusicStatsSheet(
                                     text = Formatters.formatDuration(estimatedListenMs),
                                     style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                 )
                                 Text(
                                     text = stringResource(R.string.music_stats_est_time),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1139,14 +1135,14 @@ internal fun MusicStatsSheet(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(4.dp)
-                                            .clip(CircleShape)
+                                            .clip(VaultRadii.tag)
                                             .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
                                     ) {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth((count.toFloat() / maxSongPlays.toFloat()).coerceIn(0.06f, 1f))
                                                 .height(4.dp)
-                                                .clip(CircleShape)
+                                                .clip(VaultRadii.tag)
                                                 .background(MaterialTheme.colorScheme.primary),
                                         )
                                     }
@@ -1175,7 +1171,7 @@ internal fun MusicStatsSheet(
                                     Surface(
                                         shape = VaultRadii.control,
                                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),

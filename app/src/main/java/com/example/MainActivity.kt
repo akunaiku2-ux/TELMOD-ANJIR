@@ -53,6 +53,22 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import com.example.ui.theme.VaultRadii
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,10 +76,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Badge
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -153,6 +165,7 @@ import com.example.ui.screens.TrashAndPinsScreen
 import com.example.ui.theme.VaultlineMotion
 import com.example.ui.theme.VaultlineTheme
 import vaultline.model.AccountSummary
+import vaultline.model.ThemeMode
 import vaultline.model.FileItem
 import vaultline.model.JobState
 import java.io.File
@@ -203,7 +216,7 @@ class MainActivity : FragmentActivity() {
 
             val currentEngine = if (isEngineReady) (activeEngine ?: app.engine) else null
             if (currentEngine == null) {
-                VaultlineTheme {
+                VaultlineTheme(themeMode = ThemeMode.SYSTEM) {
                     Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -853,35 +866,85 @@ private fun VaultlineRoot(
                         enter = slideInHorizontally(VaultlineMotion.intOffsetSpring) { -it } + fadeIn(),
                         exit = slideOutHorizontally { -it } + fadeOut(),
                     ) {
-                        NavigationRail(
-                            modifier = Modifier.fillMaxHeight(),
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .width(84.dp)
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow),
                         ) {
-                            topLevelTabs.forEach { spec ->
-                                val selected = state.destination == spec.dest
-                                NavigationRailItem(
-                                    selected = selected,
-                                    onClick = { vm.navigateTo(spec.dest, rootTab = true) },
-                                    icon = {
-                                        val badgeCount = if (spec.dest == AppDestination.HOME) activeTransfers else 0
-                                        BadgedBox(
-                                            badge = {
-                                                if (badgeCount > 0) {
-                                                    Badge { Text(if (badgeCount > 99) "99+" else badgeCount.toString()) }
-                                                }
-                                            },
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .statusBarsPadding()
+                                    .navigationBarsPadding()
+                                    .padding(vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                topLevelTabs.forEach { spec ->
+                                    val selected = state.destination == spec.dest
+                                    val badgeCount = if (spec.dest == AppDestination.HOME) activeTransfers else 0
+                                    val label = stringResource(spec.labelRes)
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 64.dp)
+                                            .semantics {
+                                                this.role = Role.Tab
+                                                this.selected = selected
+                                                this.contentDescription = if (badgeCount > 0) "$label \u00b7 $badgeCount" else label
+                                            }
+                                            .clickable { vm.navigateTo(spec.dest, rootTab = true) }
+                                            .testTag("rail_${spec.dest.name.lowercase()}"),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(3.dp),
                                         ) {
-                                            Icon(
-                                                if (selected) spec.selectedIcon else spec.icon,
-                                                contentDescription = stringResource(spec.labelRes),
-                                                modifier = Modifier.size(22.dp),
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(if (selected) 24.dp else 0.dp)
+                                                    .height(2.dp)
+                                                    .clip(VaultRadii.tag)
+                                                    .background(MaterialTheme.colorScheme.primary),
+                                            )
+                                            Box(contentAlignment = Alignment.TopEnd) {
+                                                Icon(
+                                                    if (selected) spec.selectedIcon else spec.icon,
+                                                    contentDescription = label,
+                                                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(22.dp),
+                                                )
+                                                if (badgeCount > 0) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .offset(x = 4.dp, y = (-2).dp)
+                                                            .size(7.dp)
+                                                            .clip(CircleShape)
+                                                            .background(MaterialTheme.colorScheme.primary),
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                         }
-                                    },
-                                    label = { Text(stringResource(spec.labelRes)) },
-                                    modifier = Modifier.testTag("rail_${spec.dest.name.lowercase()}"),
-                                )
+                                    }
+                                }
                             }
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .width(1.dp)
+                                    .fillMaxHeight()
+                                    .background(MaterialTheme.colorScheme.outlineVariant),
+                            )
                         }
                     }
 

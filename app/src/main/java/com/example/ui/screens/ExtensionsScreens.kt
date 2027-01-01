@@ -118,7 +118,6 @@ import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.StatusWarnColor
 import com.example.ui.theme.VaultlineExpressiveShapes
-import com.example.ui.theme.VaultlineSquircleShape
 import com.example.ui.theme.statusOkForeground
 import com.example.ui.theme.statusWarnForeground
 import vaultline.engine.TdkbKeyBackup
@@ -206,7 +205,7 @@ fun AccountsManagerScreen(
                     index = idx,
                     count = accounts.size,
                     containerColor = if (isActive) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                        MaterialTheme.colorScheme.surfaceContainerHigh
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerLow
                     },
@@ -219,9 +218,9 @@ fun AccountsManagerScreen(
                             Box(
                                 modifier = Modifier
                                     .size(46.dp)
-                                    .clip(VaultlineSquircleShape)
+                                    .clip(VaultRadii.card)
                                     .background(
-                                        if (isActive) MaterialTheme.colorScheme.primaryContainer
+                                        if (isActive) MaterialTheme.colorScheme.surfaceContainerHigh
                                         else MaterialTheme.colorScheme.surfaceContainerHigh,
                                     ),
                                 contentAlignment = Alignment.Center,
@@ -1014,7 +1013,7 @@ fun ChannelScannerSheet(
                 )
             }
             if (state.isScanningChannel) {
-                VaultlineWavyLinearProgressIndicator(progress = 0.55f)
+                VaultlineWavyLinearProgressIndicator(indeterminate = true)
             }
             state.scanError?.let { err ->
                 Surface(
@@ -1154,7 +1153,7 @@ private fun ScanGroupRow(
         index = index,
         count = count,
         containerColor = if (group.selected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            MaterialTheme.colorScheme.surfaceContainerHigh
         } else {
             MaterialTheme.colorScheme.surfaceContainer
         },

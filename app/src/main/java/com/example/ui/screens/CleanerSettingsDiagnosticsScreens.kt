@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -207,8 +208,7 @@ fun CleanerPermissionsScreen(
                             ExpressiveIconBadge(
                                 icon = Icons.Outlined.CleaningServices,
                                 tint = MaterialTheme.colorScheme.primary,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                                sizeDp = 42,
+                                                                sizeDp = 42,
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -735,7 +735,8 @@ fun ProxiesScreen(
                 item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         shape = VaultRadii.card,
                     ) {
                         Row(
@@ -843,8 +844,7 @@ fun SettingsScreen(
                             ExpressiveIconBadge(
                                 icon = Icons.Outlined.Palette,
                                 tint = MaterialTheme.colorScheme.primary,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                                sizeDp = 40,
+                                                                sizeDp = 40,
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
@@ -900,11 +900,8 @@ fun SettingsScreen(
                                                 .semantics { contentDescription = label }
                                                 .testTag("accent_${palette.name.lowercase()}"),
                                             shape = VaultRadii.card,
-                                            color = if (selected) {
-                                                MaterialTheme.colorScheme.primaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.surfaceContainerHigh
-                                            },
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -938,11 +935,7 @@ fun SettingsScreen(
                                                 Text(
                                                     text = label,
                                                     style = MaterialTheme.typography.labelLarge,
-                                                    color = if (selected) {
-                                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurface
-                                                    },
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
@@ -1046,16 +1039,17 @@ fun SettingsScreen(
                         SettingToggle(stringResource(R.string.settings_randomize_names), s.randomizeNames) { v -> onUpdate { it.copy(randomizeNames = v) } }
                         SettingToggle(stringResource(R.string.settings_sntp), s.sntpEnabled) { v -> onUpdate { it.copy(sntpEnabled = v) } }
                         SettingToggle(stringResource(R.string.settings_allow_user_worker), s.allowUserAsWorker) { v -> onUpdate { it.copy(allowUserAsWorker = v) } }
+                        SettingToggle(stringResource(R.string.settings_read_only_mode), s.readOnlyMode) { v -> onUpdate { it.copy(readOnlyMode = v) } }
                     }
                 }
             }
 
             item {
-                // Banner kontekstual di zona keamanan: engine saat ini selalu membuka
-                // gerbang tulis dan belum mengekspos state-nya ke UI, jadi readOnly=false
-                // adalah keadaan nyata hari ini — bukan banner shell persisten yang mengarang.
+                // Banner kontekstual di zona keamanan: state gerbang tulis dibaca langsung
+                // dari AppSettingsSnapshot.readOnlyMode — setting yang sama dengan yang
+                // dibaca DriveEngine.readOnlyProvider untuk memblokir pemanggilan tulis.
                 VaultWriteGateBanner(
-                    readOnly = false,
+                    readOnly = s.readOnlyMode,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -1584,14 +1578,14 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                                 modifier = Modifier
                                     .fillMaxWidth(0.7f)
                                     .height(6.dp)
-                                    .clip(CircleShape)
+                                    .clip(VaultRadii.tag)
                                     .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)),
                             )
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(0.45f)
                                     .height(5.dp)
-                                    .clip(CircleShape)
+                                    .clip(VaultRadii.tag)
                                     .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
                             )
                         }
@@ -1599,7 +1593,7 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                             modifier = Modifier
                                 .width(44.dp)
                                 .height(16.dp)
-                                .clip(CircleShape)
+                                .clip(VaultRadii.tag)
                                 .background(MaterialTheme.colorScheme.primary),
                         )
                     }
@@ -1618,7 +1612,7 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                             modifier = Modifier
                                 .weight(1f)
                                 .height(10.dp)
-                                .clip(CircleShape)
+                                .clip(VaultRadii.tag)
                                 .background(chipColor),
                         )
                     }
@@ -1636,15 +1630,15 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                     modifier = Modifier
                         .width(36.dp)
                         .height(14.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
+                        .clip(VaultRadii.tag)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 ) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.Center)
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onPrimaryContainer),
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant),
                     )
                 }
                 repeat(4) {

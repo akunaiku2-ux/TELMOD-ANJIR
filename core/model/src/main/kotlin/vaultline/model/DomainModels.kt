@@ -549,4 +549,5 @@ data class AppSettingsSnapshot(
     val languageTag: String = "in",
     val biometricLockEnabled: Boolean = false,
     val flagSecureEnabled: Boolean = false,
+    val readOnlyMode: Boolean = false,
 )

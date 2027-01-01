@@ -18,6 +18,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -198,9 +199,10 @@ fun MusicSettingsSheet(
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    shape = RoundedCornerShape(topStart = VaultRadii.lg, topEnd = VaultRadii.lg),
                     color = MaterialTheme.colorScheme.background,
-                    tonalElevation = 2.dp,
+                    tonalElevation = 0.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 600.dp)
@@ -243,7 +245,7 @@ fun MusicSettingsSheet(
                             Box(
                                 modifier = Modifier
                                     .size(width = 36.dp, height = 4.dp)
-                                    .clip(CircleShape)
+                                    .clip(VaultRadii.tag)
                                     .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                             )
                         }

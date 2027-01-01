@@ -479,7 +479,7 @@ class DriveEngine(
     private val clientPool = MtprotoClientPool(
         apiIdProvider = { apiId },
         useTestDcProvider = { testDcEnabled },
-        readOnlyProvider = { false },
+        readOnlyProvider = { _settings.value.readOnlyMode },
         sessionStore = sessionStore,
         proxyProvider = { activeProxyConfig },
         scope = scope,

@@ -22,20 +22,10 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.min
-import kotlin.math.sin
 import vaultline.model.AccentPalette
 import vaultline.model.ColorStyle
 import vaultline.model.SelfCheckStatus
@@ -90,32 +80,6 @@ private val VaultlineShapes = Shapes(
     large = RoundedCornerShape(14.dp),
     extraLarge = RoundedCornerShape(14.dp),
 )
-
-/** Soft organic 8-lobe emblem shape inspired by Material 3 Expressive rounded polygons. */
-class SoftEmblemShape(
-    private val lobes: Int = 8,
-    private val amplitude: Float = 0.065f,
-) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val path = Path()
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val baseRadius = min(cx, cy) * (1f - amplitude)
-        val steps = 96
-        for (i in 0..steps) {
-            val theta = (i.toDouble() / steps.toDouble()) * 2.0 * PI
-            val r = baseRadius * (1.0 + amplitude * cos(lobes * theta))
-            val x = cx + (r * cos(theta)).toFloat()
-            val y = cy + (r * sin(theta)).toFloat()
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        path.close()
-        return Outline.Generic(path)
-    }
-}
-
-val VaultlineEmblemShape: Shape = SoftEmblemShape(lobes = 8, amplitude = 0.06f)
-val VaultlineSquircleShape: Shape = RoundedCornerShape(percent = 32)
 
 private fun buildLightScheme(palette: AccentPalette, style: ColorStyle): ColorScheme {
     val s = swatchesFor(palette)

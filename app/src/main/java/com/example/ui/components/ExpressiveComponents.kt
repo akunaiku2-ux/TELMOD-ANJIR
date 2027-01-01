@@ -30,6 +30,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -96,7 +97,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.VaultRadii
-import com.example.ui.theme.VaultlineEmblemShape
 import com.example.ui.theme.VaultlineExpressiveShapes
 import com.example.ui.theme.VaultlineMotion
 import com.example.ui.theme.pressScale
@@ -172,8 +172,8 @@ fun VaultlineEmptyState(
         Box(
             modifier = Modifier
                 .size(72.dp)
-                .clip(VaultlineEmblemShape)
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)),
+                .clip(VaultRadii.sheet)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -270,7 +270,7 @@ fun <T> VaultlineConnectedButtonGroup(
             )
             val bg by animateColorAsState(
                 targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.primaryContainer
+                    MaterialTheme.colorScheme.surfaceContainerHighest
                 } else {
                     MaterialTheme.colorScheme.surfaceContainerHigh
                 },
@@ -279,7 +279,7 @@ fun <T> VaultlineConnectedButtonGroup(
             )
             val fg by animateColorAsState(
                 targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
+                    MaterialTheme.colorScheme.onSurface
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
@@ -311,6 +311,7 @@ fun <T> VaultlineConnectedButtonGroup(
                     .then(if (opt.testTag != null) Modifier.testTag(opt.testTag) else Modifier),
                 color = bg,
                 shape = shape,
+                border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -367,7 +368,7 @@ fun <T> VaultlineFilterChipRow(
             val isSelected = item.value == selected
             val bg by animateColorAsState(
                 targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.primaryContainer
+                    MaterialTheme.colorScheme.surfaceContainerHighest
                 } else {
                     MaterialTheme.colorScheme.surfaceContainerLow
                 },
@@ -376,7 +377,7 @@ fun <T> VaultlineFilterChipRow(
             )
             val fg by animateColorAsState(
                 targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
+                    MaterialTheme.colorScheme.onSurface
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
@@ -387,6 +388,7 @@ fun <T> VaultlineFilterChipRow(
             Surface(
                 shape = VaultRadii.control,
                 color = bg,
+                border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .pressScale(interactionSource, pressedScale = 0.96f)
@@ -454,8 +456,8 @@ fun VaultlineFabMenu(
     toggleContentDescription: String,
     modifier: Modifier = Modifier,
     toggleTestTag: String = "fab_menu_toggle",
-    iconTint: Color = MaterialTheme.colorScheme.onPrimaryContainer,
-    containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    iconTint: Color = MaterialTheme.colorScheme.primary,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
 ) {
     if (expanded) {
         BackHandler { onExpandedChange(false) }
@@ -501,7 +503,8 @@ fun VaultlineFabMenu(
                             } else {
                                 MaterialTheme.colorScheme.surfaceContainer
                             },
-                            shadowElevation = 4.dp,
+                            shadowElevation = 0.dp,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .clip(VaultRadii.control)
@@ -550,7 +553,7 @@ fun VaultlineFabMenu(
                 onClick = { onExpandedChange(!expanded) },
                 containerColor = if (expanded) MaterialTheme.colorScheme.primary else containerColor,
                 contentColor = if (expanded) MaterialTheme.colorScheme.onPrimary else iconTint,
-                shape = RoundedCornerShape(if (expanded) 28.dp else 18.dp),
+                shape = if (expanded) VaultRadii.sheet else VaultRadii.card,
                 modifier = Modifier.size(56.dp).testTag(toggleTestTag),
             ) {
                 Icon(
@@ -576,7 +579,8 @@ fun VaultlineHorizontalFloatingToolbar(
         modifier = modifier.heightIn(min = 56.dp),
         shape = VaultRadii.control,
         color = containerColor,
-        shadowElevation = 6.dp,
+        shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         tonalElevation = 0.dp,
     ) {
         Row(
@@ -591,7 +595,7 @@ fun VaultlineHorizontalFloatingToolbar(
 /** M3 Expressive animated wavy linear progress indicator; smoothly flattens near 0% and 100%. */
 @Composable
 fun VaultlineWavyLinearProgressIndicator(
-    progress: Float,
+    progress: Float = 0f,
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -599,11 +603,28 @@ fun VaultlineWavyLinearProgressIndicator(
     wavelengthDp: Dp = 28.dp,
     strokeWidthDp: Dp = 3.5.dp,
     animateWave: Boolean = true,
+    indeterminate: Boolean = false,
 ) {
     val clamped = progress.coerceIn(0f, 1f)
     val reducedMotion = rememberReducedMotion()
+    val sweepProgress: Float = if (indeterminate && !reducedMotion) {
+        val infiniteSweep = rememberInfiniteTransition(label = "wavy_sweep")
+        infiniteSweep.animateFloat(
+            initialValue = 0.06f,
+            targetValue = 0.94f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1100, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "wavy_sweep_val",
+        ).value
+    } else if (indeterminate) {
+        0.5f
+    } else {
+        clamped
+    }
     val animatedProgress by animateFloatAsState(
-        targetValue = clamped,
+        targetValue = if (indeterminate) sweepProgress else clamped,
         animationSpec = if (reducedMotion) tween(0) else VaultlineMotion.effectsSpring(),
         label = "wavy_progress",
     )
@@ -633,7 +654,7 @@ fun VaultlineWavyLinearProgressIndicator(
             .fillMaxWidth()
             .height(12.dp)
             .semantics {
-                progressBarRangeInfo = ProgressBarRangeInfo(clamped, 0f..1f)
+                progressBarRangeInfo = if (indeterminate) ProgressBarRangeInfo.Indeterminate else ProgressBarRangeInfo(clamped, 0f..1f)
             },
     ) {
         val midY = size.height / 2f
@@ -678,7 +699,7 @@ fun VaultlineWavyLinearProgressIndicator(
 fun VaultlineLoadingIndicator(
     modifier: Modifier = Modifier,
     size: Dp = 36.dp,
-    containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     indicatorColor: Color = MaterialTheme.colorScheme.primary,
 ) {
     val reducedMotion = rememberReducedMotion()
@@ -713,14 +734,14 @@ fun VaultlineLoadingIndicator(
                 scaleY = pulse
                 rotationZ = rotation
             }
-            .clip(VaultlineEmblemShape)
+            .clip(VaultRadii.control)
             .background(containerColor),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
                 .size(size * 0.44f)
-                .clip(RoundedCornerShape(percent = 36))
+                .clip(VaultRadii.tag)
                 .background(indicatorColor),
         )
     }
@@ -842,27 +863,6 @@ fun VaultlineTonalBadge(
     }
 }
 
-/** Animated integer counter with fade and subtle scale swap. */
-@Composable
-fun VaultlineAnimatedCount(
-    count: Int,
-    style: androidx.compose.ui.text.TextStyle,
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    AnimatedContent(
-        targetState = count,
-        transitionSpec = {
-            (fadeIn(tween(160)) + scaleIn(initialScale = 0.86f, animationSpec = VaultlineMotion.fastSpatialSpring())) togetherWith
-                (fadeOut(tween(110)) + scaleOut(targetScale = 0.86f))
-        },
-        modifier = modifier,
-        label = "anim_count",
-    ) { value ->
-        Text(text = "$value", style = style, color = color, maxLines = 1)
-    }
-}
-
 /** Helper composable for calm M3E tonal icon button inside floating toolbars. */
 @Composable
 fun ToolbarActionChip(
@@ -870,8 +870,8 @@ fun ToolbarActionChip(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
-    contentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     FilledTonalButton(
         onClick = onClick,

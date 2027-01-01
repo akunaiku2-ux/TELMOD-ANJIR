@@ -81,6 +81,7 @@ import com.example.ui.components.VaultlineSegmentedItem
 import com.example.ui.components.VaultlineTonalBadge
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.vaultWriteEnabledTone
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.StatusOkColor
@@ -121,8 +122,7 @@ fun SyncInspectorScreen(
                             ExpressiveIconBadge(
                                 icon = Icons.Outlined.Sync,
                                 tint = MaterialTheme.colorScheme.primary,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                                sizeDp = 44,
+                                                                sizeDp = 44,
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -145,12 +145,12 @@ fun SyncInspectorScreen(
                             VaultlineTonalBadge(
                                 text = "${stringResource(R.string.sync_pending_ops)}: ${status?.pendingOutboxCount ?: 0}",
                                 containerColor = if ((status?.pendingOutboxCount ?: 0) > 0) {
-                                    MaterialTheme.colorScheme.tertiaryContainer
+                                    vaultWriteEnabledTone().container
                                 } else {
                                     MaterialTheme.colorScheme.surfaceContainerHigh
                                 },
                                 contentColor = if ((status?.pendingOutboxCount ?: 0) > 0) {
-                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                    vaultWriteEnabledTone().foreground
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
