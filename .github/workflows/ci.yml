@@ -1,0 +1,77 @@
+# @license
+# Copyright 2027 Sikik AAAA x CPPxCBBxADB
+# SPDX-License-Identifier: Apache-2.0
+#
+# Workflow CI Vaultline buat pull request: unit test + lint + build debug.
+# Sengaja terpisah dari release-apk.yml agar jalur rilis, signing, dan secrets tidak tersentuh.
+
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test-lint:
+    name: Build, Test & Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK 37 & Build Tools
+        run: |
+          SDKMANAGER_BIN="$(command -v sdkmanager || echo "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager")"
+          if [ ! -x "$SDKMANAGER_BIN" ]; then
+            echo "::error::sdkmanager tidak ditemukan di runner."
+            exit 1
+          fi
+          yes | "$SDKMANAGER_BIN" --licenses > /dev/null 2>&1 || true
+          if ! "$SDKMANAGER_BIN" "platforms;android-37.0" "build-tools;37.0.0"; then
+            echo "Mencoba ulang dengan pembaruan indeks SDK..."
+            "$SDKMANAGER_BIN" --update > /dev/null 2>&1 || true
+            "$SDKMANAGER_BIN" "platforms;android-37.0" "build-tools;37.0.0" || "$SDKMANAGER_BIN" "platforms;android-37" "build-tools;37.0.0"
+          fi
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Run unit tests
+        run: |
+          set -o pipefail
+          ./gradlew :core:model:test :core:tl:test :core:tl-codegen:test :core:mtproto:test :core:client:test :core:transfer:test :core:botpool:test :core:sync:test :core:importer:test :core:stream:test :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-test.log
+
+      - name: Lint (app)
+        run: |
+          set -o pipefail
+          ./gradlew :app:lintDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-lint.log
+
+      - name: Build Debug APK
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-build.log
