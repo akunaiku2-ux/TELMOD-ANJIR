@@ -1,86 +1,103 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 720" width="960" height="720" role="img" aria-labelledby="t d">
-<title id="t">Transfer dan gerbang tulis</title>
-<desc id="d">Alur transfer berkas dalam potongan sampai utuh kembali, dan gerbang tulis yang menahan pemanggilan tulis saat mode read-only aktif.</desc>
-<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F8F9FC"/><stop offset="1" stop-color="#EEF1F7"/></linearGradient><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#ADB6C9"/></marker></defs>
+<title id="t">Alur Berkas</title>
+<desc id="d">Alur berkas Vaultline. Berkas sobek jadi kepingan, berlepas, lalu disusun kembali pulang ke rumah. Tiga tahap Sobekan, Depart, dan Kembali mengalir berurutan.</desc>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F8F9FC"/><stop offset="1" stop-color="#EEF1F7"/></linearGradient><linearGradient id="sweep" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E6A2AE" stop-opacity="0"/><stop offset="0.5" stop-color="#E6A2AE" stop-opacity="0.16"/><stop offset="1" stop-color="#2356B8" stop-opacity="0"/></linearGradient><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#ADB6C9"/></marker></defs>
 <style>
-  @keyframes pktR1 { 0% { transform: translateX(0px); opacity:0; } 8%{opacity:1;} 70%{transform:translateX(702px); opacity:1;} 80%{opacity:0;} 100%{transform:translateX(702px); opacity:0;} }
-  @keyframes pktR2 { 0% { transform: translateX(0px); opacity:0; } 10%{opacity:1;} 55%{transform:translateX(468px); opacity:1;} 65%{opacity:0;} 100%{transform:translateX(468px); opacity:0;} }
-  @keyframes bead { from { transform: translateX(0px); } to { transform: translateX(932px); } }
-  @keyframes burst { 0% { transform: scale(0.3); opacity:0.95; } 55% { opacity:0; } 100% { transform: scale(2.5); opacity:0; } }
-  @keyframes breath { 0%,100%{transform:scale(1);opacity:0.8;} 50%{transform:scale(1.32);opacity:1;} }
+  @keyframes sweep { 0% { transform: translateX(-140px); } 100% { transform: translateX(140px); } }
+  @keyframes pktX { 0% { transform: translateX(0px); opacity: 0; } 12% { opacity: 1; } 50% { transform: translateX(250px); opacity: 1; } 62% { opacity: 0; } 100% { transform: translateX(250px); opacity: 0; } }
+  @keyframes pktY { 0% { transform: translateY(0px); opacity: 0; } 15% { opacity: 1; } 50% { transform: translateY(90px); opacity: 1; } 62% { opacity: 0; } 100% { transform: translateY(90px); opacity: 0; } }
+  @keyframes barA { 0%,100%{transform:scaleY(1);opacity:0.85;} 50%{transform:scaleY(0.55);opacity:1;} }
+  @keyframes barB { 0%,100%{transform:scaleY(1);opacity:0.85;} 50%{transform:scaleY(1.6);opacity:1;} }
+  @keyframes chip { 0%,100%{transform:scale(1);} 50%{transform:scale(1.14);} }
   @keyframes floaty { 0%,100%{transform:translateY(0px);} 50%{transform:translateY(-8px);} }
-  @keyframes flowA { from{stroke-dashoffset:0;} to{stroke-dashoffset:-56;} }
-  @keyframes nodeGlow { 0%,100%{opacity:0;} 40%,60%{opacity:1;} }
-  .pktR1 { animation: pktR1 7s cubic-bezier(0.37,0,0.63,1) infinite; }
-  .pktR2 { animation: pktR2 7s cubic-bezier(0.37,0,0.63,1) -3.5s infinite; }
-  .bead { transform-box: fill-box; transform-origin: center; animation: bead 15s cubic-bezier(0.37,0,0.63,1) infinite alternate; }
-  .ring { transform-box: fill-box; transform-origin: center; animation: burst 3.1s ease-out infinite; }
-  .ring2 { transform-box: fill-box; transform-origin: center; animation: burst 3.1s ease-out -3.1s infinite; }
-  .home { transform-box: fill-box; transform-origin: center; animation: breath 3.8s cubic-bezier(0.37,0,0.63,1) infinite; }
-  .f1 { animation: floaty 4.6s cubic-bezier(0.37,0,0.63,1) infinite; } .f2 { animation: floaty 6s ease-in-out -2s infinite; }
-  .flow { stroke-dasharray: 8 5; animation: flowA 8s linear infinite; }
-  .ng1 { transform-box: fill-box; transform-origin: center; animation: nodeGlow 6s ease-in-out infinite; }
-  .ng2 { transform-box: fill-box; transform-origin: center; animation: nodeGlow 6s ease-in-out -2s infinite; }
-  .ng3 { transform-box: fill-box; transform-origin: center; animation: nodeGlow 6s ease-in-out -4s infinite; }
-  @media (prefers-reduced-motion: reduce) { .pktR1,.pktR2,.bead,.ring,.ring2,.home,.f1,.f2,.flow,.ng1,.ng2,.ng3 { animation: none; } }
+  @keyframes flowA { from{stroke-dashoffset:0;} to{stroke-dashoffset:-44;} }
+  @keyframes glowPulse { 0%,100%{opacity:0.4;transform:scale(1);} 50%{opacity:0.85;transform:scale(1.06);} }
+  @keyframes stagger { 0%,100%{opacity:0.4;} 50%{opacity:1;} }
+  @keyframes dashY { from{stroke-dashoffset:0;} to{stroke-dashoffset:-40;} }
+  .sweep { transform-box: view-box; animation: sweep 6s cubic-bezier(0.45,0,0.55,1) infinite; }
+  .pktA { animation: pktX 6s cubic-bezier(0.37,0,0.63,1) infinite; }
+  .pktA2 { animation: pktX 6s cubic-bezier(0.37,0,0.63,1) -3s infinite; }
+  .pktB { animation: pktX 6s cubic-bezier(0.37,0,0.63,1) -1.5s infinite; }
+  .pktY { animation: pktY 7s cubic-bezier(0.37,0,0.63,1) infinite; }
+  .pktY2 { animation: pktY 7s cubic-bezier(0.37,0,0.63,1) -3.5s infinite; }
+  .barA { transform-box: fill-box; transform-origin: center; animation: barA 2.8s ease-in-out infinite; }
+  .barB { transform-box: fill-box; transform-origin: center; animation: barB 2.8s ease-in-out -1.4s infinite; }
+  .chip { transform-box: fill-box; transform-origin: center; animation: chip 4.4s ease-in-out infinite; }
+  .f1 { animation: floaty 4.8s ease-in-out infinite; } .f2 { animation: floaty 6s ease-in-out -2s infinite; } .f3 { animation: floaty 5.6s ease-in-out -3.6s infinite; }
+  .flow { stroke-dasharray: 7 5; animation: flowA 9s linear infinite; }
+  .glow { transform-box: fill-box; transform-origin: center; animation: glowPulse 5.2s cubic-bezier(0.37,0,0.63,1) infinite; }
+  .st1 { transform-box: fill-box; transform-origin: center; animation: stagger 5s ease-in-out 0s infinite; }
+  .st2 { transform-box: fill-box; transform-origin: center; animation: stagger 5s ease-in-out -1.6s infinite; }
+  .st3 { transform-box: fill-box; transform-origin: center; animation: stagger 5s ease-in-out -3.2s infinite; }
+  .dashY { stroke-dasharray: 6 6; animation: dashY 5s linear infinite; }
+  @media (prefers-reduced-motion: reduce) { .sweep,.pktA,.pktA2,.pktB,.pktY,.pktY2,.barA,.barB,.chip,.f1,.f2,.f3,.flow,.glow,.st1,.st2,.st3,.dashY { animation: none; } }
 </style>
 <rect x="0" y="0" width="960" height="720" rx="20" fill="url(#bg)"/>
 <rect x="14" y="14" width="932" height="692" rx="16" fill="none" stroke="#ADB6C9" stroke-width="1.25"/>
-<text x="40" y="56" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="22" letter-spacing="4" fill="#7E9CE0">TRANSFER</text>
-<text x="480" y="88" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="20" fill="#5A616E">potongan demi potongan, sampai utuh kembali</text>
-<path class="flow" d="M241 146 H251" fill="none" stroke="#ADB6C9" stroke-width="1.5" marker-end="url(#arr)"/>
-<path class="flow" d="M475 146 H485" fill="none" stroke="#ADB6C9" stroke-width="1.5" marker-end="url(#arr)"/>
-<path class="flow" d="M709 146 H719" fill="none" stroke="#ADB6C9" stroke-width="1.5" marker-end="url(#arr)"/>
-<rect x="17" y="104" width="224" height="84" rx="14" fill="#FFFFFF" stroke="#9BB6F2" stroke-width="1.5"/>
-<circle cx="35" cy="128" r="5" fill="#9BB6F2"/>
-<text x="39" y="150" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#12151A">Antrian tugas</text>
-<text x="39" y="176" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#5A616E">jobs &#183; workers</text>
-<rect x="251" y="104" width="224" height="84" rx="14" fill="#FFFFFF" stroke="#7FCBC4" stroke-width="1.5"/>
-<circle cx="269" cy="128" r="5" fill="#7FCBC4"/>
-<text x="273" y="150" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#12151A">Potongan berkas</text>
-<text x="273" y="176" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#5A616E">512 MiB per part</text>
-<rect x="485" y="104" width="224" height="84" rx="14" fill="#FFFFFF" stroke="#B496E6" stroke-width="1.5"/>
-<circle cx="503" cy="128" r="5" fill="#B496E6"/>
-<text x="507" y="150" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#12151A">Kirim MTProto</text>
-<text x="507" y="176" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#5A616E">MTProto 2.0</text>
-<rect x="719" y="104" width="224" height="84" rx="14" fill="#FFFFFF" stroke="#F2A0BE" stroke-width="2"/>
-<circle cx="737" cy="128" r="5" fill="#F2A0BE"/>
-<text x="741" y="150" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#E0709A">Utuh kembali</text>
-<text x="741" y="176" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#5A616E">folder &#183; berkas</text>
-<circle class="pktR1" cx="129" cy="146" r="6.5" fill="#F2A0BE"/>
-<circle class="ring" cx="831" cy="146" r="11" fill="none" stroke="#F2A0BE" stroke-width="2"/>
-<path d="M14 292 H946" stroke="#ADB6C9" stroke-width="1"/>
-<circle class="bead" cx="14" cy="292" r="5.5" fill="#9BB6F2"/>
-<text x="40" y="350" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="22" letter-spacing="4" fill="#5FA9CB">GERBANG TULIS</text>
-<path class="flow" d="M241 418 H251" fill="none" stroke="#ADB6C9" stroke-width="1.5" marker-end="url(#arr)"/>
-<path class="flow" d="M475 418 H485" fill="none" stroke="#ADB6C9" stroke-width="1.5" marker-end="url(#arr)"/>
-<path class="flow" d="M709 418 H719" fill="none" stroke="#ADB6C9" stroke-width="1.5" marker-end="url(#arr)"/>
-<rect x="17" y="376" width="224" height="84" rx="14" fill="#FFFFFF" stroke="#7FCDE9" stroke-width="1.5"/>
-<circle cx="35" cy="400" r="5" fill="#7FCDE9"/>
-<text x="39" y="420" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#12151A">Toggle Settings</text>
-<text x="39" y="446" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#5A616E">mode read-only</text>
-<rect x="251" y="376" width="224" height="84" rx="14" fill="#FFFFFF" stroke="#EEC07E" stroke-width="1.5"/>
-<circle cx="269" cy="400" r="5" fill="#EEC07E"/>
-<text x="273" y="420" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#12151A">readOnlyProvider</text>
-<text x="273" y="446" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#5A616E">DriveEngine</text>
-<rect x="485" y="376" width="224" height="84" rx="14" fill="#FFFFFF" stroke="#EEA7B1" stroke-width="2"/>
-<circle cx="503" cy="400" r="5" fill="#EEA7B1"/>
-<text x="507" y="420" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#C45F77">WriteGate</text>
-<text x="507" y="446" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#5A616E">core/client</text>
-<rect x="719" y="376" width="224" height="84" rx="14" fill="#FFFFFF" stroke="#7FC19E" stroke-width="1.5"/>
-<circle cx="737" cy="400" r="5" fill="#7FC19E"/>
-<text x="741" y="420" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#12151A">Tulis ditolak</text>
-<text x="741" y="446" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#5A616E">tanpa menulis</text>
-<circle class="pktR2" cx="129" cy="418" r="6.5" fill="#7FCDE9"/>
-<circle class="ring2" cx="597" cy="418" r="11" fill="none" stroke="#EEA7B1" stroke-width="2"/>
-<circle class="home" cx="831" cy="146" r="15" fill="none" stroke="#F2A0BE" stroke-width="1.5" opacity="0.5"/>
-<rect x="17" y="528" width="926" height="96" rx="18" fill="#FFFFFF" stroke="#ADB6C9" stroke-width="1.25"/>
-<text x="480" y="566" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#12151A">setiap kepingan diperiksa sidik jarinya</text>
-<text x="480" y="594" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#5A616E">lewat hash dan ukuran sebelum pulang</text>
-<rect class="ng1" x="17" y="104" width="224" height="84" rx="14" fill="none" stroke="#F2A0BE" stroke-width="1.5" opacity="0.55"/>
-<rect class="ng2" x="485" y="104" width="224" height="84" rx="14" fill="none" stroke="#B496E6" stroke-width="1.5" opacity="0.55"/>
-<rect class="ng3" x="485" y="376" width="224" height="84" rx="14" fill="none" stroke="#EEA7B1" stroke-width="1.5" opacity="0.55"/>
-<circle class="f1" cx="480" cy="292" r="4.5" fill="#7FCBC4"/><circle class="f2" cx="480" cy="510" r="4.5" fill="#EEC07E"/>
-<circle cx="40" cy="684" r="5" fill="#F2A0BE"/>
-<text x="56" y="689" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#5A616E">paket berjalan</text>
+<text x="480" y="58" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="22" letter-spacing="4" fill="#126E68">ALIR</text>
+<text x="480" y="90" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="20" fill="#5A616E">sobek, berlepas, pulang, berurutan</text>
+<rect x="200" y="122" width="190" height="48" rx="12" fill="#FFFFFF" stroke="#A13B4D" stroke-width="1.75"/>
+<text x="295" y="152" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="700" fill="#A13B4D">SOBEKAN</text>
+<rect x="385" y="122" width="190" height="48" rx="12" fill="none" stroke="#ADB6C9" stroke-width="1.5"/>
+<text x="480" y="152" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#5A616E">DEPART</text>
+<rect x="570" y="122" width="190" height="48" rx="12" fill="none" stroke="#ADB6C9" stroke-width="1.5"/>
+<text x="665" y="152" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#5A616E">KEMBALI</text>
+<rect class="glow" x="240" y="196" width="110" height="212" rx="16" fill="none" stroke="#A13B4D" stroke-width="1.5" opacity="0.4"/>
+<rect x="200" y="196" width="190" height="212" rx="16" fill="#FFFFFF" stroke="#A13B4D" stroke-width="1.5"/>
+<rect x="226" y="220" width="34" height="8" rx="4" fill="#2356B8"/><rect x="268" y="220" width="22" height="8" rx="4" fill="#126E68"/>
+<path d="M226 250 L244 232 L244 268 L226 250" fill="#A13B4D" fill-opacity="0.14" stroke="#A13B4D" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M262 262 L280 244 L280 280 L262 262" fill="none" stroke="#A13B4D" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M298 238 L298 274 M294 242 L302 242 M294 270 L302 270" stroke="#126E68" stroke-width="1.5" stroke-linecap="round"/>
+<text x="295" y="322" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="700" fill="#12151A">Sobekan</text>
+<text x="295" y="350" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="19" fill="#5A616E">berkas dipotong</text>
+<text x="295" y="372" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="19" fill="#5A616E">kepingan kecil</text>
+<rect class="glow" x="385" y="196" width="110" height="212" rx="16" fill="none" stroke="#2356B8" stroke-width="1.5" opacity="0.4"/>
+<rect x="385" y="196" width="190" height="212" rx="16" fill="#FFFFFF" stroke="#2356B8" stroke-width="1.5"/>
+<path class="dashY" d="M398 218 V286" stroke="#2356B8" stroke-width="1.5" opacity="0.7"/>
+<path d="M400 300 L434 300 M400 318 L418 318 M400 336 L442 336" stroke="#126E68" stroke-width="1.5" stroke-linecap="round"/>
+<circle class="pktY" cx="434" cy="218" r="5" fill="#2356B8"/>
+<circle class="pktY2" cx="416" cy="218" r="4" fill="#E6A2AE"/>
+<text x="480" y="322" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="700" fill="#12151A">Depart</text>
+<text x="480" y="350" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="19" fill="#5A616E">kepingan berlepas</text>
+<text x="480" y="372" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="19" fill="#5A616E">menuju awan</text>
+<rect class="glow" x="570" y="196" width="110" height="212" rx="16" fill="none" stroke="#1D6E48" stroke-width="1.5" opacity="0.4"/>
+<rect x="570" y="196" width="190" height="212" rx="16" fill="#FFFFFF" stroke="#1D6E48" stroke-width="1.5"/>
+<rect x="606" y="218" width="58" height="40" rx="5" fill="none" stroke="#1D6E48" stroke-width="1.5"/>
+<path d="M618 258 V232 M634 258 V244" stroke="#A13B4D" stroke-width="2" stroke-linecap="round"/>
+<rect x="648" y="244" width="8" height="8" rx="2" fill="#126E68"/><rect x="662" y="244" width="8" height="8" rx="2" fill="#2356B8"/><rect x="676" y="244" width="8" height="8" rx="2" fill="#A13B4D"/>
+<text x="665" y="322" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="700" fill="#12151A">Kembali</text>
+<text x="665" y="350" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="19" fill="#5A616E">kepingan disusun</text>
+<text x="665" y="372" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="19" fill="#5A616E">menjadi utuh</text>
+<rect class="sweep" x="120" y="120" width="140" height="480" rx="24" fill="url(#sweep)"/>
+<path class="flow" d="M390 302 H570" stroke="#ADB6C9" stroke-width="1.5" marker-end="url(#arr)"/>
+<path class="flow" d="M290 302 H385" stroke="#ADB6C9" stroke-width="1.5" marker-end="url(#arr)"/>
+<circle class="pktA" cx="390" cy="302" r="6" fill="#A13B4D"/>
+<circle class="pktA2" cx="390" cy="302" r="5" fill="#2356B8"/>
+<circle class="pktB" cx="570" cy="302" r="6" fill="#1D6E48"/>
+<circle class="chip" cx="390" cy="286" r="10" fill="none" stroke="#2356B8" stroke-width="1.5"/>
+<rect x="60" y="448" width="840" height="192" rx="18" fill="#FFFFFF" stroke="#ADB6C9" stroke-width="1.5"/>
+<rect x="86" y="472" width="30" height="46" rx="8" class="barA" fill="#A13B4D" fill-opacity="0.6"/>
+<rect x="122" y="472" width="30" height="46" rx="8" class="barB" fill="#2356B8" fill-opacity="0.6"/>
+<rect x="158" y="472" width="30" height="46" rx="8" class="barA" fill="#126E68" fill-opacity="0.6"/>
+<rect x="194" y="472" width="30" height="46" rx="8" class="barB" fill="#A13B4D" fill-opacity="0.6"/>
+<rect x="230" y="472" width="30" height="46" rx="8" class="barA" fill="#1D6E48" fill-opacity="0.6"/>
+<rect x="86" y="530" width="178" height="14" rx="7" fill="#D5DBE6"/>
+<rect x="86" y="552" width="120" height="14" rx="7" fill="#D5DBE6"/>
+<rect x="86" y="574" width="150" height="14" rx="7" fill="#D5DBE6"/>
+<rect x="86" y="596" width="96" height="14" rx="7" fill="#D5DBE6"/>
+<circle class="st1" cx="316" cy="500" r="13" fill="#A13B4D" fill-opacity="0.14" stroke="#A13B4D" stroke-width="1.25"/>
+<circle class="st2" cx="384" cy="500" r="13" fill="#2356B8" fill-opacity="0.14" stroke="#2356B8" stroke-width="1.25"/>
+<circle class="st3" cx="452" cy="500" r="13" fill="#1D6E48" fill-opacity="0.14" stroke="#1D6E48" stroke-width="1.25"/>
+<text x="316" y="505" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="700" fill="#12151A">1</text>
+<text x="384" y="505" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="700" fill="#12151A">2</text>
+<text x="452" y="505" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="700" fill="#12151A">3</text>
+<text x="316" y="566" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="600" fill="#12151A">urutan tetap</text>
+<text x="316" y="592" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#5A616E">setiap berkas</text>
+<text x="316" y="610" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#5A616E">melalui ketiganya</text>
+<path d="M560 472 q30 -14 60 0 q30 14 60 0" fill="none" stroke="#126E68" stroke-width="1.5" class="flow"/>
+<path d="M560 500 q30 -14 60 0 q30 14 60 0" fill="none" stroke="#2356B8" stroke-width="1.5" class="flow"/>
+<path d="M560 528 q30 -14 60 0 q30 14 60 0" fill="none" stroke="#A13B4D" stroke-width="1.5" class="flow"/>
+<text x="560" y="614" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="19" fill="#5A616E">alur tanpa</text>
+<text x="560" y="634" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="19" fill="#5A616E">melompati tahap</text>
+<circle class="f1" cx="900" cy="170" r="4.5" fill="#126E68"/><circle class="f2" cx="60" cy="180" r="4.5" fill="#A13B4D"/><circle class="f3" cx="880" cy="430" r="4.5" fill="#2356B8"/>
 </svg>
