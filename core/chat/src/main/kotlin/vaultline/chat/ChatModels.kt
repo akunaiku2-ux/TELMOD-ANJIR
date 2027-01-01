@@ -261,7 +261,8 @@ internal fun ChatMessageFull.toRow(peerKeyOverride: String? = null): ChatMessage
         docMime = doc?.mimeType,
         docSize = doc?.size ?: 0L,
         docFileRefB64 = doc?.fileReference?.takeIf { it.isNotEmpty() }
-        docWaveformB64 = doc?.waveform?.takeIf { it.isNotEmpty() }?.let { java.util.Base64.getEncoder().encodeToString(it) },
+            ?.let { java.util.Base64.getEncoder().encodeToString(it) },
+        docWaveformB64 = doc?.waveform?.takeIf { it.isNotEmpty() }
             ?.let { java.util.Base64.getEncoder().encodeToString(it) },
         docDcId = doc?.dcId ?: 0,
         photoId = photo?.photoId,
@@ -271,8 +272,8 @@ internal fun ChatMessageFull.toRow(peerKeyOverride: String? = null): ChatMessage
         photoSize = photo?.sizeBytes ?: 0L,
         photoDcId = photo?.dcId ?: 0,
         photoFileRefB64 = photo?.fileReference?.takeIf { it.isNotEmpty() }
-        photoAccessHash = photo?.accessHash?.takeIf { it != 0L },
             ?.let { java.util.Base64.getEncoder().encodeToString(it) },
+        photoAccessHash = photo?.accessHash?.takeIf { it != 0L },
         topicId = topicId,
         groupedId = groupedId,
         replyToMsgId = replyToMsgId,
