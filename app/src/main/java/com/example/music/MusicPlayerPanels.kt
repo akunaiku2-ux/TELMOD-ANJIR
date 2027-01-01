@@ -9,7 +9,7 @@ package com.example.music
  * Kumpulan panel pendukung pemutar musik gaya Apple Music: lirik sinkron karaoke murni bahasa utama (tanpa terjemahan) dengan sapuan kata halus mengikuti tempo, skala huruf & rata tengah, romanisasi, tombol salin lirik + chip Karaoke + shortcut pilih provider, antrean radio drag-to-reorder, sheet Opsi Lainnya (`•••`), Stats for Nerds berisi log diagnostik, efek audio/EQ 5-band, dan sleep timer fade-out.
  */
 
-import import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.VaultRadii
 android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState

@@ -9,7 +9,7 @@ package com.example.music
  * Antarmuka pemutar musik penuh adaptasi gaya Apple Music × BitChord: sampul full-bleed memudar ke gradien gelap album, info codec inline ke Stats for Nerds, badge sumber lirik yang bisa diketuk buat buka pengaturan provider, penanda segmen SponsorBlock halus di scrubber, transport besar polos, slider volume hardware STREAM_MUSIC real-time, sheet multi-akun & tambah akun Google, dialog tambah ke playlist akun/lokal, plus mode lirik & layar penuh.
  */
 
-import import com.example.ui.theme.VaultRadii
+import com.example.ui.theme.VaultRadii
 import com.example.ui.components.VaultProgressBar
 android.content.BroadcastReceiver
 import android.content.Context
