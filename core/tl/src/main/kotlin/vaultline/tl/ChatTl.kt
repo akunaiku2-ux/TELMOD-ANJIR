@@ -37,6 +37,32 @@ const val TL_UPDATE_CHANNEL_MESSAGE_VIEWS: Int = 0xf226ac08L.toInt()
 const val TL_UPDATE_CHANNEL_READ_MESSAGES_CONTENTS: Int = 0x25f324f7
 const val TL_DIALOG_PEER: Int = 0xe56dbf05L.toInt()
 const val TL_MESSAGES_GET_REPLIES: Int = 0x22ddd30c
+const val TL_MESSAGES_SEND_MESSAGE: Int = 0xfef48f62L.toInt()
+const val TL_INPUT_REPLY_TO_MESSAGE: Int = 0x75c1ad70L.toInt()
+const val TL_MESSAGES_UPDATE_PINNED_MESSAGE: Int = 0xd2aaf7ecL.toInt()
+const val TL_MESSAGES_TOGGLE_DIALOG_PIN: Int = 0xa731e257L.toInt()
+const val TL_INPUT_DIALOG_PEER: Int = 0xfcaafeb7L.toInt()
+const val TL_MESSAGES_READ_HISTORY: Int = 0x0e306d3a
+const val TL_CHANNELS_READ_HISTORY: Int = 0xcc104937L.toInt()
+const val TL_MESSAGES_READ_MENTIONS: Int = 0x36e5bf4d
+const val TL_MESSAGES_READ_REACTIONS: Int = 0x9ec44f93L.toInt()
+const val TL_MESSAGES_READ_MESSAGE_CONTENTS: Int = 0x36a73f77
+const val TL_MESSAGES_SET_TYPING: Int = 0x58943ee2
+const val TL_SEND_MESSAGE_TYPING_ACTION: Int = 0x16bf744e
+const val TL_SEND_MESSAGE_CANCEL_ACTION: Int = 0xfd5ec8f5L.toInt()
+const val TL_MESSAGES_SEND_REACTION: Int = 0xd30d78d4L.toInt()
+const val TL_MESSAGES_GET_AVAILABLE_REACTIONS: Int = 0x18dea0ac
+const val TL_MESSAGES_SEND_VOTE: Int = 0x10ea6184
+const val TL_MESSAGES_GET_POLL_RESULTS: Int = 0xeda3e33bL.toInt()
+const val TL_MESSAGES_GET_BOT_CALLBACK_ANSWER: Int = 0x9342ca07L.toInt()
+const val TL_MESSAGES_BOT_CALLBACK_ANSWER: Int = 0x36585ea4
+const val TL_MESSAGE_MEDIA_POLL: Int = 0x773f4e66
+const val TL_POLL: Int = 0x966e2dbfL.toInt()
+const val TL_POLL_RESULTS: Int = 0xba7bb15eL.toInt()
+const val TL_POLL_ANSWER_VOTERS: Int = 0x3645230a
+const val TL_REACTION_EMOJI: Int = 0x1b2286b8
+const val TL_REACTION_CUSTOM_EMOJI: Int = 0x8935fc73L.toInt()
+const val TL_AVAILABLE_REACTION: Int = 0xc077ec01L.toInt()
 const val TL_CHAT_FWD_HEADER: Int = 0x4e4df4bb
 const val TL_CHAT_REPLY_HEADER: Int = 0xddb5ab75L.toInt()
 const val TL_CHAT_REPLY_STORY_HEADER: Int = 0x0e5af939
@@ -139,6 +165,195 @@ object ChatTlFunctions {
         w.writeLong(hash)
     }
 
+    /** Serializer MessageEntity (UTF-16 offsets dari ChatEntityInfo; item tak dikenal dilewati). */
+    fun serializeEntities(entities: List<ChatEntityInfo>, textUtf16Length: Int): ByteArray {
+        val items = ArrayList<ByteArray>()
+        for (e in entities) {
+            if (e.offset < 0 || e.length <= 0 || e.offset + e.length > textUtf16Length.coerceAtLeast(0)) continue
+            val w = TlWriter(64)
+            when (e.type) {
+                "bold" -> { w.writeInt(0xbd610bc9.toInt()); w.writeInt(e.offset); w.writeInt(e.length) }
+                "italic" -> { w.writeInt(0x826f8b60.toInt()); w.writeInt(e.offset); w.writeInt(e.length) }
+                "underline" -> { w.writeInt(0x9c4e7e8b.toInt()); w.writeInt(e.offset); w.writeInt(e.length) }
+                "strike" -> { w.writeInt(0xbf0693d4.toInt()); w.writeInt(e.offset); w.writeInt(e.length) }
+                "code" -> { w.writeInt(0x28a20571); w.writeInt(e.offset); w.writeInt(e.length) }
+                "pre" -> { w.writeInt(0x73924be0); w.writeInt(e.offset); w.writeInt(e.length); w.writeString(e.extra.orEmpty()) }
+                "spoiler" -> { w.writeInt(0x32ca960f.toInt()); w.writeInt(e.offset); w.writeInt(e.length) }
+                "textUrl" -> { w.writeInt(0x76a6d327); w.writeInt(e.offset); w.writeInt(e.length); w.writeString(e.extra.orEmpty()) }
+                "url" -> { w.writeInt(0x6ed02538); w.writeInt(e.offset); w.writeInt(e.length) }
+                "email" -> { w.writeInt(0x64e475c2); w.writeInt(e.offset); w.writeInt(e.length) }
+                "phone" -> { w.writeInt(0x9b69e34b.toInt()); w.writeInt(e.offset); w.writeInt(e.length) }
+                "mention" -> { w.writeInt(0xfa04579d.toInt()); w.writeInt(e.offset); w.writeInt(e.length) }
+                "hashtag" -> { w.writeInt(0x6f635b0d); w.writeInt(e.offset); w.writeInt(e.length) }
+                "botCommand" -> { w.writeInt(0x6cef8ac7); w.writeInt(e.offset); w.writeInt(e.length) }
+                "cashtag" -> { w.writeInt(0x4c4e743f); w.writeInt(e.offset); w.writeInt(e.length) }
+                "mentionName" -> {
+                    val uid = e.extra?.toLongOrNull() ?: continue
+                    w.writeInt(0xdc7b1140.toInt()); w.writeInt(e.offset); w.writeInt(e.length); w.writeLong(uid)
+                }
+                "customEmoji" -> {
+                    val doc = e.extra?.toLongOrNull() ?: continue
+                    w.writeInt(0xc8cf05f8.toInt()); w.writeInt(e.offset); w.writeInt(e.length); w.writeLong(doc)
+                }
+                else -> continue
+            }
+            items.add(w.toByteArray())
+        }
+        val w = TlWriter(64 + items.size * 32)
+        w.writeInt(TL_VECTOR); w.writeInt(items.size)
+        items.forEach { w.writeRaw(it) }
+        return w.toByteArray()
+    }
+
+    fun messagesSendMessage(
+        peer: InputPeer,
+        text: String,
+        randomId: Long,
+        replyToMsgId: Int = 0,
+        topMsgId: Int = 0,
+        noWebpage: Boolean = false,
+        silent: Boolean = false,
+        clearDraft: Boolean = false,
+        entities: List<ChatEntityInfo> = emptyList(),
+    ): TlFunction<ByteArray> = RawTlFunction(TL_MESSAGES_SEND_MESSAGE) { w ->
+        var flags = 0
+        if (replyToMsgId > 0 || topMsgId > 0) flags = flags or 1
+        if (noWebpage) flags = flags or (1 shl 1)
+        if (silent) flags = flags or (1 shl 5)
+        if (clearDraft) flags = flags or (1 shl 7)
+        if (entities.isNotEmpty()) flags = flags or (1 shl 3)
+        w.writeInt(flags)
+        peer.serialize(w)
+        if ((flags and 1) != 0) {
+            var rFlags = 0
+            if (topMsgId > 0) rFlags = rFlags or 1
+            w.writeInt(TL_INPUT_REPLY_TO_MESSAGE)
+            w.writeInt(rFlags)
+            w.writeInt(replyToMsgId)
+            if (topMsgId > 0) w.writeInt(topMsgId)
+        }
+        w.writeString(text)
+        w.writeLong(randomId)
+        if (entities.isNotEmpty()) w.writeRaw(serializeEntities(entities, text.length))
+    }
+
+    fun messagesUpdatePinnedMessage(
+        peer: InputPeer,
+        id: Int,
+        silent: Boolean = false,
+        unpin: Boolean = false,
+        pmOneside: Boolean = false,
+    ): TlFunction<ByteArray> = RawTlFunction(TL_MESSAGES_UPDATE_PINNED_MESSAGE) { w ->
+        var flags = 0
+        if (silent) flags = flags or 1
+        if (unpin) flags = flags or (1 shl 1)
+        if (pmOneside) flags = flags or (1 shl 2)
+        w.writeInt(flags)
+        peer.serialize(w)
+        w.writeInt(id)
+    }
+
+    fun messagesToggleDialogPin(peer: InputPeer, pinned: Boolean): TlFunction<ByteArray> =
+        RawTlFunction(TL_MESSAGES_TOGGLE_DIALOG_PIN) { w ->
+            w.writeInt(if (pinned) 1 else 0)
+            w.writeInt(TL_INPUT_DIALOG_PEER)
+            peer.serialize(w)
+        }
+
+    fun messagesReadHistory(peer: InputPeer, maxId: Int): TlFunction<ByteArray> =
+        RawTlFunction(TL_MESSAGES_READ_HISTORY) { w ->
+            peer.serialize(w)
+            w.writeInt(maxId)
+        }
+
+    fun channelsReadHistory(channel: InputChannel, maxId: Int): TlFunction<ByteArray> =
+        RawTlFunction(TL_CHANNELS_READ_HISTORY) { w ->
+            channel.serialize(w)
+            w.writeInt(maxId)
+        }
+
+    fun messagesReadMentions(peer: InputPeer, topMsgId: Int = 0): TlFunction<ByteArray> =
+        RawTlFunction(TL_MESSAGES_READ_MENTIONS) { w ->
+            w.writeInt(if (topMsgId > 0) 1 else 0)
+            peer.serialize(w)
+            if (topMsgId > 0) w.writeInt(topMsgId)
+        }
+
+    fun messagesReadReactions(peer: InputPeer, topMsgId: Int = 0): TlFunction<ByteArray> =
+        RawTlFunction(TL_MESSAGES_READ_REACTIONS) { w ->
+            w.writeInt(if (topMsgId > 0) 1 else 0)
+            peer.serialize(w)
+            if (topMsgId > 0) w.writeInt(topMsgId)
+        }
+
+    fun messagesReadMessageContents(ids: List<Int>): TlFunction<ByteArray> =
+        RawTlFunction(TL_MESSAGES_READ_MESSAGE_CONTENTS) { w ->
+            w.writeVector(ids) { wr, id -> wr.writeInt(id) }
+        }
+
+    fun messagesSetTyping(peer: InputPeer, topMsgId: Int = 0, typing: Boolean = true): TlFunction<ByteArray> =
+        RawTlFunction(TL_MESSAGES_SET_TYPING) { w ->
+            w.writeInt(if (topMsgId > 0) 1 else 0)
+            peer.serialize(w)
+            if (topMsgId > 0) w.writeInt(topMsgId)
+            w.writeInt(if (typing) TL_SEND_MESSAGE_TYPING_ACTION else TL_SEND_MESSAGE_CANCEL_ACTION)
+        }
+
+    fun messagesSendReaction(
+        peer: InputPeer,
+        msgId: Int,
+        emoticons: List<String> = emptyList(),
+        customDocIds: List<Long> = emptyList(),
+        big: Boolean = false,
+        addToRecent: Boolean = false,
+    ): TlFunction<ByteArray> = RawTlFunction(TL_MESSAGES_SEND_REACTION) { w ->
+        var flags = if (big) (1 shl 1) else 0
+        if (addToRecent) flags = flags or (1 shl 2)
+        val total = emoticons.size + customDocIds.size
+        if (total > 0) flags = flags or 1
+        w.writeInt(flags)
+        peer.serialize(w)
+        w.writeInt(msgId)
+        if (total > 0) {
+            w.writeInt(TL_VECTOR); w.writeInt(total)
+            for (emo in emoticons) {
+                w.writeInt(TL_REACTION_EMOJI); w.writeString(emo)
+            }
+            for (doc in customDocIds) {
+                w.writeInt(TL_REACTION_CUSTOM_EMOJI); w.writeLong(doc)
+            }
+        }
+    }
+
+    fun messagesGetAvailableReactions(hash: Int = 0): TlFunction<ByteArray> =
+        RawTlFunction(TL_MESSAGES_GET_AVAILABLE_REACTIONS) { w -> w.writeInt(hash) }
+
+    fun messagesSendVote(peer: InputPeer, msgId: Int, optionsB64: List<String>): TlFunction<ByteArray> =
+        RawTlFunction(TL_MESSAGES_SEND_VOTE) { w ->
+            peer.serialize(w)
+            w.writeInt(msgId)
+            w.writeInt(TL_VECTOR); w.writeInt(optionsB64.size)
+            for (b64 in optionsB64) {
+                val bytes = runCatching { java.util.Base64.getDecoder().decode(b64) }.getOrDefault(ByteArray(0))
+                w.writeBytes(bytes)
+            }
+        }
+
+    fun messagesGetPollResults(peer: InputPeer, msgId: Int, pollHash: Long): TlFunction<ByteArray> =
+        RawTlFunction(TL_MESSAGES_GET_POLL_RESULTS) { w ->
+            peer.serialize(w)
+            w.writeInt(msgId)
+            w.writeLong(pollHash)
+        }
+
+    fun messagesGetBotCallbackAnswer(peer: InputPeer, msgId: Int, data: ByteArray): TlFunction<ByteArray> =
+        RawTlFunction(TL_MESSAGES_GET_BOT_CALLBACK_ANSWER) { w ->
+            w.writeInt(1) // data present flags.0
+            peer.serialize(w)
+            w.writeInt(msgId)
+            w.writeBytes(data)
+        }
+
     fun messagesGetDiscussionMessage(peer: InputPeer, msgId: Int): TlFunction<ByteArray> =
         RawTlFunction(TL_MESSAGES_GET_DISCUSSION_MESSAGE) { w ->
             peer.serialize(w)
@@ -214,11 +429,43 @@ data class ChatMediaInfo(
     val document: TgDocumentInfo? = null,
     val photo: ChatPhotoInfo? = null,
     val ttlSeconds: Int? = null,
+    val poll: ChatPollInfo? = null,
+)
+
+data class ChatPollOption(
+    val text: String,
+    val optionB64: String,
+    val voters: Int = 0,
+    val chosen: Boolean = false,
+    val correct: Boolean = false,
+)
+
+data class ChatPollInfo(
+    val id: Long = 0L,
+    val closed: Boolean = false,
+    val multipleChoice: Boolean = false,
+    val quiz: Boolean = false,
+    val question: String = "",
+    val options: List<ChatPollOption> = emptyList(),
+    val totalVoters: Int = 0,
+    val hash: Long = 0L,
+)
+
+data class ChatBotCallbackAnswer(
+    val message: String? = null,
+    val alert: Boolean = false,
+    val url: String? = null,
+    val cacheTime: Int = 0,
 )
 
 data class ChatReactionCount(val label: String, val count: Int, val chosen: Boolean)
 
-data class ChatKeyboardButton(val text: String, val kind: String, val url: String? = null)
+data class ChatKeyboardButton(
+    val text: String,
+    val kind: String,
+    val url: String? = null,
+    val dataB64: String? = null,
+)
 
 data class ChatMessageFull(
     val id: Int,
@@ -244,6 +491,8 @@ data class ChatMessageFull(
     val discussionCount: Int = 0,
     val reactions: List<ChatReactionCount> = emptyList(),
     val keyboardRows: List<List<ChatKeyboardButton>> = emptyList(),
+    val markupKind: String = "", // "", "inline", "reply", "hide", "forceReply"
+    val poll: ChatPollInfo? = null,
     /** Jenis pesan layanan ("service") bila ctor messageService; null untuk pesan biasa. */
     val serviceKind: String? = null,
 )
@@ -383,6 +632,20 @@ sealed interface ChatUpdate {
         override val pts: Int,
         override val ptsCount: Int,
     ) : ChatUpdate
+
+    /** updateShortSentMessage#9015e101: id server sudah final (pts resmi, user-scope). */
+    data class ShortSentMessage(
+        val serverMsgId: Int,
+        val date: Int,
+        override val pts: Int,
+        override val ptsCount: Int,
+    ) : ChatUpdate
+
+    /** updateMessageID#4e90bfd6: pasangan random_id outbox -> id server. */
+    data class MessageIdPair(val serverMsgId: Int, val randomId: Long) : ChatUpdate {
+        override val pts: Int = 0
+        override val ptsCount: Int = 0
+    }
 
     /** Dialog di-pin/unpin live (updateDialogPinned#6e6fe51c): seq-based, tanpa pts. */
     data class DialogPinned(
@@ -792,7 +1055,8 @@ object ChatTlDecoder {
         val date = r.readInt()
         val text = r.readString()
         val media = if ((flags and (1 shl 9)) != 0) decodeMedia(r) else ChatMediaInfo()
-        val keyboard = if ((flags and (1 shl 6)) != 0) decodeReplyMarkup(r) else emptyList()
+        val markupInfo = if ((flags and (1 shl 6)) != 0) decodeReplyMarkup(r) else ("" to emptyList())
+        val keyboard = markupInfo.second
         val entities = if ((flags and (1 shl 7)) != 0) decodeEntities(r) else emptyList()
         var views = 0
         if ((flags and (1 shl 10)) != 0) {
@@ -840,6 +1104,7 @@ object ChatTlDecoder {
             postAuthor = postAuthor,
             views = views, discussionCount = discussion,
             reactions = reactions, keyboardRows = keyboard,
+            markupKind = markupInfo.first, poll = media.poll,
         )
     }
 
@@ -919,11 +1184,127 @@ object ChatTlDecoder {
                     document = doc, ttlSeconds = ttl,
                 )
             }
+            TL_MESSAGE_MEDIA_POLL -> {
+                r.readInt()
+                val flags = r.readInt()
+                val poll = runCatching { decodePoll(r) }.getOrNull()
+                val results = runCatching { decodePollResults(r) }.getOrNull()
+                if ((flags and 1) != 0) runCatching { decodeMedia(r) } // attached_media
+                ChatMediaInfo(kind = ChatMediaKind.OTHER, poll = mergePollResults(poll, results))
+            }
             else -> {
                 TlStructuralSkipper.skipValue(r)
                 ChatMediaInfo(ChatMediaKind.OTHER)
             }
         }
+    }
+
+    private fun decodeTextWithEntities(r: TlReader): String {
+        val ctor = r.readInt()
+        if (ctor != TL_TEXT_WITH_ENTITIES) {
+            TlStructuralSkipper.skipValue(r)
+            return ""
+        }
+        val text = r.readString()
+        runCatching { decodeEntities(r) }
+        return text
+    }
+
+    private fun decodePoll(r: TlReader): ChatPollInfo {
+        val ctor = r.readInt()
+        if (ctor != TL_POLL) throw IllegalArgumentException("poll ctor")
+        val id = r.readLong()
+        val flags = r.readInt()
+        val question = decodeTextWithEntities(r)
+        val count = r.chatVectorCount()
+        val options = ArrayList<ChatPollOption>(count.coerceIn(0, 1024))
+        repeat(count) {
+            val item = runCatching {
+                val c = r.readInt()
+                if (c != 0x4b7d786a) throw IllegalArgumentException("pollAnswer ctor")
+                val f = r.readInt()
+                val text = decodeTextWithEntities(r)
+                val option = r.readBytes()
+                if ((f and 1) != 0) TlStructuralSkipper.skipValue(r) // media
+                if ((f and (1 shl 1)) != 0) { decodePeer(r); r.readInt() } // added_by + date
+                ChatPollOption(text, java.util.Base64.getEncoder().encodeToString(option))
+            }.getOrNull()
+            if (item != null) options.add(item)
+        }
+        if ((flags and (1 shl 4)) != 0) r.readInt() // close_period
+        if ((flags and (1 shl 5)) != 0) r.readInt() // close_date
+        if ((flags and (1 shl 12)) != 0) {
+            val n = r.chatVectorCount(); repeat(n) { r.readString() } // countries_iso2
+        }
+        val hash = r.readLong()
+        return ChatPollInfo(
+            id = id,
+            closed = (flags and 1) != 0,
+            multipleChoice = (flags and (1 shl 2)) != 0,
+            quiz = (flags and (1 shl 3)) != 0,
+            question = question,
+            options = options,
+            hash = hash,
+        )
+    }
+
+    private fun decodePollResults(r: TlReader): Pair<List<ChatPollOption>, Int> {
+        val ctor = r.readInt()
+        if (ctor != TL_POLL_RESULTS) throw IllegalArgumentException("pollResults ctor")
+        val flags = r.readInt()
+        val out = ArrayList<ChatPollOption>()
+        if ((flags and (1 shl 1)) != 0) {
+            val count = r.chatVectorCount()
+            repeat(count) {
+                val item = runCatching {
+                    val c = r.readInt()
+                    if (c != TL_POLL_ANSWER_VOTERS) throw IllegalArgumentException("voters ctor")
+                    val f = r.readInt()
+                    val chosen = (f and 1) != 0
+                    val correct = (f and (1 shl 1)) != 0
+                    val option = r.readBytes()
+                    var voters = 0
+                    if ((f and (1 shl 2)) != 0) {
+                        voters = r.readInt()
+                        val n = r.chatVectorCount()
+                        repeat(n) { decodePeer(r) } // recent_voters
+                    }
+                    ChatPollOption(
+                        text = "",
+                        optionB64 = java.util.Base64.getEncoder().encodeToString(option),
+                        voters = voters, chosen = chosen, correct = correct,
+                    )
+                }.getOrNull()
+                if (item != null) out.add(item)
+            }
+        }
+        val total = if ((flags and (1 shl 2)) != 0) r.readInt() else 0
+        if ((flags and (1 shl 3)) != 0) {
+            val n = r.chatVectorCount(); repeat(n) { decodePeer(r) } // recent_voters
+        }
+        if ((flags and (1 shl 4)) != 0) {
+            r.readString(); runCatching { decodeEntities(r) } // solution + entities
+        }
+        if ((flags and (1 shl 5)) != 0) TlStructuralSkipper.skipValue(r) // solution_media
+        return out to total
+    }
+
+    private fun mergePollResults(
+        poll: ChatPollInfo?,
+        results: Pair<List<ChatPollOption>, Int>?,
+    ): ChatPollInfo? {
+        if (poll == null) return null
+        if (results == null) return poll
+        val byOption = results.first.associateBy { it.optionB64 }
+        return poll.copy(
+            options = poll.options.map { opt ->
+                val res = byOption[opt.optionB64]
+                if (res == null) opt else opt.copy(
+                    voters = res.voters, chosen = res.chosen, correct = res.correct,
+                )
+            },
+            totalVoters = results.second,
+        )
     }
 
     private fun classifyDocument(doc: TgDocumentInfo?, mediaFlags: Int): ChatMediaKind {
@@ -1005,7 +1386,7 @@ object ChatTlDecoder {
         }
     }
 
-    private fun decodeReplyMarkup(r: TlReader): List<List<ChatKeyboardButton>> {
+    private fun decodeReplyMarkup(r: TlReader): Pair<String, List<List<ChatKeyboardButton>>> {
         val ctor = r.peekInt()
         return when (ctor) {
             TL_CHAT_REPLY_INLINE_MARKUP -> {
@@ -1016,7 +1397,7 @@ object ChatTlDecoder {
                     val row = runCatching { decodeInlineButtonRow(r) }.getOrNull()
                     if (row != null) out.add(row)
                 }
-                out
+                "inline" to out
             }
             TL_CHAT_REPLY_KEYBOARD_MARKUP -> {
                 r.readInt()
@@ -1028,11 +1409,21 @@ object ChatTlDecoder {
                     if (row != null) out.add(row)
                 }
                 if ((flags and (1 shl 3)) != 0) r.readString() // placeholder
-                out
+                "reply" to out
+            }
+            0xa03e5b85.toInt() -> { // replyKeyboardHide
+                r.readInt(); r.readInt()
+                "hide" to emptyList()
+            }
+            0x86b40b08.toInt() -> { // replyKeyboardForceReply
+                r.readInt()
+                val flags = r.readInt()
+                if ((flags and (1 shl 3)) != 0) r.readString() // placeholder
+                "forceReply" to emptyList()
             }
             else -> {
                 TlStructuralSkipper.skipValue(r)
-                emptyList()
+                "" to emptyList()
             }
         }
     }
@@ -1066,8 +1457,12 @@ object ChatTlDecoder {
             }
             0x3bcab5b4 -> ChatKeyboardButton(text, "webview", r.readString())
             0x2955bc38 -> {
-                val f = r.readInt(); r.readBytes()
-                ChatKeyboardButton(text, "callback")
+                val f = r.readInt()
+                val data = r.readBytes()
+                ChatKeyboardButton(
+                    text, "callback",
+                    dataB64 = if (data.isEmpty()) null else java.util.Base64.getEncoder().encodeToString(data),
+                )
             }
             0x5cd3709d -> ChatKeyboardButton(text, "game")
             0x48bad7a5 -> ChatKeyboardButton(text, "pay")
@@ -1368,6 +1763,12 @@ object ChatTlDecoder {
                 r.readLong(); r.readInt(); r.readInt() // channel_id, id, views: tanpa pts, no-op
                 ChatUpdate.Other(0, 0)
             }
+            TL_UPDATE_MESSAGE_ID -> {
+                r.readInt()
+                val id = r.readInt()
+                val randomId = r.readLong()
+                ChatUpdate.MessageIdPair(id, randomId)
+            }
             TL_UPDATE_CHANNEL_READ_MESSAGES_CONTENTS -> {
                 r.readInt()
                 val flags = r.readInt()
@@ -1405,6 +1806,18 @@ object ChatTlDecoder {
                     seqEnd = runCatching { r.readInt() }.getOrDefault(0) // seq (terakhir)
                 }
                 ChatUpdatesEnvelope(updates, users, groups, date, seqEnd)
+            }
+            TL_UPDATE_SHORT_SENT_MESSAGE -> {
+                val flags = r.readInt()
+                val id = r.readInt()
+                val pts = r.readInt(); val ptsCount = r.readInt()
+                val date = r.readInt()
+                if ((flags and (1 shl 9)) != 0) runCatching { decodeMedia(r) }
+                if ((flags and (1 shl 7)) != 0) runCatching { decodeEntities(r) }
+                if ((flags and (1 shl 25)) != 0) r.readInt() // ttl_period
+                ChatUpdatesEnvelope(
+                    updates = listOf(ChatUpdate.ShortSentMessage(id, date, pts, ptsCount)),
+                )
             }
             TL_UPDATE_SHORT_MESSAGE -> {
                 val upd = runCatching { decodeShortUserMessage(r) }.getOrNull()
@@ -1699,6 +2112,84 @@ object ChatTlDecoder {
         repeat(count) {
             val f = runCatching { decodeDialogFilter(r) }.getOrNull()
             if (f != null) out.add(f)
+        }
+        return out
+    }
+
+
+    fun decodeBotCallbackAnswer(r: TlReader): ChatBotCallbackAnswer {
+        val ctor = r.readInt()
+        if (ctor != TL_MESSAGES_BOT_CALLBACK_ANSWER) return ChatBotCallbackAnswer()
+        val flags = r.readInt()
+        val message = if ((flags and 1) != 0) r.readString() else null
+        val alert = (flags and (1 shl 1)) != 0
+        val url = if ((flags and (1 shl 2)) != 0) r.readString() else null
+        val cacheTime = r.readInt()
+        return ChatBotCallbackAnswer(message, alert, url, cacheTime)
+    }
+
+    fun decodeAvailableReactionEmoticons(r: TlReader): List<String> {
+        val ctor = r.readInt()
+        if (ctor != 0x768e3aad.toInt()) return emptyList()
+        r.readInt() // hash
+        val count = r.chatVectorCount()
+        val out = ArrayList<String>(count.coerceIn(0, 512))
+        repeat(count) {
+            val emoticon = runCatching {
+                val c = r.readInt()
+                if (c != TL_AVAILABLE_REACTION) throw IllegalArgumentException("availableReaction ctor")
+                val f = r.readInt()
+                val emo = r.readString()
+                r.readString() // title
+                repeat(5) { TlStructuralSkipper.skipValue(r) }
+                if ((f and (1 shl 1)) != 0) {
+                    TlStructuralSkipper.skipValue(r) // around_animation
+                    TlStructuralSkipper.skipValue(r) // center_icon
+                }
+                if ((f and 1) == 0) emo else null
+            }.getOrNull()
+            if (emoticon != null) out.add(emoticon)
+        }
+        return out
+    }
+
+    /** Command bot dari users.getFullUser: pasangan (command, description). */
+    fun decodeBotCommands(r: TlReader): List<Pair<String, String>> {
+        val outer = r.readInt()
+        if (outer != 0x3b6d152e.toInt()) return emptyList()
+        val inner = r.readInt()
+        if (inner != 0x12c774ad.toInt()) return emptyList()
+        val flags = r.readInt()
+        r.readInt() // flags2
+        r.readLong() // id
+        if ((flags and (1 shl 1)) != 0) r.readString() // about
+        TlStructuralSkipper.skipValue(r) // settings
+        if ((flags and (1 shl 21)) != 0) TlStructuralSkipper.skipValue(r) // personal_photo
+        if ((flags and (1 shl 2)) != 0) TlStructuralSkipper.skipValue(r) // profile_photo
+        if ((flags and (1 shl 22)) != 0) TlStructuralSkipper.skipValue(r) // fallback_photo
+        TlStructuralSkipper.skipValue(r) // notify_settings
+        if ((flags and (1 shl 3)) == 0) return emptyList()
+        val infoCtor = r.readInt()
+        if (infoCtor != 0x4d8a0299.toInt()) return emptyList()
+        val infoFlags = r.readInt()
+        if ((infoFlags and 1) != 0) r.readLong() // user_id
+        if ((infoFlags and (1 shl 1)) != 0) r.readString() // description
+        if ((infoFlags and (1 shl 4)) != 0) TlStructuralSkipper.skipValue(r) // description_photo
+        if ((infoFlags and (1 shl 5)) != 0) TlStructuralSkipper.skipValue(r) // description_document
+        if ((infoFlags and (1 shl 2)) == 0) return emptyList()
+        val count = r.chatVectorCount()
+        val out = ArrayList<Pair<String, String>>(count.coerceIn(0, 256))
+        repeat(count) {
+            val cmd = runCatching {
+                val c = r.readInt()
+                if (c != 0x9852d6d2.toInt()) throw IllegalArgumentException("botCommand ctor")
+                val f = r.readInt()
+                val name = r.readString()
+                val desc = r.readString()
+                if ((f and 1) != 0) Unit
+                name to desc
+            }.getOrNull()
+            if (cmd != null) out.add(cmd)
         }
         return out
     }

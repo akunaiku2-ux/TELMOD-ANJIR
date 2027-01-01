@@ -1167,6 +1167,8 @@ class ChatSyncEngine(
         is ChatUpdate.WebPage -> channelId
         is ChatUpdate.DialogPinned -> null
         is ChatUpdate.ChannelTooLong -> channelId
+        is ChatUpdate.ShortSentMessage -> null
+        is ChatUpdate.MessageIdPair -> null
         is ChatUpdate.Other -> null
     }
 

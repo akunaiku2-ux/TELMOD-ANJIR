@@ -11,7 +11,7 @@
 | --- | --- | --- |
 | Stage 1 | Scoped `WriteGate` split + 5-tab layout (`Beranda · Chat · Berkas [Folder \| Galeri] · Musik · Alat`) + honest Stage-1 `Chat` shell | `COMPLETE` |
 | Stage 2 | Standalone `core/chat` sync engine (`pts`/`qts`/`seq`/`channel_pts`) + per-account SQLite/FTS5 + live dialog tabs + read-only viewer + Save to Vaultline/Auto-Save | `COMPLETE` |
-| Stage 3 | (sesuai prompt Stage 3 — belum dibuka) | `NOT_STARTED` |
+| Stage 3 | Interactive text messaging + idempotent outbox + total Telegram-authentic chat UI overhaul (bubbles bersih, composer, bot interactions, multi-account switcher) | `COMPLETE` |
 | Stage 4 | (sesuai prompt Stage 4 — belum dibuka) | `NOT_STARTED` |
 | Stage 5 | (sesuai prompt Stage 5 — belum dibuka) | `NOT_STARTED` |
 
@@ -33,6 +33,18 @@
 - Release tag: `v1.0.18` (annotated, menunjuk merge commit `fa1ebc1…`; tag sebelumnya terkonfirmasi absen sebelum dibuat)
 - APK: `Vaultline-v1.0.18-release.apk` — 11123357 bytes, SHA-256 `466a89c36507dba50516b5e2bdf26c9888b1ad72667869be52c740e9e89ec703` (sidecar `.sha256` resmi), signed release, v1.0.18 (vc19). Release: https://github.com/akunaiku2-ux/TELMOD-ANJIR/releases/tag/v1.0.18 · Run: https://github.com/akunaiku2-ux/TELMOD-ANJIR/actions/runs/53173524743
 - Catatan main lanjutan: setelah merge Stage 1, main maju ke `0e06f89` via PR #21 (chore font SVG oleh pemilik repo, tidak terkait Stage 1). Tag rilis sengaja tetap di `fa1ebc1`.
+
+## Stage 3 — bukti & tautan
+
+- Prompt arsip (byte-for-byte): [`STAGE-03-MASTER-PROMPT.md`](STAGE-03-MASTER-PROMPT.md)
+  — 561 baris, 40547 byte, sha256 `3321b37a91e40164e543eeb83ab81d6abfbc620fb8c3c48b3af9e59fccfc21f0`
+- Audit pra-perubahan: [`STAGE-03-AUDIT.md`](STAGE-03-AUDIT.md)
+- Ledger evaluasi: [`STAGE-03-EVALUATION.md`](STAGE-03-EVALUATION.md) (dibuat di Phase 5)
+- Working branch: `arena/685c4497-telmod-anjir`
+  (prompt menamai `feat/chat-stage3-messaging-bots-full-ui`; branch sesi
+  platform terkunci — deviasi dicatat jujur di PR)
+- Base: `630e6a0` (`main`, PR #31 owner; di atas merge audit Stage 2 `47fc942`, v1.0.21 / vc22)
+- Status: `COMPLETE` — lihat `STAGE-03-EVALUATION.md`. Stages 4–5 tetap `NOT_STARTED`.
 
 ## Stage 2 — bukti & tautan
 

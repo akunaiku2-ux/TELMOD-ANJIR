@@ -41,6 +41,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.MoreVert
@@ -49,6 +51,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
@@ -88,6 +91,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.AppDestination
 import com.example.ui.ChatFilter
+import vaultline.model.AccountSummary
 import com.example.ui.Formatters
 import com.example.ui.MainUiState
 import com.example.ui.VaultlineViewModel
@@ -171,6 +175,10 @@ fun ChatScreen(
     onUpdateSettings: ((AppSettingsSnapshot) -> AppSettingsSnapshot) -> Unit,
     onNavigate: (AppDestination) -> Unit,
     onOpenBerkasFolder: () -> Unit,
+    accounts: List<AccountSummary> = emptyList(),
+    activeAccountId: String? = null,
+    onSwitchAccount: (String) -> Unit = {},
+    onAddAccount: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val settings = state.settings
@@ -184,6 +192,7 @@ fun ChatScreen(
     var menuPeerKey by rememberSaveable { mutableStateOf<String?>(null) }
     var showTopics by rememberSaveable { mutableStateOf(false) }
     var showChatDiagnostics by rememberSaveable { mutableStateOf(false) }
+    var showAccounts by rememberSaveable { mutableStateOf(false) }
     val openPeerKey = state.chatOpenPeerKey
 
     LaunchedEffect(openPeerKey) {
@@ -251,6 +260,7 @@ fun ChatScreen(
                 onBack = { vm.closeChatViewer() },
                 onOpenTopics = { showTopics = true },
                 onOpenBerkas = onOpenBerkasFolder,
+                onOpenGateSettings = { onNavigate(AppDestination.SETTINGS) },
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -262,6 +272,7 @@ fun ChatScreen(
                 ChatHeader(
                     state = state,
                     onNavigate = onNavigate,
+                    onAccountsTap = { showAccounts = true },
                 )
 
                 if (isSignedIn) {
@@ -552,7 +563,7 @@ fun ChatScreen(
                                                 )
                                                 HorizontalDivider(
                                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                                                    modifier = Modifier.padding(start = 80.dp),
+                                                    modifier = Modifier.padding(start = 72.dp),
                                                 )
                                             }
                                         }
@@ -563,6 +574,22 @@ fun ChatScreen(
                     }
                 }
             }
+        }
+
+        if (showAccounts) {
+            ChatAccountSwitcherSheet(
+                accounts = accounts,
+                activeAccountId = activeAccountId,
+                onSwitch = { id ->
+                    showAccounts = false
+                    onSwitchAccount(id)
+                },
+                onAdd = {
+                    showAccounts = false
+                    onNavigate(AppDestination.ACCOUNTS)
+                },
+                onDismiss = { showAccounts = false },
+            )
         }
 
         if (showChatDiagnostics) {
@@ -596,6 +623,7 @@ fun ChatScreen(
 private fun ChatHeader(
     state: MainUiState,
     onNavigate: (AppDestination) -> Unit,
+    onAccountsTap: () -> Unit = {},
 ) {
     val auth = state.authState
     val appLocale = LocalConfiguration.current.locales.get(0)
@@ -624,7 +652,7 @@ private fun ChatHeader(
                 .heightIn(min = 48.dp)
                 .clip(ExpressiveRadii.tag)
                 .clickable {
-                    onNavigate(if (auth.isSignedIn) AppDestination.ACCOUNTS else AppDestination.AUTH)
+                    if (auth.isSignedIn) onAccountsTap() else onNavigate(AppDestination.AUTH)
                 }
                 .testTag("chat_account_chip"),
         ) {
@@ -1064,7 +1092,7 @@ private fun ChatDialogRowItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 72.dp)
+                .heightIn(min = 68.dp)
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = { onMenuOpenChange(true) },
@@ -1075,16 +1103,26 @@ private fun ChatDialogRowItem(
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = title.take(1).uppercase(appLocale),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
+                val initial = avatarInitial(title, appLocale)
+                if (initial.isEmpty()) {
+                    Icon(
+                        imageVector = Icons.Outlined.Person,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(24.dp),
+                    )
+                } else {
+                    Text(
+                        text = initial,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -1354,5 +1392,109 @@ private fun ChatActionButton(
             modifier = Modifier.size(18.dp),
         )
     }
+}
+
+@Composable
+private fun ChatAccountSwitcherSheet(
+    accounts: List<AccountSummary>,
+    activeAccountId: String?,
+    onSwitch: (String) -> Unit,
+    onAdd: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val appLocale = LocalConfiguration.current.locales.get(0)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.chat_accounts_title)) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                if (accounts.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.chat_account_signed_out),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    accounts.forEach { account ->
+                        val isActive = account.accountId == activeAccountId || account.isActive
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !isActive) { onSwitch(account.accountId) }
+                                .padding(vertical = 10.dp)
+                                .testTag("chat_account_row_${account.accountId}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = (account.displayName ?: account.username ?: "?")
+                                        .take(1).uppercase(appLocale),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = account.displayName ?: account.username ?: account.accountId,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val sub = account.username?.let { "@$it" }
+                                    ?: account.tgUserId?.toString()
+                                    ?: ""
+                                if (sub.isNotBlank()) {
+                                    Text(
+                                        text = sub,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            if (isActive) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CheckCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                TextButton(
+                    onClick = onAdd,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.chat_accounts_add))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.cd_close))
+            }
+        },
+    )
 }
 

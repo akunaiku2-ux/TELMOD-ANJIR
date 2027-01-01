@@ -85,6 +85,8 @@ data class ChatMessageRow(
     val serviceKind: String? = null,
     val docFileRefB64: String? = null,
     val photoFileRefB64: String? = null,
+    val pollJson: String = "",
+    val markupKind: String = "",
 )
 
 data class ChatAutoSaveRule(
@@ -97,6 +99,33 @@ data class ChatAutoSaveRule(
     val lastIndexedMsgId: Int = 0,
     val savedCount: Int = 0,
 )
+
+/** Baris antrean kirim idempotent (S3-R07): local_id negatif, random_id stabil per pesan. */
+data class ChatOutboxEntry(
+    val localId: Long,
+    val peerKey: String,
+    val topicId: Int = 0,
+    val replyToMsgId: Int = 0,
+    val replyToTopId: Int = 0,
+    val text: String = "",
+    val entitiesJson: String = "[]",
+    val randomId: Long = 0L,
+    val state: String = "PENDING", // PENDING | SENDING | FAILED
+    val failReason: String = "",
+    val retryAfterEpochMs: Long = 0L,
+    val serverMsgId: Int = 0,
+    val createdEpochMs: Long = 0L,
+) {
+    val isTerminalFailed: Boolean get() = state == "FAILED"
+}
+
+data class ChatDraft(val text: String, val replyToMsgId: Int)
+
+object ChatOutboxStates {
+    const val PENDING = "PENDING"
+    const val SENDING = "SENDING"
+    const val FAILED = "FAILED"
+}
 
 enum class ChatTabKind {
     ALL, DM_DIRECT, GROUPS, SUPERGROUPS, CHANNELS, BOTS, UNREAD, FAVORITES,
@@ -154,6 +183,8 @@ internal fun ChatMessageFull.toRow(peerKeyOverride: String? = null): ChatMessage
         discussionCount = discussionCount,
         reactionsJson = ChatJson.reactionsToJson(reactions),
         keyboardJson = ChatJson.keyboardToJson(keyboardRows),
+        pollJson = ChatJson.pollToJson(poll),
+        markupKind = markupKind,
         serviceKind = serviceKind,
     )
 }
