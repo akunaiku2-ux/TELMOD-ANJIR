@@ -90,3 +90,19 @@ Perubahan YTM hanya pada presentasi: border hairline pada mini-player dan
 badge sumber dihapus (tonal artwork tetap menjadi hierarki), radius
 mengikuti token konsentris baru. Engine, resolver, antrean, lirik,
 unduhan, dan redaksi tidak berubah perilaku.
+
+## Bukti paritas perbaikan back/scroll/motion (2027-01-01, v1.0.16)
+
+- `music_*` EN=ID 466=466 (kunci baru `music_output_phone_speaker`);
+  label sub-tab pertama kini "For You"/"Untukmu" pada kunci lama
+  `music_tab_home` (tidak ada kunci dibuang).
+- Now Playing: `PredictiveBackHandler` progresif menggantikan
+  `BackHandler` polos dengan urutan dismissal yang sama persis
+  (lirik → tab SONG → tutup); pill sumber tidak lagi menampilkan nama
+  client mentah (tetap tersedia di Stats for Nerds); footer perangkat
+  memakai label output manusiawi.
+- Mini-player: progress inset + clip lingkaran penuh di dalam kartu;
+  gesture horizontal menghormati zona tepi sistem 24dp; artwork dicoba
+  ulang maks 3x sebelum placeholder permanen.
+- Marquee tersisa hanya pada judul mini-player/Now Playing saat teks
+  benar-benar overflow, dengan jeda awal + iterasi; feed tetap ellipsis.

@@ -77,3 +77,9 @@ allowed-tools: Read, Write, Edit, Glob, Grep
   floating dock tonal membulat + `ExpressiveProgressBar {}` draw-phase; scrim Now Playing DEFAULT
   lerp ≥0.55 dari artwork; toggle tanpa jalur nyata (proxy/Songs-Video/Smart Shuffle) tetap
   dilarang sebagai stub.
+
+- **Back & scroll YTM:** `PredictiveBackHandler` di Now Playing (lirik →
+  tab SONG → tutup); sub-tab Musik dibungkus `SaveableStateHolder` per
+  sub-tab; koleksi/playlist lokal punya `BackHandler` sendiri. Nama
+  client stream mentah hanya di Stats for Nerds, tidak di pill utama.
+  Marquee hanya saat judul overflow; artwork gagal muat dicoba ulang.

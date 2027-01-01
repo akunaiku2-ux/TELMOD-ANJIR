@@ -138,3 +138,28 @@ Kontras ≥ 4.5:1 di semua mode termasuk dynamic color dan artwork terang.
 Compact memakai bottom bar melayang; expanded/menengah memakai rail atau
 dua panel mengikuti pola Rhythm. Edge-to-edge, IME inset, dan predictive
 back tidak boleh rusak. Setiap IconButton aksi wajib `contentDescription`.
+
+## Back-stack, scroll, dan gesture aman tepi (kunci 2027-01-01)
+
+- Urutan back deterministik, hanya lapisan teratas yang mengonsumsi:
+  dialog konfirmasi → sheet/modal → lirik fullscreen → Now Playing
+  (tab antrean/song dulu) → multi-select → pencarian aktif → sub-menu/
+  subfolder → sub-tab → tab root → Beranda → OS. Overlay state lokal di
+  dalam satu layar (koleksi/playlist lokal Musik) wajib punya
+  `BackHandler(enabled = ...)` sendiri sebelum back jatuh ke root.
+- `android:enableOnBackInvokedCallback="true"` eksplisit di manifest;
+  Now Playing memakai `PredictiveBackHandler` dengan progres
+  scale/alpha. Tidak ada `onBackPressed()` legacy.
+- Scroll tidak pernah reset ke 0 saat pindah tab/sub-tab/folder/sub-menu:
+  `SaveableStateHolder` per destination dan per sub-tab Musik,
+  `rememberSaveable(saver = LazyListState.Saver)` ber-key path folder di
+  Berkas, dan state eksplisit di Pusat Kontrol. Refresh data tidak boleh
+  memancarkan list kosong sesaat.
+- Gesture horizontal kustom wajib menghormati zona tepi sistem (drag yang
+  mulai di 24dp tepi kiri/kanan tidak pernah mencuri edge-back OS).
+- Marquee hanya untuk judul yang benar-benar overflow pada mini-player /
+  Now Playing dengan jeda awal dan iterasi; di semua tempat lain
+  `maxLines = 1` + `TextOverflow.Ellipsis`. Judul shelf dari server
+  distrip dari emoji dekoratif.
+- Nama teknis internal (client stream, model perangkat) hanya boleh tampil
+  di Stats for Nerds; permukaan utama memakai label manusiawi terlokalisasi.
