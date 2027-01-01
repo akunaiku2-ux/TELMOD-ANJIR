@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 720" width="960" height="720" role="img" aria-labelledby="t d">
 <title id="t">Transfer dan gerbang tulis</title>
 <desc id="d">Alur transfer berkas dalam potongan sampai utuh kembali, dan gerbang tulis yang menahan pemanggilan tulis saat mode read-only aktif.</desc>
-<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2B2630"/><stop offset="1" stop-color="#241F28"/></linearGradient><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#47404D"/></marker></defs>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#151019"/><stop offset="1" stop-color="#0E1015"/></linearGradient><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#46506B"/></marker></defs>
 <style>
   @keyframes pktR1 { 0% { transform: translateX(0px); opacity:0; } 8%{opacity:1;} 70%{transform:translateX(702px); opacity:1;} 80%{opacity:0;} 100%{transform:translateX(702px); opacity:0;} }
   @keyframes pktR2 { 0% { transform: translateX(0px); opacity:0; } 10%{opacity:1;} 55%{transform:translateX(351px); opacity:1;} 65%{opacity:0;} 100%{transform:translateX(351px); opacity:0;} }
@@ -25,50 +25,58 @@
   @media (prefers-reduced-motion: reduce) { .pktR1,.pktR2,.bead,.ring,.ring2,.home,.f1,.f2,.flow,.ng1,.ng2,.ng3 { animation: none; } }
 </style>
 <rect x="0" y="0" width="960" height="720" rx="20" fill="url(#bg)"/>
-<rect x="14" y="14" width="932" height="692" rx="16" fill="none" stroke="#47404D" stroke-width="1.25"/>
-<text x="40" y="56" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="22" letter-spacing="4" fill="#D9A89C">TRANSFER</text>
-<path class="flow" d="M241 147 H251" fill="none" stroke="#47404D" stroke-width="1.5" marker-end="url(#arr)"/>
-<path class="flow" d="M475 147 H485" fill="none" stroke="#47404D" stroke-width="1.5" marker-end="url(#arr)"/>
-<path class="flow" d="M709 147 H719" fill="none" stroke="#47404D" stroke-width="1.5" marker-end="url(#arr)"/>
-<rect x="17" y="110" width="224" height="74" rx="14" fill="#352E38" stroke="#47404D" stroke-width="1.25"/>
-<text x="41" y="150" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#EFE6DF">Antrian tugas</text>
-<text x="41" y="176" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#B0A4B5">jobs &#183; workers</text>
-<rect x="251" y="110" width="224" height="74" rx="14" fill="#352E38" stroke="#47404D" stroke-width="1.25"/>
-<text x="275" y="150" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#EFE6DF">Potongan berkas</text>
-<text x="275" y="176" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#B0A4B5">512 MiB per part</text>
-<rect x="485" y="110" width="224" height="74" rx="14" fill="#352E38" stroke="#47404D" stroke-width="1.25"/>
-<text x="509" y="150" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#EFE6DF">Kirim MTProto</text>
-<text x="509" y="176" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#B0A4B5">MTProto 2.0</text>
-<rect x="719" y="110" width="224" height="74" rx="14" fill="#352E38" stroke="#D9A89C" stroke-width="2"/>
-<text x="743" y="150" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#D9A89C">Utuh kembali</text>
-<text x="743" y="176" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#B0A4B5">folder &#183; berkas</text>
-<circle class="pktR1" cx="129" cy="147" r="6.5" fill="#D9A89C"/>
-<circle class="ring" cx="831" cy="147" r="11" fill="none" stroke="#D9A89C" stroke-width="2"/>
-<path d="M14 300 H946" stroke="#47404D" stroke-width="1"/>
-<circle class="bead" cx="14" cy="300" r="5.5" fill="#D9A89C"/>
-<text x="40" y="350" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="22" letter-spacing="4" fill="#D9A89C">GERBANG TULIS</text>
-<path class="flow" d="M241 417 H251" fill="none" stroke="#47404D" stroke-width="1.5" marker-end="url(#arr)"/>
-<path class="flow" d="M475 417 H485" fill="none" stroke="#47404D" stroke-width="1.5" marker-end="url(#arr)"/>
-<path class="flow" d="M709 417 H719" fill="none" stroke="#47404D" stroke-width="1.5" marker-end="url(#arr)"/>
-<rect x="17" y="380" width="224" height="74" rx="14" fill="#352E38" stroke="#47404D" stroke-width="1.25"/>
-<text x="41" y="420" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#EFE6DF">Toggle Settings</text>
-<text x="41" y="446" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#B0A4B5">mode read-only</text>
-<rect x="251" y="380" width="224" height="74" rx="14" fill="#352E38" stroke="#47404D" stroke-width="1.25"/>
-<text x="275" y="420" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#EFE6DF">readOnlyProvider</text>
-<text x="275" y="446" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#B0A4B5">DriveEngine</text>
-<rect x="485" y="380" width="224" height="74" rx="14" fill="#352E38" stroke="#D9A89C" stroke-width="2"/>
-<text x="509" y="420" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#D9A89C">WriteGate</text>
-<text x="509" y="446" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#B0A4B5">core/client</text>
-<rect x="719" y="380" width="224" height="74" rx="14" fill="#352E38" stroke="#47404D" stroke-width="1.25"/>
-<text x="743" y="420" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#EFE6DF">Tulis ditolak</text>
-<text x="743" y="446" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#B0A4B5">tanpa menulis</text>
-<circle class="pktR2" cx="129" cy="417" r="6.5" fill="#D9A89C"/>
-<circle class="ring2" cx="597" cy="417" r="11" fill="none" stroke="#D9A89C" stroke-width="2"/>
-<circle class="home" cx="831" cy="147" r="15" fill="none" stroke="#D9A89C" stroke-width="1.5" opacity="0.5"/>
-<rect class="ng1" x="17" y="110" width="224" height="74" rx="14" fill="none" stroke="#D9A89C" stroke-width="1.5" opacity="0.6"/>
-<rect class="ng2" x="485" y="110" width="224" height="74" rx="14" fill="none" stroke="#D9A89C" stroke-width="1.5" opacity="0.6"/>
-<rect class="ng3" x="485" y="380" width="224" height="74" rx="14" fill="none" stroke="#D9A89C" stroke-width="1.5" opacity="0.6"/>
-<circle class="f1" cx="480" cy="300" r="4.5" fill="#B0A4B5"/><circle class="f2" cx="480" cy="560" r="4.5" fill="#B0A4B5"/>
-<circle cx="40" cy="684" r="5" fill="#D9A89C"/>
-<text x="56" y="689" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#B0A4B5">paket berjalan</text>
+<rect x="14" y="14" width="932" height="692" rx="16" fill="none" stroke="#46506B" stroke-width="1.25"/>
+<text x="40" y="56" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="22" letter-spacing="4" fill="#93B4F5">TRANSFER</text>
+<path class="flow" d="M241 147 H251" fill="none" stroke="#46506B" stroke-width="1.5" marker-end="url(#arr)"/>
+<path class="flow" d="M475 147 H485" fill="none" stroke="#46506B" stroke-width="1.5" marker-end="url(#arr)"/>
+<path class="flow" d="M709 147 H719" fill="none" stroke="#46506B" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="17" y="110" width="224" height="74" rx="14" fill="#1C202A" stroke="#93B4F5" stroke-width="1.5"/>
+<circle cx="37" cy="124" r="5" fill="#93B4F5"/>
+<text x="41" y="150" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#ECEFF4">Antrian tugas</text>
+<text x="51" y="176" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#98A0AF">jobs &#183; workers</text>
+<rect x="251" y="110" width="224" height="74" rx="14" fill="#1C202A" stroke="#7BCAC3" stroke-width="1.5"/>
+<circle cx="271" cy="124" r="5" fill="#7BCAC3"/>
+<text x="275" y="150" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#ECEFF4">Potongan berkas</text>
+<text x="285" y="176" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#98A0AF">512 MiB per part</text>
+<rect x="485" y="110" width="224" height="74" rx="14" fill="#1C202A" stroke="#C7A8F5" stroke-width="1.5"/>
+<circle cx="505" cy="124" r="5" fill="#C7A8F5"/>
+<text x="509" y="150" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#ECEFF4">Kirim MTProto</text>
+<text x="519" y="176" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#98A0AF">MTProto 2.0</text>
+<rect x="719" y="110" width="224" height="74" rx="14" fill="#1C202A" stroke="#FF86BF" stroke-width="2"/>
+<circle cx="739" cy="124" r="5" fill="#FF86BF"/>
+<text x="743" y="150" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#FF86BF">Utuh kembali</text>
+<text x="753" y="176" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#98A0AF">folder &#183; berkas</text>
+<circle class="pktR1" cx="129" cy="147" r="6.5" fill="#FF86BF"/>
+<circle class="ring" cx="831" cy="147" r="11" fill="none" stroke="#FF86BF" stroke-width="2"/>
+<path d="M14 300 H946" stroke="#46506B" stroke-width="1"/>
+<circle class="bead" cx="14" cy="300" r="5.5" fill="#93B4F5"/>
+<text x="40" y="350" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="22" letter-spacing="4" fill="#66D3ED">GERBANG TULIS</text>
+<path class="flow" d="M241 417 H251" fill="none" stroke="#46506B" stroke-width="1.5" marker-end="url(#arr)"/>
+<path class="flow" d="M475 417 H485" fill="none" stroke="#46506B" stroke-width="1.5" marker-end="url(#arr)"/>
+<path class="flow" d="M709 417 H719" fill="none" stroke="#46506B" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="17" y="380" width="224" height="74" rx="14" fill="#1C202A" stroke="#66D3ED" stroke-width="1.5"/>
+<circle cx="37" cy="394" r="5" fill="#66D3ED"/>
+<text x="41" y="420" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#ECEFF4">Toggle Settings</text>
+<text x="51" y="446" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#98A0AF">mode read-only</text>
+<rect x="251" y="380" width="224" height="74" rx="14" fill="#1C202A" stroke="#E2BA80" stroke-width="1.5"/>
+<circle cx="271" cy="394" r="5" fill="#E2BA80"/>
+<text x="275" y="420" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#ECEFF4">readOnlyProvider</text>
+<text x="285" y="446" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#98A0AF">DriveEngine</text>
+<rect x="485" y="380" width="224" height="74" rx="14" fill="#1C202A" stroke="#E6A2AE" stroke-width="2"/>
+<circle cx="505" cy="394" r="5" fill="#E6A2AE"/>
+<text x="509" y="420" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#E6A2AE">WriteGate</text>
+<text x="519" y="446" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#98A0AF">core/client</text>
+<rect x="719" y="380" width="224" height="74" rx="14" fill="#1C202A" stroke="#83CCA6" stroke-width="1.5"/>
+<circle cx="739" cy="394" r="5" fill="#83CCA6"/>
+<text x="743" y="420" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="600" fill="#ECEFF4">Tulis ditolak</text>
+<text x="753" y="446" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#98A0AF">tanpa menulis</text>
+<circle class="pktR2" cx="129" cy="417" r="6.5" fill="#66D3ED"/>
+<circle class="ring2" cx="597" cy="417" r="11" fill="none" stroke="#E6A2AE" stroke-width="2"/>
+<circle class="home" cx="831" cy="147" r="15" fill="none" stroke="#FF86BF" stroke-width="1.5" opacity="0.5"/>
+<rect class="ng1" x="17" y="110" width="224" height="74" rx="14" fill="none" stroke="#FF86BF" stroke-width="1.5" opacity="0.55"/>
+<rect class="ng2" x="485" y="110" width="224" height="74" rx="14" fill="none" stroke="#C7A8F5" stroke-width="1.5" opacity="0.55"/>
+<rect class="ng3" x="485" y="380" width="224" height="74" rx="14" fill="none" stroke="#E6A2AE" stroke-width="1.5" opacity="0.55"/>
+<circle class="f1" cx="480" cy="300" r="4.5" fill="#7BCAC3"/><circle class="f2" cx="480" cy="560" r="4.5" fill="#E2BA80"/>
+<circle cx="40" cy="684" r="5" fill="#FF86BF"/>
+<text x="56" y="689" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" fill="#98A0AF">paket berjalan</text>
 </svg>

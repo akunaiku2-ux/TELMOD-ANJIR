@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 720" width="960" height="720" role="img" aria-labelledby="t d">
 <title id="t">Vaultline</title>
 <desc id="d">Wordmark Vaultline di atas lapisan brankas konsentris yang bernapas. Paket berangkat dari kepingan yang sobek, meluncur pulang, dan masuk aperture terdalam.</desc>
-<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2B2630"/><stop offset="1" stop-color="#241F28"/></linearGradient><radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#D9A89C" stop-opacity="0.28"/><stop offset="1" stop-color="#D9A89C" stop-opacity="0"/></radialGradient></defs>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#151019"/><stop offset="1" stop-color="#0E1015"/></linearGradient><radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FF86BF" stop-opacity="0.28"/><stop offset="1" stop-color="#FF86BF" stop-opacity="0"/></radialGradient></defs>
 <style>
   @keyframes ripple { 0% { transform: scale(0.4); opacity: 0.85; } 70% { opacity: 0; } 100% { transform: scale(2.6); opacity: 0; } }
   @keyframes spinCW { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
@@ -32,29 +32,29 @@
   @media (prefers-reduced-motion: reduce) { .ripple,.ripple2,.ripple3,.orbA,.orbB,.orbC,.pkt,.pkt2,.pkt3,.arr,.arr2,.home,.f1,.f2,.f3,.wave,.ink,.glow { animation: none; } }
 </style>
 <rect x="0" y="0" width="960" height="720" rx="20" fill="url(#bg)"/>
-<rect x="14" y="14" width="932" height="692" rx="16" fill="none" stroke="#47404D" stroke-width="1.25"/>
-<text x="480" y="96" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="20" letter-spacing="4" fill="#B0A4B5">TELEGRAM DRIVE &#183; MTProto</text>
-<rect x="330" y="200" width="300" height="200" rx="14" fill="none" stroke="#47404D" stroke-width="1.5"/>
-<rect x="372" y="226" width="216" height="148" rx="12" fill="none" stroke="#47404D" stroke-width="1.5"/>
-<rect x="414" y="248" width="132" height="104" rx="10" fill="none" stroke="#47404D" stroke-width="1.5"/>
-<rect x="446" y="268" width="68" height="64" rx="8" fill="none" class="ink" pathLength="100" stroke="#D9A89C" stroke-width="2.5"/>
-<circle class="ripple" cx="480" cy="300" r="46" fill="none" stroke="#D9A89C" stroke-width="1.5"/>
-<circle class="ripple2" cx="480" cy="300" r="46" fill="none" stroke="#D9A89C" stroke-width="1.5"/>
-<circle class="ripple3" cx="480" cy="300" r="46" fill="none" stroke="#D9A89C" stroke-width="1.5"/>
-<circle class="home" cx="480" cy="300" r="19" fill="none" stroke="#D9A89C" stroke-width="2"/>
-<circle cx="480" cy="300" r="5.5" fill="#D9A89C"/>
-<circle class="arr" cx="330" cy="300" r="12" fill="none" stroke="#D9A89C" stroke-width="2"/>
-<circle class="arr2" cx="330" cy="300" r="12" fill="none" stroke="#D9A89C" stroke-width="2" style="animation-delay:-1.6s"/>
-<circle class="orbA" cx="550" cy="300" r="5" fill="#D9A89C"/>
-<circle class="orbB" cx="575" cy="300" r="4" fill="#B0A4B5"/>
-<circle class="orbC" cx="600" cy="300" r="3.5" fill="#D9A89C"/>
-<circle class="pkt" cx="150" cy="300" r="6.5" fill="#D9A89C"/>
-<circle class="pkt2" cx="150" cy="300" r="6.5" fill="#D9A89C"/>
-<circle class="pkt3" cx="150" cy="300" r="6.5" fill="#D9A89C"/>
-<path d="M150 300 H330" stroke="#47404D" stroke-width="1" stroke-dasharray="2 5"/>
-<circle class="f1" cx="110" cy="170" r="4.5" fill="#B0A4B5"/><circle class="f2" cx="850" cy="190" r="4.5" fill="#B0A4B5"/><circle class="f3" cx="830" cy="440" r="4.5" fill="#B0A4B5"/>
+<rect x="14" y="14" width="932" height="692" rx="16" fill="none" stroke="#46506B" stroke-width="1.25"/>
+<text x="480" y="96" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="20" letter-spacing="4" fill="#C7A8F5">TELEGRAM DRIVE &#183; MTProto</text>
+<rect x="330" y="200" width="300" height="200" rx="14" fill="none" stroke="#7BCAC3" stroke-width="1.5"/>
+<rect x="372" y="226" width="216" height="148" rx="12" fill="none" stroke="#93B4F5" stroke-width="1.5"/>
+<rect x="414" y="248" width="132" height="104" rx="10" fill="none" stroke="#FFB45A" stroke-width="1.5"/>
+<rect x="446" y="268" width="68" height="64" rx="8" fill="none" class="ink" pathLength="100" stroke="#FF86BF" stroke-width="2.5"/>
+<circle class="ripple" cx="480" cy="300" r="46" fill="none" stroke="#FF86BF" stroke-width="1.5"/>
+<circle class="ripple2" cx="480" cy="300" r="46" fill="none" stroke="#FF86BF" stroke-width="1.5"/>
+<circle class="ripple3" cx="480" cy="300" r="46" fill="none" stroke="#FF86BF" stroke-width="1.5"/>
+<circle class="home" cx="480" cy="300" r="19" fill="none" stroke="#FF86BF" stroke-width="2"/>
+<circle cx="480" cy="300" r="5.5" fill="#FF86BF"/>
+<circle class="arr" cx="330" cy="300" r="12" fill="none" stroke="#C7A8F5" stroke-width="2"/>
+<circle class="arr2" cx="330" cy="300" r="12" fill="none" stroke="#C7A8F5" stroke-width="2" style="animation-delay:-1.6s"/>
+<circle class="orbA" cx="550" cy="300" r="5" fill="#FFB45A"/>
+<circle class="orbB" cx="575" cy="300" r="4" fill="#93B4F5"/>
+<circle class="orbC" cx="600" cy="300" r="3.5" fill="#7BCAC3"/>
+<circle class="pkt" cx="150" cy="300" r="6.5" fill="#FFB45A"/>
+<circle class="pkt2" cx="150" cy="300" r="6.5" fill="#FF86BF"/>
+<circle class="pkt3" cx="150" cy="300" r="6.5" fill="#C7A8F5"/>
+<path d="M150 300 H330" stroke="#46506B" stroke-width="1" stroke-dasharray="2 5"/>
+<circle class="f1" cx="110" cy="170" r="4.5" fill="#7BCAC3"/><circle class="f2" cx="850" cy="190" r="4.5" fill="#93B4F5"/><circle class="f3" cx="830" cy="440" r="4.5" fill="#FFB45A"/>
 <ellipse class="glow" cx="480" cy="548" rx="300" ry="70" fill="url(#glow)"/>
-<text x="480" y="528" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="80" font-weight="700" letter-spacing="8" fill="#EFE6DF">VAULTLINE</text>
-<text x="480" y="592" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="30" font-weight="500" fill="#B0A4B5">sobek-sobek disimpan, utuh dikembalikan</text>
-<polyline class="wave" points="110,664 180,664 200,632 220,696 240,652 260,664 320,664 340,640 360,688 380,664 440,664 460,646 480,682 500,664 560,664 580,638 600,690 620,664 680,664 700,644 720,684 740,664 850,664" fill="none" stroke="#D9A89C" stroke-width="2.2" opacity="0.55"/>
+<text x="480" y="528" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="80" font-weight="700" letter-spacing="8" fill="#ECEFF4">VAULTLINE</text>
+<text x="480" y="592" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="30" font-weight="500" fill="#98A0AF">sobek-sobek disimpan, utuh dikembalikan</text>
+<polyline class="wave" points="110,664 180,664 200,632 220,696 240,652 260,664 320,664 340,640 360,688 380,664 440,664 460,646 480,682 500,664 560,664 580,638 600,690 620,664 680,664 700,644 720,684 740,664 850,664" fill="none" stroke="#FF86BF" stroke-width="2.2" opacity="0.6"/>
 </svg>
