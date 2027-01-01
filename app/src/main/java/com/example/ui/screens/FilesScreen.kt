@@ -178,6 +178,9 @@ fun FilesScreen(
     thumbsDir: File? = null,
     isRefreshing: Boolean = false,
     onRefresh: () -> Unit = {},
+    // Sebagai pane di dalam Berkas terpadu, judul besar disembunyikan:
+    // segmented switcher sudah menunjukkan konteksnya (nol double top-bar).
+    showHeaderTitle: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val folderScrollKey = "${state.breadcrumbs.lastOrNull()?.id.orEmpty()}_${state.filesQuickMode.name}_${state.isGridView}"
@@ -225,14 +228,18 @@ fun FilesScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.nav_files),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                if (showHeaderTitle) {
+                    Text(
+                        text = stringResource(R.string.nav_files),
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
                 IconButton(
                     onClick = { searchExpanded = !searchExpanded },
                     modifier = Modifier.testTag("files_search_toggle_button"),

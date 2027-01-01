@@ -80,6 +80,7 @@ enum class AppDestination {
     HOME,
     FILES,
     GALLERY,
+    CHAT,
     MUSIC,
     TRANSFERS,
     TOOLS,
@@ -106,6 +107,57 @@ enum class FilesQuickMode {
     BOOKMARKS,
     OFFLINE,
 }
+
+/** Pane aktif di dalam tab Berkas terpadu (Stage 1). */
+enum class BerkasMode {
+    FOLDER,
+    GALERI,
+}
+
+/** Sub-tab filter shell Chat Stage 1 (urutan strip mengikuti kategori Plus Messenger). */
+enum class ChatFilter {
+    ALL,
+    DM,
+    GROUPS,
+    SUPERGROUPS,
+    CHANNELS,
+    BOTS,
+    UNREAD,
+    FAVORITES,
+}
+
+/** Urutan tab root Stage 1 — satu sumber untuk dock melayang, rail, dan test. */
+val ROOT_TAB_DESTINATIONS: List<AppDestination> = listOf(
+    AppDestination.HOME,
+    AppDestination.CHAT,
+    AppDestination.FILES,
+    AppDestination.MUSIC,
+    AppDestination.TOOLS,
+)
+
+enum class BerkasBackAction {
+    SWITCH_TO_FOLDER,
+    RETURN_TO_ORIGIN,
+    FALL_THROUGH,
+}
+
+/**
+ * Kebijakan back Berkas (murni, teruji): di luar mode GALERI tidak ada aksi
+ * khusus; GALERI yang dibuka via shortcut kembali ke tab asal; GALERI biasa
+ * turun satu lapis ke Folder pane.
+ */
+fun berkasBackAction(
+    mode: BerkasMode,
+    viaShortcut: Boolean,
+    origin: AppDestination?,
+): BerkasBackAction = when {
+    mode != BerkasMode.GALERI -> BerkasBackAction.FALL_THROUGH
+    viaShortcut && origin != null && origin != AppDestination.FILES -> BerkasBackAction.RETURN_TO_ORIGIN
+    else -> BerkasBackAction.SWITCH_TO_FOLDER
+}
+
+/** Back di Chat mengonsumsi satu tekanan hanya untuk kembali ke filter Semua. */
+fun chatBackConsumes(filter: ChatFilter): Boolean = filter != ChatFilter.ALL
 
 private const val GALLERY_PAGE_SIZE = 120
 
@@ -141,6 +193,10 @@ data class MainUiState(
     val galleryFetchedCount: Int = 0,
     val galleryTotalCount: Long = 0L,
     val galleryFilter: FileCategory? = null,
+    val berkasMode: BerkasMode = BerkasMode.FOLDER,
+    val berkasViaShortcut: Boolean = false,
+    val berkasShortcutOrigin: AppDestination? = null,
+    val chatFilter: ChatFilter = ChatFilter.ALL,
     val transferJobs: List<TransferJob> = emptyList(),
     val bots: List<BotItem> = emptyList(),
     val channels: List<ChannelItem> = emptyList(),
@@ -286,6 +342,9 @@ class VaultlineViewModel(
         _state.update {
             it.copy(
                 destination = AppDestination.FILES,
+                berkasMode = BerkasMode.FOLDER,
+                berkasViaShortcut = false,
+                berkasShortcutOrigin = null,
                 filesQuickMode = FilesQuickMode.FOLDER,
                 categoryFilter = category,
                 selectedDetail = null,
@@ -295,7 +354,69 @@ class VaultlineViewModel(
         refreshFiles()
     }
 
+    /**
+     * Buka tab Berkas pada [mode] tertentu. Dipakai alias rute Galeri lama:
+     * bila datang dari tab lain, asal dicatat agar back pulang ke sana;
+     * bila sudah di Berkas, hanya pane yang berganti.
+     */
+    private fun openBerkasMode(mode: BerkasMode, viaShortcut: Boolean) {
+        val current = _state.value.destination
+        if (viaShortcut && current != AppDestination.FILES) {
+            backstack.clear()
+            _state.update {
+                it.copy(
+                    destination = AppDestination.FILES,
+                    berkasMode = mode,
+                    berkasViaShortcut = true,
+                    berkasShortcutOrigin = current,
+                    selectedDetail = null,
+                )
+            }
+        } else {
+            _state.update {
+                it.copy(
+                    destination = AppDestination.FILES,
+                    berkasMode = mode,
+                    selectedDetail = null,
+                )
+            }
+        }
+        when (mode) {
+            BerkasMode.FOLDER -> refreshFiles()
+            BerkasMode.GALERI -> refreshGallery()
+        }
+    }
+
+    /** Ganti pane Berkas dari segmented switcher (selalu aksi manual user). */
+    fun setBerkasMode(mode: BerkasMode) {
+        if (_state.value.destination == AppDestination.FILES && _state.value.berkasMode == mode) return
+        _state.update {
+            it.copy(
+                berkasMode = mode,
+                berkasViaShortcut = false,
+                berkasShortcutOrigin = null,
+            )
+        }
+        when (mode) {
+            BerkasMode.FOLDER -> refreshFiles()
+            BerkasMode.GALERI -> refreshGallery()
+        }
+    }
+
+    fun setChatFilter(filter: ChatFilter) {
+        _state.update { it.copy(chatFilter = filter) }
+    }
+
     fun navigateTo(destination: AppDestination, rootTab: Boolean = false) {
+        // Rute Galeri lama (tab/deep-link/saved state) dialihkan ke pane
+        // GALERI di dalam tab Berkas terpadu (Stage 1).
+        if (destination == AppDestination.GALLERY) {
+            openBerkasMode(
+                mode = BerkasMode.GALERI,
+                viaShortcut = _state.value.destination != AppDestination.FILES,
+            )
+            return
+        }
         val resolved = if (destination == AppDestination.TRANSFERS) AppDestination.HOME else destination
         if (rootTab) {
             backstack.clear()
@@ -309,8 +430,11 @@ class VaultlineViewModel(
                 refreshTransfers()
                 refreshDownloads()
             }
-            AppDestination.FILES -> refreshFiles()
-            AppDestination.GALLERY -> refreshGallery()
+            AppDestination.FILES -> {
+                refreshFiles()
+                if (_state.value.berkasMode == BerkasMode.GALERI) refreshGallery()
+            }
+            AppDestination.CHAT -> refreshChannels()
             AppDestination.MUSIC -> Unit
             AppDestination.TRANSFERS -> {
                 refreshTransfers()
@@ -360,12 +484,18 @@ class VaultlineViewModel(
             _state.update { it.copy(selectedIds = emptySet()) }
             return true
         }
-        if (_state.value.destination == AppDestination.FILES && _state.value.searchQuery.isNotBlank()) {
+        if (_state.value.destination == AppDestination.FILES &&
+            _state.value.berkasMode == BerkasMode.FOLDER &&
+            _state.value.searchQuery.isNotBlank()
+        ) {
             _state.update { it.copy(searchQuery = "") }
             refreshFiles()
             return true
         }
-        if (_state.value.destination == AppDestination.FILES && _state.value.breadcrumbs.size > 1) {
+        if (_state.value.destination == AppDestination.FILES &&
+            _state.value.berkasMode == BerkasMode.FOLDER &&
+            _state.value.breadcrumbs.size > 1
+        ) {
             _state.update {
                 it.copy(
                     breadcrumbs = it.breadcrumbs.dropLast(1),
@@ -375,6 +505,46 @@ class VaultlineViewModel(
                 )
             }
             refreshFiles()
+            return true
+        }
+        if (_state.value.destination == AppDestination.FILES) {
+            when (
+                berkasBackAction(
+                    mode = _state.value.berkasMode,
+                    viaShortcut = _state.value.berkasViaShortcut,
+                    origin = _state.value.berkasShortcutOrigin,
+                )
+            ) {
+                BerkasBackAction.SWITCH_TO_FOLDER -> {
+                    _state.update {
+                        it.copy(
+                            berkasMode = BerkasMode.FOLDER,
+                            berkasViaShortcut = false,
+                            berkasShortcutOrigin = null,
+                        )
+                    }
+                    refreshFiles()
+                    return true
+                }
+                BerkasBackAction.RETURN_TO_ORIGIN -> {
+                    val origin = _state.value.berkasShortcutOrigin ?: AppDestination.HOME
+                    _state.update {
+                        it.copy(
+                            destination = origin,
+                            berkasViaShortcut = false,
+                            berkasShortcutOrigin = null,
+                            selectedDetail = null,
+                        )
+                    }
+                    return true
+                }
+                BerkasBackAction.FALL_THROUGH -> Unit
+            }
+        }
+        if (_state.value.destination == AppDestination.CHAT &&
+            chatBackConsumes(_state.value.chatFilter)
+        ) {
+            _state.update { it.copy(chatFilter = ChatFilter.ALL) }
             return true
         }
         if (backstack.isNotEmpty()) {
