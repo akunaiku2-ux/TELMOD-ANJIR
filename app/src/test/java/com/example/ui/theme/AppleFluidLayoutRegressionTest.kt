@@ -46,6 +46,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import com.example.ui.AppDestination
 import com.example.ui.components.DockedBottomNavBar
 import com.example.ui.components.DockedNavItem
