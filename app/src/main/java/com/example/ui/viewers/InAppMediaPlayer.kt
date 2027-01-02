@@ -169,6 +169,7 @@ import vaultline.engine.DriveEngine
 import vaultline.model.FileCategory
 import vaultline.model.FileItem
 import kotlin.math.roundToInt
+import androidx.media3.common.AudioAttributes as Media3AudioAttributes
 
 @OptIn(UnstableApi::class)
 @Composable

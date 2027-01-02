@@ -94,6 +94,7 @@ import com.example.ui.components.vaultSheetShape
 import com.example.ui.components.vaultSheetTopRadius
 import com.example.ui.components.vaultTagShape
 import com.example.ui.theme.MonoNumericStyle
+import androidx.compose.animation.core.RepeatMode as AnimRepeatMode
 
 @Composable
 internal fun musicKindLabel(kind: MusicItemKind): String = stringResource(
