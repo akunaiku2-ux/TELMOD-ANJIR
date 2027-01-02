@@ -13,6 +13,7 @@ package com.example.ui.theme
 
 import com.example.ui.components.resolveFluidCornerDp
 import com.example.ui.components.resolveFluidExpressiveRadius
+import com.example.ui.components.resolveFluidSheetRadius
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
