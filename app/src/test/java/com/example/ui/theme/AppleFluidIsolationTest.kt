@@ -189,4 +189,53 @@ class AppleFluidIsolationTest {
             assertTrue("ID missing $key", id.contains("name=\"$key\""))
         }
     }
+
+    /**
+     * Kontrak struktural v1.0.26: keluhan "masih sama seperti M3E" harus
+     * ditutup oleh bukti sumber, bukan klaim. Setiap butir menunjuk file yang
+     * benar-benar dirender saat DesignStyle.APPLE_FLUID aktif.
+     */
+    @Test
+    fun berandaChromeIsStructurallyDifferentFromMaterial() {
+        val home = File("src/main/java/com/example/ui/screens/HomeScreen.kt").readText()
+        // Kanal unggah utama jadi baris inline klasik (label di atas nilai),
+        // bukan pill biru + label menggantung di bawahnya.
+        assertTrue(home.contains("// APPLE_FLUID: satu baris klasik inline di dalam panel"))
+        assertTrue(home.contains("home_primary_channel_label"))
+        // Kontrol header memakai rounded-rect 10.dp saat fluid, pill M3E tetap ada.
+        assertTrue(home.contains("val accountChipShape = if (homeIsFluid) RoundedCornerShape(10.dp) else ExpressiveRadii.control"))
+        assertTrue(home.contains("val refreshShape = if (homeIsFluid) RoundedCornerShape(10.dp) else ExpressiveRadii.control"))
+        // Catatan footer tidak lagi 0.60 alpha yang redup di kanvas hitam,
+        // dan ada ruang bawah ekstra supaya tidak tertelan scrim dock.
+        assertTrue(home.contains("fluidColors.onCanvas.copy(alpha = 0.72f)"))
+        assertTrue(home.contains("bottom = if (homeIsFluid) 64.dp else 28.dp"))
+        // Target sentuh tetap 48.dp walau kotaknya lebih ramping.
+        assertTrue(home.contains(".size(48.dp)"))
+    }
+
+    @Test
+    fun miniPlayerIsFlushFullWidthDockWhenFluid() {
+        val mini = File("src/main/java/com/example/music/MusicPlayerSheet.kt").readText()
+        // Fluid: tanpa margin samping, tanpa radius kartu, hairline atas saja.
+        assertTrue(mini.contains(".then(if (isFluidMini) Modifier else Modifier.padding(horizontal = 10.dp, vertical = 6.dp))"))
+        assertTrue(mini.contains(".clip(if (isFluidMini) RectangleShape else ExpressiveRadii.card)"))
+        assertTrue(mini.contains("drawLine("))
+        // Gaya M3E tidak berubah: gradien artwork + kartu melayang tetap utuh.
+        assertTrue(mini.contains("Brush.verticalGradient(listOf(bgTop, bgBot))"))
+    }
+
+    @Test
+    fun themeStudioOffersSideBySideSchematicPreviews() {
+        val components = File("src/main/java/com/example/ui/components/AppleFluidComponents.kt").readText()
+        assertTrue(components.contains("fun DesignStylePreviewCard("))
+        assertTrue(components.contains("Role.RadioButton"))
+        val settings = File(
+            "src/main/java/com/example/ui/screens/CleanerSettingsDiagnosticsScreens.kt",
+        ).readText()
+        assertTrue(settings.contains("design_preview_material"))
+        assertTrue(settings.contains("design_preview_apple_fluid"))
+        // Kedua kartu pratinjau memakai string yang sudah ada di EN & ID.
+        assertTrue(settings.contains("R.string.settings_design_material_expressive"))
+        assertTrue(settings.contains("R.string.settings_design_apple_fluid"))
+    }
 }

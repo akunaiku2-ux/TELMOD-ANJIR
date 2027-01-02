@@ -15,6 +15,8 @@ package com.example.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import com.example.ui.theme.LocalIsDarkTheme
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -288,4 +290,176 @@ fun BoxScope.FluidScrollEdgeFades(
             .height(bottomHeight)
             .background(Brush.verticalGradient(listOf(Color.Transparent, fadeColor))),
     )
+}
+
+/**
+ * Kartu pratinjau skematik untuk Theme Studio: pengguna langsung melihat beda
+ * bentuk tata letak tiap gaya sebelum memilih — dock kapsul melayang + kartu
+ * berjarak (MATERIAL_EXPRESSIVE) versus bilah bawah selebar layar ber-hairline
+ * + daftar inset 0.dp gap (APPLE_FLUID). Skematik digambar dari primitif Box,
+ * bukan screenshot, jadi tidak ada aset pihak ketiga yang masuk repo.
+ */
+@Composable
+fun DesignStylePreviewCard(
+    style: DesignStyle,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    modifier: Modifier = Modifier,
+    label: String,
+    testTag: String? = null,
+) {
+    val dark = LocalIsDarkTheme.current
+    val m3Surface = if (dark) Color(0xFF161920) else Color(0xFFFFFFFF)
+    val m3Canvas = if (dark) Color(0xFF0D0F14) else Color(0xFFF5F5F7)
+    val m3Accent = if (dark) Color(0xFF9FC6FF) else Color(0xFF2B6CB0)
+    val appleCanvas = if (dark) Color(0xFF000000) else Color(0xFFF2F2F7)
+    val appleCard = if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
+    val appleHairline = if (dark) Color(0xFF38383A) else Color(0xFFC6C6C8)
+    val accent = MaterialTheme.colorScheme.primary
+    val border = if (selected) accent else appleHairline
+    val borderWidth = if (selected) 2.dp else 0.5.dp
+
+    Column(
+        modifier = modifier
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF))
+            .then(Modifier.border(borderWidth, border, RoundedCornerShape(12.dp)))
+            .clickable(onClick = onSelect)
+            .padding(10.dp)
+            .semantics { role = Role.RadioButton; this.selected = selected },
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+    ) {
+        // Skematik mini: kanvas + dua baris isi + chrome bawah.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(84.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (style == DesignStyle.APPLE_FLUID) appleCanvas else m3Canvas)
+                .padding(8.dp),
+        ) {
+            if (style == DesignStyle.APPLE_FLUID) {
+                // Daftar inset-grouped: kartu solid, baris 0.dp gap, hairline inset.
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(appleCard),
+                ) {
+                    repeat(3) { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(start = 6.dp)
+                                    .size(7.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(if (row == 0) accent else appleHairline),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .padding(start = 6.dp)
+                                    .fillMaxWidth(0.45f)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(appleHairline),
+                            )
+                        }
+                        if (row < 2) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(start = 19.dp)
+                                    .fillMaxWidth()
+                                    .height(0.5.dp)
+                                    .background(appleHairline),
+                            )
+                        }
+                    }
+                }
+            } else {
+                // Kartu berjarak konsentris + celah antar kartu.
+                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(5.dp)) {
+                    repeat(2) { row ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(20.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(m3Surface)
+                                .padding(horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (row == 0) m3Accent else m3Accent.copy(alpha = 0.35f)),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .padding(start = 6.dp)
+                                    .fillMaxWidth(0.45f)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(m3Accent.copy(alpha = 0.30f)),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // Chrome bawah: kapsul melayang (M3E) vs bilah penuh ber-hairline (Fluid).
+        if (style == DesignStyle.APPLE_FLUID) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(appleHairline))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(20.dp)
+                        .background(appleCard),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
+                ) {
+                    repeat(5) { i ->
+                        Box(
+                            modifier = Modifier
+                                .size(if (i == 0) 8.dp else 6.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(if (i == 0) accent else appleHairline),
+                        )
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(22.dp)
+                    .padding(horizontal = 10.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(m3Surface),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
+            ) {
+                repeat(5) { i ->
+                    Box(
+                        modifier = Modifier
+                            .size(if (i == 0) 12.dp else 6.dp)
+                            .clip(if (i == 0) RoundedCornerShape(50) else RoundedCornerShape(3.dp))
+                            .background(if (i == 0) m3Accent.copy(alpha = 0.24f) else m3Accent.copy(alpha = 0.25f)),
+                    )
+                }
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+        )
+    }
 }

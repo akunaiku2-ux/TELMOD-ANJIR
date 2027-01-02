@@ -122,10 +122,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.layout.aspectRatio
@@ -191,8 +193,10 @@ fun DockedMusicMiniPlayer(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-            .clip(if (isFluidMini) RoundedCornerShape(12.dp) else ExpressiveRadii.card)
+            // APPLE_FLUID: bilah dock satin selebar layar, nempel tepat di atas
+            // tab bar klasik (tanpa margin samping, tanpa kapsul melayang).
+            .then(if (isFluidMini) Modifier else Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+            .clip(if (isFluidMini) RectangleShape else ExpressiveRadii.card)
             .background(
                 if (isFluidMini) {
                     Brush.verticalGradient(listOf(miniFluidColors.groupedCard, miniFluidColors.groupedCard))
@@ -202,7 +206,16 @@ fun DockedMusicMiniPlayer(
             )
             .then(
                 if (isFluidMini) {
-                    Modifier.border(miniFluidColors.hairlineWidth, miniFluidColors.hairline, RoundedCornerShape(12.dp))
+                    // Hairline atas 0.5.dp saja — tidak ada border mengelilingi.
+                    Modifier.drawBehind {
+                        val w = miniFluidColors.hairlineWidth.toPx().coerceAtLeast(1f)
+                        drawLine(
+                            color = miniFluidColors.hairline,
+                            start = Offset(0f, w / 2f),
+                            end = Offset(size.width, w / 2f),
+                            strokeWidth = w,
+                        )
+                    }
                 } else {
                     Modifier
                 },
