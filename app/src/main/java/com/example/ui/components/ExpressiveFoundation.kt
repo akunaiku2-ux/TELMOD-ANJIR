@@ -121,7 +121,11 @@ fun ExpressiveGroupedList(
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(ExpressiveRadii.groupedInner),
+        // APPLE_FLUID: baris butt-jointed tanpa celah (pemisah = hairline),
+        // M3E: celah rapat 4.dp persis seperti sebelumnya.
+        verticalArrangement = Arrangement.spacedBy(
+            if (isAppleFluid()) AppleFluidRadii.groupInner else ExpressiveRadii.groupedInner,
+        ),
         content = content,
     )
 }

@@ -25,6 +25,8 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.Animatable
 import com.example.ui.components.isAppleFluid
+import com.example.ui.motion.FLUID_SHEET_FULL_DURATION_MS
+import com.example.ui.motion.FluidSheetCurve
 import com.example.ui.motion.fluidMoveSpring
 import com.example.ui.motion.fluidPressFeedback
 import com.example.ui.theme.LocalAppleFluidColors
@@ -484,6 +486,13 @@ fun NowPlayingSheet(
         },
         exit = if (lib.reduceAnimation) {
             fadeOut(tween(0))
+        } else if (isAppleFluid()) {
+            // APPLE_FLUID: sheet penuh turun 500 ms dengan kurva tepi-layar
+            // klasik (cepat di awal, mendarat mulus) — nilai dari FluidMotion.
+            slideOutVertically(
+                targetOffsetY = { it },
+                animationSpec = tween(FLUID_SHEET_FULL_DURATION_MS, easing = FluidSheetCurve),
+            ) + fadeOut(tween(FLUID_SHEET_FULL_DURATION_MS / 2))
         } else {
             slideOutVertically(
                 targetOffsetY = { it },

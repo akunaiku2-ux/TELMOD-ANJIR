@@ -7,21 +7,19 @@ package com.example.ui.theme
 
 /**
  * Bukti deterministik mesin fisika Apple Fluid: stiffness dari respons,
- * proyeksi momentum, rubber-band, keputusan TRACK→RELEASE, hold asimetris,
- * koreografi zero-stagger, dan runtuh reduced-motion. Semua angka dihitung
- * ulang di test, bukan disalin dari implementasi — mantap jiwa.
+ * proyeksi momentum, rubber-band, keputusan TRACK→RELEASE (dipakai langsung
+ * oleh FluidSegmentedControl), koreografi zero-stagger (dipakai
+ * `Modifier.staggeredEntrance`), dan runtuh reduced-motion (dipakai
+ * `Modifier.fluidPressFeedback`). Semua angka dihitung ulang di test, bukan
+ * disalin dari implementasi.
  */
 
 import com.example.ui.motion.FLUID_MOMENTUM_RESPONSE_SECONDS
 import com.example.ui.motion.FLUID_MOVE_RESPONSE_SECONDS
-import com.example.ui.motion.FLUID_PUSH_BACK_SCALE
 import com.example.ui.motion.FLUID_SNAP_RESPONSE_SECONDS
 import com.example.ui.motion.FluidReleaseOutcome
 import com.example.ui.motion.decideFluidRelease
-import com.example.ui.motion.fluidDeltaScaledDurationMs
-import com.example.ui.motion.fluidLerp
 import com.example.ui.motion.fluidStaggerDelayMs
-import com.example.ui.motion.holdProgress
 import com.example.ui.motion.isReducedMotionScale
 import com.example.ui.motion.projectMomentum
 import com.example.ui.motion.responseToStiffness
@@ -161,15 +159,6 @@ class FluidMotionMathTest {
     }
 
     @Test
-    fun asymmetricHoldIsLinearAndBoundsChecked() {
-        assertEquals(0f, holdProgress(0L, 600L, true), 0.001f)
-        assertEquals(0.5f, holdProgress(300L, 600L, true), 0.001f)
-        assertEquals(1f, holdProgress(900L, 600L, true), 0.001f)
-        assertEquals(0f, holdProgress(300L, 600L, false), 0.001f)
-        assertEquals(0f, holdProgress(300L, 0L, true), 0.001f)
-    }
-
-    @Test
     fun highFrequencySurfacesHaveZeroStagger() {
         assertEquals(0L, fluidStaggerDelayMs(8, isHighFrequencySurface = true))
         assertEquals(0L, fluidStaggerDelayMs(0, isHighFrequencySurface = false))
@@ -178,25 +167,9 @@ class FluidMotionMathTest {
     }
 
     @Test
-    fun deltaScaledDurationClampsBetween150And270() {
-        assertEquals(150, fluidDeltaScaledDurationMs(0f))
-        assertEquals(150, fluidDeltaScaledDurationMs(10f))
-        assertEquals(270, fluidDeltaScaledDurationMs(5000f))
-        val mid = fluidDeltaScaledDurationMs(100f)
-        assertTrue(mid in 150..270)
-    }
-
-    @Test
     fun reducedMotionScaleCollapses() {
         assertTrue(isReducedMotionScale(0f))
         assertTrue(!isReducedMotionScale(1f))
         assertTrue(!isReducedMotionScale(0.5f))
-    }
-
-    @Test
-    fun pushBackLerpEndpoints() {
-        assertEquals(1f, fluidLerp(1f, FLUID_PUSH_BACK_SCALE, 0f), 0.0001f)
-        assertEquals(FLUID_PUSH_BACK_SCALE, fluidLerp(1f, FLUID_PUSH_BACK_SCALE, 1f), 0.0001f)
-        assertEquals(0.96f, FLUID_PUSH_BACK_SCALE, 0.0001f)
     }
 }

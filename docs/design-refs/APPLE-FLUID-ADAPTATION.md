@@ -13,10 +13,10 @@
 | Sumber (verbatim) | Terjemahan Compose |
 |-------------------|-------------------|
 | `responseToStiffness` `(2π/r)²`, damping kritis 1.0 | `responseToStiffness()` + `fluidMoveSpring()` (1.0/0.40s ≈246.74), `fluidSnapSpring()` (1.0/0.30s ≈438.65), `fluidMomentumSpring()` (0.8/0.35s ≈322.27, flick saja) |
-| TRACK 1:1, `grabOffset`, X/Y terpisah, re-grab dari live value | `Animatable.snapTo()` per move, `awaitFirstDown` grabOffset, X/Y Animatable terpisah, `stop()` + lanjut dari `Animatable.value` |
-| `project(v, 0.998)`, rubber-band 0.55, disambiguasi ~10px | `projectMomentum()` (0.998 default, 0.99 snappy), `rubberbandOffset()` c=0.55, histeresis 10.dp |
+| TRACK 1:1, `grabOffset`, X/Y terpisah, re-grab dari live value | Satu sumber nilai `thumbPx` (mutable state) untuk TRACK + `animate()` per frame untuk RELEASE, re-grab selalu dari nilai live |
+| `project(v, 0.998)`, rubber-band 0.55, disambiguasi ~10px | `projectMomentum()` (0.998), `rubberbandOffset()` c=0.55, histeresis 10.dp |
 | pointercancel tidak pernah commit, rest 50ms, flickBack menang | `decideFluidRelease()` (murni, teruji): cancel→SNAP_HOME, diam>50ms→v=0, flickBack→CANCEL, proyeksi→COMMIT |
-| Press 0.97, push-back 0.96+16.dp, hold asimetris, haptic se-frame | `FLUID_PRESS_SCALE`, `FLUID_PUSH_BACK_*`, `holdProgress()`, `HapticFeedback` pada frame kausal |
+| Press 0.97 (observe-only, tanpa menelan pointer), haptic se-frame | `FLUID_PRESS_SCALE` + `Modifier.fluidPressFeedback()` (audit 2027-01-02: `change.consume()` dihapus karena membatalkan scroll; push-back/hold dihapus karena tak pernah dipakai) |
 | Reduced motion → crossfade 180ms | `rememberFluidReducedMotion()` (`ANIMATOR_DURATION_SCALE==0`) |
 | Predictive back & zona tepi 24.dp dihormati | Drag horizontal di tepi tidak mencuri `PredictiveBackHandler` |
 

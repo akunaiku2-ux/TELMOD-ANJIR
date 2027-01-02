@@ -87,6 +87,9 @@ import com.example.ui.components.categoryTint
 import com.example.ui.components.expressiveGroupShape
 import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.components.fluidControlShape
+import com.example.ui.components.isAppleFluid
+import com.example.ui.components.resolveFluidCornerDp
+import com.example.ui.theme.AppleFluidRadii
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.pressScale
 import vaultline.model.FileCategory
@@ -371,7 +374,10 @@ private fun MediaTile(
     val tint = categoryTint(false, item.category)
     val isVideo = item.category == FileCategory.VIDEO
     val interactionSource = remember { MutableInteractionSource() }
-    val corner = if (compact) 10.dp else ExpressiveRadii.lg
+    // APPLE_FLUID: tile foto memakai radius kartu klasik 14.dp (bukan 28.dp
+    // expressive). M3E tetap 28.dp persis seperti sebelumnya. Resolver murni
+    // dipakai supaya tidak ada token mentah yang lolos dari audit.
+    val corner = if (compact) 10.dp else resolveFluidCornerDp(ExpressiveRadii.lg, AppleFluidRadii.card, isAppleFluid())
     Surface(
         modifier = Modifier
             .fillMaxWidth()

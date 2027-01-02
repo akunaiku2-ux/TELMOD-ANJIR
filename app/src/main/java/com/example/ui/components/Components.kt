@@ -103,9 +103,8 @@ import vaultline.model.SelfCheckStatus
 
 @Composable
 fun expressiveGroupShape(index: Int, count: Int): Shape {
-    val fluid = isAppleFluid()
-    val outer = if (fluid) AppleFluidRadii.groupOuter else ExpressiveRadii.groupedOuter
-    val inner = if (fluid) AppleFluidRadii.groupInner else ExpressiveRadii.groupedInner
+    val outer = if (isAppleFluid()) AppleFluidRadii.groupOuter else ExpressiveRadii.groupedOuter
+    val inner = if (isAppleFluid()) AppleFluidRadii.groupInner else ExpressiveRadii.groupedInner
     return when {
         count <= 1 -> RoundedCornerShape(outer)
         index == 0 -> RoundedCornerShape(topStart = outer, topEnd = outer, bottomStart = inner, bottomEnd = inner)

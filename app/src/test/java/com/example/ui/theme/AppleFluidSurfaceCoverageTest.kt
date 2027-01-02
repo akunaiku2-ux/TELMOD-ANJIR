@@ -35,17 +35,27 @@ class AppleFluidSurfaceCoverageTest {
         )
         val files = uiRoot.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
         assertTrue("UI sources must be discoverable", files.size > 50)
-        val rawRadii = Regex("ExpressiveRadii\\.(control|card|sheet|tag|grouped)\\b")
+        // Audit total 2027-01-02: larangan diperluas ke SELURUH token radius M3E
+        // (termasuk token Dp seperti `lg`/`md`/`sm`/`heroCard`/`artwork`) karena
+        // kebocoran nyata sebelumnya justru lewat `ExpressiveRadii.lg` di sheet
+        // pengaturan musik dan tile galeri.
+        val rawRadii = Regex(
+            "ExpressiveRadii\\.(xs|sm|md|lg|groupedOuter|groupedInner|heroCard|artwork|control|card|sheet|tag|grouped)\\b",
+        )
         val rawShapes = Regex("VaultlineExpressiveShapes\\.(cardHero|cardStandard|sheetTop|dialog|connectedOuter|connectedInner|segmentedOuter|segmentedInner)\\b")
         val violations = mutableListOf<String>()
         // Token di dalam pemanggil resolver, atau sebagai sentinel default parameter
         // `shape: Shape = ExpressiveRadii.card`, memang disengaja agar M3E identik.
         val wrapped = Regex("(fluidExpressiveRadius|resolveFluidCornerDp|resolveFluidExpressiveRadius)\\([^)\\n]*\\)")
         val sentinel = Regex("shape: (?:androidx\\.compose\\.ui\\.graphics\\.)?Shape = (ExpressiveRadii|VaultlineExpressiveShapes)\\.[a-zA-Z]+|shape === (ExpressiveRadii|VaultlineExpressiveShapes)\\.[a-zA-Z]+")
+        // Baris yang secara eksplisit memilih nilai per gaya (`if (isAppleFluid())`)
+        // adalah cabang sadar-gaya yang sah, bukan token yang lolos.
+        val inlineGate = Regex("isAppleFluid\\(\\)")
         files.filter { it.path !in exempt }.forEach { file ->
             var text = file.readText()
             text = wrapped.replace(text, "")
             text = sentinel.replace(text, "")
+            text = text.lines().joinToString("\n") { if (inlineGate.containsMatchIn(it)) "" else it }
             rawRadii.findAll(text).forEach { violations += "${file.path}: ${it.value}" }
             rawShapes.findAll(text).forEach { violations += "${file.path}: ${it.value}" }
         }
@@ -179,5 +189,69 @@ class AppleFluidSurfaceCoverageTest {
         val guide = File("../docs/design-refs/APPLE-FLUID-ADAPTATION.md").readText()
         assertTrue(guide.contains("Liquid Glass"))
         assertTrue(guide.contains("Jetpack Compose"))
+    }
+
+    @Test
+    fun fluidColorReadersAlwaysSitBehindAStyleGate() {
+        // Kebocoran kelas ini = palet terang Apple bocor ke M3E gelap. Setiap
+        // file yang membaca LocalAppleFluidColors wajib punya gerbang gaya.
+        val gate = Regex("isAppleFluid\\(\\)|homeIsFluid|chatIsFluid|isFluidMini|fluidHighContrast")
+        val offenders = mutableListOf<String>()
+        uiRoot.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .filter { it.readText().contains("LocalAppleFluidColors.current") }
+            .forEach { file ->
+                val text = file.readText()
+                if (!gate.containsMatchIn(text)) offenders += file.path
+            }
+        assertTrue("fluid palette read without a style gate: $offenders", offenders.isEmpty())
+    }
+
+    @Test
+    fun pressFeedbackNeverStealsPointerChanges() {
+        // Regresi bug nyata: `change.consume()` di dalam toleransi 10.dp membuat
+        // `scrollable` mengira drag sudah diklaim pihak lain lalu membatalkan
+        // scroll daftar panjang. Modifier ini wajib observe-only.
+        val motion = File("src/main/java/com/example/ui/motion/FluidMotion.kt").readText()
+        val start = motion.indexOf("fun Modifier.fluidPressFeedback(")
+        assertTrue("fluidPressFeedback must exist", start > 0)
+        val end = motion.indexOf("fun Modifier.", start + 10).let { if (it < 0) motion.length else it }
+        val block = motion.substring(start, end)
+        assertFalse("fluidPressFeedback must not consume pointer changes", block.contains("change.consume()"))
+        assertTrue("reduced motion must gate the press scale", block.contains("rememberFluidReducedMotion()"))
+    }
+
+    @Test
+    fun releaseBrainIsTheOneThatActuallyRuns() {
+        // Otak TRACK->RELEASE yang diuji di FluidMotionMathTest harus benar-benar
+        // dipakai segmented control, bukan logika ad-hoc terpisah.
+        val segmented = File("src/main/java/com/example/ui/components/AppleFluidComponents.kt").readText()
+        assertTrue(segmented.contains("decideFluidRelease("))
+        assertTrue(segmented.contains("FluidReleaseOutcome.CANCEL"))
+        assertTrue(segmented.contains("fluidMomentumSpring()"))
+        // Sheet penuh memakai kurva klasik saat fluid, tween lama saat M3E.
+        val sheet = File("src/main/java/com/example/music/MusicPlayerSheet.kt").readText()
+        assertTrue(sheet.contains("FluidSheetCurve"))
+        assertTrue(sheet.contains("if (isAppleFluid())"))
+    }
+
+    @Test
+    fun noDeadFluidMotionApi() {
+        // Setiap helper publik di FluidMotion.kt wajib dipakai produksi atau test;
+        // API mati bikin dokumentasi menjanjikan perilaku yang tidak pernah jalan.
+        val motion = File("src/main/java/com/example/ui/motion/FluidMotion.kt").readText()
+        val declared = Regex("^(?:const val|val|fun|@Composable\\s*\\nfun)\\s+(?:<[^>]+>\\s*)?([A-Za-z_][A-Za-z0-9_]*)", RegexOption.MULTILINE)
+            .findAll(motion)
+            .map { it.groupValues[1] }
+            .toSet()
+        val prod = uiRoot.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        val testRoot = File("src/test/java").walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        // Hitung kemunculan di seluruh source + test (termasuk di dalam file itu
+        // sendiri): deklarasi tunggal tanpa pemakaian = API mati.
+        val dead = declared.filter { name ->
+            val needle = Regex("\\b" + Regex.escape(name) + "\\b")
+            (prod + testRoot).sumOf { f -> needle.findAll(f.readText()).count() } < 2
+        }
+        assertTrue("dead FluidMotion API: $dead", dead.isEmpty())
     }
 }

@@ -92,3 +92,24 @@ seluruh `.agents/skills/*` M3E, dan `core/*` (nol diff).
 | Segmented `Folder \| Galeri` | thumb putih (`FluidSnapSpring`) | label terpilih mewarnai | track `#E5E5EA`/`#2C2C2E` | Together | snap 0.30s, `initialVelocity` dari release |
 | Pilih gaya di Theme Studio | konten app langsung berganti tema | kartu pratinjau border accent | radius grup | Together (instan) | tanpa animasi layout (delta `0`) |
 | Refresh Beranda | spinner berputar | daftar tetap (`keepPreviousData`) | footer catatan | Static | tinggi baris tidak berubah (anti-CLS) |
+
+## 6. Audit total 2027-01-02 (v1.0.28) — temuan nyata, bukan klaim
+
+Audit ulang menyeluruh (83 file Kotlin, 242 blok `@Composable`) menemukan enam
+kelas masalah yang **tidak tertangkap** guard sebelumnya. Semua diperbaiki di
+commit audit ini, dan tiap kelas sekarang punya penjaga otomatis.
+
+| # | Temuan (bukti) | Dampak nyata | Perbaikan | Penjaga |
+|---|----------------|--------------|-----------|---------|
+| 1 | `ExpressiveRadii.lg` mentah di `MusicSettingsSheet.kt:206` (sheet pengaturan musik) dan `GalleryScreen.kt:374` (tile galeri non-compact) | Sheet musik & tile galeri tetap bersudut 28.dp M3E saat gaya Apple Fluid aktif — kebocoran visual yang terlihat | `fluidSheetTopRadius()` + `resolveFluidCornerDp(ExpressiveRadii.lg, AppleFluidRadii.card, isAppleFluid())` | `everyShapeUsageResolvesThroughStyleAwareHelper` kini melarang **semua** token radius M3E (termasuk `lg`/`md`/`sm`/`heroCard`/`artwork`), bukan hanya 5 token bentuk |
+| 2 | `Modifier.fluidPressFeedback()` memanggil `change.consume()` di `PointerEventPass.Initial` di dalam toleransi 10.dp | `scrollable` menganggap drag sudah diklaim pihak lain lalu **membatalkan scroll**; daftar panjang bisa "menolak" digeser saat jari mendarat di elemen pressable | `change.consume()` dihapus; modifier murni observe-only sesuai kontraknya | `pressFeedbackNeverStealsPointerChanges` |
+| 3 | `FLUID_PUSH_BACK_SCALE`, `FLUID_PUSH_BACK_RADIUS_DP`, `fluidPushBack()`, `holdProgress()`, `fluidDeltaScaledDurationMs()`, `projectedMagnitudePx()`, `responseOmega()`, `fluidLerp()`, 3 konstanta durasi — **API mati** (hanya dipakai test sendiri) | Dokumentasi menjanjikan push-back sheet, hold progress, dan crossfade reduced-motion yang **tidak pernah jalan** di app | Semua dihapus; `FluidSheetCurve` + `fluidMomentumSpring()` + `decideFluidRelease()` + `rememberFluidReducedMotion()` justru disambungkan ke UI nyata | `noDeadFluidMotionApi` (setiap simbol `FluidMotion.kt` wajib dipakai ≥2× di source+test) |
+| 4 | `FluidSegmentedControl` menjalankan `scope.launch { snapTo() }` **per frame drag** dan punya logika commit sendiri (bukan `decideFluidRelease`) | Thumb bisa tertinggal/berkedip karena koroutine mengantre; perilaku flick beda dari otak TRACK→RELEASE yang diuji | Ditulis ulang: satu sumber nilai `thumbPx`, satu `animate()` per gesture, keputusan `COMMIT/CANCEL/SNAP_HOME` dari `decideFluidRelease()` + `fluidMomentumSpring()` saat COMMIT | `releaseBrainIsTheOneThatActuallyRuns` + smoke test klik & swipe nyata |
+| 5 | `ExpressiveGroupedList` memakai celah 4.dp di kedua gaya, padahal `expressiveGroupShape` fluid = 0.dp inner | Baris inset-grouped fluid jadi bergaris-garis aneh (celah 4.dp antar baris) bukan butt-jointed dengan hairline | Celah ikut sadar-gaya (`AppleFluidRadii.groupInner` saat fluid) | scan token radius (baris ber-`isAppleFluid()` sah) |
+| 6 | `HomeScreen` memakai `RoundedCornerShape(10.dp)`/`14.dp` bercabang manual di 5 tempat (bukan token), dan border hero card memakai radius literal terpisah dari bentuk permukaannya | Dua sumber kebenaran radius di layar yang sama; risiko drift | Semua diganti `fluidControlShape()` / `fluidCardShape()`; border memakai bentuk kartu yang sama | scan token radius |
+
+Tambahan bukti komposisi: `AppleFluidComposeSmokeTest` benar-benar **merender**
+Compose (Robolectric, SDK 36, native graphics) untuk 10 layar utama di **kedua**
+gaya, memverifikasi token tema berbeda (20/16 vs 14/12 + permukaan berbeda),
+memverifikasi Theme Studio benar-benar mengganti gaya secara live, dan
+memverifikasi segmented control merespons klik + swipe.

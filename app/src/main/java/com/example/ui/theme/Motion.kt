@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
+import com.example.ui.motion.fluidStaggerDelayMs
 import kotlinx.coroutines.delay
 
 object VaultlineMotion {
@@ -113,7 +114,9 @@ fun Modifier.pressScale(
 @Composable
 fun Modifier.staggeredEntrance(index: Int, maxDelayMs: Long = 220L): Modifier {
     var visible by rememberSaveable { mutableStateOf(false) }
-    val clampedDelay = (index * 36L).coerceAtMost(maxDelayMs)
+    // Satu sumber kebenaran stagger: helper murni di FluidMotion.kt supaya
+    // nilai step/batas atas tidak pernah bercabang dua di codebase.
+    val clampedDelay = fluidStaggerDelayMs(index = index, isHighFrequencySurface = false, maxDelayMs = maxDelayMs)
     LaunchedEffect(Unit) {
         if (clampedDelay > 0L) delay(clampedDelay)
         visible = true
