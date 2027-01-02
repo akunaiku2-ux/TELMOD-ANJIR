@@ -107,14 +107,17 @@ kamus-medan.blogspot.com).
   teknis, spesifikasi, daftar modul, izin, dan batasan **taruh di tabel,
   blok kode, dan daftar link yang tetap akurat**, bukan di prosa penjelas.
 - **Register chat, huruf kecil, ala orang ngetik ke teman.** Contoh ritme
-  yang benar-benar dipakai `we, ini Vaultline. ko tau lah ribetnya…`,
-  `nah lo pake ini aja`, `dah kubilang tadi`, `gausa pake kalimat
-  terstruktur`, `jan formal-formal kali`, `awas kau kalo…`, `masa ko ga
-  paham`, `ya udah gitu, tak usah kupaparin lagi`. Hampir semua awal baris
+  yang benar-benar dipakai `aih, dah kubilang berkali-kali, jan kau jelasin
+  isi aplikasi panjang-panjang`, `gausa pake kalimat terstruktur, gausa
+  bagus-bagus kali buat, masa ko ga paham`, `bapakmu lah itu`, `nah lo pake
+  ini aja`, `awas kau kalo…`, `ya udah segitu`. Hampir semua awal baris
   huruf kecil (kecuali proper noun), tanda baca minim, koma beruntun,
-  pengulangan kasar untuk penekanan (`formal-formal kali`), dan akhir
-  paragraf yang nggak dipoles (`ya udah segitu`). Dilarang penutup
-  bermoral, kesimpulan rapi, atau kalimat promosi.
+  pengulangan kasar untuk penekanan, dan akhir paragraf yang nggak dipoles.
+  **Wujud dokumennya juga ikut berubah** — nol `##` heading seksi, prosa
+  ngalir terus dari satu gambar ke gambar berikutnya dengan pivot ngobrol
+  (`eh, ini beneran ya`, `mau bangun sendiri?`, `cek dulu baru percaya`),
+  tabel teknis jadi catatan sikit / data mentah, bukan tur fitur berjudul.
+  Dilarang penutup bermoral, kesimpulan rapi, atau kalimat promosi.
 - **Kata ganti alami, bukan ditempel.** `lo` dan `ko` jadi tulang punggung
   obrolan, `kau` cuma di seruan tegas sesekali (`awas kau kalo…`), `mu`
   kalau memang nyambung, `we`/`kelen` buat sapaan kelompok sekali-kali.
