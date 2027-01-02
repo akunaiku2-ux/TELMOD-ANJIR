@@ -27,7 +27,7 @@ Apple Fluid is a **classic satin-matte, inset-grouped design system**, explicitl
 The structural fix is a **style-aware radius resolver layer** in `ui/components/AppleFluidComponents.kt`:
 
 - `fluidCardShape()`, `fluidControlShape()`, `fluidSheetShape()`, `fluidTagShape()`, `fluidGroupedShape()` — replace every `ExpressiveRadii.*` shape call inside composables. M3E receives the exact original singleton; fluid receives the classic radius.
-- `fluidExpressiveRadius(token)` / `resolveFluidExpressiveRadius(token, isFluid)` — wraps every `VaultlineExpressiveShapes.*` Dp token (hero, cardStandard, sheetTop, dialog, connected/segmented outer & inner) used by dialogs, sheets, hero cards, and connected button groups.
+- `fluidExpressiveRadius(token)` / `resolveFluidExpressiveRadius(token, isFluid)` plus `fluidSheetTopRadius()` / `fluidDialogRadius()` — wrap every `VaultlineExpressiveShapes.*` Dp token (hero, cardStandard, sheetTop, dialog, connected/segmented outer & inner) used by dialogs, sheets, hero cards, and connected button groups. Sheet/dialog get dedicated resolvers because their M3E 28.dp value collides with `cardHero`.
 - `expressiveGroupShape(index, count)` — now `@Composable` and style-aware (14/0 vs 24/4), so grouped lists in Files, Gallery, Home, MusicTools, ToolsHub and Transfers all switch cleanly.
 - `fluidBubbleShape(...)` — wired in `ChatViewerScreen` alongside fluid bubble colors.
 - Default-argument traps avoided: every composable default parameter keeps the M3E sentinel and resolves the fluid shape inside the body, preserving exact M3E output when the helper is unused.

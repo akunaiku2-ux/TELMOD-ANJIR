@@ -41,7 +41,7 @@ class AppleFluidSurfaceCoverageTest {
         // Token di dalam pemanggil resolver, atau sebagai sentinel default parameter
         // `shape: Shape = ExpressiveRadii.card`, memang disengaja agar M3E identik.
         val wrapped = Regex("(fluidExpressiveRadius|resolveFluidCornerDp|resolveFluidExpressiveRadius)\\([^)\\n]*\\)")
-        val sentinel = Regex("shape: Shape = (ExpressiveRadii|VaultlineExpressiveShapes)\\.[a-zA-Z]+")
+        val sentinel = Regex("shape: (?:androidx\\.compose\\.ui\\.graphics\\.)?Shape = (ExpressiveRadii|VaultlineExpressiveShapes)\\.[a-zA-Z]+|shape === (ExpressiveRadii|VaultlineExpressiveShapes)\\.[a-zA-Z]+")
         files.filter { it.path !in exempt }.forEach { file ->
             var text = file.readText()
             text = wrapped.replace(text, "")
@@ -69,7 +69,7 @@ class AppleFluidSurfaceCoverageTest {
             assertEquals("Fluid must diverge", fluid, resolveFluidExpressiveRadius(m3, isFluid = true))
             assertFalse("styles must differ structurally", m3 == fluid)
         }
-        assertEquals(ExpressiveRadii.card, resolveFluidCornerDp(ExpressiveRadii.md, f.card, isFluid = false))
+        assertEquals(ExpressiveRadii.md, resolveFluidCornerDp(ExpressiveRadii.md, f.card, isFluid = false))
         assertEquals(f.card, resolveFluidCornerDp(ExpressiveRadii.md, f.card, isFluid = true))
         assertEquals(e.sheetTop, resolveFluidSheetRadius(isFluid = false))
         assertEquals(f.sheet, resolveFluidSheetRadius(isFluid = true))
