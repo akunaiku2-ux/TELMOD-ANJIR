@@ -170,3 +170,71 @@ back tidak boleh rusak. Setiap IconButton aksi wajib `contentDescription`.
   `VaultSegmentedFilter` (visual 40dp, sentuh 48dp, segmen aktif
   `primaryContainer`); galeri default 4 kolom rapat 4dp; dock bawah
   setinggi 60dp. Angka hitung/persen memakai grouping locale aktif.
+
+## DesignStyle.APPLE_FLUID — Klasik, Nol Liquid Glass (2027-01-02)
+
+Gaya kedua yang hidup berdampingan dengan Material 3 Expressive di atas.
+Bagian M3E di dokumen ini **tidak berubah satu pixel pun**; semua token di
+bawah hanya aktif saat `LocalDesignStyle.current == DesignStyle.APPLE_FLUID`
+(persist di `DesignStyleStore`, layer app — nol sentuhan `core/*`).
+Skill permanen: `.agents/skills/apple-fluid-design/SKILL.md`. Ledger sumber:
+`docs/design-refs/APPLE-FLUID-REFERENCES.md`.
+
+### Fisika (ui/motion/FluidMotion.kt)
+
+| Primitive | Nilai |
+| --- | --- |
+| `responseToStiffness(r)` | `(2π/r)²`, massa 1, clamp r ≥ 0.05s |
+| `fluidMoveSpring` | damping 1.0, response 0.40s → stiffness ≈246.74 |
+| `fluidSnapSpring` | damping 1.0, response 0.30s → stiffness ≈438.65 |
+| `fluidMomentumSpring` | damping 0.80, response 0.35s → ≈322.27 (flick saja) |
+| `FluidSheetCurve` | `CubicBezierEasing(0.32, 0.72, 0, 1)`; sheet tepi 500ms, mengambang 200ms |
+| `projectMomentum(v, d)` | `(v/1000)·d/(1−d)`, d default 0.998 (snappy 0.99) |
+| `rubberbandOffset(x, dim)` | `(x·dim·0.55)/(dim + 0.55·|x|)` |
+| Press pointer-down | skala 0.97 (hanya fluid), batal bila bergeser > ~10.dp |
+| Push-back modal | parent skala `lerp(1→0.96)`, radius `lerp(0→16.dp)` per progress |
+
+Keputusan release (`decideFluidRelease`): pointercancel → pulang;
+diam >50ms → kecepatan 0; flickBack (tanda v ≠ tanda offset) → cancel
+menang; proyeksi melewati ambang → commit. TRACK menulis langsung ke
+`Animatable.snapTo` (nol state Compose per move), X/Y terpisah untuk 2D.
+
+### Permukaan klasik (ui/theme/AppleFluidTokens.kt)
+
+| Mode | canvas | groupedCard | secondaryWell | hairline | lebar |
+| --- | --- | --- | --- | --- | --- |
+| Light | `#F2F2F7` | `#FFFFFF` | `#E5E5EA` | `#C8C8CC` | 0.5.dp |
+| Dark | `#0A0A0C` | `#1C1C1E` | `#2C2C2E` | `#38383A` | 0.5.dp |
+| AMOLED | `#000000` | `#121214` | `#1D1D20` | `#2C2C32` | 1.dp |
+
+Inset-grouped: radius luar 14.dp, gap baris 0.dp, hairline inset mulai
+setelah leading container. Fade tepi scroll = gradien solid→transparan,
+**tanpa blur apa pun**. Accent user/dynamic tetap seed `primary`.
+High-contrast Android menebalkan hairline ke 1.dp.
+
+### Tipografi optik
+
+display -0.02em/leading ~1.14x Bold; headline -0.015em; titleMedium
+-0.005em; body 0/~1.47x; labelSmall +0.01em. `tnum` wajib di angka.
+Font tetap bundled Vaultline — nol SF Pro/SF Symbols.
+
+### DO / DON'T
+
+```kotlin
+// DO — fluid hanya lewat gerbang gaya, M3E tidak disentuh
+if (isAppleFluid()) {
+    FluidSegmentedControl(labels, selectedIndex, onSelect)
+} else {
+    VaultlineConnectedButtonGroup(options, selected, onSelect) // lama, utuh
+}
+Modifier.fluidPressFeedback() // no-op total di MATERIAL_EXPRESSIVE
+
+// DON'T — dilarang di kedua gaya
+Modifier.blur(20.dp)              // backdrop blur chains: ditolak pemilik
+RenderEffect.createBlurEffect()   // kaca cair: ditolak
+Text("...")                       // hardcode: wajib stringResource EN/ID
+```
+
+Koreografi: stagger 0ms di permukaan frekuensi tinggi; durasi delta
+`clamp(150ms, Δ/500, 270ms)`; `ANIMATOR_DURATION_SCALE == 0` → crossfade
+180ms. Edge swipe-back Android, target ≥48.dp, dan TalkBack tetap utuh.
