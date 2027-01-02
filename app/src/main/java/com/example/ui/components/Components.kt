@@ -298,7 +298,7 @@ fun <T> DockedBottomNavBar(
 
 
 
-/**
+@Composable
 fun AnimatedMetricText(
     text: String,
     style: androidx.compose.ui.text.TextStyle,
