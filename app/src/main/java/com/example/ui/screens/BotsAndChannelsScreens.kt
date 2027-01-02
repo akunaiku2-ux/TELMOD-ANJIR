@@ -108,6 +108,8 @@ import com.example.ui.components.fluidSheetShape
 import com.example.ui.components.fluidTagShape
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.VaultlineExpressiveShapes
+import com.example.ui.components.fluidSheetTopRadius
+import com.example.ui.components.fluidDialogRadius
 import com.example.ui.components.fluidExpressiveRadius
 import vaultline.model.BotItem
 import vaultline.model.BotPreset
@@ -425,7 +427,7 @@ fun BotsScreen(
             onDismissRequest = { pendingRemove = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.dialog)),
+            shape = RoundedCornerShape(fluidDialogRadius()),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.dialog_remove_bot_title)) },
             text = { Text(stringResource(R.string.dialog_remove_bot_body, bot.username ?: "bot_${bot.botId}")) },
@@ -915,7 +917,7 @@ fun ChannelsScreen(
             onDismissRequest = { pendingIndexAsPrimary = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.dialog)),
+            shape = RoundedCornerShape(fluidDialogRadius()),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.channels_confirm_index_as_primary_title)) },
             text = { Text(stringResource(R.string.channels_confirm_index_as_primary_body)) },
@@ -944,8 +946,8 @@ fun ChannelsScreen(
             sheetState = sheetState,
             sheetMaxWidth = Dp.Unspecified,
             shape = RoundedCornerShape(
-                topStart = fluidExpressiveRadius(VaultlineExpressiveShapes.sheetTop),
-                topEnd = fluidExpressiveRadius(VaultlineExpressiveShapes.sheetTop),
+                topStart = fluidSheetTopRadius(),
+                topEnd = fluidSheetTopRadius(),
             ),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {

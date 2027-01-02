@@ -136,6 +136,8 @@ import com.example.ui.components.fluidSheetShape
 import com.example.ui.components.fluidTagShape
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.VaultlineExpressiveShapes
+import com.example.ui.components.fluidSheetTopRadius
+import com.example.ui.components.fluidDialogRadius
 import com.example.ui.components.fluidExpressiveRadius
 import com.example.ui.theme.VaultlineMotion
 import vaultline.model.FileCategory
@@ -712,7 +714,7 @@ fun FilesScreen(
             onDismissRequest = { showNewFolderDialog = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.dialog)),
+            shape = RoundedCornerShape(fluidDialogRadius()),
             title = { Text(stringResource(R.string.dialog_new_folder_title)) },
             text = {
                 ExpressiveTextField(
@@ -740,7 +742,7 @@ fun FilesScreen(
             onDismissRequest = { showTrashConfirm = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.dialog)),
+            shape = RoundedCornerShape(fluidDialogRadius()),
             title = { Text(stringResource(R.string.action_trash)) },
             text = { Text(stringResource(R.string.files_selected_count, state.selectedIds.size)) },
             confirmButton = {
@@ -768,7 +770,7 @@ fun FilesScreen(
             onDismissRequest = { renameTarget = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.dialog)),
+            shape = RoundedCornerShape(fluidDialogRadius()),
             title = { Text(stringResource(R.string.dialog_rename_title)) },
             text = {
                 OutlinedTextField(
@@ -824,7 +826,7 @@ fun FilesScreen(
         ModalBottomSheet(
             onDismissRequest = onDismissDetail,
             sheetMaxWidth = Dp.Unspecified,
-            shape = RoundedCornerShape(topStart = fluidExpressiveRadius(VaultlineExpressiveShapes.sheetTop), topEnd = fluidExpressiveRadius(VaultlineExpressiveShapes.sheetTop)),
+            shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column(
@@ -980,7 +982,7 @@ private fun FolderPickerDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-        shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.dialog)),
+        shape = RoundedCornerShape(fluidDialogRadius()),
         title = { Text(title) },
         text = {
             Column(

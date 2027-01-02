@@ -123,6 +123,8 @@ import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.StatusWarnColor
 import com.example.ui.theme.VaultlineExpressiveShapes
+import com.example.ui.components.fluidSheetTopRadius
+import com.example.ui.components.fluidDialogRadius
 import com.example.ui.components.fluidExpressiveRadius
 import com.example.ui.theme.statusOkForeground
 import com.example.ui.theme.statusWarnForeground
@@ -328,7 +330,7 @@ fun AccountsManagerScreen(
             onDismissRequest = { detailAccount = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.dialog)),
+            shape = RoundedCornerShape(fluidDialogRadius()),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.accounts_details_title)) },
             text = {
@@ -369,7 +371,7 @@ fun AccountsManagerScreen(
             onDismissRequest = { showAddDialog = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.dialog)),
+            shape = RoundedCornerShape(fluidDialogRadius()),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.accounts_add_title)) },
             text = {
@@ -408,7 +410,7 @@ fun AccountsManagerScreen(
             onDismissRequest = { pendingRemove = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.dialog)),
+            shape = RoundedCornerShape(fluidDialogRadius()),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.accounts_remove_title)) },
             text = {
@@ -751,8 +753,8 @@ fun AddDownloadDialog(
         sheetState = sheetState,
         sheetMaxWidth = Dp.Unspecified,
         shape = RoundedCornerShape(
-            topStart = fluidExpressiveRadius(VaultlineExpressiveShapes.sheetTop),
-            topEnd = fluidExpressiveRadius(VaultlineExpressiveShapes.sheetTop),
+            topStart = fluidSheetTopRadius(),
+            topEnd = fluidSheetTopRadius(),
         ),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
@@ -981,8 +983,8 @@ fun ChannelScannerSheet(
         sheetState = sheetState,
         sheetMaxWidth = Dp.Unspecified,
         shape = RoundedCornerShape(
-            topStart = fluidExpressiveRadius(VaultlineExpressiveShapes.sheetTop),
-            topEnd = fluidExpressiveRadius(VaultlineExpressiveShapes.sheetTop),
+            topStart = fluidSheetTopRadius(),
+            topEnd = fluidSheetTopRadius(),
         ),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {

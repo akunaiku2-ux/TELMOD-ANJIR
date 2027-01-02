@@ -148,6 +148,7 @@ import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusWarnColor
 import com.example.ui.theme.VaultlineExpressiveShapes
+import com.example.ui.components.fluidDialogRadius
 import com.example.ui.components.fluidExpressiveRadius
 import com.example.ui.theme.swatchesFor
 import vaultline.model.AccentPalette
@@ -622,7 +623,7 @@ fun CleanerPermissionsScreen(
             onDismissRequest = { showClearAllConfirm = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.dialog)),
+            shape = RoundedCornerShape(fluidDialogRadius()),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.cache_clear_all_title)) },
             text = { Text(stringResource(R.string.cache_clear_all_body)) },

@@ -57,6 +57,7 @@ import com.example.ui.Formatters
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.VaultlineExpressiveShapes
+import com.example.ui.components.fluidSheetTopRadius
 import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.components.fluidCardShape
 import com.example.ui.components.fluidControlShape
@@ -104,8 +105,8 @@ fun FilePropertiesSheet(
         sheetState = sheetState,
         sheetMaxWidth = Dp.Unspecified,
         shape = RoundedCornerShape(
-            topStart = fluidExpressiveRadius(VaultlineExpressiveShapes.sheetTop),
-            topEnd = fluidExpressiveRadius(VaultlineExpressiveShapes.sheetTop),
+            topStart = fluidSheetTopRadius(),
+            topEnd = fluidSheetTopRadius(),
         ),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {

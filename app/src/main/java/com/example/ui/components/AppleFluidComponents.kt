@@ -458,6 +458,15 @@ fun fluidBubbleShape(outgoing: Boolean, isTail: Boolean): RoundedCornerShape {
 fun fluidExpressiveRadius(token: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
     resolveFluidExpressiveRadius(token, isAppleFluid())
 
+/** Sheet & dialog punya nilai M3E 28.dp yang sama dengan hero, jadi butuh resolver eksplisit. */
+@Composable
+fun fluidSheetTopRadius(): androidx.compose.ui.unit.Dp =
+    resolveFluidCornerDp(com.example.ui.theme.VaultlineExpressiveShapes.sheetTop, AppleFluidRadii.sheet, isAppleFluid())
+
+@Composable
+fun fluidDialogRadius(): androidx.compose.ui.unit.Dp =
+    resolveFluidCornerDp(com.example.ui.theme.VaultlineExpressiveShapes.dialog, AppleFluidRadii.sheet, isAppleFluid())
+
 /** Versi murni dari resolver radius agar bisa diuji JUnit tanpa komposisi. */
 fun resolveFluidExpressiveRadius(
     token: androidx.compose.ui.unit.Dp,
@@ -469,11 +478,14 @@ fun resolveFluidExpressiveRadius(
     return when (token) {
         e.cardHero, e.connectedOuter, e.segmentedOuter -> f.groupOuter
         e.cardStandard -> f.card
-        e.sheetTop, e.dialog -> f.sheet
         e.connectedInner, e.segmentedInner -> f.groupInner
         else -> token
     }
 }
+
+/** Resolver murni sheet/dialog (28.dp M3E -> 20.dp fluid). */
+fun resolveFluidSheetRadius(isFluid: Boolean): androidx.compose.ui.unit.Dp =
+    if (isFluid) AppleFluidRadii.sheet else com.example.ui.theme.VaultlineExpressiveShapes.sheetTop
 
 /** Resolver murni untuk sudut bentuk 4 varian dasar (card/control/sheet/tag). */
 fun resolveFluidCornerDp(m3: androidx.compose.ui.unit.Dp, fluid: androidx.compose.ui.unit.Dp, isFluid: Boolean): androidx.compose.ui.unit.Dp =

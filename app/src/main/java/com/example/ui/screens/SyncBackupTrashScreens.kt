@@ -91,6 +91,7 @@ import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.VaultlineExpressiveShapes
+import com.example.ui.components.fluidSheetTopRadius
 import com.example.ui.components.fluidExpressiveRadius
 import com.example.ui.theme.statusFailForeground
 import com.example.ui.theme.statusOkForeground
@@ -482,8 +483,8 @@ fun BackupHubScreen(
             sheetState = sheetState,
             sheetMaxWidth = Dp.Unspecified,
             shape = RoundedCornerShape(
-                topStart = fluidExpressiveRadius(VaultlineExpressiveShapes.sheetTop),
-                topEnd = fluidExpressiveRadius(VaultlineExpressiveShapes.sheetTop),
+                topStart = fluidSheetTopRadius(),
+                topEnd = fluidSheetTopRadius(),
             ),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {

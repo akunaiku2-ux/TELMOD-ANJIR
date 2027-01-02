@@ -141,6 +141,7 @@ import com.example.ui.components.VaultIcons
 import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.screens.MusicToolsScreen
 import com.example.ui.theme.VaultlineExpressiveShapes
+import com.example.ui.components.fluidDialogRadius
 import com.example.ui.components.fluidExpressiveRadius
 import com.example.ui.viewers.InAppArchiveAndDocPreview
 import com.example.ui.viewers.InAppImageViewer
@@ -1357,7 +1358,7 @@ private fun VaultlineRoot(
             onDismissRequest = vm::dismissOpenChooser,
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.dialog)),
+            shape = RoundedCornerShape(fluidDialogRadius()),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.open_chooser_title, item.name)) },
             confirmButton = {

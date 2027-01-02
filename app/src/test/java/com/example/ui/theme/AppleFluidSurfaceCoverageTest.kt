@@ -37,8 +37,14 @@ class AppleFluidSurfaceCoverageTest {
         val rawRadii = Regex("ExpressiveRadii\\.(control|card|sheet|tag|grouped)\\b")
         val rawShapes = Regex("VaultlineExpressiveShapes\\.(cardHero|cardStandard|sheetTop|dialog|connectedOuter|connectedInner|segmentedOuter|segmentedInner)\\b")
         val violations = mutableListOf<String>()
+        // Token di dalam pemanggil resolver, atau sebagai sentinel default parameter
+        // `shape: Shape = ExpressiveRadii.card`, memang disengaja agar M3E identik.
+        val wrapped = Regex("(fluidExpressiveRadius|resolveFluidCornerDp|resolveFluidExpressiveRadius)\\([^)\\n]*\\)")
+        val sentinel = Regex("shape: Shape = (ExpressiveRadii|VaultlineExpressiveShapes)\\.[a-zA-Z]+")
         files.filter { it.path !in exempt }.forEach { file ->
-            val text = file.readText()
+            var text = file.readText()
+            text = wrapped.replace(text, "")
+            text = sentinel.replace(text, "")
             rawRadii.findAll(text).forEach { violations += "${file.path}: ${it.value}" }
             rawShapes.findAll(text).forEach { violations += "${file.path}: ${it.value}" }
         }
@@ -52,8 +58,6 @@ class AppleFluidSurfaceCoverageTest {
         val pairs = listOf(
             e.cardHero to f.groupOuter,
             e.cardStandard to f.card,
-            e.sheetTop to f.sheet,
-            e.dialog to f.sheet,
             e.connectedOuter to f.groupOuter,
             e.connectedInner to f.groupInner,
             e.segmentedOuter to f.groupOuter,
@@ -66,6 +70,9 @@ class AppleFluidSurfaceCoverageTest {
         }
         assertEquals(ExpressiveRadii.card, resolveFluidCornerDp(ExpressiveRadii.md, f.card, isFluid = false))
         assertEquals(f.card, resolveFluidCornerDp(ExpressiveRadii.md, f.card, isFluid = true))
+        assertEquals(e.sheetTop, resolveFluidSheetRadius(isFluid = false))
+        assertEquals(f.sheet, resolveFluidSheetRadius(isFluid = true))
+        assertTrue(f.sheet < e.dialog)
         assertTrue(f.groupOuter < ExpressiveRadii.groupedOuter)
         assertTrue(f.control < ExpressiveRadii.sm)
         assertTrue(f.sheet < ExpressiveRadii.lg)
@@ -103,6 +110,7 @@ class AppleFluidSurfaceCoverageTest {
         val blurOwners = uiRoot.walkTopDown()
             .filter { it.isFile && it.extension == "kt" && it.readText().contains("Modifier.blur(") }
             .map { it.name }
+            .toList()
         assertEquals(listOf("MusicPlayerPanels.kt"), blurOwners)
     }
 
