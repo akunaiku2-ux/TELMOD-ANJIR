@@ -1,6 +1,6 @@
 ---
 name: repo-readme
-description: "Vaultline repo-readme skill. Load whenever creating, editing, reviewing, or validating README.md, any .github/assets/*.svg figure, or this skill itself. Mandates identity-from-code (no fabricated claims), the Medan tongkrongan voice (blunt, teasing, safe, no heavy profanity or SARA), paired dark/light animated pure-SVG rules (no script, reduced-motion, transform-box, security audit), the locked layout/motif/motion identity, the MUST UPDATE vs SKIP auto-trigger matrix, and the readme-guard checks. Runtime app code is out of scope."
+description: "Vaultline repo-readme skill. Load whenever creating, editing, reviewing, or validating README.md, any .github/assets/*.svg figure, or this skill itself. Mandates identity-from-code (no fabricated claims), the plain-spoken Medan voice and non-formal sentence structure (no literary drama, no stiff report patterns, no heavy profanity or SARA), paired dark/light animated pure-SVG rules (no script, reduced-motion, transform-box, security audit), the locked layout/motif/motion identity, the MUST UPDATE vs SKIP auto-trigger matrix, and the readme-guard checks. Runtime app code is out of scope."
 allowed-tools: Read, Write, Edit, Glob, Grep
 ---
 
@@ -49,13 +49,15 @@ menghormati pilar ini, tidak menerobosnya.
   nyambung langsung ke mekanik asli repo. Motif ink-on-paper dengan inversi
   siang/malam (malam: tinta pucat di atas kertas indigo dengan cahaya hangat
   dari jendela; siang: tinta gelap di atas kertas hangat).
-- **Suara** — tongkrongan anak Medan, blak-blakan, agak ngegas tapi akrab,
-  tengil tipis, santai, seperti ngobrol di warkop. Orang pertama `awak`,
-  orang kedua `kau`, jamak `kelen`. Kata ganti `aku`, `saya`, dan `kami`
-  dilarang (termasuk bentuk lekatannya). Titik dua dilarang dalam prosa;
-  pengecualian hanya perintah exact, URL, dan atribut `<picture>`.
-  **Batas aman keras** — makian kasar/vulgar berat, rasisme, SARA,
-  penghinaan fisik/personal, pelecehan, dan ujaran kebencian dilarang total.
+- **Suara** — cakap Medan lugas, tegas, ngegas tipis tapi akrab, kayak
+  orang ngobrol di warkop soal kerjaan, bukan curhat puitis. Kalimat
+  pendek, konkret, berisi fakta dan keluhan praktis. Kata ganti dipakai
+  secukupnya, diulang sesukanya (bukan ditempel di tiap kalimat). `aku`,
+  `saya`, dan `kami` dilarang (termasuk bentuk lekatannya). Titik dua
+  dilarang dalam prosa; pengecualian hanya perintah exact, URL, dan atribut
+  `<picture>`. **Batas aman keras** — makian kasar/vulgar berat, rasisme,
+  SARA, penghinaan fisik/personal, pelecehan, dan ujaran kebencian
+  dilarang total.
 - **Gerak** — napas tenang, tenfer-tender. Kurva
   `cubic-bezier(0.37, 0, 0.63, 1)` untuk semua easing ambien. Siklus
   lambat 2–12 detik (paket sekali jalan per loop, *burst* kedatangan 3.4 s,
@@ -82,48 +84,119 @@ menggunakan maksimal 5 warna, satu aksen tenang.
 Kontras teks dan aksen wajib ≥ 4.5:1 di Dark dan Light (terverifikasi
 AA pada semua pasangan).
 
-## Suara: tongkrongan Medan, bukan brosur atau sastra
+## Suara: cakap Medan yang lugas, bukan brosur atau sastra
 
-- Bahasa Indonesia non-formal ala tongkrongan Medan. Ceplas-ceplos, akrab,
-  tengil tipis, kalimat pendek-panjang natural. Diksi boleh dipakai kalau
-  nyambung, jangan dipaksakan semua sekaligus — `kau`, `kelen`, `awak`,
-  `bujang lah`, `sikik aaaa`, `aman lah`, `bah`, `cemana`, `paten kali`,
-  `gak kaleng-kaleng`, `cak kau tengok`, `palak kali`, `tak usah ribet`,
-  `kek gitu`, `gas lah`, `sikat`, `selow`, `ribet kali`, `jangan cemen`,
-  `alamak`. Pola pikirnya tetap mekanik nyata — dirobekin, kepingan,
-  gerbang tulis, katalog offline, rakit balik — bukan canda ngawur.
-- `awak` menggantikan `aku`/`saya`, `kau` menggantikan `kamu`, `kelen`
-  menggantikan `kalian`. `aku`, `saya`, `kami` dilarang di prosa README dan
-  teks SVG. Batas aman tetap berlaku — nol makian vulgar berat, rasisme,
-  SARA, hinaan fisik/personal, pelecehan, ujaran kebencian.
+Cakap Medan itu bahasa Indonesia dialek Medan yang dibentuk Melayu Deli,
+Batak, dan campuran etnis kota itu. Ciri utamanya **lugas, tegas, agak
+ngegas, tapi nggak baperan** — orangnya males muter-muter, jadi kalimatnya
+pendek dan langsung ke pokok urusan. Emosinya ada di sikap praktis dan
+celoteh kering, bukan di majas sedih atau janji muluk. Rujukan lapangan
+untuk ritme dan kosakata: obrolan warkop Medan di TikTok
+(`#bahasamedan`, `#cakapmedan`, `#anakmedan`, akun kamus bahasa Medan),
+Terminal Mojok *"Mengenal Bahasa Medan Sehari-hari"*, Indozone tentang
+warganet TikTok, serta kamus cakap Medan (tehsusu, Kamus Melayu Medan,
+kamus-medan.blogspot.com).
+
+- **JANGAN menjelaskan atau mempromosikan fitur (aturan paling penting).**
+  Tidak boleh ada tur fitur, tabel fitur, paparan mekanisme, atau ajakan
+  pakai — `Aplikasi ini menyediakan…`, `nah lo pake ini aja, disobek
+  sikit-sikit…`, `Fitur X bekerja dengan…` — itu semua kerasa kayak jualan
+  ikan walau diksinya sudah Medan. Prosa cuma obrolan: reaksi, sindiran,
+  teguran, tanya-jawab sendiri, arahan sambil nunjuk (`empat kartu itu ko
+  tengok aja, jangan nanya, pala lah kau`, `cak cari-cari jalur belakang`,
+  `jangan merepet dulu, baca terus`). Yang boleh tetap ada sebagai data
+  mentah: tabel spesifikasi, tabel keamanan, perintah build/test,
+  daftar modul, izin, batasan, lisensi/attribusi, dan link docs — semua
+  harus akurat dan bisa di-copy, tapi **bukan daftar keunggulan**.
+- **Pembuka dan register chat, huruf kecil, ala orang ngetik ke teman.**
+  Mulai langsung dengan sapaan Medan, bukan pengantar: `Woi bujang, cak lah
+  ko tengok ini... aih, jangan palak dulu, ku dah baca omongan ko tadi.`
+  Ritme selanjutnya kek obrolan kita — `nda lah ku bikin tur fitur lagi`,
+  `cemana? ya gitu lah`, `makannya bikin cadangan di tempat lain`, `pala
+  lah, tak usah`, `awas kau kalo…`, `ya udah segitu`. Hampir semua awal
+  baris huruf kecil (kecuali pembuka yang memang disapa tegas), tanda baca
+  minim, koma beruntun, pengulangan kasar untuk penekanan, akhir paragraf
+  yang nggak dipoles. **Wujud dokumennya juga ikut berubah** — nol `##`
+  heading seksi, prosa ngalir terus dari satu gambar ke gambar berikutnya
+  dengan pivot ngobrol (`eh, satu dulu sebelum…`, `mau build sendiri?`,
+  `cek dulu baru percaya`), tabel teknis jadi catatan sikit / data mentah.
+  Dilarang pengantar "kenalin aplikasi", penutup bermoral, atau CTA promosi.
+- **Kata ganti alami, bukan ditempel.** `lo` dan `ko` jadi tulang punggung
+  obrolan, `kau` cuma di seruan tegas sesekali (`awas kau kalo…`), `mu`
+  kalau memang nyambung, `we`/`kelen` buat sapaan kelompok sekali-kali.
+  `awak` dihindari (maknanya gampang bergeser dan sering terasa cringe).
+  `aku`, `saya`, `kami` dilarang total. Batas aman tetap berlaku — nol
+  makian vulgar berat (`pukimbek`, dll.), rasisme, SARA, hinaan fisik,
+  pelecehan, ujaran kebencian. **Kata agak kasar ala Medan justru dipakai
+  supaya nggak kerasa manis** — `bodat lah kau`, `bapakmu lah`, `dasar`,
+  `palak`, `merepet`, `kaco`, `semak`, `loak`, `kekeh`, `ngarang`,
+  `sok tau` / `sok aman` / `sok pinter`, `gila kali`, `ngeri`, `ngomong
+  kosong`, `bujang`, `we` — sebagai celoteh bercanda/teguran, bukan
+  serangan pribadi yang sesungguhnya.
+- **Kosakata luas, dipilih sesuai konteks, bukan ditempel bertumpuk.**
+  Penguat `kali` (bukan `banget` tiap kalimat), penegas akhir `lah`/`bah`/`we`,
+  penyambung `makannya`, `cak` (coba), `tengok` (lihat), `sikit`, `pala`
+  (gak seberapa), `siap` (beres), `paten` / `main kali` (bagus), `gak
+  kaleng-kaleng`, `tak usah`, `kek gitu` / `cemana`, `rupanya`, `palak`
+  (kesal), `litak` (capek), `kaco` / `semak` / `loak` (berantakan),
+  `cengkunek` (omong kosong), `deking` (andalan), `gaskeun`, `santuy`,
+  `aman aja`. Satu dua kata per paragraf sudah cukup. **Dilarang** memakai
+  seruan stiker (`bujang lah`, `sikik aaaa`, `cak kau tengok`, `gas lah`)
+  berulang-ulang atau menaruh slang di setiap awal kalimat — itu yang bikin
+  terasa dipaksakan dan cringe. Pengecualian: sapaan pembuka `Woi bujang,
+  cak lah ko tengok ini...` dipakai sekali saja, jangan diulang jadi stiker.
+- **Sintaksis non-baku (ini yang paling sering terlewat).** Mengganti
+  kosakata saja tidak cukup kalau pola kalimatnya tetap rapi seperti laporan.
+  Tulis seperti orang ngomong langsung — fragmen, kalimat terpotong, tanya
+  jawab sendiri, sisipan pakai `—` atau `(...)`, koma panjang, dan lompatan
+  kecil antar ide. Contoh pola yang dipakai `Hasil render? Ilang, gak tau
+  kapan.`, `Sinyal putus? Daftar berkas masih kebaca kok.`, `Firebase? Gak.
+  Analytics? Juga gak.`, `Kenapa ribet-ribet begini? Biar gak perlu nebak.`,
+  `Ngapain nunggu satu sesi penuh? Tak usah.`, `Gak ada yang tembus, aman
+  lah.`.Variasikan panjang kalimat secara kasar: ada potongan tiga kata, ada
+  kalimat ngomel panjang. Dilarang pola baku `Subjek + predikat + keterangan
+  lengkap` berulang, kalimat topik yang terlalu rapi, ringkasan paralel
+  `A lewat X, B lewat Y, C lewat Z`, dan transisi tulisan `Berikut ini`,
+  `Selain itu`, `Dengan demikian`, `Yang ada hanya`, `Secara bawaan` di
+  prosa. Judul bagian juga ngobrol (`Apa aja sih yang dikerjain`, `Bangun
+  sendiri`), bukan `Fitur Utama` / `Persyaratan Sistem`.
+- **Nada emosional:** tenang, pragmatis, sedikit ngeyel. Humor kering yang
+  nyambung ke fungsi nyata (`makannya gak ketemu file rusak di ujung`,
+  `bikin gondok seminggu`, `gak ikut ngambek`, `gak usah dibujuk`), bukan
+  curhat. Dilarang mengubah mekanik jadi kisah sedih — tak usah ada `perahu`,
+  `hujan`, `surat lama`, `tangan sabar`, `janji setia`, `pintu yang terbuka`,
+  `dada sesak`, `pulang utuh`, atau meta-comentar soal `kata-kata manis`.
+  Kata `sobek`, `kepingan`, `gerbang tulis`, dan `katalog` boleh dipakai
+  karena istilah mekanik repo, tapi dibahas seperti spesifikasi, bukan syair.
 - **Protect list (jangan pernah di-strip):** nama teknis persis apa adanya
   (`DriveEngine`, `writeGateStateProvider`, `WriteGate`, MTProto, TL Layer
   237, `core/chat`), semua perintah shell, nama file, path, URL, angka
   spesifikasi, tabel teknis, dan blok kode. Yang boleh ditulis ulang hanya
   prosa di sekitarnya.
-- **Strip list:** seluruh sisa nada sastra/puitis/melankolis (*perahu kecil,
-  menembus hujan, tangan yang sabar, dada sesak, bernapas tenang, halaman
-  yang kembali ke buku, teka-teki tengah malam yang dingin*), calque
-  `yang mana`, `di mana` sebagai kata hubung relatif, klaster birokrasi
-  (*sehubungan dengan itu, dalam rangka, guna mewujudkan, kendati demikian,
-  berkenaan dengan, terlepas dari hal tersebut*), promosi kosong
-  (*revolusioner, solusi terbaik, modern*), dan buzzword Inggris
-  (*seamless, sleek, delve, robust, leverage, blazingly fast*). Emoji
-  dekoratif: nol. Satu alert GitHub maksimal, hanya bila benar-benar earned
-  (mis. peringatan data safety).
-- **DO / DON'T suara**
-  - DO — `Cak kau tengok berkas yang tercecer di HP. Bujang lah, Vaultline nyapu satu-satu, kirim lewat awan Telegram, terus rakit balik sampai utuh.`
-  - DO — `Bawaan write gate nahan operasi tulis. Bukanya yang satu gak pernah membuka yang lain, jadi panggilan tulis berhenti sebelum ngubah apa pun.`
-  - DO — `Katalog SQLite jalan offline-first, tetep bisa dibuka pas sinyal lagi merajuk.`
-  - DON'T — `Vaultline datang seperti perahu kecil yang tetap mendayung pelan menembus hujan.`
-  - DON'T — `Dia menjaga satu janji kecil dengan tangan yang sabar, seperti surat lama yang menemukan alamat rumahnya.`
-  - DON'T — `Solusi revolusioner dan seamless untuk kebutuhan modern kau.`
-- Label SVG pendek dan langsung (`Dirobekin`, `Berangkat`, `Balik Utuh`,
-  `cuma bagian berubah`, `udah beres`, `gerbang gagal-tutup`) supaya gak
-  meluber keluar kotak pada downscale ~0,375× di HP.
-- Baca keras-keras sebelum selesai: kalau kalimatnya cuma bisa ditulis mesin
-  atau terdengar seperti terjemahan sok gaul, tulis ulang sampai terdengar
-  kayak obrolan warkop beneran.
+- **Strip list:** seluruh sisa nada dramatis/puitis/melankolis (*perahu kecil,
+  menembus hujan, tangan yang sabar, bernapas tenang, halaman kembali ke
+  buku, teka-teki tengah malam, janji muluk*), calque `yang mana`, `di mana`
+  sebagai kata hubung relatif, klaster birokrasi (*sehubungan dengan itu,
+  dalam rangka, guna mewujudkan, kendati demikian, berkenaan dengan,
+  terlepas dari hal tersebut*), promosi kosong (*revolusioner, solusi
+  terbaik, modern*), buzzword Inggris (*seamless, sleek, delve, robust,
+  leverage, blazingly fast*), serta slang Medan yang diulang-ulang tanpa
+  fungsi. Emoji dekoratif: nol. Satu alert GitHub maksimal, hanya bila
+  benar-benar earned (mis. peringatan data safety).
+- **DO / DON'T suara & struktur**
+  - DO — `we, ini Vaultline. ko tau lah ribetnya nyari berkas di HP, satu di folder ini satu di folder itu, hasil render ilang lagi, capek kali. nah lo pake ini aja, gak usah kujelasin panjang-panjang, cak ko coba sendiri dah paham.`
+  - DO — `gambarnya ko tengok aja, gak usah kubacain. sinyal putus? daftar berkas tetap kebaca, gak ngambek.`
+  - DO — `baris atas ko baca sendiri — antrean, iris, MTProto, susun balik, hash + ukuran dicek dulu baru ditulis. gak ada yang asal comot.`
+  - DON'T (menjelaskan isi aplikasi, walau pakai slang) — `Vaultline menyediakan fitur penyimpanan berkas di akun Telegram dengan mekanisme pemecahan 512 MiB dan verifikasi hash.`
+  - DON'T (baku, rapi, berjarak) — `Aplikasi ini ditulis menggunakan Kotlin dan Jetpack Compose dengan arsitektur offline-first yang handal.`
+  - DON'T (dramatis) — `Vaultline datang seperti perahu kecil yang tetap mendayung pelan menembus hujan.`
+  - DON'T (stiker slang) — `Bujang lah, cak kau tengok berkas yang tercecer, sikik aaaa, awak nyapu sampai pulang utuh!`
+- Label SVG pendek dan lugas (`Iris`, `Kirim`, `Susun Balik`, `cuma bagian
+  berubah`, `udah beres`, `kredensial disegel`) supaya gak meluber keluar
+  kotak pada downscale ~0,375× di HP.
+- Baca keras-keras sebelum selesai: kalau ada kalimat yang terdengar kayak
+  syair, brosur, atau orang luar yang sok pakai slang Medan, hapus majasnya
+  dan tulis ulang pakai kalimat kerja yang terus terang.
 
 ## Figur SVG murni di `.github/assets/`
 
@@ -206,7 +279,8 @@ Sebelum commit selalu periksa — XML well-formed; nol `<script>`, SMIL,
 `foreignObject`, `<image>`, handler `on*`, href atau URL eksternal;
 pasangan dark/light lengkap; tiap berkas < 80 KB; teks tidak bertabrakan
 dengan kotak dan panahnya; prosa nol `aku`/`saya`/`kami`, nol titik dua di
-luar zona pengecualian, nol sisa sastra/melankolis, nol makian berat/SARA;
+luar zona pengecualian, nol sisa drama/sastra/melankolis, nol pola laporan
+baku, nol makian berat/SARA;
 label SVG masih muat di kotaknya saat dirender ~360px; versionName README
 sama dengan `app/build.gradle.kts`; perintah test persis CI tetap ada;
 semua path relatif dan aset SVG ada.
@@ -223,11 +297,13 @@ dari pekerjaan README.
 
 Nilai masing-masing 1–10, hitung sebelum published:
 
-1. *Nyawa, Karakter & Kedalaman Tongkrongan* — ceplas-ceplos, tengil tipis,
-   nyambung ke mekanik asli, nol gombal dan nol sok gaul.
+1. *Nyawa, Karakter & Ketegasan Cakap Medan* — lugas, ngegas tipis, humor
+   kering nyambung ke mekanik asli, nol drama dan nol sok gaul.
 2. *Keterikatan Konteks Proyek* — gagal bila nama repo ditukar.
-3. *Kewajaran Tongkrongan Medan* — nol kalke, nol kaku, nol `aku`/`saya`/
-   `kami`, nol titik dua prosa, nol makian berat/SARA.
+3. *Register Chat & Anti-Penjelasan* — prosa ngobrol huruf kecil, bukan
+   tur fitur; fakta teknis hidup di tabel/kode, nol pola laporan baku,
+   nol diksi dipaksakan, nol `aku`/`saya`/`awak`/`kami`, nol titik dua
+   prosa, nol makian berat/SARA.
 4. *Kejelasan Teknis & Kejujuran Fakta* — claim ledger 100% terverifikasi.
 5. *Kualitas Gerak & Seni SVG* — `motion-design-skill` +
    `line-art-animation` + `anidiagram` + `transform-box` + Light/Dark.

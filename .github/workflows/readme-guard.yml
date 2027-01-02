@@ -176,7 +176,11 @@ jobs:
                         "terlepas dari hal tersebut", "seamless", "sleek", "delve",
                         "perahu kecil", "menembus hujan", "dada sesak",
                         "tangan yang sabar", "bernapas tenang", "revolusioner",
-                        "solusi terbaik"]
+                        "solusi terbaik", "janji muluk", "bujang lah",
+                        "sikik aaaa", "cak kau tengok", "berikut ini",
+                        "selain itu", "dengan demikian", "apa adanya",
+                        "kata-kata manis", "menyediakan fitur",
+                        "berfungsi untuk", "fitur utama", "aplikasi ini"]
               low = text.lower()
               for b in banned:
                   if b in low:
