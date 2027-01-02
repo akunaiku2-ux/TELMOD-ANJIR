@@ -128,9 +128,11 @@ kamus-medan.blogspot.com).
   `aku`, `saya`, `kami` dilarang total. Batas aman tetap berlaku — nol
   makian vulgar berat (`pukimbek`, dll.), rasisme, SARA, hinaan fisik,
   pelecehan, ujaran kebencian. **Kata agak kasar ala Medan justru dipakai
-  supaya nggak kerasa manis** — `bodat lah kau`, `bapakmu lah`, `palak`,
-  `merepet`, `kaco`, `ngeri`, `bujang`, `sok aman`, `ngarang` — sebagai
-  celoteh bercanda/teguran, bukan serangan pribadi yang sesungguhnya.
+  supaya nggak kerasa manis** — `bodat lah kau`, `bapakmu lah`, `dasar`,
+  `palak`, `merepet`, `kaco`, `semak`, `loak`, `kekeh`, `ngarang`,
+  `sok tau` / `sok aman` / `sok pinter`, `gila kali`, `ngeri`, `ngomong
+  kosong`, `bujang`, `we` — sebagai celoteh bercanda/teguran, bukan
+  serangan pribadi yang sesungguhnya.
 - **Kosakata luas, dipilih sesuai konteks, bukan ditempel bertumpuk.**
   Penguat `kali` (bukan `banget` tiap kalimat), penegas akhir `lah`/`bah`/`we`,
   penyambung `makannya`, `cak` (coba), `tengok` (lihat), `sikit`, `pala`
