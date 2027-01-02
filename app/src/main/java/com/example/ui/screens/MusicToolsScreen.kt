@@ -84,7 +84,6 @@ import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.components.vaultDialogRadius
 import com.example.ui.components.vaultCardShape
-import com.example.ui.theme.staggeredEntrance
 import com.example.ui.theme.statusForegroundFor
 import com.example.ui.theme.statusOkForeground
 import java.io.File
@@ -154,7 +153,6 @@ fun MusicToolsScreen(
             item(key = "sec_account") {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier.staggeredEntrance(0),
                 ) {
                     SectionHeader(
                         title = stringResource(R.string.music_tools_sec_account),
@@ -308,7 +306,6 @@ fun MusicToolsScreen(
             item(key = "sec_cache") {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier.staggeredEntrance(2),
                 ) {
                     SectionHeader(
                         title = stringResource(R.string.music_tools_sec_cache),
@@ -444,8 +441,7 @@ fun MusicToolsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp)
-                        .staggeredEntrance(3),
+                        .padding(horizontal = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

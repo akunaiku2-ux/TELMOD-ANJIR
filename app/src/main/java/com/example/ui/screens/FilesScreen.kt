@@ -499,6 +499,7 @@ fun FilesScreen(
                                     val selected = item.id in state.selectedIds
                                     Surface(
                                         modifier = Modifier
+                                            .animateItem()
                                             .fillMaxWidth()
                                             .clip(vaultCardShape())
                                             .combinedClickable(
@@ -566,6 +567,7 @@ fun FilesScreen(
                                     val shape = expressiveGroupShape(idx, state.files.size)
                                     Surface(
                                         modifier = Modifier
+                                            .animateItem()
                                             .fillMaxWidth()
                                             .clip(shape)
                                             .combinedClickable(

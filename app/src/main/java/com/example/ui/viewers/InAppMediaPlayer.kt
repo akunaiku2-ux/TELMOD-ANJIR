@@ -61,8 +61,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import com.example.ui.components.GestureMath
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Audiotrack
 import androidx.compose.material.icons.outlined.BrightnessHigh
@@ -965,15 +966,30 @@ fun InAppMediaPlayer(
                         if (!rules.isLocked && !isAudioOnly) {
                             Modifier
                                 .pointerInput(boxSize, maxVolume, activity) {
+                                    val edgeZonePx = GestureMath.SYSTEM_EDGE_CLEARANCE_DP * density
                                     var isLeftSide = true
+                                    var blockedByEdge = false
                                     detectVerticalDragGestures(
                                         onDragStart = { start ->
+                                            blockedByEdge = GestureMath.isInSystemEdgeZone(
+                                                xPx = start.x,
+                                                widthPx = size.width.toFloat(),
+                                                edgeZonePx = edgeZonePx,
+                                            )
+                                            if (blockedByEdge) return@detectVerticalDragGestures
                                             isLeftSide = start.x < boxSize.width / 2f
                                             hudMode = if (isLeftSide) "brightness" else "volume"
                                         },
-                                        onDragEnd = { hudMode = null },
-                                        onDragCancel = { hudMode = null },
+                                        onDragEnd = {
+                                            blockedByEdge = false
+                                            hudMode = null
+                                        },
+                                        onDragCancel = {
+                                            blockedByEdge = false
+                                            hudMode = null
+                                        },
                                         onVerticalDrag = { _, dragAmount ->
+                                            if (blockedByEdge) return@detectVerticalDragGestures
                                             val delta = -dragAmount / boxSize.height.coerceAtLeast(1).toFloat()
                                             if (isLeftSide) {
                                                 brightnessFraction = (brightnessFraction + delta).coerceIn(0.02f, 1f)
@@ -997,10 +1013,18 @@ fun InAppMediaPlayer(
                                 }
                                 .pointerInput(durationMs, boxSize, player, nativeEngine) {
                                     if (durationMs <= 0L) return@pointerInput
+                                    val edgeZonePx = GestureMath.SYSTEM_EDGE_CLEARANCE_DP * density
                                     var startPos = 0L
                                     var totalDrag = 0f
+                                    var blockedByEdge = false
                                     detectHorizontalDragGestures(
-                                        onDragStart = {
+                                        onDragStart = { start ->
+                                            blockedByEdge = GestureMath.isInSystemEdgeZone(
+                                                xPx = start.x,
+                                                widthPx = size.width.toFloat(),
+                                                edgeZonePx = edgeZonePx,
+                                            )
+                                            if (blockedByEdge) return@detectHorizontalDragGestures
                                             startPos = when {
                                                 nativeEngine != null -> nativeEngine.currentPositionMs()
                                                 player != null -> runCatching { player.currentPosition }.getOrDefault(currentPosMs)
@@ -1011,8 +1035,15 @@ fun InAppMediaPlayer(
                                             scrubDeltaMs = 0L
                                             hudMode = "seek"
                                         },
-                                        onDragCancel = { hudMode = null },
+                                        onDragCancel = {
+                                            blockedByEdge = false
+                                            hudMode = null
+                                        },
                                         onDragEnd = {
+                                            if (blockedByEdge) {
+                                                blockedByEdge = false
+                                                return@detectHorizontalDragGestures
+                                            }
                                             if (durationMs > 0L) {
                                                 if (nativeEngine != null) nativeEngine.seekTo(scrubTargetMs)
                                                 else runCatching { player?.seekTo(scrubTargetMs) }
@@ -1022,6 +1053,7 @@ fun InAppMediaPlayer(
                                             interactionTick++
                                         },
                                         onHorizontalDrag = { _, dragAmount ->
+                                            if (blockedByEdge) return@detectHorizontalDragGestures
                                             totalDrag += dragAmount
                                             val ratio = totalDrag / boxSize.width.coerceAtLeast(1).toFloat()
                                             val delta = (ratio * 90_000L).toLong()
@@ -1383,7 +1415,7 @@ fun InAppMediaPlayer(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = stringResource(if (isPlaying) R.string.action_pause else R.string.action_resume),
                                 tint = Color.White,
                                 modifier = Modifier.size(40.dp),

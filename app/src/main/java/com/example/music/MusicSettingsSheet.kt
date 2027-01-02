@@ -12,8 +12,10 @@ package com.example.music
 import com.example.ui.components.vaultCardShape
 import com.example.ui.components.vaultSheetTopRadius
 import com.example.ui.components.vaultTagShape
-import androidx.activity.compose.BackHandler
+import android.os.SystemClock
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -71,18 +73,22 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -92,9 +98,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
+import com.example.ui.components.GestureMath
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.SwipeReleaseOutcome
+import com.example.ui.components.VaultHaptics
 import com.example.ui.components.VaultlineSegmentedColumn
 import com.example.ui.components.VaultlineSegmentedItem
+import com.example.ui.theme.VaultlineMotion
+import com.example.ui.theme.rememberReducedMotion
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 private enum class MusicSettingsPage {
     ROOT,
@@ -156,8 +169,13 @@ fun MusicSettingsSheet(
     val hostContext = LocalContext.current
     val hostConfig = LocalConfiguration.current
     val hostResources = LocalResources.current
-    val dismissThresholdPx = with(LocalDensity.current) { 56.dp.toPx() }
-    var handleDragPx by remember { mutableFloatStateOf(0f) }
+    val hostView = LocalView.current
+    val sheetScope = rememberCoroutineScope()
+    val reducedMotion = state.library.reduceAnimation || rememberReducedMotion()
+    val dismissThresholdPx = with(LocalDensity.current) { 88.dp.toPx() }
+    val rubberExtentPx = with(LocalDensity.current) { 32.dp.toPx() }
+    val sheetOffsetY = remember { Animatable(0f) }
+    val backProgressAnim = remember { Animatable(0f) }
 
     Dialog(
         onDismissRequest = ::popOrDismiss,
@@ -173,7 +191,21 @@ fun MusicSettingsSheet(
             LocalConfiguration provides hostConfig,
             LocalResources provides hostResources,
         ) {
-            BackHandler(enabled = true) { popOrDismiss() }
+            PredictiveBackHandler(enabled = true) { backEvents ->
+                try {
+                    backEvents.collect { event ->
+                        backProgressAnim.snapTo(event.progress)
+                    }
+                    backProgressAnim.snapTo(0f)
+                    popOrDismiss()
+                } catch (e: CancellationException) {
+                    sheetScope.launch {
+                        if (reducedMotion) backProgressAnim.snapTo(0f)
+                        else backProgressAnim.animateTo(0f, VaultlineMotion.snappySpring())
+                    }
+                    throw e
+                }
+            }
 
             val qualityLowLabel = stringResource(R.string.music_settings_quality_low)
             val qualityMedLabel = stringResource(R.string.music_settings_quality_medium)
@@ -189,6 +221,11 @@ fun MusicSettingsSheet(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .graphicsLayer {
+                        val dragFrac = (sheetOffsetY.value / (dismissThresholdPx * 3.5f)).coerceIn(0f, 1f)
+                        val backFrac = backProgressAnim.value.coerceIn(0f, 1f)
+                        alpha = 1f - maxOf(dragFrac * 0.72f, backFrac * 0.35f)
+                    }
                     .background(Color.Black.copy(alpha = 0.56f))
                     .statusBarsPadding()
                     .clickable(
@@ -206,6 +243,12 @@ fun MusicSettingsSheet(
                         .fillMaxWidth()
                         .widthIn(max = 600.dp)
                         .fillMaxHeight(0.94f)
+                        .graphicsLayer {
+                            val p = backProgressAnim.value.coerceIn(0f, 1f)
+                            translationY = sheetOffsetY.value
+                            scaleX = 1f - 0.04f * p
+                            scaleY = 1f - 0.04f * p
+                        }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -222,19 +265,56 @@ fun MusicSettingsSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable(onClick = onDismiss)
-                                .pointerInput(dismissThresholdPx) {
+                                .pointerInput(dismissThresholdPx, reducedMotion) {
+                                    val tracker = VelocityTracker()
+                                    var lastMoveMs = 0L
+                                    var rawY = 0f
                                     detectVerticalDragGestures(
-                                        onDragStart = { handleDragPx = 0f },
-                                        onDragCancel = { handleDragPx = 0f },
-                                        onDragEnd = { handleDragPx = 0f },
-                                        onVerticalDrag = { _, dragAmount ->
-                                            if (dragAmount > 0f) {
-                                                handleDragPx += dragAmount
-                                                if (handleDragPx >= dismissThresholdPx) {
-                                                    handleDragPx = 0f
-                                                    onDismiss()
+                                        onDragStart = {
+                                            tracker.resetTracking()
+                                            lastMoveMs = SystemClock.uptimeMillis()
+                                            rawY = 0f
+                                            sheetScope.launch { sheetOffsetY.stop() }
+                                        },
+                                        onDragCancel = {
+                                            sheetScope.launch {
+                                                if (reducedMotion) sheetOffsetY.snapTo(0f)
+                                                else sheetOffsetY.animateTo(0f, VaultlineMotion.snappySpring())
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            val vy = tracker.calculateVelocity().y
+                                            val idleMs = (SystemClock.uptimeMillis() - lastMoveMs).coerceAtLeast(0L)
+                                            val outcome = GestureMath.resolveReleaseAction(
+                                                offsetPx = rawY,
+                                                rawVelocityPxPerSec = vy,
+                                                timeSinceLastMoveMs = idleMs,
+                                                distanceThresholdPx = dismissThresholdPx,
+                                                velocityThresholdPxPerSec = 900f,
+                                                flickBackThresholdPxPerSec = 480f,
+                                            )
+                                            if (outcome == SwipeReleaseOutcome.COMMIT_POSITIVE) {
+                                                VaultHaptics.confirm(hostView, state.library.hapticFeedbackEnabled)
+                                                sheetScope.launch { sheetOffsetY.snapTo(0f) }
+                                                onDismiss()
+                                            } else {
+                                                sheetScope.launch {
+                                                    if (reducedMotion) sheetOffsetY.snapTo(0f)
+                                                    else sheetOffsetY.animateTo(0f, VaultlineMotion.snappySpring())
                                                 }
                                             }
+                                        },
+                                        onVerticalDrag = { change, dragAmount ->
+                                            change.consume()
+                                            tracker.addPosition(change.uptimeMillis, change.position)
+                                            lastMoveMs = SystemClock.uptimeMillis()
+                                            rawY += dragAmount
+                                            val visualY = if (rawY < 0f) {
+                                                GestureMath.rubberBand(rawY, rubberExtentPx, coefficient = 0.22f)
+                                            } else {
+                                                rawY
+                                            }
+                                            sheetScope.launch { sheetOffsetY.snapTo(visualY) }
                                         },
                                     )
                                 }
@@ -661,12 +741,12 @@ fun MusicSettingsSheet(
                 AnimatedContent(
                     targetState = activePage,
                     transitionSpec = {
-                        val spec = if (state.library.reduceAnimation) {
-                            fadeIn(animationSpec = tween(0)) togetherWith fadeOut(animationSpec = tween(0))
+                        val spec = if (reducedMotion) {
+                            fadeIn(animationSpec = tween(90)) togetherWith fadeOut(animationSpec = tween(70))
                         } else if (navigatingForward) {
-                            (slideInHorizontally { it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut())
+                            VaultlineMotion.detailPushTransition(reducedMotion = false)
                         } else {
-                            (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { it / 4 } + fadeOut())
+                            VaultlineMotion.detailPopTransition(reducedMotion = false)
                         }
                         spec using null
                     },

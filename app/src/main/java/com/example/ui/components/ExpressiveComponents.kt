@@ -79,8 +79,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import android.provider.Settings
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -102,22 +100,9 @@ import com.example.ui.components.vaultTagShape
 import com.example.ui.theme.VaultlineExpressiveShapes
 import com.example.ui.theme.VaultlineMotion
 import com.example.ui.theme.pressScale
+import com.example.ui.theme.rememberReducedMotion
 import kotlin.math.PI
 import kotlin.math.sin
-
-@Composable
-private fun rememberReducedMotion(): Boolean {
-    val context = LocalContext.current
-    return remember(context) {
-        runCatching {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f,
-            ) == 0f
-        }.getOrDefault(false)
-    }
-}
 
 /** Borderless segmented list container with tight 2dp gaps inspired by M3 Expressive lists. */
 @Composable

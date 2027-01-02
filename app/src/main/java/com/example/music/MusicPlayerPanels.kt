@@ -12,6 +12,7 @@ package com.example.music
 import com.example.ui.components.vaultCardShape
 import com.example.ui.components.vaultControlShape
 import com.example.ui.components.vaultSheetTopRadius
+import com.example.ui.components.VaultHaptics
 import com.example.ui.components.vaultTagShape
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
@@ -130,6 +131,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -847,6 +849,7 @@ internal fun QueuePane(
     // langkah reorder, yang membuang komposisi item yang sedang di-drag di tengah
     // gesture (detector ke-cancel, harus long-press ulang tiap langkah).
     val itemKeys = remember(state.queue) { queueItemKeys(state.queue) }
+    val queueView = LocalView.current
 
     Column(
         modifier = modifier
@@ -977,6 +980,7 @@ internal fun QueuePane(
                     val isDragging = index == draggingIndex
                     Row(
                         modifier = Modifier
+                            .then(if (isDragging) Modifier else Modifier.animateItem())
                             .fillMaxWidth()
                             .heightIn(min = 60.dp)
                             .clip(RoundedCornerShape(12.dp))
@@ -1064,6 +1068,7 @@ internal fun QueuePane(
                                                 val target = (draggingIndex + delta).coerceIn(0, q.lastIndex)
                                                 if (target != draggingIndex && draggingIndex in q.indices) {
                                                     vm.moveQueueItem(draggingIndex, target)
+                                                    VaultHaptics.segmentTick(queueView, state.library.hapticFeedbackEnabled)
                                                     draggingIndex = target
                                                 }
                                                 dragAccumPx = 0f

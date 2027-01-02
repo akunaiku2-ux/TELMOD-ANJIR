@@ -18,12 +18,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.SystemClock
 import android.media.AudioManager
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -123,12 +125,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -140,6 +145,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.ui.components.GestureMath
+import com.example.ui.components.SwipeReleaseOutcome
+import com.example.ui.components.VaultHaptics
+import com.example.ui.theme.VaultlineMotion
+import com.example.ui.theme.rememberReducedMotion
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -169,54 +182,138 @@ fun DockedMusicMiniPlayer(
         label = "mini_bot",
     )
 
-    val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    val reducedMotion = state.library.reduceAnimation || rememberReducedMotion()
     val miniFg = Color.White
     val miniFgSecondary = Color.White.copy(alpha = 0.65f)
-    var dragAccumPx by remember { mutableFloatStateOf(0f) }
-    var dragAccumYPx by remember { mutableFloatStateOf(0f) }
+    val dragOffsetX = remember(track.videoId) { Animatable(0f) }
+    val dragOffsetY = remember(track.videoId) { Animatable(0f) }
     var dragFromSystemEdge by remember { mutableStateOf(false) }
-    val systemEdgeZonePx = with(LocalDensity.current) { 24.dp.toPx() }
+    val systemEdgeZonePx = with(LocalDensity.current) { GestureMath.SYSTEM_EDGE_CLEARANCE_DP.dp.toPx() }
     val swipeThresholdPx = with(LocalDensity.current) { 52.dp.toPx() }
+    val rubberExtentPx = with(LocalDensity.current) { 28.dp.toPx() }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 6.dp)
+            .graphicsLayer {
+                translationX = dragOffsetX.value
+                translationY = dragOffsetY.value
+                val dismissProgress = (dragOffsetY.value / (swipeThresholdPx * 2.2f)).coerceIn(0f, 1f)
+                val skipProgress = (abs(dragOffsetX.value) / (swipeThresholdPx * 2.8f)).coerceIn(0f, 1f)
+                alpha = 1f - (dismissProgress * 0.48f).coerceAtLeast(skipProgress * 0.25f)
+            }
             .clip(vaultCardShape())
             .background(
                 Brush.verticalGradient(listOf(bgTop, bgBot)),
             )
-            .pointerInput(track.videoId) {
-                // Satu detektor dua sumbu: horizontal = next/prev (hormati zona tepi sistem
+            .pointerInput(track.videoId, reducedMotion) {
+                val velocityTracker = VelocityTracker()
+                var lastMoveMs = 0L
+                var rawX = 0f
+                var rawY = 0f
+                var lockAxis = 0 // 0 = undecided, 1 = horizontal, 2 = vertical
+                val settleSpring = VaultlineMotion.snappySpring<Float>()
+
+                // Satu detektor dua sumbu 1:1: horizontal = next/prev (hormati zona tepi sistem
                 // 24dp supaya predictive back tak pernah dibajak), vertikal ke bawah = tutup.
                 detectDragGestures(
                     onDragStart = { start ->
-                        dragAccumPx = 0f
-                        dragAccumYPx = 0f
-                        dragFromSystemEdge = start.x < systemEdgeZonePx || start.x > size.width - systemEdgeZonePx
+                        velocityTracker.resetTracking()
+                        lastMoveMs = SystemClock.uptimeMillis()
+                        rawX = 0f
+                        rawY = 0f
+                        lockAxis = 0
+                        dragFromSystemEdge = GestureMath.isInSystemEdgeZone(
+                            xPx = start.x,
+                            widthPx = size.width.toFloat(),
+                            edgeZonePx = systemEdgeZonePx,
+                        )
+                        if (!dragFromSystemEdge) {
+                            scope.launch {
+                                dragOffsetX.stop()
+                                dragOffsetY.stop()
+                            }
+                        }
                     },
                     onDragEnd = {
-                        val ax = kotlin.math.abs(dragAccumPx)
-                        when {
-                            dragAccumYPx > swipeThresholdPx && dragAccumYPx >= ax -> {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (dragFromSystemEdge) return@detectDragGestures
+                        val velocity = velocityTracker.calculateVelocity()
+                        val idleMs = (SystemClock.uptimeMillis() - lastMoveMs).coerceAtLeast(0L)
+                        if (lockAxis == 2) {
+                            val outcome = GestureMath.resolveReleaseAction(
+                                offsetPx = rawY,
+                                rawVelocityPxPerSec = velocity.y,
+                                timeSinceLastMoveMs = idleMs,
+                                distanceThresholdPx = swipeThresholdPx,
+                                velocityThresholdPxPerSec = 900f,
+                                flickBackThresholdPxPerSec = 480f,
+                            )
+                            if (outcome == SwipeReleaseOutcome.COMMIT_POSITIVE) {
+                                VaultHaptics.confirm(view, state.library.hapticFeedbackEnabled)
                                 onClose()
                             }
-                            dragAccumPx <= -swipeThresholdPx -> onSkipNext()
-                            dragAccumPx >= swipeThresholdPx -> onSkipPrevious()
+                        } else if (lockAxis == 1) {
+                            val outcome = GestureMath.resolveReleaseAction(
+                                offsetPx = rawX,
+                                rawVelocityPxPerSec = velocity.x,
+                                timeSinceLastMoveMs = idleMs,
+                                distanceThresholdPx = swipeThresholdPx,
+                                velocityThresholdPxPerSec = 900f,
+                                flickBackThresholdPxPerSec = 480f,
+                            )
+                            when (outcome) {
+                                SwipeReleaseOutcome.COMMIT_NEGATIVE -> {
+                                    VaultHaptics.segmentTick(view, state.library.hapticFeedbackEnabled)
+                                    onSkipNext()
+                                }
+                                SwipeReleaseOutcome.COMMIT_POSITIVE -> {
+                                    VaultHaptics.segmentTick(view, state.library.hapticFeedbackEnabled)
+                                    onSkipPrevious()
+                                }
+                                SwipeReleaseOutcome.CANCEL -> Unit
+                            }
                         }
-                        dragAccumPx = 0f
-                        dragAccumYPx = 0f
+                        scope.launch {
+                            if (reducedMotion) dragOffsetX.snapTo(0f) else dragOffsetX.animateTo(0f, settleSpring)
+                        }
+                        scope.launch {
+                            if (reducedMotion) dragOffsetY.snapTo(0f) else dragOffsetY.animateTo(0f, settleSpring)
+                        }
                     },
                     onDragCancel = {
-                        dragAccumPx = 0f
-                        dragAccumYPx = 0f
+                        scope.launch {
+                            if (reducedMotion) dragOffsetX.snapTo(0f) else dragOffsetX.animateTo(0f, settleSpring)
+                        }
+                        scope.launch {
+                            if (reducedMotion) dragOffsetY.snapTo(0f) else dragOffsetY.animateTo(0f, settleSpring)
+                        }
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
-                        if (!dragFromSystemEdge) {
-                            dragAccumPx += dragAmount.x
-                            dragAccumYPx += dragAmount.y
+                        if (dragFromSystemEdge) return@detectDragGestures
+                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+                        lastMoveMs = SystemClock.uptimeMillis()
+                        rawX += dragAmount.x
+                        rawY += dragAmount.y
+                        if (lockAxis == 0 && (abs(rawX) > 10f || abs(rawY) > 10f)) {
+                            lockAxis = if (abs(rawY) > abs(rawX)) 2 else 1
+                        }
+                        scope.launch {
+                            if (lockAxis == 2) {
+                                val visualY = if (rawY < 0f) {
+                                    GestureMath.rubberBand(rawY, rubberExtentPx, coefficient = 0.25f)
+                                } else {
+                                    rawY
+                                }
+                                dragOffsetY.snapTo(visualY)
+                                dragOffsetX.snapTo(0f)
+                            } else {
+                                dragOffsetX.snapTo(rawX.coerceIn(-swipeThresholdPx * 2.1f, swipeThresholdPx * 2.1f))
+                                dragOffsetY.snapTo(0f)
+                            }
                         }
                     },
                 )
@@ -414,35 +511,81 @@ fun NowPlayingSheet(
     val controlTint = if (lib.disableBlendEffects) Color.White else lerp(Color.White, palette.accent, 0.22f)
 
     val dismissThresholdPx = with(LocalDensity.current) { 96.dp.toPx() }
-    var dismissDragPx by remember { mutableFloatStateOf(0f) }
+    val sheetScope = rememberCoroutineScope()
+    val sheetReducedMotion = lib.reduceAnimation || rememberReducedMotion()
+    val dismissOffsetY = remember { Animatable(0f) }
+    val predictiveBackAnim = remember { Animatable(0f) }
+    val sheetRubberExtentPx = with(LocalDensity.current) { 36.dp.toPx() }
+    val sheetView = LocalView.current
+
+    fun applySheetDismissDrag(delta: Float) {
+        val next = dismissOffsetY.value + delta
+        val clamped = if (next < 0f) {
+            GestureMath.rubberBand(next, sheetRubberExtentPx, coefficient = 0.22f)
+        } else {
+            next
+        }
+        sheetScope.launch { dismissOffsetY.snapTo(clamped) }
+    }
+
+    fun finishSheetDismissDrag(velocityY: Float, idleMs: Long, canceled: Boolean) {
+        val outcome = GestureMath.resolveReleaseAction(
+            offsetPx = dismissOffsetY.value,
+            rawVelocityPxPerSec = velocityY,
+            timeSinceLastMoveMs = idleMs,
+            distanceThresholdPx = dismissThresholdPx,
+            velocityThresholdPxPerSec = 950f,
+            flickBackThresholdPxPerSec = 520f,
+            pointerCanceled = canceled,
+        )
+        if (outcome == SwipeReleaseOutcome.COMMIT_POSITIVE) {
+            VaultHaptics.confirm(sheetView, lib.hapticFeedbackEnabled)
+            sheetScope.launch { dismissOffsetY.snapTo(0f) }
+            vm.setNowPlayingOpen(false)
+        } else {
+            sheetScope.launch {
+                if (sheetReducedMotion) dismissOffsetY.snapTo(0f)
+                else dismissOffsetY.animateTo(0f, VaultlineMotion.snappySpring())
+            }
+        }
+    }
 
     AnimatedVisibility(
         visible = state.isNowPlayingOpen,
-        enter = if (lib.reduceAnimation) {
-            fadeIn(tween(0))
+        enter = if (sheetReducedMotion) {
+            fadeIn(tween(90))
         } else {
             slideInVertically(
                 initialOffsetY = { it },
                 animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
             ) + fadeIn(tween(200))
         },
-        exit = if (lib.reduceAnimation) {
-            fadeOut(tween(0))
+        exit = if (sheetReducedMotion) {
+            fadeOut(tween(90))
         } else {
             slideOutVertically(
                 targetOffsetY = { it },
-                animationSpec = tween(260),
+                animationSpec = tween(240),
             ) + fadeOut(tween(180))
         },
     ) {
-        var predictiveBackProgress by remember { mutableFloatStateOf(0f) }
         PredictiveBackHandler(enabled = true) { backProgress ->
-            backProgress.collect { event -> predictiveBackProgress = event.progress }
-            predictiveBackProgress = 0f
-            when {
-                isFullscreenLyrics -> isFullscreenLyrics = false
-                state.nowPlayingTab != NowPlayingTab.SONG -> vm.setNowPlayingTab(NowPlayingTab.SONG)
-                else -> vm.setNowPlayingOpen(false)
+            try {
+                backProgress.collect { event ->
+                    predictiveBackAnim.snapTo(event.progress)
+                }
+                predictiveBackAnim.snapTo(0f)
+                when {
+                    isFullscreenLyrics -> isFullscreenLyrics = false
+                    state.nowPlayingTab != NowPlayingTab.SONG -> vm.setNowPlayingTab(NowPlayingTab.SONG)
+                    else -> vm.setNowPlayingOpen(false)
+                }
+            } catch (e: CancellationException) {
+                sheetScope.launch {
+                    if (sheetReducedMotion) predictiveBackAnim.snapTo(0f)
+                    else predictiveBackAnim.animateTo(0f, VaultlineMotion.snappySpring())
+                }
+                throw e
             }
         }
 
@@ -450,10 +593,13 @@ fun NowPlayingSheet(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val p = predictiveBackProgress.coerceIn(0f, 1f)
+                    val p = predictiveBackAnim.value.coerceIn(0f, 1f)
+                    val dragY = dismissOffsetY.value
+                    val dragP = (dragY / (dismissThresholdPx * 3.5f)).coerceIn(0f, 1f)
+                    translationY = dragY
                     scaleX = 1f - 0.07f * p
                     scaleY = 1f - 0.05f * p
-                    alpha = 1f - 0.35f * p
+                    alpha = (1f - 0.35f * p) * (1f - 0.22f * dragP)
                 }
                 .background(Brush.verticalGradient(listOf(gradTop, gradMid, gradBottom)))
                 .testTag("music_now_playing_sheet"),
@@ -467,10 +613,10 @@ fun NowPlayingSheet(
                 AnimatedContent(
                     targetState = state.nowPlayingTab,
                     transitionSpec = {
-                        if (lib.reduceAnimation) {
-                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        if (sheetReducedMotion) {
+                            fadeIn(tween(90)) togetherWith fadeOut(tween(70))
                         } else {
-                            fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+                            fadeIn(VaultlineMotion.effectsSpring()) togetherWith fadeOut(VaultlineMotion.fastEffectsSpring())
                         }
                     },
                     modifier = Modifier.weight(1f),
@@ -483,14 +629,9 @@ fun NowPlayingSheet(
                                 state = state,
                                 isLiked = isLiked,
                                 gradMid = gradMid,
-                                onDismissDrag = { delta ->
-                                    dismissDragPx += delta
-                                    if (dismissDragPx > dismissThresholdPx) {
-                                        dismissDragPx = 0f
-                                        vm.setNowPlayingOpen(false)
-                                    }
-                                },
-                                onResetDismissDrag = { dismissDragPx = 0f },
+                                onDismissDrag = ::applySheetDismissDrag,
+                                onDismissDragEnd = ::finishSheetDismissDrag,
+                                onResetDismissDrag = { finishSheetDismissDrag(0f, Long.MAX_VALUE, canceled = false) },
                                 onToggleLike = {
                                     if (lib.hapticFeedbackEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     vm.toggleLike(track)
@@ -512,14 +653,8 @@ fun NowPlayingSheet(
                                     .statusBarsPadding(),
                             ) {
                                 DragPillHeader(
-                                    onDragDown = { delta ->
-                                        dismissDragPx += delta
-                                        if (dismissDragPx > dismissThresholdPx) {
-                                            dismissDragPx = 0f
-                                            vm.setNowPlayingOpen(false)
-                                        }
-                                    },
-                                    onDragReset = { dismissDragPx = 0f },
+                                    onDragDown = ::applySheetDismissDrag,
+                                    onDragEnd = ::finishSheetDismissDrag,
                                     onTap = { vm.setNowPlayingOpen(false) },
                                 )
                                 CompactTrackHeader(
@@ -548,14 +683,8 @@ fun NowPlayingSheet(
                                     .statusBarsPadding(),
                             ) {
                                 DragPillHeader(
-                                    onDragDown = { delta ->
-                                        dismissDragPx += delta
-                                        if (dismissDragPx > dismissThresholdPx) {
-                                            dismissDragPx = 0f
-                                            vm.setNowPlayingOpen(false)
-                                        }
-                                    },
-                                    onDragReset = { dismissDragPx = 0f },
+                                    onDragDown = ::applySheetDismissDrag,
+                                    onDragEnd = ::finishSheetDismissDrag,
                                     onTap = { vm.setNowPlayingOpen(false) },
                                 )
                                 CompactTrackHeader(
@@ -838,6 +967,7 @@ private fun SongFullBleedPane(
     isLiked: Boolean,
     gradMid: Color,
     onDismissDrag: (Float) -> Unit,
+    onDismissDragEnd: (velocityY: Float, idleMs: Long, canceled: Boolean) -> Unit,
     onResetDismissDrag: () -> Unit,
     onToggleLike: () -> Unit,
     onOpenMore: () -> Unit,
@@ -893,11 +1023,23 @@ private fun SongFullBleedPane(
                     .fillMaxSize()
                     .statusBarsPadding()
                     .pointerInput(track.videoId) {
+                        val tracker = VelocityTracker()
+                        var lastMoveMs = 0L
                         detectVerticalDragGestures(
-                            onDragEnd = onResetDismissDrag,
-                            onDragCancel = onResetDismissDrag,
-                            onVerticalDrag = { _, dragAmount ->
-                                if (dragAmount > 0f) onDismissDrag(dragAmount)
+                            onDragStart = {
+                                tracker.resetTracking()
+                                lastMoveMs = SystemClock.uptimeMillis()
+                            },
+                            onDragEnd = {
+                                val vy = tracker.calculateVelocity().y
+                                val idle = (SystemClock.uptimeMillis() - lastMoveMs).coerceAtLeast(0L)
+                                onDismissDragEnd(vy, idle, false)
+                            },
+                            onDragCancel = { onDismissDragEnd(0f, Long.MAX_VALUE, true) },
+                            onVerticalDrag = { change, dragAmount ->
+                                tracker.addPosition(change.uptimeMillis, change.position)
+                                lastMoveMs = SystemClock.uptimeMillis()
+                                onDismissDrag(dragAmount)
                             },
                         )
                     }
@@ -906,7 +1048,7 @@ private fun SongFullBleedPane(
             ) {
                 DragPillHeader(
                     onDragDown = onDismissDrag,
-                    onDragReset = onResetDismissDrag,
+                    onDragEnd = onDismissDragEnd,
                     onTap = {},
                 )
                 Text(
@@ -993,11 +1135,23 @@ private fun SongFullBleedPane(
                     .height(artHeight)
                     .align(Alignment.TopCenter)
                     .pointerInput(track.videoId) {
+                        val tracker = VelocityTracker()
+                        var lastMoveMs = 0L
                         detectVerticalDragGestures(
-                            onDragEnd = onResetDismissDrag,
-                            onDragCancel = onResetDismissDrag,
-                            onVerticalDrag = { _, dragAmount ->
-                                if (dragAmount > 0f) onDismissDrag(dragAmount)
+                            onDragStart = {
+                                tracker.resetTracking()
+                                lastMoveMs = SystemClock.uptimeMillis()
+                            },
+                            onDragEnd = {
+                                val vy = tracker.calculateVelocity().y
+                                val idle = (SystemClock.uptimeMillis() - lastMoveMs).coerceAtLeast(0L)
+                                onDismissDragEnd(vy, idle, false)
+                            },
+                            onDragCancel = { onDismissDragEnd(0f, Long.MAX_VALUE, true) },
+                            onVerticalDrag = { change, dragAmount ->
+                                tracker.addPosition(change.uptimeMillis, change.position)
+                                lastMoveMs = SystemClock.uptimeMillis()
+                                onDismissDrag(dragAmount)
                             },
                         )
                     },
@@ -1278,7 +1432,7 @@ private fun SongFullBleedPane(
 @Composable
 private fun DragPillHeader(
     onDragDown: (Float) -> Unit,
-    onDragReset: () -> Unit,
+    onDragEnd: (velocityY: Float, idleMs: Long, canceled: Boolean) -> Unit,
     onTap: () -> Unit,
 ) {
     Box(
@@ -1286,11 +1440,23 @@ private fun DragPillHeader(
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .pointerInput(Unit) {
+                val tracker = VelocityTracker()
+                var lastMoveMs = 0L
                 detectVerticalDragGestures(
-                    onDragEnd = onDragReset,
-                    onDragCancel = onDragReset,
-                    onVerticalDrag = { _, dragAmount ->
-                        if (dragAmount > 0f) onDragDown(dragAmount)
+                    onDragStart = {
+                        tracker.resetTracking()
+                        lastMoveMs = SystemClock.uptimeMillis()
+                    },
+                    onDragEnd = {
+                        val vy = tracker.calculateVelocity().y
+                        val idle = (SystemClock.uptimeMillis() - lastMoveMs).coerceAtLeast(0L)
+                        onDragEnd(vy, idle, false)
+                    },
+                    onDragCancel = { onDragEnd(0f, Long.MAX_VALUE, true) },
+                    onVerticalDrag = { change, dragAmount ->
+                        tracker.addPosition(change.uptimeMillis, change.position)
+                        lastMoveMs = SystemClock.uptimeMillis()
+                        onDragDown(dragAmount)
                     },
                 )
             }

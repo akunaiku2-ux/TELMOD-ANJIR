@@ -382,6 +382,7 @@ fun BackupHubScreen(
                     VaultlineSegmentedItem(
                         index = idx,
                         count = state.backupRules.size,
+                        modifier = Modifier.animateItem(),
                     ) {
                         Row(
                             modifier = Modifier
@@ -670,7 +671,7 @@ fun TrashAndPinsScreen(
                 }
             } else {
                 itemsIndexed(state.trashItems, key = { _, item -> item.id }) { idx, item ->
-                    VaultlineSegmentedItem(index = idx, count = state.trashItems.size) {
+                    VaultlineSegmentedItem(index = idx, count = state.trashItems.size, modifier = Modifier.animateItem()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -730,7 +731,7 @@ fun TrashAndPinsScreen(
                     SectionHeader(stringResource(R.string.trash_purge_queue), trailing = state.pendingDeletes.size.toString())
                 }
                 itemsIndexed(state.pendingDeletes, key = { _, it -> "${it.channelId}_${it.messageId}" }) { idx, pending ->
-                    VaultlineSegmentedItem(index = idx, count = state.pendingDeletes.size) {
+                    VaultlineSegmentedItem(index = idx, count = state.pendingDeletes.size, modifier = Modifier.animateItem()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -775,7 +776,7 @@ fun TrashAndPinsScreen(
                 }
             } else {
                 itemsIndexed(state.offlinePins, key = { _, it -> "pin_${it.id}" }) { idx, item ->
-                    VaultlineSegmentedItem(index = idx, count = state.offlinePins.size) {
+                    VaultlineSegmentedItem(index = idx, count = state.offlinePins.size, modifier = Modifier.animateItem()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

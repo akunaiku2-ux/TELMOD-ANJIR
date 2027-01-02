@@ -105,7 +105,6 @@ import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.StatusWarnColor
 import com.example.ui.theme.pressScale
 import androidx.compose.foundation.border
-import com.example.ui.theme.staggeredEntrance
 import com.example.ui.theme.statusOkForeground
 import vaultline.model.CategoryStorageStat
 import vaultline.model.FileCategory
@@ -304,8 +303,7 @@ fun HomeScreen(
                     ExpressivePanel(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .staggeredEntrance(0),
+                            .padding(horizontal = 16.dp),
                         shape = vaultCardShape(),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
@@ -492,8 +490,7 @@ fun HomeScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .staggeredEntrance(1),
+                            .padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         ExpressivePrimaryButton(
@@ -525,8 +522,7 @@ fun HomeScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .staggeredEntrance(3),
+                            .padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         HomeStatusTile(

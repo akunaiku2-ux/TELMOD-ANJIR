@@ -171,6 +171,7 @@ import com.example.ui.screens.ToolsHubScreen
 import com.example.ui.screens.TransfersScreen
 import com.example.ui.screens.TrashAndPinsScreen
 import com.example.ui.theme.VaultlineMotion
+import com.example.ui.theme.rememberReducedMotion
 import com.example.ui.theme.VaultlineTheme
 import vaultline.model.AccountSummary
 import vaultline.model.ThemeMode
@@ -1066,6 +1067,7 @@ private fun VaultlineRoot(
                     }
 
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        val reducedMotion = rememberReducedMotion()
                         AnimatedContent(
                             targetState = state.destination,
                             transitionSpec = {
@@ -1074,11 +1076,21 @@ private fun VaultlineRoot(
                                 when {
                                     fromIdx >= 0 && toIdx >= 0 -> {
                                         val dir = if (toIdx >= fromIdx) 1 else -1
-                                        VaultlineMotion.tabTransition(dir)
+                                        VaultlineMotion.tabTransition(dir, reducedMotion = reducedMotion)
                                     }
-                                    fromIdx >= 0 && toIdx < 0 -> VaultlineMotion.detailPushTransition()
-                                    fromIdx < 0 && toIdx >= 0 -> VaultlineMotion.detailPopTransition()
-                                    else -> VaultlineMotion.tabTransition(1)
+                                    fromIdx >= 0 && toIdx < 0 -> {
+                                        VaultlineMotion.detailPushTransition(reducedMotion = reducedMotion)
+                                    }
+                                    fromIdx < 0 && toIdx >= 0 -> {
+                                        VaultlineMotion.detailPopTransition(reducedMotion = reducedMotion)
+                                    }
+                                    else -> {
+                                        if (targetState.ordinal < initialState.ordinal) {
+                                            VaultlineMotion.detailPopTransition(reducedMotion = reducedMotion)
+                                        } else {
+                                            VaultlineMotion.detailPushTransition(reducedMotion = reducedMotion)
+                                        }
+                                    }
                                 }
                             },
                             label = "screen_transition",

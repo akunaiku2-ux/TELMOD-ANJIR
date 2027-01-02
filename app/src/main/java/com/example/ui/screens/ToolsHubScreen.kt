@@ -69,7 +69,6 @@ import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.StatusWarnColor
-import com.example.ui.theme.staggeredEntrance
 import com.example.ui.theme.statusForegroundFor
 
 private data class ToolEntry(
@@ -335,7 +334,6 @@ fun ToolsHubScreen(
                 item(key = "sec_$headerRes") {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.staggeredEntrance(secIndex),
                     ) {
                         SectionHeader(
                             title = stringResource(headerRes),

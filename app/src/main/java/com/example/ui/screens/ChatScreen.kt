@@ -549,18 +549,20 @@ fun ChatScreen(
                                             contentPadding = PaddingValues(bottom = 116.dp),
                                         ) {
                                             items(dialogs, key = { it.dialog.peerKey }) { snapshot ->
-                                                ChatDialogRowItem(
-                                                    snapshot = snapshot,
-                                                    menuOpen = menuPeerKey == snapshot.dialog.peerKey,
-                                                    onMenuOpenChange = { open ->
-                                                        menuPeerKey = if (open) snapshot.dialog.peerKey else null
-                                                    },
-                                                    onClick = { vm.openChat(snapshot.dialog.peerKey) },
-                                                    onFavorite = { vm.setChatDialogFavorite(snapshot.dialog.peerKey, it) },
-                                                    onPinned = { vm.setChatDialogPinned(snapshot.dialog.peerKey, it) },
-                                                    onMuted = { vm.setChatDialogMuted(snapshot.dialog.peerKey, it) },
-                                                )
-                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f), modifier = Modifier.padding(start = 72.dp))
+                                                Column(modifier = Modifier.animateItem()) {
+                                                    ChatDialogRowItem(
+                                                        snapshot = snapshot,
+                                                        menuOpen = menuPeerKey == snapshot.dialog.peerKey,
+                                                        onMenuOpenChange = { open ->
+                                                            menuPeerKey = if (open) snapshot.dialog.peerKey else null
+                                                        },
+                                                        onClick = { vm.openChat(snapshot.dialog.peerKey) },
+                                                        onFavorite = { vm.setChatDialogFavorite(snapshot.dialog.peerKey, it) },
+                                                        onPinned = { vm.setChatDialogPinned(snapshot.dialog.peerKey, it) },
+                                                        onMuted = { vm.setChatDialogMuted(snapshot.dialog.peerKey, it) },
+                                                    )
+                                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f), modifier = Modifier.padding(start = 72.dp))
+                                                }
                                             }
                                         }
                                     }
