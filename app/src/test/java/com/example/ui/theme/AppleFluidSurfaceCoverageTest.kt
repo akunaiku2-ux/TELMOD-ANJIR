@@ -153,7 +153,7 @@ class AppleFluidSurfaceCoverageTest {
             assertTrue("missing archived skill $path", file.exists())
             val bytes = file.readBytes()
             assertEquals("byte count $path", triple.first, bytes.size)
-            assertEquals("line count $path", triple.second, bytes.count(10.toByte()))
+            assertEquals("line count $path", triple.second, bytes.count { it == 10.toByte() })
             val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
                 .joinToString("") { "%02x".format(it) }
             assertEquals("SHA-256 $path", triple.third, digest)
