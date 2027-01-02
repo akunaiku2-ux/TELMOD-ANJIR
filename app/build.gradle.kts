@@ -96,6 +96,11 @@ secrets {
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
 dependencies {
+  // Stage 4: satukan versi tink (UnifiedPush 1.17 vs app 1.24).
+  constraints {
+    implementation("com.google.crypto.tink:tink-android:1.24.0")
+    implementation("com.google.crypto.tink:tink:1.24.0")
+  }
   implementation(project(":core:model"))
   implementation(project(":core:tl"))
   implementation(project(":core:mtproto"))
@@ -128,7 +133,12 @@ dependencies {
   implementation(libs.androidx.media3.ui)
   implementation(libs.androidx.media3.session)
   implementation(libs.androidx.work.runtime.ktx)
-  implementation(libs.unifiedpush.connector)
+  implementation(libs.unifiedpush.connector) {
+    // Connector 3.0.10 membawa tink 1.17; paksa ke versi katalog app (1.24)
+    // agar tidak ada kelas duplikat saat dex-merge.
+    exclude(group = "com.google.crypto.tink", module = "tink")
+    exclude(group = "com.google.crypto.tink", module = "tink-android")
+  }
   implementation(libs.androidx.biometric)
   implementation(libs.coil3.compose)
   implementation(libs.kotlinx.coroutines.android)
