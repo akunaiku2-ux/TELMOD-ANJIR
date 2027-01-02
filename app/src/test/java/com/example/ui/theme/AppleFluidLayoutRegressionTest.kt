@@ -47,11 +47,12 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
-import androidx.compose.ui.unit.width
 import com.example.ui.AppDestination
+import com.example.ui.MainUiState
 import com.example.ui.components.DockedBottomNavBar
 import com.example.ui.components.DockedNavItem
 import com.example.ui.components.FluidSegmentedControl
+import com.example.ui.screens.HomeScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -202,5 +203,50 @@ class AppleFluidLayoutRegressionTest {
         compose.waitForIdle()
         compose.onNodeWithTag("nav_music").performClick()
         assertEquals("dock wajib meneruskan klik", AppDestination.MUSIC, picked)
+    }
+
+    /**
+     * Bukti paling dekat dengan keluhan pengguna: shell asli (Scaffold + dock)
+     * dengan layar Beranda di dalamnya, gaya Apple Fluid. Tombol-tombol nyata
+     * Beranda wajib berukuran > 0.dp dan berada di atas dock — bukan konten
+     * kosong yang tertutup dock selayar.
+     */
+    @Test
+    fun fluidHomeScreenContentStaysVisibleAboveDock() {
+        DesignStyleStore.set(RuntimeEnvironment.getApplication(), DesignStyle.APPLE_FLUID)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            VaultlineTheme(themeMode = ThemeMode.DARK, dynamicColor = false, designStyle = DesignStyle.APPLE_FLUID) {
+                Scaffold(
+                    bottomBar = {
+                        DockedBottomNavBar(
+                            items = navItems,
+                            selected = AppDestination.HOME,
+                            onSelect = {},
+                        )
+                    },
+                ) { innerPadding ->
+                    Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                        HomeScreen(
+                            state = MainUiState(),
+                            onRefresh = {},
+                            onNavigate = { _ -> },
+                            onOpenFile = { _ -> },
+                        )
+                    }
+                }
+            }
+        }
+        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        compose.waitForIdle()
+
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+        val dock = compose.onNodeWithTag("nav_home").getUnclippedBoundsInRoot()
+        val switcher = compose.onNodeWithTag("home_account_switcher_button").getUnclippedBoundsInRoot()
+
+        assertTrue("switcher akun wajib punya tinggi nyata (dapat ${switcher.height})", switcher.height > 24.dp)
+        assertTrue("switcher akun wajib berada di dalam viewport", switcher.bottom <= root.bottom)
+        assertTrue("konten Beranda wajib berada DI ATAS dock", switcher.bottom <= dock.top + 2.dp)
+        assertTrue("dock wajib ringkas (dapat ${dock.height})", dock.height < 140.dp)
     }
 }

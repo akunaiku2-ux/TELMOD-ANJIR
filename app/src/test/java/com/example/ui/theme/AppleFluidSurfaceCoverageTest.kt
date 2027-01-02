@@ -254,4 +254,27 @@ class AppleFluidSurfaceCoverageTest {
         }
         assertTrue("dead FluidMotion API: $dead", dead.isEmpty())
     }
+
+    @Test
+    fun fluidBarsUseDefiniteHeights() {
+        // Kelas bug Compose yang membuat UI Apple Fluid tampak "rusak total"
+        // (laporan pengguna 2027-01-02): container `heightIn(min = X)` dengan
+        // anak `fillMaxHeight()`/`fillMaxSize()` mengembang setinggi constraint
+        // maksimum. Di slot Scaffold.bottomBar itu = tinggi layar, sehingga
+        // dock selayar penuh dan area konten kolaps 0.dp.
+        val components = File("src/main/java/com/example/ui/components/Components.kt").readText()
+        val dock = components
+            .substringAfter("fun <T> FluidDockedBottomNavBar")
+            .substringBefore("fun AnimatedMetricText")
+        assertTrue("dock fluid wajib tinggi pasti 60.dp", dock.contains(".height(60.dp)"))
+        assertFalse("dock fluid tidak boleh heightIn(min)", dock.contains("heightIn(min = 60.dp)"))
+
+        val fluidComponents = File("src/main/java/com/example/ui/components/AppleFluidComponents.kt").readText()
+        val segmented = fluidComponents
+            .substringAfter("fun FluidSegmentedControl")
+            .substringBefore("fun FluidInsetHairline")
+        assertTrue("segmented control wajib tinggi pasti 48.dp", segmented.contains(".height(48.dp)"))
+        assertTrue("track segmented control wajib 40.dp", segmented.contains(".height(40.dp)"))
+        assertFalse("segmented control tidak boleh heightIn(min)", segmented.contains("heightIn(min = 48.dp)"))
+    }
 }

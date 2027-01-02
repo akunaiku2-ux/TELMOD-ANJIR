@@ -342,8 +342,15 @@ fun <T> FluidDockedBottomNavBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .heightIn(min = 60.dp)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    // WAJIB tinggi PASTI (bukan `heightIn(min)`): anak-anak di
+                    // bawah memakai `fillMaxHeight()`, dan `fillMaxHeight()`
+                    // mengambil `constraints.maxHeight`. Di slot
+                    // `Scaffold.bottomBar` maxHeight = tinggi layar, sehingga
+                    // dock mengembang selayar penuh, konten kolaps 0.dp, dan
+                    // ikon tampak melayang di tengah (bug v1.0.28 yang
+                    // dilaporkan lewat screenshot). 60.dp = tinggi dock M3E.
+                    .height(60.dp)
+                    .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 items.forEach { item ->

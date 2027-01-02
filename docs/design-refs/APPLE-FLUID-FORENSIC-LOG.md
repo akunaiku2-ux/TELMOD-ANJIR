@@ -113,3 +113,46 @@ Compose (Robolectric, SDK 36, native graphics) untuk 10 layar utama di **kedua**
 gaya, memverifikasi token tema berbeda (20/16 vs 14/12 + permukaan berbeda),
 memverifikasi Theme Studio benar-benar mengganti gaya secara live, dan
 memverifikasi segmented control merespons klik + swipe.
+
+## 7. Insiden v1.0.28 — UI Apple Fluid kosong total (post-mortem jujur)
+
+**Laporan pengguna (screenshot 2027-01-02 19:10):** setelah memilih Apple Fluid,
+seluruh isi layar kosong; hanya dock 5-tab terlihat **melayang di tengah** layar.
+
+**Akar masalah (kelas bug Compose, bukan tema/warna):**
+`FluidDockedBottomNavBar` memakai `Row(Modifier.heightIn(min = 60.dp))` lalu
+anak-anaknya memakai `fillMaxHeight()`.
+`fillMaxHeight()` mengambil `constraints.maxHeight`. Di slot
+`Scaffold.bottomBar`, `maxHeight` = tinggi layar penuh, sehingga:
+
+1. dock mengembang menjadi setinggi layar (891.dp pada emulator Robolectric),
+2. `Scaffold` memberi **0.dp** sisa tinggi ke area konten → layar kosong,
+3. ikon+label dock tampak di tengah karena Row memusatkan anak secara vertikal.
+
+Dock M3E tidak terkena karena memakai `.height(60.dp)` (tinggi pasti).
+`FluidSegmentedControl` punya bug kelas yang sama: `heightIn(min = 48.dp)` +
+anak `fillMaxSize()` → kontrol bisa setinggi layar di dalam daftar/sheet.
+
+**Perbaikan:** tinggi pasti — dock `.height(60.dp)`, segmented control
+`.height(48.dp)` dengan track `.height(40.dp)`.
+
+**Kenapa audit v1.0.28 tidak menangkapnya (kesalahan metodologi saya):**
+`AppleFluidComposeSmokeTest` hanya merender *layar* secara langsung dan
+memeriksa "ada semantics node". Komposisi dengan tinggi 0.dp tetap menghasilkan
+node, jadi test hijau meski layar tidak bisa dipakai. Test tidak pernah
+merender **shell asli** (`Scaffold` + `bottomBar` dock + konten).
+
+**Guard baru (`AppleFluidLayoutRegressionTest`, 5 test):**
+1. shell M3E: dock < 140.dp, konten > 400.dp, dock menempel di dasar, teks di viewport;
+2. shell Apple Fluid: idem (gagal pada kode lama dengan "dock 891.dp / layar 891.dp");
+3. `fluidSegmentedControlStaysCompact` (gagal pada kode lama dengan 891.dp);
+4. `fluidHomeScreenContentStaysVisibleAboveDock`: Beranda asli di dalam shell,
+   tombol switcher akun wajib berukuran > 0.dp dan berada **di atas** dock;
+5. `fluidDockStaysClickableInsideShell`.
+Plus guard statis `fluidBarsUseDefiniteHeights` yang melarang `heightIn(min)`
+pada bar fluid.
+
+Bukti guard benar-benar menangkap bug: commit test dijalankan **sebelum** fix
+dan CI merah dengan pesan `[APPLE_FLUID] dock tidak boleh setinggi layar
+(dapat 891.0.dp, layar 891.0.dp)` dan
+`segmented control fluid wajib ringkas … (dapat 891.0.dp)`.

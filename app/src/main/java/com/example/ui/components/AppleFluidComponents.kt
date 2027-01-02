@@ -133,7 +133,10 @@ fun FluidSegmentedControl(
         }
     }
 
-    BoxWithConstraints(modifier = modifier.heightIn(min = 48.dp)) {
+    // WAJIB tinggi PASTI: `heightIn(min)` + anak `fillMaxSize()` membuat kontrol
+    // ini mengembang setinggi constraint maksimum (bug yang sama dengan dock;
+    // di daftar/sheet ia bisa jadi selayar). 48.dp = target sentuh minimum.
+    BoxWithConstraints(modifier = modifier.height(48.dp), contentAlignment = Alignment.Center) {
         val count = labels.size.coerceAtLeast(1)
         val segmentWidthPx = with(density) { (maxWidth / count).toPx() }
 
@@ -157,7 +160,8 @@ fun FluidSegmentedControl(
 
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .height(40.dp)
                 .clip(RoundedCornerShape(9.dp))
                 .background(colors.secondaryWell)
                 .pointerInput(labels.size, segmentWidthPx) {
