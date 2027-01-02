@@ -450,7 +450,7 @@
     <string name="auth_status_connected">Connected</string>
     <string name="auth_tap_to_sign_in">Tap to sign in with Telegram</string>
     <string name="accounts_manage_hint">Tap to manage or add account</string>
-    <string name="home_sign_in_chip">Sign In</string>
+    <string name="home_sign_in_chip">Not signed in</string>
     <string name="importer_offline_section">Offline Dump (.sql / .jsonl)</string>
     <string name="importer_advanced_section">Advanced Tools</string>
     <string name="tools_badge_active">Active</string>

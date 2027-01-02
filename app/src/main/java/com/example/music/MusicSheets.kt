@@ -75,9 +75,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import android.graphics.Color as AndroidColor
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -200,6 +202,14 @@ internal fun FeedShimmerPlaceholder() {
     }
 }
 
+private fun calmHeroColor(raw: Color, floorColor: Color): Color {
+    val hsv = FloatArray(3)
+    AndroidColor.colorToHSV(raw.toArgb(), hsv)
+    hsv[1] = hsv[1].coerceAtMost(0.38f)
+    hsv[2] = hsv[2].coerceAtMost(0.36f)
+    return lerp(Color(AndroidColor.HSVToColor(hsv)), floorColor, 0.38f)
+}
+
 @Composable
 internal fun HeroFeaturedCard(
     item: MusicBrowseItem,
@@ -211,9 +221,10 @@ internal fun HeroFeaturedCard(
     LaunchedEffect(item.thumbnailUrl) {
         palette = MusicArtworkLoader.loadPalette(context.cacheDir, item.thumbnailUrl)
     }
-    val gradStart = lerp(palette.dominant, palette.deep, 0.12f)
-    val gradMid = lerp(palette.secondColor, palette.accent, 0.28f)
-    val gradEnd = palette.deep
+    val matteFloor = lerp(Color(0xFF141416), MaterialTheme.colorScheme.primary, 0.16f)
+    val gradStart = calmHeroColor(lerp(palette.dominant, palette.deep, 0.16f), matteFloor)
+    val gradMid = calmHeroColor(lerp(palette.secondColor, palette.accent, 0.18f), matteFloor)
+    val gradEnd = calmHeroColor(palette.deep, matteFloor)
 
     Surface(
         shape = vaultSheetShape(),
@@ -336,17 +347,17 @@ internal fun MusicCarouselCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(8.dp)
-                        .size(34.dp)
+                        .padding(6.dp)
+                        .size(30.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.78f)),
+                        .background(Color.Black.copy(alpha = 0.72f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         Icons.Rounded.PlayArrow,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }

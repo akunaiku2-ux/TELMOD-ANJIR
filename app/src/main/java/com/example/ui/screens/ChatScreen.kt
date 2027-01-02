@@ -42,6 +42,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.MoreVert
@@ -67,6 +68,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -80,6 +82,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -96,12 +99,14 @@ import vaultline.model.AccountSummary
 import com.example.ui.Formatters
 import com.example.ui.MainUiState
 import com.example.ui.VaultlineViewModel
+import com.example.ui.components.ExpressiveGroupCard
 import com.example.ui.components.ExpressiveIconBadge
 import com.example.ui.components.VaultIcons
 import com.example.ui.components.VaultPullToRefreshBox
 import com.example.ui.components.VaultlineEmptyState
 import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.components.WriteGateConfirmDialog
+import com.example.ui.components.expressiveGroupShape
 import com.example.ui.components.vaultCardShape
 import com.example.ui.components.vaultControlShape
 import com.example.ui.components.vaultSheetTopRadius
@@ -281,57 +286,57 @@ fun ChatScreen(
                     )
                 }
 
-                val stripState = androidx.compose.foundation.lazy.rememberLazyListState()
-                LazyRow(
-                    state = stripState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("chat_filter_strip"),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    items(ChatFilter.entries, key = { it.name }) { filter ->
-                        val selected = filter == state.chatFilter
-                        Box(
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .clip(vaultTagShape())
-                                .clickable { onChatFilterChanged(filter) }
-                                .padding(vertical = 4.dp)
-                                .testTag("chat_filter_${filter.name.lowercase(appLocale)}"),
-                            contentAlignment = Alignment.Center,
-                        ) {
+                if (isSignedIn) {
+                    val stripState = androidx.compose.foundation.lazy.rememberLazyListState()
+                    LazyRow(
+                        state = stripState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("chat_filter_strip"),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        items(ChatFilter.entries, key = { it.name }) { filter ->
+                            val selected = filter == state.chatFilter
                             Box(
                                 modifier = Modifier
-                                    .height(36.dp)
+                                    .heightIn(min = 48.dp)
                                     .clip(vaultTagShape())
-                                    .background(
-                                        when {
-                                            selected -> MaterialTheme.colorScheme.primaryContainer
-                                            else -> MaterialTheme.colorScheme.surfaceContainerLow
-                                        },
-                                    )
-                                    .padding(horizontal = 14.dp),
+                                    .clickable { onChatFilterChanged(filter) }
+                                    .padding(vertical = 4.dp)
+                                    .testTag("chat_filter_${filter.name.lowercase(appLocale)}"),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(
-                                    text = stringResource(chatFilterLabelRes(filter)),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = when {
-                                        selected -> MaterialTheme.colorScheme.onPrimaryContainer
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    maxLines = 1,
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .height(36.dp)
+                                        .clip(vaultTagShape())
+                                        .background(
+                                            when {
+                                                selected -> MaterialTheme.colorScheme.primaryContainer
+                                                else -> MaterialTheme.colorScheme.surfaceContainerLow
+                                            },
+                                        )
+                                        .padding(horizontal = 14.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(chatFilterLabelRes(filter)),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = when {
+                                            selected -> MaterialTheme.colorScheme.onPrimaryContainer
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                         }
                     }
-                }
 
-                if (isSignedIn) {
                     ChatStatusRow(
                         state = state,
                         onRefresh = { vm.refreshChatDialogs() },
@@ -347,13 +352,13 @@ fun ChatScreen(
                     shadowElevation = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .padding(horizontal = 16.dp, vertical = 2.dp)
                         .clip(vaultCardShape())
                         .clickable { toggleScope(WriteScope.CHAT) }
                         .testTag("chat_gate_card"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ExpressiveIconBadge(
@@ -364,7 +369,7 @@ fun ChatScreen(
                                 MaterialTheme.colorScheme.primary
                             },
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            sizeDp = 40,
+                            sizeDp = 36,
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -406,10 +411,10 @@ fun ChatScreen(
                             },
                         )
                         Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                            imageVector = VaultIcons.ChevronRight,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
@@ -429,33 +434,42 @@ fun ChatScreen(
                                     body = stringResource(R.string.chat_signed_out_body),
                                     actionLabel = stringResource(R.string.chat_login_cta),
                                     actionIcon = VaultIcons.Unlock,
+                                    tonalAction = false,
                                     onAction = { onNavigate(AppDestination.AUTH) },
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                                 )
                                 Column(
                                     modifier = Modifier.padding(horizontal = 16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
-                                    ChatActionButton(
-                                        label = stringResource(R.string.chat_action_accounts),
-                                        onClick = { onNavigate(AppDestination.ACCOUNTS) },
-                                        testTag = "chat_action_accounts",
+                                    data class ChatShortcut(
+                                        val labelRes: Int,
+                                        val icon: ImageVector,
+                                        val tag: String,
+                                        val onClick: () -> Unit,
                                     )
-                                    ChatActionButton(
-                                        label = stringResource(R.string.chat_action_channels),
-                                        onClick = { onNavigate(AppDestination.CHANNELS) },
-                                        testTag = "chat_action_channels",
+                                    val shortcuts = listOf(
+                                        ChatShortcut(R.string.chat_action_accounts, Icons.Outlined.Person, "chat_action_accounts") { onNavigate(AppDestination.ACCOUNTS) },
+                                        ChatShortcut(R.string.chat_action_channels, Icons.Outlined.Dns, "chat_action_channels") { onNavigate(AppDestination.CHANNELS) },
+                                        ChatShortcut(R.string.chat_action_drive_gate, Icons.Outlined.Security, "chat_action_drive_gate") { toggleScope(WriteScope.DRIVE) },
+                                        ChatShortcut(R.string.chat_action_berkas, VaultIcons.Files, "chat_action_berkas", onOpenBerkasFolder),
                                     )
-                                    ChatActionButton(
-                                        label = stringResource(R.string.chat_action_drive_gate),
-                                        onClick = { toggleScope(WriteScope.DRIVE) },
-                                        testTag = "chat_action_drive_gate",
-                                    )
-                                    ChatActionButton(
-                                        label = stringResource(R.string.chat_action_berkas),
-                                        onClick = onOpenBerkasFolder,
-                                        testTag = "chat_action_berkas",
-                                    )
+                                    shortcuts.forEachIndexed { idx, shortcut ->
+                                        val (badgeBg, badgeFg) = if (idx % 2 == 0) {
+                                            MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+                                        }
+                                        ChatActionRow(
+                                            label = stringResource(shortcut.labelRes),
+                                            icon = shortcut.icon,
+                                            badgeContainer = badgeBg,
+                                            badgeTint = badgeFg,
+                                            shape = expressiveGroupShape(idx, shortcuts.size),
+                                            onClick = shortcut.onClick,
+                                            testTag = shortcut.tag,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -631,7 +645,8 @@ private fun ChatHeader(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = 0.dp,
             modifier = Modifier
-                .heightIn(min = 48.dp)
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 38.dp)
                 .clip(vaultTagShape())
                 .clickable {
                     if (auth.isSignedIn) onAccountsTap() else onNavigate(AppDestination.AUTH)
@@ -639,13 +654,13 @@ private fun ChatHeader(
                 .testTag("chat_account_chip"),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(26.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center,
@@ -1353,28 +1368,53 @@ private fun ChatSearchResults(
 }
 
 @Composable
-private fun ChatActionButton(
+private fun ChatActionRow(
     label: String,
+    icon: ImageVector,
+    badgeContainer: Color,
+    badgeTint: Color,
+    shape: androidx.compose.ui.graphics.Shape,
     onClick: () -> Unit,
     testTag: String,
     modifier: Modifier = Modifier,
 ) {
-    FilledTonalButton(
+    ExpressiveGroupCard(
+        shape = shape,
         onClick = onClick,
-        shape = vaultControlShape(),
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
             .testTag(testTag),
     ) {
-        Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(modifier = Modifier.width(6.dp))
-        Icon(
-            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-            contentDescription = null,
-            tint = androidx.compose.ui.graphics.Color.Unspecified,
-            modifier = Modifier.size(18.dp),
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ExpressiveIconBadge(
+                icon = icon,
+                tint = badgeTint,
+                containerColor = badgeContainer,
+                sizeDp = 36,
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = VaultIcons.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 

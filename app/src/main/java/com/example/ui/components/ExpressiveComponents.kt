@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -60,13 +61,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -164,12 +168,12 @@ fun VaultlineEmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 32.dp),
+            .padding(horizontal = 16.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
-                .size(72.dp)
+                .size(60.dp)
                 .clip(vaultSheetShape())
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
@@ -178,10 +182,10 @@ fun VaultlineEmptyState(
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(30.dp),
+                modifier = Modifier.size(26.dp),
             )
         }
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
@@ -189,7 +193,7 @@ fun VaultlineEmptyState(
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
         )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = body,
             style = MaterialTheme.typography.bodyMedium,
@@ -197,15 +201,17 @@ fun VaultlineEmptyState(
             textAlign = TextAlign.Center,
         )
         if (actionLabel != null && onAction != null) {
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             val btnMod = Modifier
-                .heightIn(min = 48.dp)
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 42.dp)
                 .then(if (actionTestTag != null) Modifier.testTag(actionTestTag) else Modifier)
             if (tonalAction) {
                 FilledTonalButton(
                     onClick = onAction,
                     shape = vaultControlShape(),
                     modifier = btnMod,
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -222,6 +228,7 @@ fun VaultlineEmptyState(
                     onClick = onAction,
                     shape = vaultControlShape(),
                     modifier = btnMod,
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
                 ) {
                     if (actionIcon != null) {
                         Icon(actionIcon, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -358,94 +365,113 @@ fun <T> VaultlineFilterChipRow(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = 16.dp,
+    trailingFadeColor: Color? = MaterialTheme.colorScheme.background,
 ) {
-    LazyRow(
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = horizontalPadding),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        itemsIndexed(items, key = { idx, it -> "${it.label}_$idx" }) { _, item ->
-            val isSelected = item.value == selected
-            val bg by animateColorAsState(
-                targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                },
-                animationSpec = VaultlineMotion.effectsSpring(),
-                label = "pill_bg",
-            )
-            val fg by animateColorAsState(
-                targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                animationSpec = VaultlineMotion.effectsSpring(),
-                label = "pill_fg",
-            )
-            val interactionSource = remember { MutableInteractionSource() }
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .pressScale(interactionSource, pressedScale = 0.96f)
-                    .semantics {
-                        this.role = Role.Tab
-                        this.selected = isSelected
-                    }
-                    .clip(CircleShape)
-                    .clickable(
-                        interactionSource = interactionSource,
-                        indication = ripple(),
-                        onClick = { onSelect(item.value) },
-                    )
-                    .then(if (item.testTag != null) Modifier.testTag(item.testTag) else Modifier),
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = bg,
-                    shadowElevation = 0.dp,
-                    modifier = Modifier.heightIn(min = 38.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        if (item.icon != null) {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = null,
-                                tint = fg,
-                                modifier = Modifier.size(16.dp),
-                            )
+    val rowState = rememberLazyListState()
+    val showEndFade by remember { derivedStateOf { rowState.canScrollForward } }
+    Box(modifier = modifier.fillMaxWidth()) {
+        LazyRow(
+            state = rowState,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = horizontalPadding),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            itemsIndexed(items, key = { idx, it -> "${it.label}_$idx" }) { _, item ->
+                val isSelected = item.value == selected
+                val bg by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                    animationSpec = VaultlineMotion.effectsSpring(),
+                    label = "pill_bg",
+                )
+                val fg by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = VaultlineMotion.effectsSpring(),
+                    label = "pill_fg",
+                )
+                val interactionSource = remember { MutableInteractionSource() }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .pressScale(interactionSource, pressedScale = 0.96f)
+                        .semantics {
+                            this.role = Role.Tab
+                            this.selected = isSelected
                         }
-                        Text(
-                            text = item.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = fg,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = ripple(),
+                            onClick = { onSelect(item.value) },
                         )
-                        if (item.count != null) {
+                        .then(if (item.testTag != null) Modifier.testTag(item.testTag) else Modifier),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = bg,
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.heightIn(min = 36.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (item.icon != null) {
+                                Icon(
+                                    imageVector = item.icon,
+                                    contentDescription = null,
+                                    tint = fg,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
                             Text(
-                                text = "${item.count}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = fg.copy(alpha = 0.8f),
-                                fontWeight = FontWeight.SemiBold,
+                                text = item.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = fg,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                            if (item.count != null) {
+                                Text(
+                                    text = "${item.count}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = fg.copy(alpha = 0.8f),
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+        if (trailingFadeColor != null && showEndFade) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(28.dp)
+                    .height(48.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(Color.Transparent, trailingFadeColor),
+                        ),
+                    ),
+            )
+        }
     }
 }
 
-/** Kapsul filter tersegmentasi ala TeleDrive: satu wadah tonal, segmen aktif primaryContainer. Tinggi visual 40dp, area sentuh tetap 48dp. */
+/** Kapsul filter tersegmentasi ala TeleDrive: satu wadah tonal, segmen aktif primaryContainer. Tinggi visual 36dp, area sentuh tetap 48dp. */
 @Composable
 fun <T> VaultSegmentedFilter(
     items: List<FilterPillItem<T>>,
@@ -460,8 +486,8 @@ fun <T> VaultSegmentedFilter(
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth().padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items.forEach { item ->
@@ -498,7 +524,7 @@ fun <T> VaultSegmentedFilter(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(40.dp)
+                            .height(36.dp)
                             .clip(vaultTagShape())
                             .background(bg),
                         contentAlignment = Alignment.Center,

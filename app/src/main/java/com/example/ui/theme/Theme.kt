@@ -158,31 +158,32 @@ private fun buildDarkScheme(palette: AccentPalette, style: ColorStyle, amoled: B
     }
     val lowest = if (amoled) AmoledSurfaceContainerLowest else lerp(DarkSurfaceContainerLowest, baseBg, 0.4f)
     val surfaceLow = if (amoled) {
-        if (s.darkCanvasTint != null && style != ColorStyle.TONAL_SPOT) lerp(AmoledSurfaceContainerLow, s.darkPrimaryContainer, 0.08f)
-        else AmoledSurfaceContainerLow
+        val tintStrength = if (s.darkCanvasTint != null && style != ColorStyle.TONAL_SPOT) 0.10f else 0.06f
+        lerp(AmoledSurfaceContainerLow, s.darkPrimaryContainer, tintStrength)
     } else when (style) {
         ColorStyle.TONAL_SPOT -> lerp(DarkSurfaceContainerLow, baseBg, if (s.darkCanvasTint != null) 0.45f else 0f)
         ColorStyle.VIBRANT -> lerp(DarkSurfaceContainerLow, s.darkPrimaryContainer, 0.18f)
         ColorStyle.EXPRESSIVE -> lerp(DarkSurfaceContainerLow, s.darkSecondaryContainer, 0.24f)
     }
     val surface = if (amoled) {
-        if (s.darkCanvasTint != null && style != ColorStyle.TONAL_SPOT) lerp(AmoledSurfaceContainer, s.darkPrimaryContainer, 0.10f)
-        else AmoledSurfaceContainer
+        val tintStrength = if (s.darkCanvasTint != null && style != ColorStyle.TONAL_SPOT) 0.12f else 0.08f
+        lerp(AmoledSurfaceContainer, s.darkPrimaryContainer, tintStrength)
     } else when (style) {
         ColorStyle.TONAL_SPOT -> lerp(DarkSurfaceContainer, baseBg, if (s.darkCanvasTint != null) 0.42f else 0f)
         ColorStyle.VIBRANT -> lerp(DarkSurfaceContainer, s.darkPrimaryContainer, 0.22f)
         ColorStyle.EXPRESSIVE -> lerp(DarkSurfaceContainer, s.darkSecondaryContainer, 0.28f)
     }
     val surfaceHigh = if (amoled) {
-        if (s.darkCanvasTint != null && style != ColorStyle.TONAL_SPOT) lerp(AmoledSurfaceContainerHigh, s.darkPrimaryContainer, 0.12f)
-        else AmoledSurfaceContainerHigh
+        val tintStrength = if (s.darkCanvasTint != null && style != ColorStyle.TONAL_SPOT) 0.14f else 0.10f
+        lerp(AmoledSurfaceContainerHigh, s.darkPrimaryContainer, tintStrength)
     } else when (style) {
         ColorStyle.TONAL_SPOT -> lerp(DarkSurfaceContainerHigh, baseBg, if (s.darkCanvasTint != null) 0.35f else 0f)
         ColorStyle.VIBRANT -> lerp(DarkSurfaceContainerHigh, s.darkPrimaryContainer, 0.26f)
         ColorStyle.EXPRESSIVE -> lerp(DarkSurfaceContainerHigh, s.darkSecondaryContainer, 0.34f)
     }
     val surfaceHighest = if (amoled) {
-        AmoledSurfaceContainerHighest
+        val tintStrength = if (s.darkCanvasTint != null && style != ColorStyle.TONAL_SPOT) 0.16f else 0.12f
+        lerp(AmoledSurfaceContainerHighest, s.darkPrimaryContainer, tintStrength)
     } else when (style) {
         ColorStyle.TONAL_SPOT -> DarkSurfaceContainerHighest
         ColorStyle.VIBRANT -> lerp(DarkSurfaceContainerHighest, s.darkPrimaryContainer, 0.28f)
@@ -218,7 +219,7 @@ private fun buildDarkScheme(palette: AccentPalette, style: ColorStyle, amoled: B
         surfaceContainerHigh = surfaceHigh,
         surfaceContainerHighest = surfaceHighest,
         outline = DarkOutline,
-        outlineVariant = if (amoled) AmoledOutlineVariant else DarkOutlineVariant,
+        outlineVariant = if (amoled) lerp(AmoledOutlineVariant, primaryContainer, 0.12f) else DarkOutlineVariant,
         error = DarkError,
         errorContainer = DarkErrorContainer,
         onErrorContainer = DarkOnErrorContainer,
@@ -248,11 +249,11 @@ fun VaultlineTheme(
                     background = AmoledBackground,
                     surface = AmoledSurface,
                     surfaceContainerLowest = AmoledSurfaceContainerLowest,
-                    surfaceContainerLow = AmoledSurfaceContainerLow,
-                    surfaceContainer = AmoledSurfaceContainer,
-                    surfaceContainerHigh = AmoledSurfaceContainerHigh,
-                    surfaceContainerHighest = AmoledSurfaceContainerHighest,
-                    outlineVariant = AmoledOutlineVariant,
+                    surfaceContainerLow = lerp(AmoledSurfaceContainerLow, base.primaryContainer, 0.08f),
+                    surfaceContainer = lerp(AmoledSurfaceContainer, base.primaryContainer, 0.10f),
+                    surfaceContainerHigh = lerp(AmoledSurfaceContainerHigh, base.primaryContainer, 0.12f),
+                    surfaceContainerHighest = lerp(AmoledSurfaceContainerHighest, base.primaryContainer, 0.14f),
+                    outlineVariant = lerp(AmoledOutlineVariant, base.primaryContainer, 0.12f),
                 )
             } else {
                 base

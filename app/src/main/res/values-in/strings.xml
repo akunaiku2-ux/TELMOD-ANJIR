@@ -450,7 +450,7 @@
     <string name="auth_status_connected">Terhubung</string>
     <string name="auth_tap_to_sign_in">Ketuk untuk masuk dengan Telegram</string>
     <string name="accounts_manage_hint">Ketuk untuk kelola atau tambah akun</string>
-    <string name="home_sign_in_chip">Masuk</string>
+    <string name="home_sign_in_chip">Belum masuk</string>
     <string name="importer_offline_section">Dump Offline (.sql / .jsonl)</string>
     <string name="importer_advanced_section">Alat Lanjutan</string>
     <string name="tools_badge_active">Aktif</string>

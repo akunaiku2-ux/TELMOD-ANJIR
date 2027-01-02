@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -75,6 +76,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,6 +85,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -337,21 +340,21 @@ fun MusicScreen(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 56.dp)
+                            .heightIn(min = 50.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable { vm.selectSubTab(spec.tab) }
                             .testTag("music_tab_${spec.tab.name.lowercase()}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Bottom,
                     ) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(4.dp))
                         Icon(
                             imageVector = if (selected) spec.activeIcon else spec.icon,
                             contentDescription = null,
                             tint = tint,
-                            modifier = Modifier.size(21.dp),
+                            modifier = Modifier.size(20.dp),
                         )
-                        Spacer(Modifier.height(3.dp))
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             text = stringResource(spec.labelRes),
                             style = MaterialTheme.typography.labelMedium,
@@ -359,7 +362,7 @@ fun MusicScreen(
                             color = tint,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(bottom = 7.dp),
+                            modifier = Modifier.padding(bottom = 5.dp),
                         )
                         Box(
                             modifier = Modifier
@@ -813,19 +816,38 @@ private fun FeedTabContent(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 86.dp, top = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (moods.isNotEmpty()) {
                 item {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(moods, key = { it.params }) { mood ->
-                            SleekTonalPill(
-                                label = mood.title,
-                                selected = selectedMoodParams == mood.params,
-                                onClick = { onSelectMood(mood.params) },
+                    val moodListState = rememberLazyListState()
+                    val showMoodEndFade by remember { derivedStateOf { moodListState.canScrollForward } }
+                    val fadeBg = MaterialTheme.colorScheme.background
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        LazyRow(
+                            state = moodListState,
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(moods, key = { it.params }) { mood ->
+                                SleekTonalPill(
+                                    label = mood.title,
+                                    selected = selectedMoodParams == mood.params,
+                                    onClick = { onSelectMood(mood.params) },
+                                )
+                            }
+                        }
+                        if (showMoodEndFade) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .width(28.dp)
+                                    .height(48.dp)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            colors = listOf(Color.Transparent, fadeBg),
+                                        ),
+                                    ),
                             )
                         }
                     }

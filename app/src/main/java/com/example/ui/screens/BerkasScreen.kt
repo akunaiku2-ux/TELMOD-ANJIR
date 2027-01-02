@@ -62,7 +62,7 @@ fun BerkasScreen(
             onSelect = vm::setBerkasMode,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(horizontal = 16.dp, vertical = 4.dp),
         )
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             holder.SaveableStateProvider(key = state.berkasMode.name) {

@@ -240,8 +240,8 @@ fun ToolsHubScreen(
         LazyColumn(
             state = toolsListState,
             modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
                 Text(
@@ -275,7 +275,7 @@ fun ToolsHubScreen(
                     modifier = Modifier.testTag("tools_active_account_card"),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
@@ -342,10 +342,9 @@ fun ToolsHubScreen(
                             modifier = Modifier.padding(bottom = 4.dp),
                         )
                         entries.forEachIndexed { idx, entry ->
-                            val (tonalContainer, tonalContent) = when ((secIndex * 3 + idx) % 3) {
+                            val (tonalContainer, tonalContent) = when ((secIndex + idx) % 2) {
                                 0 -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-                                1 -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-                                else -> MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
                             }
                             ExpressiveGroupCard(
                                 shape = expressiveGroupShape(idx, entries.size),
@@ -353,12 +352,13 @@ fun ToolsHubScreen(
                                 modifier = Modifier.testTag(entry.tag),
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     ExpressiveIconBadge(
                                         icon = entry.icon,
                                         tint = entry.iconTint?.let { statusForegroundFor(it) } ?: tonalContent,
+                                        sizeDp = 38,
                                         containerColor = if (entry.iconTint != null) {
                                             entry.iconTint.copy(alpha = 0.13f)
                                         } else {

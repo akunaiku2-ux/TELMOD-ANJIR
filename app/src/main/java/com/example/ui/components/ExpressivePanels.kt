@@ -19,12 +19,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Clear
@@ -416,7 +418,7 @@ fun ExpressiveStatusPill(
     }
 }
 
-/** Tombol utama expressive: radius `control`, target ≥48.dp, loading tanpa lompatan layout. */
+/** Tombol utama expressive: visual 42.dp ramping, target sentuh tetap ≥48.dp, radius `control`. */
 @Composable
 fun ExpressivePrimaryButton(
     text: String,
@@ -429,9 +431,10 @@ fun ExpressivePrimaryButton(
     val resolvedShape = if (shape === ExpressiveRadii.control) vaultControlShape() else shape
     Button(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 48.dp),
+        modifier = modifier.minimumInteractiveComponentSize().heightIn(min = 42.dp),
         enabled = enabled && !loading,
         shape = resolvedShape,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     ) {
         if (loading) {
             CircularProgressIndicator(
@@ -445,7 +448,7 @@ fun ExpressivePrimaryButton(
     }
 }
 
-/** Tombol sekunder tonal untuk aksi pendukung yang tetap menonjol fisiknya. */
+/** Tombol sekunder tonal untuk aksi pendukung yang tetap ramping (visual 42.dp, sentuh ≥48.dp). */
 @Composable
 fun ExpressiveTonalButton(
     text: String,
@@ -458,9 +461,10 @@ fun ExpressiveTonalButton(
     val resolvedShape = if (shape === ExpressiveRadii.control) vaultControlShape() else shape
     FilledTonalButton(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 48.dp),
+        modifier = modifier.minimumInteractiveComponentSize().heightIn(min = 42.dp),
         enabled = enabled && !loading,
         shape = resolvedShape,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     ) {
         if (loading) {
             CircularProgressIndicator(

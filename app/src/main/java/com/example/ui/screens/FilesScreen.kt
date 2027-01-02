@@ -18,6 +18,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -93,6 +96,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -226,9 +230,9 @@ fun FilesScreen(
             // Top bar ramping ala TeleDrive File: judul + Search / Folder baru / Sort / View (sentuh >=48dp).
             // Search meluas inline saat diketuk, bukan kotak tinggi permanen.
             Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 if (showHeaderTitle) {
                     Text(
@@ -239,6 +243,48 @@ fun FilesScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                } else if (state.breadcrumbs.size > 1 || state.filesQuickMode == FilesQuickMode.FOLDER) {
+                    val crumbState = rememberLazyListState()
+                    val showCrumbFade by remember { derivedStateOf { crumbState.canScrollForward } }
+                    val bgColor = MaterialTheme.colorScheme.background
+                    Box(modifier = Modifier.weight(1f)) {
+                        LazyRow(
+                            state = crumbState,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            itemsIndexed(state.breadcrumbs) { index, crumb ->
+                                val label = if (crumb.id == null) stringResource(R.string.files_root) else crumb.label
+                                val isLast = index == state.breadcrumbs.lastIndex
+                                TextButton(
+                                    onClick = { onJumpCrumb(index) },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = if (isLast) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isLast) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (!isLast) {
+                                    Text("/", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                                }
+                            }
+                        }
+                        if (showCrumbFade) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .width(24.dp)
+                                    .height(36.dp)
+                                    .background(Brush.horizontalGradient(listOf(Color.Transparent, bgColor))),
+                            )
+                        }
+                    }
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
@@ -332,8 +378,8 @@ fun FilesScreen(
                 )
             }
 
-            // Full-bleed breadcrumbs
-            if (state.breadcrumbs.size > 1 || state.filesQuickMode == FilesQuickMode.FOLDER) {
+            // Separate breadcrumb row only when standalone header title occupies the top bar
+            if (showHeaderTitle && (state.breadcrumbs.size > 1 || state.filesQuickMode == FilesQuickMode.FOLDER)) {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -397,7 +443,7 @@ fun FilesScreen(
                         }
                     }
                 },
-                modifier = Modifier.padding(vertical = 4.dp),
+                modifier = Modifier.padding(top = 0.dp, bottom = 2.dp),
             )
 
             val folderViewKey = Triple(
@@ -444,7 +490,7 @@ fun FilesScreen(
                             LazyVerticalGrid(
                                 state = fileGridState,
                                 columns = GridCells.Adaptive(minSize = 156.dp),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.fillMaxSize(),
@@ -511,7 +557,7 @@ fun FilesScreen(
                         } else {
                             LazyColumn(
                                 state = fileListState,
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                                 modifier = Modifier.fillMaxSize(),
                             ) {

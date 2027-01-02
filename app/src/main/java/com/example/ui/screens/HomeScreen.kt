@@ -54,6 +54,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableFloatStateOf
@@ -72,6 +73,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.AppDestination
 import com.example.ui.Formatters
@@ -193,8 +195,8 @@ fun HomeScreen(
                 state = homeListState,
                 modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp),
                 // ditelan scrim dock klasik (bug legibilitas 15.54).
-                contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 // Header: single clean status pill (no redundant dot beside app name)
                 item {
@@ -237,7 +239,8 @@ fun HomeScreen(
                             color = accountChipColor,
                             shadowElevation = 0.dp,
                             modifier = Modifier
-                                .heightIn(min = 48.dp)
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 38.dp)
                                 .widthIn(max = 156.dp)
                                 .clip(accountChipShape)
                                 .clickable {
@@ -246,9 +249,9 @@ fun HomeScreen(
                                 .testTag("home_account_switcher_button"),
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -307,8 +310,8 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -326,7 +329,7 @@ fun HomeScreen(
                                     )
                                     AnimatedMetricText(
                                         text = Formatters.formatBytes(state.summary.totalBytes, appLocale),
-                                        style = MaterialTheme.typography.displayMedium,
+                                        style = MaterialTheme.typography.displayMedium.copy(letterSpacing = (-0.2).sp),
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
@@ -338,7 +341,8 @@ fun HomeScreen(
                                         shape = vaultControlShape(),
                                         shadowElevation = 0.dp,
                                         modifier = Modifier
-                                            .heightIn(min = 48.dp)
+                                            .minimumInteractiveComponentSize()
+                                            .heightIn(min = 36.dp)
                                             .widthIn(max = 172.dp)
                                             .pressScale(channelInteraction, pressedScale = 0.96f)
                                             .clip(vaultControlShape())
@@ -350,7 +354,7 @@ fun HomeScreen(
                                             .testTag("home_channel_pill"),
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
@@ -373,7 +377,7 @@ fun HomeScreen(
                                         text = stringResource(R.string.home_primary_channel_label),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(top = 6.dp, end = 4.dp),
+                                        modifier = Modifier.padding(top = 2.dp, end = 2.dp),
                                     )
                                 }
                             }
@@ -393,13 +397,13 @@ fun HomeScreen(
                                         label = stringResource(R.string.home_storage_files),
                                         modifier = Modifier.weight(1f),
                                     )
-                                    Box(modifier = Modifier.width(1.dp).height(40.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                                    Box(modifier = Modifier.width(1.dp).height(32.dp).background(MaterialTheme.colorScheme.outlineVariant))
                                     HeroStatTile(
                                         value = Formatters.formatCount(state.summary.totalFolders, appLocale),
                                         label = stringResource(R.string.home_storage_folders),
                                         modifier = Modifier.weight(1f),
                                     )
-                                    Box(modifier = Modifier.width(1.dp).height(40.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                                    Box(modifier = Modifier.width(1.dp).height(32.dp).background(MaterialTheme.colorScheme.outlineVariant))
                                     HeroStatTile(
                                         value = Formatters.formatCount(state.summary.totalParts, appLocale),
                                         label = stringResource(R.string.home_storage_parts),
@@ -408,7 +412,7 @@ fun HomeScreen(
                                 }
                             }
 
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -706,7 +710,7 @@ private fun HeroStatTile(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        modifier = modifier.padding(horizontal = 10.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(
@@ -759,7 +763,7 @@ private fun StorageCategoryTile(
     val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
-            .heightIn(min = 52.dp)
+            .heightIn(min = 48.dp)
             .pressScale(interaction, pressedScale = 0.98f)
             .clip(vaultTagShape())
             .clickable(
@@ -767,7 +771,7 @@ private fun StorageCategoryTile(
                 indication = ripple(),
                 onClick = onClick,
             )
-            .padding(horizontal = 4.dp, vertical = 8.dp)
+            .padding(horizontal = 8.dp, vertical = 5.dp)
             .testTag("home_cat_${stat.category.name.lowercase(Locale.ROOT)}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -831,7 +835,7 @@ private fun HomeStatusTile(
         shadowElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
         ) {
