@@ -119,11 +119,13 @@ fun FluidSegmentedControl(
                 .background(colors.secondaryWell)
                 .pointerInput(labels.size, segmentWidthPx) {
                     detectHorizontalDragGestures(
-                        onDragStart = { change ->
+                        onDragStart = {
                             // Re-grab mid-flight: snapTo/animateTo berikutnya mengambil
                             // alih dari presentation value live (tanpa lompatan).
+                            // onDragStart memberi Offset (bukan PointerInputChange),
+                            // jadi baseline waktu di-seed pada event drag pertama.
                             dragVelocityPxPerSec = 0f
-                            lastMoveTimeMs = change.uptimeMillis
+                            lastMoveTimeMs = -1L
                             lastMoveOffsetPx = thumbOffsetPx.value
                         },
                         onDragEnd = {
@@ -162,9 +164,11 @@ fun FluidSegmentedControl(
                             }
                             scope.launch { thumbOffsetPx.snapTo(bounded) }
                             val now = change.uptimeMillis
-                            val dt = (now - lastMoveTimeMs).coerceAtLeast(1L)
-                            dragVelocityPxPerSec =
-                                ((bounded - lastMoveOffsetPx) / dt.toFloat()) * 1000f
+                            if (lastMoveTimeMs >= 0L) {
+                                val dt = (now - lastMoveTimeMs).coerceAtLeast(1L)
+                                dragVelocityPxPerSec =
+                                    ((bounded - lastMoveOffsetPx) / dt.toFloat()) * 1000f
+                            }
                             lastMoveTimeMs = now
                             lastMoveOffsetPx = bounded
                         },
