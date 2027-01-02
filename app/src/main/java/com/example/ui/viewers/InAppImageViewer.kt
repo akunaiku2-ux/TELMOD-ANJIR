@@ -19,7 +19,7 @@ import android.graphics.drawable.Drawable
 import android.media.ExifInterface
 import android.os.Build
 import android.widget.ImageView
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -111,6 +111,9 @@ import com.example.ui.Formatters
 import com.example.ui.components.ExtraFileProperty
 import com.example.ui.components.FilePropertiesSheet
 import com.example.ui.theme.MonoNumericStyle
+import com.example.ui.theme.VaultlineMotion
+import com.example.ui.theme.rememberReducedMotion
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -218,11 +221,41 @@ fun InAppImageViewer(
         label = "img_rot",
     )
 
-    BackHandler(onBack = onBack)
+    val backScope = rememberCoroutineScope()
+    val backProgress = remember { Animatable(0f) }
+    val reducedMotion = rememberReducedMotion()
+
+    PredictiveBackHandler(enabled = true) { events ->
+        try {
+            events.collect { event -> backProgress.snapTo(event.progress) }
+            onBack()
+        } catch (e: CancellationException) {
+            backScope.launch {
+                if (reducedMotion) {
+                    backProgress.snapTo(0f)
+                } else {
+                    backProgress.animateTo(
+                        targetValue = 0f,
+                        animationSpec = VaultlineMotion.snappySpring(),
+                        initialVelocity = backProgress.velocity,
+                    )
+                }
+            }
+            throw e
+        }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer {
+                val p = backProgress.value.coerceIn(0f, 1f)
+                if (p > 0f && !reducedMotion) {
+                    scaleX = 1f - 0.06f * p
+                    scaleY = 1f - 0.06f * p
+                    alpha = 1f - 0.25f * p
+                }
+            }
             .background(Color.Black)
             .testTag("in_app_image_viewer"),
     ) {

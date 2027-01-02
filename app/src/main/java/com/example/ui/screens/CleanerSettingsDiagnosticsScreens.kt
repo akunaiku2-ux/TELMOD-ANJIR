@@ -347,7 +347,7 @@ fun CleanerPermissionsScreen(
                         )
                         val presets = listOf(256, 512, 1024, 2048, 4096, 8192, 16384)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(presets) { mib ->
+                            items(presets, key = { it }) { mib ->
                                 val label = if (mib >= 1024) "${mib / 1024} GiB" else "$mib MiB"
                                 FilterChip(
                                     selected = !s.cacheUnlimited && s.cacheMaxMib == mib,

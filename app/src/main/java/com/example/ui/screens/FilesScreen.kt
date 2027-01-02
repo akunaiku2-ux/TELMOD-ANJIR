@@ -51,7 +51,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
+import androidx.compose.material.icons.automirrored.outlined.NoteAdd
 import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -67,13 +69,11 @@ import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Preview
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.UploadFile
-import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -190,8 +190,8 @@ fun FilesScreen(
     modifier: Modifier = Modifier,
 ) {
     val folderScrollKey = "${state.breadcrumbs.lastOrNull()?.id.orEmpty()}_${state.filesQuickMode.name}_${state.isGridView}"
-    val fileListState = rememberSaveable(key = "files_list_$folderScrollKey", saver = LazyListState.Saver) { LazyListState() }
-    val fileGridState = rememberSaveable(key = "files_grid_$folderScrollKey", saver = LazyGridState.Saver) { LazyGridState() }
+    val fileListState = rememberSaveable(folderScrollKey, saver = LazyListState.Saver) { LazyListState() }
+    val fileGridState = rememberSaveable(folderScrollKey, saver = LazyGridState.Saver) { LazyGridState() }
     val coroutineScope = rememberCoroutineScope()
     var showSortMenu by remember { mutableStateOf(false) }
     var searchExpanded by rememberSaveable { mutableStateOf(state.searchQuery.isNotBlank()) }
@@ -254,7 +254,10 @@ fun FilesScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            itemsIndexed(state.breadcrumbs) { index, crumb ->
+                            itemsIndexed(
+                                items = state.breadcrumbs,
+                                key = { i, c -> "${i}_${c.id ?: "root"}" },
+                            ) { index, crumb ->
                                 val label = if (crumb.id == null) stringResource(R.string.files_root) else crumb.label
                                 val isLast = index == state.breadcrumbs.lastIndex
                                 TextButton(
@@ -339,7 +342,7 @@ fun FilesScreen(
                     modifier = Modifier.testTag("files_toggle_view_button"),
                 ) {
                     Icon(
-                        imageVector = if (state.isGridView) Icons.Outlined.ViewList else Icons.Outlined.GridView,
+                        imageVector = if (state.isGridView) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
                         contentDescription = stringResource(R.string.cd_toggle_view),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -385,7 +388,10 @@ fun FilesScreen(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    itemsIndexed(state.breadcrumbs) { index, crumb ->
+                    itemsIndexed(
+                        items = state.breadcrumbs,
+                        key = { i, c -> "${i}_${c.id ?: "root"}" },
+                    ) { index, crumb ->
                         val label = if (crumb.id == null) stringResource(R.string.files_root) else crumb.label
                         val isLast = index == state.breadcrumbs.lastIndex
                         TextButton(onClick = { onJumpCrumb(index) }) {
@@ -742,7 +748,7 @@ fun FilesScreen(
                     ),
                     FabMenuAction(
                         label = stringResource(R.string.action_new_note),
-                        icon = Icons.Outlined.NoteAdd,
+                        icon = Icons.AutoMirrored.Outlined.NoteAdd,
                         onClick = onNewNote,
                     ),
                 ),

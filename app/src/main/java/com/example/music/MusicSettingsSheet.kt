@@ -84,6 +84,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -176,6 +177,7 @@ fun MusicSettingsSheet(
     val rubberExtentPx = with(LocalDensity.current) { 32.dp.toPx() }
     val sheetOffsetY = remember { Animatable(0f) }
     val backProgressAnim = remember { Animatable(0f) }
+    var sheetHeightPx by remember { mutableFloatStateOf(0f) }
 
     Dialog(
         onDismissRequest = ::popOrDismiss,
@@ -200,8 +202,15 @@ fun MusicSettingsSheet(
                     popOrDismiss()
                 } catch (e: CancellationException) {
                     sheetScope.launch {
-                        if (reducedMotion) backProgressAnim.snapTo(0f)
-                        else backProgressAnim.animateTo(0f, VaultlineMotion.snappySpring())
+                        if (reducedMotion) {
+                            backProgressAnim.snapTo(0f)
+                        } else {
+                            backProgressAnim.animateTo(
+                                targetValue = 0f,
+                                animationSpec = VaultlineMotion.snappySpring(),
+                                initialVelocity = backProgressAnim.velocity,
+                            )
+                        }
                     }
                     throw e
                 }
@@ -243,6 +252,7 @@ fun MusicSettingsSheet(
                         .fillMaxWidth()
                         .widthIn(max = 600.dp)
                         .fillMaxHeight(0.94f)
+                        .onSizeChanged { sheetHeightPx = it.height.toFloat() }
                         .graphicsLayer {
                             val p = backProgressAnim.value.coerceIn(0f, 1f)
                             translationY = sheetOffsetY.value
@@ -285,6 +295,7 @@ fun MusicSettingsSheet(
                                         onDragEnd = {
                                             val vy = tracker.calculateVelocity().y
                                             val idleMs = (SystemClock.uptimeMillis() - lastMoveMs).coerceAtLeast(0L)
+                                            val effectiveVy = GestureMath.effectiveReleaseVelocity(vy, idleMs)
                                             val outcome = GestureMath.resolveReleaseAction(
                                                 offsetPx = rawY,
                                                 rawVelocityPxPerSec = vy,
@@ -295,12 +306,29 @@ fun MusicSettingsSheet(
                                             )
                                             if (outcome == SwipeReleaseOutcome.COMMIT_POSITIVE) {
                                                 VaultHaptics.confirm(hostView, state.library.hapticFeedbackEnabled)
-                                                sheetScope.launch { sheetOffsetY.snapTo(0f) }
-                                                onDismiss()
+                                                if (reducedMotion || sheetHeightPx <= 0f) {
+                                                    onDismiss()
+                                                } else {
+                                                    sheetScope.launch {
+                                                        sheetOffsetY.animateTo(
+                                                            targetValue = sheetHeightPx,
+                                                            animationSpec = VaultlineMotion.snappySpring(),
+                                                            initialVelocity = effectiveVy,
+                                                        )
+                                                        onDismiss()
+                                                    }
+                                                }
                                             } else {
                                                 sheetScope.launch {
-                                                    if (reducedMotion) sheetOffsetY.snapTo(0f)
-                                                    else sheetOffsetY.animateTo(0f, VaultlineMotion.snappySpring())
+                                                    if (reducedMotion) {
+                                                        sheetOffsetY.snapTo(0f)
+                                                    } else {
+                                                        sheetOffsetY.animateTo(
+                                                            targetValue = 0f,
+                                                            animationSpec = VaultlineMotion.snappySpring(),
+                                                            initialVelocity = effectiveVy,
+                                                        )
+                                                    }
                                                 }
                                             }
                                         },

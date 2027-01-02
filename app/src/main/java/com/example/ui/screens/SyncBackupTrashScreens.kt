@@ -34,12 +34,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -548,12 +550,23 @@ fun BackupHubScreen(
                             }
                             val fg = if (skipped) statusFailForeground() else statusOkForeground()
                             Surface(color = bg, shape = vaultTagShape()) {
-                                Text(
-                                    text = if (skipped) "⊘ $name" else "✓ $name",
-                                    style = MonoCodeStyle,
-                                    color = fg,
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                )
+                                ) {
+                                    Icon(
+                                        imageVector = if (skipped) Icons.Outlined.Block else Icons.Rounded.CheckCircle,
+                                        contentDescription = null,
+                                        tint = fg,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = name,
+                                        style = MonoCodeStyle,
+                                        color = fg,
+                                    )
+                                }
                             }
                         }
                     }

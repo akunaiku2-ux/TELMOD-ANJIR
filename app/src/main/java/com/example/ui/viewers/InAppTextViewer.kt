@@ -9,7 +9,8 @@ package com.example.ui.viewers
  * Pembaca teks, kode, Markdown (.md Edit/Preview), dan CSV (mode tabel) berbasis chunk 512 KiB via RangeReader + LazyColumn biar file teks ratusan MB nggak bikin OOM; lengkap sama A-/A+, word-wrap, pencarian dalam dokumen, Copy, simpan lokal, dan opsi eksternal di menu ⋮.
  */
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.WrapText
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
@@ -38,7 +40,6 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.TextDecrease
 import androidx.compose.material.icons.outlined.TextIncrease
-import androidx.compose.material.icons.outlined.WrapText
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -68,6 +69,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -85,6 +87,9 @@ import com.example.ui.components.ExtraFileProperty
 import com.example.ui.components.FilePropertiesSheet
 import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.theme.MonoNumericStyle
+import com.example.ui.theme.VaultlineMotion
+import com.example.ui.theme.rememberReducedMotion
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import vaultline.engine.DriveEngine
 import vaultline.model.FileItem
@@ -171,9 +176,40 @@ fun InAppTextViewer(
     }
     val hasMoreChunks = file.sizeBytes > loadedBytes && file.sizeBytes > 0L
 
-    BackHandler(onBack = onBack)
+    val backProgress = remember { Animatable(0f) }
+    val reducedMotion = rememberReducedMotion()
+
+    PredictiveBackHandler(enabled = true) { events ->
+        try {
+            events.collect { event -> backProgress.snapTo(event.progress) }
+            onBack()
+        } catch (e: CancellationException) {
+            scope.launch {
+                if (reducedMotion) {
+                    backProgress.snapTo(0f)
+                } else {
+                    backProgress.animateTo(
+                        targetValue = 0f,
+                        animationSpec = VaultlineMotion.snappySpring(),
+                        initialVelocity = backProgress.velocity,
+                    )
+                }
+            }
+            throw e
+        }
+    }
 
     Scaffold(
+        modifier = Modifier
+            .graphicsLayer {
+                val p = backProgress.value.coerceIn(0f, 1f)
+                if (p > 0f && !reducedMotion) {
+                    scaleX = 1f - 0.05f * p
+                    scaleY = 1f - 0.05f * p
+                    alpha = 1f - 0.22f * p
+                }
+            }
+            .testTag("in_app_text_viewer"),
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -246,7 +282,7 @@ fun InAppTextViewer(
                             )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.text_word_wrap)) },
-                                leadingIcon = { Icon(Icons.Outlined.WrapText, contentDescription = null) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.WrapText, contentDescription = null) },
                                 onClick = {
                                     wordWrap = !wordWrap
                                     menuExpanded = false
@@ -290,7 +326,6 @@ fun InAppTextViewer(
                 },
             )
         },
-        modifier = Modifier.testTag("in_app_text_viewer"),
     ) { padding ->
         Column(
             modifier = Modifier
@@ -368,7 +403,7 @@ fun InAppTextViewer(
                     val rows = remember(lines, delim) { lines.take(400).map { parseDelimitedLine(it, delim) } }
                     val hScroll = rememberScrollState()
                     LazyColumn(modifier = Modifier.fillMaxSize().horizontalScroll(hScroll)) {
-                        itemsIndexed(rows) { rIdx, cols ->
+                        itemsIndexed(rows, key = { rIdx, _ -> "csv_$rIdx" }) { rIdx, cols ->
                             Row(
                                 modifier = Modifier
                                     .background(

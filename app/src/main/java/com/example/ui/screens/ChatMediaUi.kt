@@ -34,22 +34,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.PlayCircleOutline
-import androidx.compose.material.icons.outlined.Send
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Videocam
-import androidx.compose.material.icons.outlined.VolumeOff
-import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -523,7 +523,7 @@ internal fun VideoNoteBubble(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = if (isMuted) Icons.Outlined.VolumeOff else Icons.Outlined.VolumeUp,
+                        imageVector = if (isMuted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
                         contentDescription = stringResource(R.string.chat_s4_video_note),
                         tint = Color.White,
                         modifier = Modifier.size(18.dp),
@@ -803,7 +803,7 @@ fun ChatMediaViewerDialog(
                                 .padding(24.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.InsertDriveFile,
+                                imageVector = Icons.AutoMirrored.Outlined.InsertDriveFile,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(56.dp),
@@ -834,7 +834,7 @@ fun ChatMediaViewerDialog(
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.OpenInNew,
+                                        imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onPrimary,
                                         modifier = Modifier.size(18.dp),
@@ -1028,7 +1028,7 @@ internal fun VoiceRecordingBar(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Send,
+                    imageVector = Icons.AutoMirrored.Outlined.Send,
                     contentDescription = stringResource(R.string.chat_s4_voice_send),
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(22.dp),
@@ -1076,7 +1076,7 @@ internal fun AttachmentPickerSheet(
                 onClick = onPhotoVideo,
             )
             AttachmentRow(
-                icon = { tint -> Icon(Icons.Outlined.InsertDriveFile, null, tint = tint, modifier = Modifier.size(22.dp)) },
+                icon = { tint -> Icon(Icons.AutoMirrored.Outlined.InsertDriveFile, null, tint = tint, modifier = Modifier.size(22.dp)) },
                 label = stringResource(R.string.chat_s4_attach_document),
                 onClick = onDocument,
             )
@@ -1197,7 +1197,7 @@ internal fun AttachmentPreviewSheet(
                                     imageVector = if (att.mimeType.startsWith("video/")) {
                                         Icons.Outlined.Videocam
                                     } else {
-                                        Icons.Outlined.InsertDriveFile
+                                        Icons.AutoMirrored.Outlined.InsertDriveFile
                                     },
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1277,7 +1277,7 @@ internal fun AttachmentPreviewSheet(
                 shape = vaultControlShape(),
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Send,
+                    imageVector = Icons.AutoMirrored.Outlined.Send,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -1378,7 +1378,7 @@ internal fun VaultlinePickerSheet(
                                 } else if (item.mimeType.startsWith("video/")) {
                                     Icons.Outlined.Videocam
                                 } else {
-                                    Icons.Outlined.InsertDriveFile
+                                    Icons.AutoMirrored.Outlined.InsertDriveFile
                                 },
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,

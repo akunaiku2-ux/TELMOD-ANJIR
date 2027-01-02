@@ -1,8 +1,7 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  */
 package com.example.ui.components
 

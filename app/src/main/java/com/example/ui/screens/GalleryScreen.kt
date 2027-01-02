@@ -39,12 +39,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.ViewComfy
-import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material.icons.outlined.ViewModule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -241,7 +241,7 @@ fun GalleryScreen(
                                 modifier = Modifier.testTag("gallery_view_mode_button"),
                             ) {
                                 Icon(
-                                    imageVector = if (isListMode) Icons.Outlined.GridView else Icons.Outlined.ViewList,
+                                    imageVector = if (isListMode) Icons.Outlined.GridView else Icons.AutoMirrored.Outlined.ViewList,
                                     contentDescription = stringResource(R.string.gallery_toggle_view_cd),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )

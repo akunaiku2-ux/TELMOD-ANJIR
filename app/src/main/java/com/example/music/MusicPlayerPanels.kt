@@ -972,7 +972,7 @@ internal fun QueuePane(
             LazyColumn(
                 state = queueListState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 itemsIndexed(state.queue, key = { idx, _ -> itemKeys.getOrElse(idx) { "queue_fallback_$idx" } }) { index, item ->

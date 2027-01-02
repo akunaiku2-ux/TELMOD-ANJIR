@@ -1,4 +1,13 @@
+/**
+ * @license
+ * Copyright 2027 Sikik AAAA x CPPxCBBxADB
+ * SPDX-License-Identifier: Apache-2.0
+ */
 package com.example.chat
+
+/**
+ * Penerima UnifiedPush (Firebase-Free) buat ngubah endpoint base64-url jadi token WebPush Telegram tanpa pernah nge-log rahasia endpoint.
+ */
 
 import android.content.Context
 import androidx.work.Data

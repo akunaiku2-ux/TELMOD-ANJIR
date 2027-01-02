@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -43,7 +44,6 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Sync
@@ -750,7 +750,7 @@ private fun StorageCategoryTile(
         FileCategory.AUDIO -> Icons.Outlined.AudioFile
         FileCategory.DOCUMENT -> Icons.Outlined.Description
         FileCategory.ARCHIVE -> Icons.Outlined.FolderZip
-        FileCategory.OTHER -> Icons.Outlined.InsertDriveFile
+        FileCategory.OTHER -> Icons.AutoMirrored.Outlined.InsertDriveFile
     }
     val tileLocale = LocalConfiguration.current.locales.get(0)
     val pctLabel = remember(sharePercent, tileLocale) {

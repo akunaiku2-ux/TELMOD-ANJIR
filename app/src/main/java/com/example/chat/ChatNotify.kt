@@ -1,4 +1,13 @@
+/**
+ * @license
+ * Copyright 2027 Sikik AAAA x CPPxCBBxADB
+ * SPDX-License-Identifier: Apache-2.0
+ */
 package com.example.chat
+
+/**
+ * Pengurus channel & notifikasi chat lokal biar pesan baru dan status sync tetep kelihatan jelas tanpa Firebase atau telemetri luar.
+ */
 
 import android.app.NotificationChannel
 import android.app.NotificationManager

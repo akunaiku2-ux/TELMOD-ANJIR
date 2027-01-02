@@ -14,6 +14,7 @@ import android.graphics.Color as AndroidColor
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -125,6 +126,8 @@ import com.example.ui.components.ExtraFileProperty
 import com.example.ui.components.FilePropertiesSheet
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.PdfViewerCanvas
+import com.example.ui.theme.VaultlineMotion
+import com.example.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -439,20 +442,51 @@ fun InAppPdfViewer(
         }
     }
 
-    BackHandler {
+    val backProgress = remember { Animatable(0f) }
+    val reducedMotion = rememberReducedMotion()
+    val canExitOnBack = uiZoom <= 1.05f && !fullscreen
+
+    BackHandler(enabled = !canExitOnBack) {
         when {
             uiZoom > 1.05f -> resetZoomSmooth()
             fullscreen -> {
                 fullscreen = false
                 chromeVisible = true
             }
-            else -> onBack()
+        }
+    }
+
+    PredictiveBackHandler(enabled = canExitOnBack) { events ->
+        try {
+            events.collect { event -> backProgress.snapTo(event.progress) }
+            onBack()
+        } catch (e: CancellationException) {
+            scope.launch {
+                if (reducedMotion) {
+                    backProgress.snapTo(0f)
+                } else {
+                    backProgress.animateTo(
+                        targetValue = 0f,
+                        animationSpec = VaultlineMotion.snappySpring(),
+                        initialVelocity = backProgress.velocity,
+                    )
+                }
+            }
+            throw e
         }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer {
+                val p = backProgress.value.coerceIn(0f, 1f)
+                if (p > 0f && !reducedMotion) {
+                    scaleX = 1f - 0.05f * p
+                    scaleY = 1f - 0.05f * p
+                    alpha = 1f - 0.22f * p
+                }
+            }
             .background(PdfViewerCanvas)
             .testTag("in_app_pdf_viewer"),
     ) {

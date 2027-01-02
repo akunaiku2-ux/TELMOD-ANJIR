@@ -11,7 +11,8 @@ package com.example.ui.viewers
 
 import android.graphics.BitmapFactory
 import android.util.Xml
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +71,8 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
 import com.example.R
 import com.example.platform.CoverExtractor
 import com.example.platform.MediaMimeHelper
@@ -79,8 +82,12 @@ import com.example.ui.components.ExtraFileProperty
 import com.example.ui.components.FilePropertiesSheet
 import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.theme.MonoNumericStyle
+import com.example.ui.theme.VaultlineMotion
+import com.example.ui.theme.rememberReducedMotion
 import com.example.ui.components.vaultCardShape
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 import vaultline.engine.DriveEngine
@@ -161,9 +168,41 @@ fun InAppArchiveAndDocPreview(
         loading = false
     }
 
-    BackHandler(onBack = onBack)
+    val backScope = rememberCoroutineScope()
+    val backProgress = remember { Animatable(0f) }
+    val reducedMotion = rememberReducedMotion()
+
+    PredictiveBackHandler(enabled = true) { events ->
+        try {
+            events.collect { event -> backProgress.snapTo(event.progress) }
+            onBack()
+        } catch (e: CancellationException) {
+            backScope.launch {
+                if (reducedMotion) {
+                    backProgress.snapTo(0f)
+                } else {
+                    backProgress.animateTo(
+                        targetValue = 0f,
+                        animationSpec = VaultlineMotion.snappySpring(),
+                        initialVelocity = backProgress.velocity,
+                    )
+                }
+            }
+            throw e
+        }
+    }
 
     Scaffold(
+        modifier = Modifier
+            .graphicsLayer {
+                val p = backProgress.value.coerceIn(0f, 1f)
+                if (p > 0f && !reducedMotion) {
+                    scaleX = 1f - 0.05f * p
+                    scaleY = 1f - 0.05f * p
+                    alpha = 1f - 0.22f * p
+                }
+            }
+            .testTag("in_app_archive_preview"),
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -210,7 +249,6 @@ fun InAppArchiveAndDocPreview(
                 },
             )
         },
-        modifier = Modifier.testTag("in_app_archive_preview"),
     ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding().padding(horizontal = 16.dp),

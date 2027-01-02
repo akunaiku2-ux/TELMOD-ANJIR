@@ -1014,7 +1014,7 @@ private fun SearchTabContent(
                 MusicSearchFilter.ARTISTS to R.string.music_filter_artists,
                 MusicSearchFilter.PLAYLISTS to R.string.music_filter_playlists,
             )
-            items(filters) { (filter, res) ->
+            items(filters, key = { it.first.name }) { (filter, res) ->
                 SleekTonalPill(
                     label = stringResource(res),
                     selected = state.searchFilter == filter,

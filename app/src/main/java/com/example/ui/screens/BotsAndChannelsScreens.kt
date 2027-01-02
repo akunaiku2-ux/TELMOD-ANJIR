@@ -378,7 +378,7 @@ fun BotsScreen(
                         BotStatus.REVOKED -> stringResource(R.string.bots_status_revoked)
                         else -> stringResource(R.string.bots_status_error)
                     }
-                    VaultlineSegmentedItem(index = idx, count = state.bots.size) {
+                    VaultlineSegmentedItem(index = idx, count = state.bots.size, modifier = Modifier.animateItem()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -734,7 +734,7 @@ fun ChannelsScreen(
                         } else {
                             MaterialTheme.colorScheme.surfaceContainerLow
                         },
-                        modifier = Modifier.padding(horizontal = 4.dp),
+                        modifier = Modifier.animateItem().padding(horizontal = 4.dp),
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -1059,7 +1059,7 @@ fun SharesScreen(
                 }
             } else {
                 itemsIndexed(state.shares, key = { _, it -> it.id }) { idx, share ->
-                    VaultlineSegmentedItem(index = idx, count = state.shares.size) {
+                    VaultlineSegmentedItem(index = idx, count = state.shares.size, modifier = Modifier.animateItem()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

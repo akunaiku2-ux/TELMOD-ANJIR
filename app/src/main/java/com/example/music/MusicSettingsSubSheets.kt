@@ -39,6 +39,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Backup
@@ -83,7 +84,6 @@ import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -252,7 +252,7 @@ internal fun PlaybackSettingsPage(
     VaultlineSegmentedColumn(modifier = Modifier.padding(horizontal = 16.dp)) {
         VaultlineSegmentedItem(index = 0, count = 5) {
             SettingsSwitchContent(
-                icon = Icons.Outlined.VolumeUp,
+                icon = Icons.AutoMirrored.Outlined.VolumeUp,
                 title = stringResource(R.string.music_normalize_volume),
                 subtitle = stringResource(R.string.music_settings_normalize_desc),
                 checked = lib.normalizeVolumeEnabled,

@@ -1,4 +1,13 @@
+/**
+ * @license
+ * Copyright 2027 Sikik AAAA x CPPxCBBxADB
+ * SPDX-License-Identifier: Apache-2.0
+ */
 package com.example.chat
+
+/**
+ * Worker WorkManager buat manggil hook sinkronisasi chat lokal; kalau app belum dipasang hook ya santuy balik sukses tanpa spam notif palsu.
+ */
 
 import android.content.Context
 import androidx.work.CoroutineWorker

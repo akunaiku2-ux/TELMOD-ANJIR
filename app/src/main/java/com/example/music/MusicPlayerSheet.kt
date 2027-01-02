@@ -130,6 +130,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -242,6 +243,8 @@ fun DockedMusicMiniPlayer(
                         if (dragFromSystemEdge) return@detectDragGestures
                         val velocity = velocityTracker.calculateVelocity()
                         val idleMs = (SystemClock.uptimeMillis() - lastMoveMs).coerceAtLeast(0L)
+                        val effectiveVx = GestureMath.effectiveReleaseVelocity(velocity.x, idleMs)
+                        val effectiveVy = GestureMath.effectiveReleaseVelocity(velocity.y, idleMs)
                         if (lockAxis == 2) {
                             val outcome = GestureMath.resolveReleaseAction(
                                 offsetPx = rawY,
@@ -277,10 +280,26 @@ fun DockedMusicMiniPlayer(
                             }
                         }
                         scope.launch {
-                            if (reducedMotion) dragOffsetX.snapTo(0f) else dragOffsetX.animateTo(0f, settleSpring)
+                            if (reducedMotion) {
+                                dragOffsetX.snapTo(0f)
+                            } else {
+                                dragOffsetX.animateTo(
+                                    0f,
+                                    settleSpring,
+                                    initialVelocity = if (lockAxis == 1) effectiveVx else 0f,
+                                )
+                            }
                         }
                         scope.launch {
-                            if (reducedMotion) dragOffsetY.snapTo(0f) else dragOffsetY.animateTo(0f, settleSpring)
+                            if (reducedMotion) {
+                                dragOffsetY.snapTo(0f)
+                            } else {
+                                dragOffsetY.animateTo(
+                                    0f,
+                                    settleSpring,
+                                    initialVelocity = if (lockAxis == 2) effectiveVy else 0f,
+                                )
+                            }
                         }
                     },
                     onDragCancel = {
@@ -348,7 +367,11 @@ fun DockedMusicMiniPlayer(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         onTextLayout = { miniTitleOverflow = it.hasVisualOverflow },
-                        modifier = if (miniTitleOverflow) Modifier.basicMarquee() else Modifier,
+                        modifier = if (miniTitleOverflow) {
+                            Modifier.basicMarquee(iterations = 3, initialDelayMillis = 1800, velocity = 28.dp)
+                        } else {
+                            Modifier
+                        },
                     )
                     Text(
                         text = track.artist,
@@ -515,8 +538,16 @@ fun NowPlayingSheet(
     val sheetReducedMotion = lib.reduceAnimation || rememberReducedMotion()
     val dismissOffsetY = remember { Animatable(0f) }
     val predictiveBackAnim = remember { Animatable(0f) }
+    var sheetHeightPx by remember { mutableFloatStateOf(0f) }
     val sheetRubberExtentPx = with(LocalDensity.current) { 36.dp.toPx() }
     val sheetView = LocalView.current
+
+    LaunchedEffect(state.isNowPlayingOpen) {
+        if (state.isNowPlayingOpen) {
+            dismissOffsetY.snapTo(0f)
+            predictiveBackAnim.snapTo(0f)
+        }
+    }
 
     fun applySheetDismissDrag(delta: Float) {
         val next = dismissOffsetY.value + delta
@@ -529,6 +560,7 @@ fun NowPlayingSheet(
     }
 
     fun finishSheetDismissDrag(velocityY: Float, idleMs: Long, canceled: Boolean) {
+        val effectiveVy = if (canceled) 0f else GestureMath.effectiveReleaseVelocity(velocityY, idleMs)
         val outcome = GestureMath.resolveReleaseAction(
             offsetPx = dismissOffsetY.value,
             rawVelocityPxPerSec = velocityY,
@@ -540,12 +572,29 @@ fun NowPlayingSheet(
         )
         if (outcome == SwipeReleaseOutcome.COMMIT_POSITIVE) {
             VaultHaptics.confirm(sheetView, lib.hapticFeedbackEnabled)
-            sheetScope.launch { dismissOffsetY.snapTo(0f) }
-            vm.setNowPlayingOpen(false)
+            if (sheetReducedMotion || sheetHeightPx <= 0f) {
+                vm.setNowPlayingOpen(false)
+            } else {
+                sheetScope.launch {
+                    dismissOffsetY.animateTo(
+                        targetValue = sheetHeightPx,
+                        animationSpec = VaultlineMotion.snappySpring(),
+                        initialVelocity = effectiveVy,
+                    )
+                    vm.setNowPlayingOpen(false)
+                }
+            }
         } else {
             sheetScope.launch {
-                if (sheetReducedMotion) dismissOffsetY.snapTo(0f)
-                else dismissOffsetY.animateTo(0f, VaultlineMotion.snappySpring())
+                if (sheetReducedMotion) {
+                    dismissOffsetY.snapTo(0f)
+                } else {
+                    dismissOffsetY.animateTo(
+                        targetValue = 0f,
+                        animationSpec = VaultlineMotion.snappySpring(),
+                        initialVelocity = effectiveVy,
+                    )
+                }
             }
         }
     }
@@ -582,8 +631,15 @@ fun NowPlayingSheet(
                 }
             } catch (e: CancellationException) {
                 sheetScope.launch {
-                    if (sheetReducedMotion) predictiveBackAnim.snapTo(0f)
-                    else predictiveBackAnim.animateTo(0f, VaultlineMotion.snappySpring())
+                    if (sheetReducedMotion) {
+                        predictiveBackAnim.snapTo(0f)
+                    } else {
+                        predictiveBackAnim.animateTo(
+                            targetValue = 0f,
+                            animationSpec = VaultlineMotion.snappySpring(),
+                            initialVelocity = predictiveBackAnim.velocity,
+                        )
+                    }
                 }
                 throw e
             }
@@ -592,6 +648,7 @@ fun NowPlayingSheet(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .onSizeChanged { sheetHeightPx = it.height.toFloat() }
                 .graphicsLayer {
                     val p = predictiveBackAnim.value.coerceIn(0f, 1f)
                     val dragY = dismissOffsetY.value
@@ -1340,7 +1397,11 @@ private fun SongFullBleedPane(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         onTextLayout = { npTitleOverflow = it.hasVisualOverflow },
-                        modifier = if (npTitleOverflow) Modifier.basicMarquee() else Modifier,
+                        modifier = if (npTitleOverflow) {
+                            Modifier.basicMarquee(iterations = 3, initialDelayMillis = 1800, velocity = 28.dp)
+                        } else {
+                            Modifier
+                        },
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(

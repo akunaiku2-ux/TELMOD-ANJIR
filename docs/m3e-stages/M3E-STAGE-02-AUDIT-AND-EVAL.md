@@ -69,9 +69,23 @@
 | M3E2-R14 | `flickBack` mengalahkan jarak threshold | PASS |
 | M3E2-R15 | `pointercancel` selalu kembali ke posisi asal | PASS |
 | M3E2-R16 | Zona aman tepi sistem Android `24.dp` (`MiniPlayer` + `InAppMediaPlayer`) | PASS |
-| M3E2-R17 | `PredictiveBackHandler` aman `CancellationException` (`Now Playing` & `MusicSettingsSheet`) | PASS |
+| M3E2-R17 | `PredictiveBackHandler` aman `CancellationException` + velocity handoff (`Now Playing`, `MusicSettingsSheet`, `ImageViewer`, `TextViewer`, `ArchiveAndDocPreview`, `PdfViewer`) | PASS |
 | M3E2-R18 | `android:enableOnBackInvokedCallback="true"` aktif | PASS |
 | M3E2-R19 | `VaultHaptics` lintas API (30+/34+ + fallback) & hormati toggle user | PASS |
 | M3E2-R20 | Queue reorder drag key `videoId` stabil + haptic step tick | PASS |
-| M3E2-R21 | Header `SPDX-License-Identifier: Apache-2.0` lengkap di semua file baru/edit | PASS |
-| M3E2-R22 | Verifikasi Gradle tunggal (`testDebugUnitTest`, `lintDebug`, `assembleDebug`) & `compile_applet` | PASS (`115/115` unit tests lulus, APK `40,531,408` B SHA-256 `c36d4beb...`; `:app:lintDebug` stream timeout/429 setelah `lintAnalyzeDebug` — laporan XML terakhir Turn 3 `0` error / `0` fatal / `267` warning) |
+| M3E2-R21 | Header `SPDX-License-Identifier: Apache-2.0` lengkap di `81/81` `.kt` dan `23/23` `.xml` | PASS |
+| M3E2-R22 | Verifikasi Gradle segar (`testDebugUnitTest`, `lintDebug`, `assembleDebug`) & `compile_applet` | PASS (`115/115` unit tests lulus, `:app:lintDebug` segar `0` error / `0` fatal / `267` warning, APK `40,531,408` B SHA-256 `b129a45f093162798ed83eb9ac7453d93271f0229566e27773c3d03052689a7d`) |
+
+---
+
+## Re-Audit Mendalam Stage 1 + Polish + Stage 2 (`81` `.kt` + `23` `.xml`)
+
+Temuan tambahan yang ditutup tuntas pada pass re-audit:
+- **Fisika gesture & velocity handoff (`music/MusicPlayerSheet.kt`, `music/MusicSettingsSheet.kt`):** `initialVelocity` diteruskan via `GestureMath.effectiveReleaseVelocity()` ke animasi snap-back `DockedMusicMiniPlayer`, `Now Playing`, dan `MusicSettingsSheet`; commit dismiss sekarang meluncur mulus sampai `sheetHeightPx` sebelum unmount/close (nol jump 1-frame ke `y = 0`); `PredictiveBackHandler` meneruskan `anim.velocity` saat batal.
+- **Marquee & gutter (`music/MusicPlayerSheet.kt`, `music/MusicPlayerPanels.kt`):** kedua `basicMarquee()` dibatasi `(iterations = 3, initialDelayMillis = 1800, velocity = 28.dp)` sesuai `DESIGN.md`; padding horizontal antrean diselaraskan ke `16.dp`.
+- **Ikonografi RTL-aware & glyph Unicode:** seluruh `23` pemakaian ikon deprecated (`InsertDriveFile`, `OpenInNew`, `ViewList`, `NoteAdd`, `VolumeUp`, `VolumeOff`, `QueueMusic`, `Send`, `List`, `Reply`, `Forward`, `WrapText`, `Logout`) diganti ke `Icons.AutoMirrored.*`; seluruh `Text("✓")` / `"⊘ $name"` di `InAppMediaPlayer.kt`, `InAppMediaPlayerDialogs.kt`, dan `SyncBackupTrashScreens.kt` diganti `Icons.Rounded.Check` / `Icons.Outlined.Block` / `Icons.Rounded.CheckCircle`.
+- **`PredictiveBackHandler` viewer lengkap:** `InAppImageViewer.kt`, `InAppTextViewer.kt`, `InAppArchiveAndDocPreview.kt`, dan cabang keluar `InAppPdfViewer.kt` di-upgrade ke `PredictiveBackHandler` (scale/alpha halus + velocity-seeded spring saat batal + hormati reduced motion).
+- **Stabilitas `Lazy` & koreografi list:** `rememberSaveable(key = ...)` deprecated di `FilesScreen.kt` diganti positional key; `key =` stabil ditambahkan di breadcrumb `FilesScreen`, tabel CSV `InAppTextViewer`, filter `MusicScreen`, dan preset cache `CleanerSettingsDiagnosticsScreens`; `Modifier.animateItem()` ditambahkan pada list dinamis `bots`, `channels`, dan `shares` di `BotsAndChannelsScreens.kt`.
+- **Normalisasi lisensi SPDX (`AGENTS.md` §1–5):** `10` file `.kt` dan `9` file `.xml` disamakan ke `SPDX-License-Identifier: Apache-2.0` (`0` sisa header lama / kosong di `81` `.kt` + `23` `.xml`).
+- **Hasil scan akhir:** `DEPRECATED_ICONS=0`, `DEFAULT_ICONS=0`, `SHARP_TWOTONE=0`, `BARE_MARQUEE=0`, `UNICODE_CHECKS=0`, `REMEMBER_SAVEABLE_KEY=0`, `LAZY_NO_KEY=0`, `BORDER_STROKE=0`, `BG_BEFORE_CLIP=0`, `STAGGER_CALLS=0`, `LOCK_OPEN=0`, `NON_SPDX_KT=0`, `NON_SPDX_XML=0`, `EN_ID_PARITY=1491/1491`.
+

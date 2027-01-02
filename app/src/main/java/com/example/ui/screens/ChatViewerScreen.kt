@@ -55,6 +55,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Forward
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.automirrored.outlined.Reply
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.AddReaction
 import androidx.compose.material.icons.outlined.Delete
@@ -67,11 +72,8 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.FormatBold
 import androidx.compose.material.icons.outlined.FormatItalic
 import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.Forward
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Reply
 import androidx.compose.material.icons.outlined.AttachFile
-import androidx.compose.material.icons.outlined.Send
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.FloatingActionButton
@@ -80,8 +82,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.InsertDriveFile
-import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MoreVert
@@ -768,7 +768,7 @@ private fun ChatViewerContent(
                 if (isForum) {
                     IconButton(onClick = onOpenTopics, modifier = Modifier.size(48.dp)) {
                         Icon(
-                            imageVector = Icons.Outlined.List,
+                            imageVector = Icons.AutoMirrored.Outlined.List,
                             contentDescription = stringResource(R.string.chat_topics_title),
                         )
                     }
@@ -2194,7 +2194,7 @@ private fun ChatMessageContextMenu(
                     }
                 }
                 if (options.canReply) {
-                    MenuEntry(Icons.Outlined.Reply, stringResource(R.string.chat_action_reply), onReply)
+                    MenuEntry(Icons.AutoMirrored.Outlined.Reply, stringResource(R.string.chat_action_reply), onReply)
                 }
                 if (options.canEdit) {
                     MenuEntry(Icons.Outlined.Edit, stringResource(R.string.chat_action_edit), onEdit)
@@ -2207,7 +2207,7 @@ private fun ChatMessageContextMenu(
                     )
                 }
                 if (options.canForward) {
-                    MenuEntry(Icons.Outlined.Forward, stringResource(R.string.chat_action_forward), onForward)
+                    MenuEntry(Icons.AutoMirrored.Outlined.Forward, stringResource(R.string.chat_action_forward), onForward)
                 }
                 if (options.canSaveLocal) {
                     MenuEntry(
@@ -2768,7 +2768,7 @@ internal fun mediaIcon(mediaKind: String): ImageVector = when (mediaKind.lowerca
     "video", "video_note" -> Icons.Outlined.Videocam
     "audio" -> Icons.Outlined.MusicNote
     "voice" -> Icons.Outlined.Mic
-    else -> Icons.Outlined.InsertDriveFile
+    else -> Icons.AutoMirrored.Outlined.InsertDriveFile
 }
 
 @Composable
@@ -2871,7 +2871,7 @@ private fun ChatTopicRowItem(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.Outlined.List,
+                imageVector = Icons.AutoMirrored.Outlined.List,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
@@ -3156,7 +3156,7 @@ private fun ChatComposerBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Reply,
+                        imageVector = Icons.AutoMirrored.Outlined.Reply,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp),
@@ -3327,7 +3327,7 @@ private fun ChatComposerBar(
                                     ),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Send,
+                                    imageVector = Icons.AutoMirrored.Outlined.Send,
                                     contentDescription = stringResource(R.string.chat_action_forward),
                                     tint = if (canSend) {
                                         MaterialTheme.colorScheme.onPrimary
