@@ -18,6 +18,11 @@ import android.content.IntentFilter
 import android.media.AudioManager
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
+import com.example.ui.components.isAppleFluid
+import com.example.ui.motion.fluidMoveSpring
+import com.example.ui.motion.fluidPressFeedback
+import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -169,6 +174,8 @@ fun DockedMusicMiniPlayer(
     )
 
     val haptic = LocalHapticFeedback.current
+    val isFluidMini = isAppleFluid()
+    val miniDragOffsetY = remember { Animatable(0f) }
     var dragAccumPx by remember { mutableFloatStateOf(0f) }
     var dragAccumYPx by remember { mutableFloatStateOf(0f) }
     var dragFromSystemEdge by remember { mutableStateOf(false) }
@@ -181,7 +188,8 @@ fun DockedMusicMiniPlayer(
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .clip(ExpressiveRadii.card)
             .background(Brush.verticalGradient(listOf(bgTop, bgBot)))
-            .pointerInput(track.videoId) {
+            .graphicsLayer { translationY = if (isFluidMini) miniDragOffsetY.value else 0f }
+            .pointerInput(track.videoId, isFluidMini) {
                 // Satu detektor dua sumbu: horizontal = next/prev (hormati zona tepi sistem
                 // 24dp supaya predictive back tak pernah dibajak), vertikal ke bawah = tutup.
                 detectDragGestures(
@@ -197,21 +205,37 @@ fun DockedMusicMiniPlayer(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onClose()
                             }
+                            // APPLE_FLUID: flick/short drag ke atas membuka Now Playing (1:1).
+                            isFluidMini && dragAccumYPx <= -swipeThresholdPx && kotlin.math.abs(dragAccumYPx) >= ax -> {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onExpand()
+                            }
                             dragAccumPx <= -swipeThresholdPx -> onSkipNext()
                             dragAccumPx >= swipeThresholdPx -> onSkipPrevious()
                         }
                         dragAccumPx = 0f
                         dragAccumYPx = 0f
+                        if (isFluidMini) {
+                            launch { miniDragOffsetY.animateTo(0f, animationSpec = fluidMoveSpring()) }
+                        }
                     },
                     onDragCancel = {
+                        // pointercancel: offset selalu pulang, tidak pernah expand/close.
                         dragAccumPx = 0f
                         dragAccumYPx = 0f
+                        if (isFluidMini) {
+                            launch { miniDragOffsetY.animateTo(0f, animationSpec = fluidMoveSpring()) }
+                        }
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
                         if (!dragFromSystemEdge) {
                             dragAccumPx += dragAmount.x
                             dragAccumYPx += dragAmount.y
+                            if (isFluidMini) {
+                                // TRACK 1:1 langsung ke Animatable — nol state Compose per move.
+                                launch { miniDragOffsetY.snapTo(dragAccumYPx.coerceIn(-260f, 260f)) }
+                            }
                         }
                     },
                 )
@@ -633,6 +657,7 @@ fun NowPlayingSheet(
                                 },
                                 modifier = Modifier
                                     .size(64.dp)
+                                    .fluidPressFeedback()
                                     .testTag("music_player_prev"),
                             ) {
                                 Icon(
@@ -651,6 +676,7 @@ fun NowPlayingSheet(
                                     .size(72.dp)
                                     .clip(CircleShape)
                                     .background(Color.White.copy(alpha = 0.92f))
+                                    .fluidPressFeedback()
                                     .testTag("music_player_play_pause"),
                             ) {
                                 if (state.isBuffering) {
@@ -675,6 +701,7 @@ fun NowPlayingSheet(
                                 },
                                 modifier = Modifier
                                     .size(64.dp)
+                                    .fluidPressFeedback()
                                     .testTag("music_player_next"),
                             ) {
                                 Icon(
