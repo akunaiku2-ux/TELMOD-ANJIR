@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
 import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -245,6 +246,7 @@ internal fun formatClock(ms: Long): String {
 // Bubble media Stage 4
 // ---------------------------------------------------------------------------
 
+@OptIn(UnstableApi::class)
 @Composable
 internal fun VoiceNoteBubble(
     row: ChatMessageRow,
@@ -438,6 +440,7 @@ internal fun VoiceNoteBubble(
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 internal fun VideoNoteBubble(
     row: ChatMessageRow,
@@ -684,7 +687,7 @@ internal fun formatMediaSize(bytes: Long, locale: Locale): String = Formatters.f
 // Viewer media layar penuh (in-app): gambar/video/audio/dokumen.
 // ---------------------------------------------------------------------------
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, UnstableApi::class)
 @androidx.compose.runtime.Composable
 fun ChatMediaViewerDialog(
     file: File,
@@ -845,6 +848,7 @@ fun ChatMediaViewerDialog(
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 private fun AudioViewerPlayer(file: File, displayName: String) {
     val context = LocalContext.current
