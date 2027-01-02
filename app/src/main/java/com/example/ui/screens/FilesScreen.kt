@@ -44,7 +44,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -88,12 +87,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -128,17 +127,12 @@ import com.example.ui.components.ExpressiveTextField
 import com.example.ui.components.ExpressiveAZRail
 import com.example.ui.components.ExpressiveIconButton
 import com.example.ui.theme.MonoCodeStyle
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidGroupedShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultControlShape
+import com.example.ui.components.vaultSheetShape
 import com.example.ui.theme.MonoNumericStyle
-import com.example.ui.theme.VaultlineExpressiveShapes
-import com.example.ui.components.fluidSheetTopRadius
-import com.example.ui.components.fluidDialogRadius
-import com.example.ui.components.fluidExpressiveRadius
+import com.example.ui.components.vaultSheetTopRadius
+import com.example.ui.components.vaultDialogRadius
 import com.example.ui.theme.VaultlineMotion
 import vaultline.model.FileCategory
 import vaultline.model.FileItem
@@ -271,7 +265,7 @@ fun FilesScreen(
                     DropdownMenu(
                         expanded = showSortMenu,
                         onDismissRequest = { showSortMenu = false },
-                        shape = fluidSheetShape(),
+                        shape = vaultSheetShape(),
                     ) {
                         listOf(
                             SortField.NAME to R.string.files_sort_name,
@@ -315,7 +309,7 @@ fun FilesScreen(
                     value = state.searchQuery,
                     onValueChange = onSearchChanged,
                     placeholder = { Text(stringResource(R.string.files_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -460,7 +454,7 @@ fun FilesScreen(
                                     Surface(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(fluidCardShape())
+                                            .clip(vaultCardShape())
                                             .combinedClickable(
                                                 onClick = {
                                                     if (state.selectedIds.isNotEmpty()) onToggleSelect(item.id)
@@ -474,7 +468,7 @@ fun FilesScreen(
                                         } else {
                                             MaterialTheme.colorScheme.surfaceContainerLow
                                         },
-                                        shape = fluidCardShape(),
+                                        shape = vaultCardShape(),
                                     ) {
                                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             if (selected) {
@@ -495,7 +489,7 @@ fun FilesScreen(
                                                         targetPx = 192,
                                                         modifier = Modifier
                                                             .size(44.dp)
-                                                            .clip(fluidControlShape()),
+                                                            .clip(vaultControlShape()),
                                                     )
                                                 }
                                             }
@@ -565,7 +559,7 @@ fun FilesScreen(
                                                         targetPx = 128,
                                                         modifier = Modifier
                                                             .size(44.dp)
-                                                            .clip(fluidControlShape()),
+                                                            .clip(vaultControlShape()),
                                                     )
                                                 }
                                             }
@@ -714,7 +708,7 @@ fun FilesScreen(
             onDismissRequest = { showNewFolderDialog = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(fluidDialogRadius()),
+            shape = RoundedCornerShape(vaultDialogRadius()),
             title = { Text(stringResource(R.string.dialog_new_folder_title)) },
             text = {
                 ExpressiveTextField(
@@ -742,7 +736,7 @@ fun FilesScreen(
             onDismissRequest = { showTrashConfirm = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(fluidDialogRadius()),
+            shape = RoundedCornerShape(vaultDialogRadius()),
             title = { Text(stringResource(R.string.action_trash)) },
             text = { Text(stringResource(R.string.files_selected_count, state.selectedIds.size)) },
             confirmButton = {
@@ -770,14 +764,14 @@ fun FilesScreen(
             onDismissRequest = { renameTarget = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(fluidDialogRadius()),
+            shape = RoundedCornerShape(vaultDialogRadius()),
             title = { Text(stringResource(R.string.dialog_rename_title)) },
             text = {
                 OutlinedTextField(
                     value = updated,
                     onValueChange = { updated = it },
                     singleLine = true,
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     modifier = Modifier.fillMaxWidth().testTag("rename_input"),
                 )
             },
@@ -826,7 +820,7 @@ fun FilesScreen(
         ModalBottomSheet(
             onDismissRequest = onDismissDetail,
             sheetMaxWidth = Dp.Unspecified,
-            shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
+            shape = RoundedCornerShape(topStart = vaultSheetTopRadius(), topEnd = vaultSheetTopRadius()),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column(
@@ -840,7 +834,7 @@ fun FilesScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Surface(
-                    shape = fluidCardShape(),
+                    shape = vaultCardShape(),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -919,7 +913,7 @@ fun FilesScreen(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { onOpenInApp(detail.item) },
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("detail_open_in_app_button"),
                         ) {
                             Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -928,7 +922,7 @@ fun FilesScreen(
                         }
                         FilledTonalButton(
                             onClick = { onLoadPreview(detail.item) },
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("detail_load_preview_button"),
                         ) {
                             Icon(Icons.Outlined.Preview, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -939,7 +933,7 @@ fun FilesScreen(
                     if (isTextNote) {
                         FilledTonalButton(
                             onClick = { onOpenNote(detail.item) },
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
                             Icon(Icons.Outlined.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -950,7 +944,7 @@ fun FilesScreen(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(
                             onClick = { onDownload(detail.item) },
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         ) {
                             Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -982,7 +976,7 @@ private fun FolderPickerDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-        shape = RoundedCornerShape(fluidDialogRadius()),
+        shape = RoundedCornerShape(vaultDialogRadius()),
         title = { Text(title) },
         text = {
             Column(

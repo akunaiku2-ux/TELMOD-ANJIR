@@ -9,19 +9,13 @@ package com.example.music
  * Kumpulan panel pendukung pemutar musik gaya Apple Music: lirik sinkron karaoke murni bahasa utama (tanpa terjemahan) dengan sapuan kata halus mengikuti tempo, skala huruf & rata tengah, romanisasi, tombol salin lirik + chip Karaoke + shortcut pilih provider, antrean radio drag-to-reorder, sheet Opsi Lainnya (`•••`), Stats for Nerds berisi log diagnostik, efek audio/EQ 5-band, dan sleep timer fade-out.
  */
 
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.isAppleFluid
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidGroupedShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.VaultlineStyleDivider
-import com.example.ui.components.fluidSheetTopRadius
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultControlShape
+import com.example.ui.components.vaultSheetTopRadius
+import com.example.ui.components.vaultTagShape
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -53,7 +47,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -65,7 +58,6 @@ import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.GraphicEq
@@ -92,7 +84,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
@@ -104,6 +95,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -111,12 +103,12 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.foundation.interaction.DragInteraction
 import android.os.SystemClock
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -176,12 +168,12 @@ internal fun TonalPillChip(
         label = "pill_fg",
     )
     Surface(
-        shape = fluidControlShape(),
+        shape = vaultControlShape(),
         color = bg,
         modifier = modifier
             .heightIn(min = 38.dp)
             .minimumInteractiveComponentSize()
-            .clip(fluidControlShape())
+            .clip(vaultControlShape())
             .clickable(onClick = onClick)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
     ) {
@@ -631,10 +623,10 @@ internal fun LyricsPane(
                 .padding(bottom = if (showSyncBar && !isFullscreen) 136.dp else 72.dp),
         ) {
             Surface(
-                shape = fluidTagShape(),
+                shape = vaultTagShape(),
                 color = Color(0xFF1A1A20).copy(alpha = 0.92f),
                 modifier = Modifier
-                    .clip(fluidTagShape())
+                    .clip(vaultTagShape())
                     .clickable { followActive = true }
                     .testTag("music_lyrics_follow_btn"),
             ) {
@@ -657,7 +649,7 @@ internal fun LyricsPane(
                 .padding(horizontal = 20.dp, vertical = 68.dp),
         ) {
             Surface(
-                shape = fluidCardShape(),
+                shape = vaultCardShape(),
                 color = Color(0xFF1A1A20).copy(alpha = 0.92f),
             ) {
                 Row(
@@ -781,7 +773,7 @@ internal fun LyricsPane(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(fluidControlShape())
+                            .clip(vaultControlShape())
                             .background(
                                 if (state.library.romanizeLyrics) {
                                     Color.White
@@ -806,7 +798,7 @@ internal fun LyricsPane(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(fluidControlShape())
+                            .clip(vaultControlShape())
                             .background(
                                 if (showSyncBar) {
                                     Color.White
@@ -1177,7 +1169,7 @@ internal fun MoreOptionsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
+        shape = RoundedCornerShape(topStart = vaultSheetTopRadius(), topEnd = vaultSheetTopRadius()),
         containerColor = bg,
         contentColor = Color.White,
         dragHandle = {
@@ -1185,7 +1177,7 @@ internal fun MoreOptionsSheet(
                 modifier = Modifier
                     .padding(vertical = 12.dp)
                     .size(width = 38.dp, height = 4.dp)
-                    .clip(fluidTagShape())
+                    .clip(vaultTagShape())
                     .background(Color.White.copy(alpha = 0.35f)),
             )
         },
@@ -1230,7 +1222,7 @@ internal fun MoreOptionsSheet(
                     )
                 }
             }
-            VaultlineStyleDivider(alpha = 0.10f, darkPanel = true, modifier = Modifier.padding(vertical = 6.dp))
+            HorizontalDivider(color = Color.White.copy(alpha = 0.10f), modifier = Modifier.padding(vertical = 6.dp))
             MoreSheetRow(
                 icon = Icons.AutoMirrored.Outlined.PlaylistAdd,
                 label = stringResource(R.string.music_add_to_playlist),
@@ -1364,7 +1356,7 @@ internal fun StatsForNerdsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
+        shape = RoundedCornerShape(topStart = vaultSheetTopRadius(), topEnd = vaultSheetTopRadius()),
         containerColor = bg,
         contentColor = Color.White,
         dragHandle = {
@@ -1372,7 +1364,7 @@ internal fun StatsForNerdsSheet(
                 modifier = Modifier
                     .padding(vertical = 12.dp)
                     .size(width = 38.dp, height = 4.dp)
-                    .clip(fluidTagShape())
+                    .clip(vaultTagShape())
                     .background(Color.White.copy(alpha = 0.35f)),
             )
         },
@@ -1524,7 +1516,7 @@ internal fun AudioFxBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
+        shape = RoundedCornerShape(topStart = vaultSheetTopRadius(), topEnd = vaultSheetTopRadius()),
         containerColor = bg,
         contentColor = Color.White,
         dragHandle = {
@@ -1532,7 +1524,7 @@ internal fun AudioFxBottomSheet(
                 modifier = Modifier
                     .padding(vertical = 12.dp)
                     .size(width = 38.dp, height = 4.dp)
-                    .clip(fluidTagShape())
+                    .clip(vaultTagShape())
                     .background(Color.White.copy(alpha = 0.35f)),
             )
         },
@@ -1579,7 +1571,7 @@ internal fun AudioFxBottomSheet(
                 }
             }
             Surface(
-                shape = if (isAppleFluid()) fluidCardShape() else RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = Color.White.copy(alpha = 0.08f),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -1839,7 +1831,7 @@ internal fun SleepTimerBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
+        shape = RoundedCornerShape(topStart = vaultSheetTopRadius(), topEnd = vaultSheetTopRadius()),
         containerColor = bg,
         contentColor = Color.White,
         dragHandle = {
@@ -1847,7 +1839,7 @@ internal fun SleepTimerBottomSheet(
                 modifier = Modifier
                     .padding(vertical = 12.dp)
                     .size(width = 38.dp, height = 4.dp)
-                    .clip(fluidTagShape())
+                    .clip(vaultTagShape())
                     .background(Color.White.copy(alpha = 0.35f)),
             )
         },

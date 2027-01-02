@@ -9,9 +9,9 @@ package com.example.music
  * Hub pengaturan utama YTM Client bergaya BitChord di atas komponen Vaultline M3 Expressive: dibungkus Dialog penuh ber-scrim dengan tumpukan pageBackStack biar gestur swipe back kiri/kanan balik mulus ke sub-menu sebelumnya, ScrollState per halaman di-hoist di luar AnimatedContent biar posisi scroll ROOT nggak reset pas balik dari sub-menu, plus pencarian real-time yang di-memoize.
  */
 
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.fluidSheetTopRadius
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultSheetTopRadius
+import com.example.ui.components.vaultTagShape
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -199,7 +199,7 @@ fun MusicSettingsSheet(
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
+                    shape = RoundedCornerShape(topStart = vaultSheetTopRadius(), topEnd = vaultSheetTopRadius()),
                     color = MaterialTheme.colorScheme.background,
                     tonalElevation = 0.dp,
                     modifier = Modifier
@@ -244,7 +244,7 @@ fun MusicSettingsSheet(
                             Box(
                                 modifier = Modifier
                                     .size(width = 36.dp, height = 4.dp)
-                                    .clip(fluidTagShape())
+                                    .clip(vaultTagShape())
                                     .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                             )
                         }
@@ -690,7 +690,7 @@ fun MusicSettingsSheet(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp, vertical = 4.dp),
-                                    shape = fluidCardShape(),
+                                    shape = vaultCardShape(),
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 ) {
                                     Row(

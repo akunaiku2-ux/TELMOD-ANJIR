@@ -9,13 +9,8 @@ package com.example.ui.screens
  * Beranda Sovereign Expressive Vaultline: hero Katalog Arsip tanpa border 1dp, header bebas titik ganda, tombol cepat ringkas (Hubungkan/Impor Teldrive), strip status full-bleed, hub Transfer & Unduhan interaktif bergaya Ukuran Katalog (gantiin tab Transfer & Mulai Cepat), continue watching, dan berkas terbaru.
  */
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,8 +44,6 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.InsertDriveFile
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Sync
@@ -63,15 +56,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -90,13 +82,10 @@ import com.example.ui.components.ExpressiveGroupedList
 import com.example.ui.components.ExpressiveSegmentedBar
 import com.example.ui.components.DiskThumbnail
 import com.example.ui.components.ExpressiveGroupCard
-import com.example.ui.components.ExpressiveIconBadge
 import com.example.ui.components.StorageSegment
 import com.example.ui.components.VaultIcons
 import com.example.ui.components.VaultPullToRefreshBox
 import com.example.ui.components.VaultlineEmptyState
-import com.example.ui.components.VaultlineLoadingIndicator
-import com.example.ui.components.VaultlineWavyLinearProgressIndicator
 import com.example.ui.components.categoryTint
 import com.example.ui.components.expressiveGroupShape
 import com.example.ui.components.ExpressiveLoadingState
@@ -107,19 +96,12 @@ import com.example.ui.components.ExpressiveSectionHeader
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.ExpressiveMetricSmall
 import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidGroupedShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultControlShape
+import com.example.ui.components.vaultTagShape
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.StatusWarnColor
-import com.example.ui.theme.VaultlineMotion
 import com.example.ui.theme.pressScale
-import com.example.ui.motion.fluidPressFeedback
-import com.example.ui.components.isAppleFluid
-import com.example.ui.components.FluidInsetHairline
-import com.example.ui.theme.LocalAppleFluidColors
 import androidx.compose.foundation.border
 import com.example.ui.theme.staggeredEntrance
 import com.example.ui.theme.statusOkForeground
@@ -154,8 +136,6 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val appLocale = LocalConfiguration.current.locales.get(0)
-    val homeIsFluid = isAppleFluid()
-    val fluidColors = LocalAppleFluidColors.current
     val isSignedIn = state.authState.isSignedIn
     val recentSlice = state.recentFiles.take(12)
     val orderedCategories = remember {
@@ -212,9 +192,8 @@ fun HomeScreen(
             LazyColumn(
                 state = homeListState,
                 modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp),
-                // APPLE_FLUID: ruang bawah ekstra supaya catatan footer tidak
                 // ditelan scrim dock klasik (bug legibilitas 15.54).
-                contentPadding = PaddingValues(top = 12.dp, bottom = if (homeIsFluid) 64.dp else 28.dp),
+                contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Header: single clean status pill (no redundant dot beside app name)
@@ -248,10 +227,8 @@ fun HomeScreen(
                         } else {
                             stringResource(R.string.home_sign_in_chip)
                         }
-                        // Satu resolver sadar-gaya: APPLE_FLUID 12.dp, M3E tetap 16.dp.
-                        val accountChipShape = fluidControlShape()
+                        val accountChipShape = vaultControlShape()
                         val accountChipColor = when {
-                            homeIsFluid -> fluidColors.secondaryWell
                             isSignedIn -> StatusOkColor.copy(alpha = 0.14f)
                             else -> MaterialTheme.colorScheme.surfaceContainerHigh
                         }
@@ -266,7 +243,6 @@ fun HomeScreen(
                                 .clickable {
                                     onNavigate(if (isSignedIn) AppDestination.ACCOUNTS else AppDestination.AUTH)
                                 }
-                                .fluidPressFeedback()
                                 .testTag("home_account_switcher_button"),
                         ) {
                             Row(
@@ -274,29 +250,16 @@ fun HomeScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                             ) {
-                                if (homeIsFluid) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(7.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (isSignedIn) MaterialTheme.colorScheme.primary
-                                                else fluidColors.secondaryLabel,
-                                            ),
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(if (isSignedIn) StatusOkColor else StatusWarnColor),
-                                    )
-                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isSignedIn) StatusOkColor else StatusWarnColor),
+                                )
                                 Text(
                                     text = accountLabel,
                                     style = MaterialTheme.typography.labelLarge,
                                     color = when {
-                                        homeIsFluid -> fluidColors.onCanvas
                                         isSignedIn -> statusOkForeground()
                                         else -> MaterialTheme.colorScheme.onSurface
                                     },
@@ -306,13 +269,11 @@ fun HomeScreen(
                             }
                         }
                         Spacer(modifier = Modifier.width(6.dp))
-                        // Satu resolver sadar-gaya: APPLE_FLUID 12.dp, M3E tetap 16.dp.
-                        val refreshShape = fluidControlShape()
+                        val refreshShape = vaultControlShape()
                         Surface(
                             shape = refreshShape,
-                            color = if (homeIsFluid) fluidColors.secondaryWell else MaterialTheme.colorScheme.surfaceContainerLow,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
                             shadowElevation = 0.dp,
-                            modifier = if (homeIsFluid) Modifier.clip(refreshShape) else Modifier,
                         ) {
                             IconButton(
                                 onClick = {
@@ -322,13 +283,12 @@ fun HomeScreen(
                                 modifier = Modifier
                                     // 48.dp tetap: target sentuh Android tidak boleh menyusut.
                                     .size(48.dp)
-                                    .fluidPressFeedback()
                                     .testTag("home_refresh_button"),
                             ) {
                                 Icon(
                                     imageVector = VaultIcons.Refresh,
                                     contentDescription = stringResource(R.string.action_refresh),
-                                    tint = if (homeIsFluid) fluidColors.onCanvas else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = spinAngle },
                                 )
                             }
@@ -342,23 +302,9 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 4.dp)
-                            .then(
-                                if (homeIsFluid) {
-                                    // Hairline kartu klasik mengikuti bentuk kartu
-                                    // yang sama supaya border tidak menyimpang dari
-                                    // radius permukaannya.
-                                    Modifier.border(
-                                        fluidColors.hairlineWidth,
-                                        fluidColors.hairline,
-                                        fluidCardShape(),
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                            )
                             .staggeredEntrance(0),
-                        shape = fluidCardShape(),
-                        color = if (homeIsFluid) fluidColors.groupedCard else MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = vaultCardShape(),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -386,64 +332,21 @@ fun HomeScreen(
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 val channelInteraction = remember { MutableInteractionSource() }
-                                if (homeIsFluid) {
-                                    // APPLE_FLUID: satu baris klasik inline di dalam panel
-                                    // (bukan pill biru raksasa + label menggantung di bawah).
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Row(
-                                            modifier = Modifier
-                                                .heightIn(min = 48.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable(
-                                                    interactionSource = channelInteraction,
-                                                    indication = null,
-                                                    onClick = { onNavigate(AppDestination.CHANNELS) },
-                                                )
-                                                .padding(horizontal = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        ) {
-                                            Column(horizontalAlignment = Alignment.End) {
-                                                Text(
-                                                    text = stringResource(R.string.home_primary_channel_label),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = fluidColors.secondaryLabel,
-                                                    maxLines = 1,
-                                                )
-                                                Text(
-                                                    text = state.summary.activeChannelTitle ?: stringResource(R.string.home_none),
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.widthIn(max = 168.dp),
-                                                )
-                                            }
-                                            Icon(
-                                                imageVector = Icons.Outlined.ChevronRight,
-                                                contentDescription = null,
-                                                tint = fluidColors.secondaryLabel,
-                                                modifier = Modifier.size(14.dp),
-                                            )
-                                        }
-                                    }
-                                } else {
                                 Column(horizontalAlignment = Alignment.End) {
                                     Surface(
                                         color = MaterialTheme.colorScheme.primaryContainer,
-                                        shape = fluidControlShape(),
+                                        shape = vaultControlShape(),
                                         shadowElevation = 0.dp,
                                         modifier = Modifier
                                             .heightIn(min = 48.dp)
                                             .widthIn(max = 172.dp)
                                             .pressScale(channelInteraction, pressedScale = 0.96f)
-                                            .clip(fluidControlShape())
+                                            .clip(vaultControlShape())
                                             .clickable(
                                                 interactionSource = channelInteraction,
                                                 indication = ripple(),
                                                 onClick = { onNavigate(AppDestination.CHANNELS) },
                                             )
-                                            .fluidPressFeedback()
                                             .testTag("home_channel_pill"),
                                     ) {
                                         Row(
@@ -473,13 +376,12 @@ fun HomeScreen(
                                         modifier = Modifier.padding(top = 2.dp, end = 6.dp),
                                     )
                                 }
-                                }
                             }
 
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
-                                color = if (homeIsFluid) fluidColors.secondaryWell else MaterialTheme.colorScheme.surfaceContainer,
-                                shape = fluidControlShape(),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                shape = vaultControlShape(),
                                 shadowElevation = 0.dp,
                             ) {
                                 Row(
@@ -491,13 +393,13 @@ fun HomeScreen(
                                         label = stringResource(R.string.home_storage_files),
                                         modifier = Modifier.weight(1f),
                                     )
-                                    Box(modifier = Modifier.width(if (homeIsFluid) fluidColors.hairlineWidth else 1.dp).height(40.dp).background(if (homeIsFluid) fluidColors.hairline else MaterialTheme.colorScheme.outlineVariant))
+                                    Box(modifier = Modifier.width(1.dp).height(40.dp).background(MaterialTheme.colorScheme.outlineVariant))
                                     HeroStatTile(
                                         value = Formatters.formatCount(state.summary.totalFolders, appLocale),
                                         label = stringResource(R.string.home_storage_folders),
                                         modifier = Modifier.weight(1f),
                                     )
-                                    Box(modifier = Modifier.width(if (homeIsFluid) fluidColors.hairlineWidth else 1.dp).height(40.dp).background(if (homeIsFluid) fluidColors.hairline else MaterialTheme.colorScheme.outlineVariant))
+                                    Box(modifier = Modifier.width(1.dp).height(40.dp).background(MaterialTheme.colorScheme.outlineVariant))
                                     HeroStatTile(
                                         value = Formatters.formatCount(state.summary.totalParts, appLocale),
                                         label = stringResource(R.string.home_storage_parts),
@@ -529,28 +431,6 @@ fun HomeScreen(
                                     segments = segments,
                                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                 )
-                                if (homeIsFluid) {
-                                    // APPLE_FLUID: baris inset datar dipisah hairline 0.5.dp
-                                    // yang mulai setelah ikon (32.dp), bukan kartu tonal terpisah.
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        breakdown.forEachIndexed { idx, stat ->
-                                            val pct = if (breakdownTotalBytes > 0L) {
-                                                (stat.totalBytes.toDouble() / breakdownTotalBytes.toDouble()) * 100.0
-                                            } else {
-                                                0.0
-                                            }
-                                            StorageCategoryTile(
-                                                stat = stat,
-                                                sharePercent = pct,
-                                                onClick = { onOpenCategory(stat.category) },
-                                                modifier = Modifier.fillMaxWidth(),
-                                            )
-                                            if (idx < breakdown.lastIndex) {
-                                                FluidInsetHairline(leadingInset = 32.dp)
-                                            }
-                                        }
-                                    }
-                                } else {
                                     ExpressiveGroupedList(modifier = Modifier.fillMaxWidth()) {
                                         breakdown.forEachIndexed { idx, stat ->
                                             val pct = if (breakdownTotalBytes > 0L) {
@@ -572,7 +452,6 @@ fun HomeScreen(
                                             }
                                         }
                                     }
-                                }
                             }
 
                             Row(
@@ -594,9 +473,8 @@ fun HomeScreen(
                                 Text(
                                     text = footerText,
                                     style = MaterialTheme.typography.bodySmall,
-                                    // APPLE_FLUID: abu sekunder 0.72 (bukan 0.60 redup)
                                     // agar tetap >= 4.5:1 di atas kanvas #000000.
-                                    color = if (homeIsFluid) fluidColors.onCanvas.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -615,21 +493,21 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ExpressivePrimaryButton(
-                            shape = if (isAppleFluid()) fluidControlShape() else RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(8.dp),
                             text = stringResource(R.string.home_quick_import),
                             onClick = { onNavigate(AppDestination.IMPORTER) },
                             modifier = Modifier.weight(1f).testTag("home_import_button"),
                         )
                         if (!isSignedIn) {
                             ExpressiveTonalButton(
-                                shape = if (isAppleFluid()) fluidControlShape() else RoundedCornerShape(8.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 text = stringResource(R.string.home_quick_connect),
                                 onClick = { onNavigate(AppDestination.AUTH) },
                                 modifier = Modifier.weight(1f).testTag("home_auth_button"),
                             )
                         } else {
                             ExpressiveTonalButton(
-                                shape = if (isAppleFluid()) fluidControlShape() else RoundedCornerShape(8.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 text = stringResource(R.string.home_quick_channels),
                                 onClick = { onNavigate(AppDestination.CHANNELS) },
                                 modifier = Modifier.weight(1f).testTag("home_channels_button"),
@@ -717,16 +595,15 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .width(236.dp)
                                             .pressScale(cardInteraction, pressedScale = 0.97f)
-                                            .clip(fluidCardShape())
+                                            .clip(vaultCardShape())
                                             .clickable(
                                                 interactionSource = cardInteraction,
                                                 indication = ripple(),
                                                 onClick = { onOpenFile(item) },
                                             )
-                                            .fluidPressFeedback()
                                             .testTag("continue_watching_card"),
                                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        shape = fluidCardShape(),
+                                        shape = vaultCardShape(),
                                         shadowElevation = 0.dp,
                                     ) {
                                         Column(
@@ -744,7 +621,7 @@ fun HomeScreen(
                                                         targetPx = 128,
                                                         modifier = Modifier
                                                             .size(42.dp)
-                                                            .clip(fluidControlShape()),
+                                                            .clip(vaultControlShape()),
                                                     )
                                                 }
                                                 Spacer(modifier = Modifier.width(10.dp))
@@ -758,7 +635,7 @@ fun HomeScreen(
                                             }
                                             LinearProgressIndicator(
                                                 progress = { progress },
-                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(fluidTagShape()),
+                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(vaultTagShape()),
                                                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                             )
                                             Text(
@@ -884,7 +761,7 @@ private fun StorageCategoryTile(
         modifier = modifier
             .heightIn(min = 52.dp)
             .pressScale(interaction, pressedScale = 0.98f)
-            .clip(if (isAppleFluid()) RoundedCornerShape(8.dp) else fluidTagShape())
+            .clip(vaultTagShape())
             .clickable(
                 interactionSource = interaction,
                 indication = ripple(),
@@ -943,14 +820,14 @@ private fun HomeStatusTile(
         modifier = modifier
             .heightIn(min = 48.dp)
             .pressScale(interactionSource, pressedScale = 0.97f)
-            .clip(fluidControlShape())
+            .clip(vaultControlShape())
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
                 onClick = onClick,
             ),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = fluidControlShape(),
+        shape = vaultControlShape(),
         shadowElevation = 0.dp,
     ) {
         Row(
@@ -989,7 +866,7 @@ fun CompactFileRow(
     thumbnailVersion: Int = 0,
     shape: androidx.compose.ui.graphics.Shape = ExpressiveRadii.card,
 ) {
-    val resolvedShape = if (shape === ExpressiveRadii.card) fluidCardShape() else shape
+    val resolvedShape = if (shape === ExpressiveRadii.card) vaultCardShape() else shape
     ExpressiveGroupCard(shape = resolvedShape, onClick = onClick, modifier = modifier) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1006,7 +883,7 @@ fun CompactFileRow(
                     targetPx = 128,
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(fluidControlShape()),
+                        .clip(vaultControlShape()),
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))

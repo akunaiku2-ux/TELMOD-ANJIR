@@ -29,11 +29,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -42,9 +40,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -54,8 +50,8 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,19 +76,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.MonoNumericStyle
-import com.example.ui.motion.fluidPressFeedback
-import com.example.ui.theme.LocalAppleFluidColors
-import com.example.ui.motion.fluidSnapSpring
 import com.example.ui.theme.StatusWarnColor
 import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.theme.AppleFluidRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.fluidTagShape
-import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultTagShape
+import com.example.ui.components.vaultSheetShape
 import com.example.ui.theme.VaultlineMotion
 import com.example.ui.theme.pressScale
 import com.example.ui.theme.statusForeground
-import com.example.ui.theme.statusWarnForeground
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.common.BitMatrix
@@ -103,8 +94,8 @@ import vaultline.model.SelfCheckStatus
 
 @Composable
 fun expressiveGroupShape(index: Int, count: Int): Shape {
-    val outer = if (isAppleFluid()) AppleFluidRadii.groupOuter else ExpressiveRadii.groupedOuter
-    val inner = if (isAppleFluid()) AppleFluidRadii.groupInner else ExpressiveRadii.groupedInner
+    val outer = ExpressiveRadii.groupedOuter
+    val inner = ExpressiveRadii.groupedInner
     return when {
         count <= 1 -> RoundedCornerShape(outer)
         index == 0 -> RoundedCornerShape(topStart = outer, topEnd = outer, bottomStart = inner, bottomEnd = inner)
@@ -124,7 +115,7 @@ fun ExpressiveIconBadge(
     Box(
         modifier = modifier
             .size(sizeDp.dp)
-            .clip(fluidCardShape())
+            .clip(vaultCardShape())
             .background(containerColor ?: tint.copy(alpha = 0.13f)),
         contentAlignment = Alignment.Center,
     ) {
@@ -188,10 +179,6 @@ fun <T> DockedBottomNavBar(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (isAppleFluid()) {
-        FluidDockedBottomNavBar(items = items, selected = selected, onSelect = onSelect, modifier = modifier)
-        return
-    }
     // Bar navigasi melayang expressive: kapsul tonal mengambang di atas konten,
     // indikator aktif berupa kapsul pill di belakang ikon (bukan garis atas).
     Surface(
@@ -251,7 +238,6 @@ fun <T> DockedBottomNavBar(
                                     indication = null,
                                     onClick = { onSelect(item.route) },
                                 )
-                                .fluidPressFeedback()
                                 .testTag(item.testTag),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -312,105 +298,6 @@ fun <T> DockedBottomNavBar(
 
 
 
-/**
- * Varian APPLE_FLUID untuk dock bawah: bilah solid klasik nempel bawah dengan
- * hairline atas 0.5.dp, tanpa kapsul pill melayang. Semantik Role.Tab,
- * testTag, badge, dan target 48.dp dipertahankan persis dari varian M3E.
- */
-@Composable
-fun <T> FluidDockedBottomNavBar(
-    items: List<DockedNavItem<T>>,
-    selected: T,
-    onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalAppleFluidColors.current
-    Surface(
-        modifier = modifier.fillMaxWidth().testTag("dock_bar"),
-        color = colors.groupedCard,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(colors.hairlineWidth)
-                    .background(colors.hairline),
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    // PENTING (bug screenshot 19.10): tinggi dock wajib DIBATASI
-                    // KERAS. `heightIn(min = 60.dp)` saja tidak cukup — Scaffold
-                    // mengukur slot `bottomBar` dengan constraint longgar
-                    // (maxHeight = tinggi penuh layar), dan `fillMaxHeight()` di
-                    // anak akan memanjangkan dock memenuhi layar, menenggelamkan
-                    // seluruh konten lalu menampilkan ikon-ikon terpusat di
-                    // tengah. `.height(60.dp)` mengunci dock tetap ramping;
-                    // M3E memakai batas tinggi yang sama sejak awal.
-                    .height(60.dp)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items.forEach { item ->
-                    val active = item.route == selected
-                    val fg by animateColorAsState(
-                        targetValue = if (active) MaterialTheme.colorScheme.primary else colors.secondaryLabel,
-                        animationSpec = fluidSnapSpring(),
-                        label = "fluid_dock_fg",
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .semantics {
-                                this.role = Role.Tab
-                                this.selected = active
-                            }
-                            .clickable(onClick = { onSelect(item.route) })
-                            .fluidPressFeedback()
-                            .testTag(item.testTag),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.TopEnd) {
-                                Icon(
-                                    imageVector = if (active) item.selectedIcon else item.icon,
-                                    contentDescription = item.label,
-                                    tint = fg,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                                if (item.badgeCount > 0) {
-                                    Box(
-                                        modifier = Modifier
-                                            .offset(x = 6.dp, y = (-1).dp)
-                                            .size(7.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary),
-                                    )
-                                }
-                            }
-                            Text(
-                                text = item.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = fg,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 fun AnimatedMetricText(
     text: String,
@@ -449,7 +336,7 @@ fun CategoryBreakdownBar(
         modifier = modifier
             .fillMaxWidth()
             .height(16.dp)
-            .clip(fluidTagShape())
+            .clip(vaultTagShape())
             .drawBehind {
                 drawRoundRect(
                     color = trackColor,
@@ -516,7 +403,7 @@ fun StatusPill(text: String, status: SelfCheckStatus, modifier: Modifier = Modif
     Surface(
         modifier = modifier,
         color = bgBase.copy(alpha = 0.14f),
-        shape = fluidTagShape(),
+        shape = vaultTagShape(),
     ) {
         Text(
             text = text,
@@ -563,7 +450,7 @@ fun QrCodeMatrix(payload: String, description: String, modifier: Modifier = Modi
     Surface(
         modifier = modifier.semantics { contentDescription = description },
         color = if (matrix != null) Color.White else MaterialTheme.colorScheme.errorContainer,
-        shape = fluidSheetShape(),
+        shape = vaultSheetShape(),
     ) {
         if (matrix != null) {
             Canvas(modifier = Modifier.padding(12.dp).size(220.dp)) {

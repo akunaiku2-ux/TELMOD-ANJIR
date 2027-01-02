@@ -73,13 +73,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,20 +113,12 @@ import com.example.ui.Formatters
 import com.example.ui.MainUiState
 import com.example.ui.components.ExpressiveSegmentedBar
 import com.example.ui.components.ConnectedOption
-import com.example.ui.components.VaultlineStyleDivider
 import com.example.ui.components.ExpressiveIconBadge
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.components.StorageSegment
 import com.example.ui.components.ToolbarActionChip
 import com.example.ui.components.VaultlineConnectedButtonGroup
-import com.example.ui.components.DesignStylePreviewCard
-import com.example.ui.components.FluidSegmentedControl
-import com.example.ui.components.isAppleFluid
-import com.example.ui.theme.DesignStyle
-import com.example.ui.theme.DesignStyleStore
-import com.example.ui.theme.LocalDesignStyle
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.VaultlineEmptyState
 import com.example.ui.components.ExpressiveWriteGateCard
 import com.example.ui.components.VaultIcons
@@ -138,18 +130,16 @@ import com.example.ui.components.VaultlineSegmentedItem
 import com.example.ui.components.ExpressiveTonalButton
 import com.example.ui.components.ExpressiveStatusPill
 import com.example.ui.components.ExpressiveBadgeTone
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidGroupedShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultControlShape
+import com.example.ui.components.vaultSheetShape
+import com.example.ui.components.vaultTagShape
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusWarnColor
 import com.example.ui.theme.VaultlineExpressiveShapes
-import com.example.ui.components.fluidDialogRadius
-import com.example.ui.components.fluidExpressiveRadius
+import com.example.ui.components.vaultDialogRadius
+import com.example.ui.components.vaultExpressiveRadius
 import com.example.ui.theme.swatchesFor
 import vaultline.model.AccentPalette
 import vaultline.model.AppSettingsSnapshot
@@ -222,7 +212,7 @@ fun CleanerPermissionsScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
+                    shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -266,7 +256,7 @@ fun CleanerPermissionsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
 
-                        VaultlineStyleDivider(alpha = 0.4f)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                         CacheCategoryRow(
                             label = stringResource(R.string.cache_cat_media),
@@ -328,7 +318,7 @@ fun CleanerPermissionsScreen(
 
                         Button(
                             onClick = { showClearAllConfirm = true },
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 50.dp)
@@ -344,7 +334,7 @@ fun CleanerPermissionsScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
+                    shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -394,7 +384,7 @@ fun CleanerPermissionsScreen(
                                     label = { Text(stringResource(R.string.cache_custom_mib)) },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
-                                    shape = fluidControlShape(),
+                                    shape = vaultControlShape(),
                                     modifier = Modifier.weight(1f),
                                 )
                                 Text(
@@ -405,7 +395,7 @@ fun CleanerPermissionsScreen(
                             }
                         }
 
-                        VaultlineStyleDivider(alpha = 0.4f)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                         Text("${stringResource(R.string.cache_media_limit)}: ${s.cacheMediaMaxMib} MiB", style = MonoNumericStyle)
                         Slider(
@@ -426,7 +416,7 @@ fun CleanerPermissionsScreen(
                             valueRange = 64f..2048f,
                         )
 
-                        VaultlineStyleDivider(alpha = 0.4f)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                         SettingToggle(stringResource(R.string.cache_auto_clear_stream), s.clearStreamCacheOnClose) { v ->
                             onUpdateSettings { it.copy(clearStreamCacheOnClose = v) }
@@ -440,7 +430,7 @@ fun CleanerPermissionsScreen(
                         SettingToggle(stringResource(R.string.cache_auto_clear_pins_switch), s.autoClearPinsOnAccountSwitch) { v ->
                             onUpdateSettings { it.copy(autoClearPinsOnAccountSwitch = v) }
                         }
-                        VaultlineStyleDivider(alpha = 0.4f)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                         // Stage 4: notifikasi push opsional (Firebase-Free) + cache media chat.
                         Text(
@@ -476,7 +466,7 @@ fun CleanerPermissionsScreen(
                             )
                         }
 
-                        VaultlineStyleDivider(alpha = 0.4f)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                         Text(
                             stringResource(R.string.chat_s4_cache_title),
@@ -554,7 +544,7 @@ fun CleanerPermissionsScreen(
                                             runCatching { context.startActivity(fallback) }
                                         }
                                 },
-                                shape = fluidControlShape(),
+                                shape = vaultControlShape(),
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.perm_open_settings))
@@ -600,7 +590,7 @@ fun CleanerPermissionsScreen(
                                                 runCatching { context.startActivity(fallback) }
                                             }
                                     },
-                                    shape = fluidControlShape(),
+                                    shape = vaultControlShape(),
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) {
                                     Text(stringResource(R.string.perm_open_settings))
@@ -623,7 +613,7 @@ fun CleanerPermissionsScreen(
             onDismissRequest = { showClearAllConfirm = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(fluidDialogRadius()),
+            shape = RoundedCornerShape(vaultDialogRadius()),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.cache_clear_all_title)) },
             text = { Text(stringResource(R.string.cache_clear_all_body)) },
@@ -633,7 +623,7 @@ fun CleanerPermissionsScreen(
                         showClearAllConfirm = false
                         onClearAllCache()
                     },
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     modifier = Modifier.testTag("cache_clear_all_confirm"),
                 ) {
                     Text(stringResource(R.string.cache_clear_all))
@@ -706,7 +696,7 @@ fun ProxiesScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
+                    shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -738,7 +728,7 @@ fun ProxiesScreen(
                             onValueChange = { label = it },
                             label = { Text(stringResource(R.string.proxy_label_field)) },
                             singleLine = true,
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -747,7 +737,7 @@ fun ProxiesScreen(
                                 onValueChange = { host = it },
                                 label = { Text(stringResource(R.string.proxy_host_field)) },
                                 singleLine = true,
-                                shape = fluidControlShape(),
+                                shape = vaultControlShape(),
                                 modifier = Modifier.weight(2f).testTag("proxy_host_input"),
                             )
                             OutlinedTextField(
@@ -756,7 +746,7 @@ fun ProxiesScreen(
                                 label = { Text(stringResource(R.string.proxy_port_field)) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
-                                shape = fluidControlShape(),
+                                shape = vaultControlShape(),
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -765,7 +755,7 @@ fun ProxiesScreen(
                             onValueChange = { username = it },
                             label = { Text(stringResource(R.string.proxy_username_label)) },
                             singleLine = true,
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
@@ -773,7 +763,7 @@ fun ProxiesScreen(
                             onValueChange = { secret = it },
                             label = { Text(stringResource(R.string.proxy_secret_label)) },
                             singleLine = true,
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = if (showSecret) KeyboardType.Text else KeyboardType.Password,
@@ -813,7 +803,7 @@ fun ProxiesScreen(
                                 }
                             },
                             enabled = host.isNotBlank(),
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 50.dp)
@@ -830,7 +820,7 @@ fun ProxiesScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = fluidCardShape(),
+                        shape = vaultCardShape(),
                     ) {
                         Row(
                             modifier = Modifier.padding(14.dp),
@@ -888,7 +878,7 @@ fun ProxiesScreen(
                             }
                             FilledTonalButton(
                                 onClick = { onProbe(proxy) },
-                                shape = fluidControlShape(),
+                                shape = vaultControlShape(),
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.action_probe))
@@ -916,7 +906,6 @@ fun SettingsScreen(
     val context = LocalContext.current
     val resources = LocalResources.current
     val haptic = LocalHapticFeedback.current
-    val designStyle by DesignStyleStore.style.collectAsStateWithLifecycle()
     var pendingUnlockScope by remember { mutableStateOf<WriteScope?>(null) }
 
     fun applyScopeLocked(scope: WriteScope, locked: Boolean) {
@@ -953,75 +942,15 @@ fun SettingsScreen(
             // Theme Studio: dua kartu pratinjau skematik berdampingan supaya
             // beda struktural kedua gaya kelihatan sebelum dipilih.
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    DesignStylePreviewCard(
-                        style = DesignStyle.MATERIAL_EXPRESSIVE,
-                        selected = designStyle == DesignStyle.MATERIAL_EXPRESSIVE,
-                        onSelect = { DesignStyleStore.set(context, DesignStyle.MATERIAL_EXPRESSIVE) },
-                        label = stringResource(R.string.settings_design_material_expressive),
-                        testTag = "design_preview_material",
-                        modifier = Modifier.weight(1f),
-                    )
-                    DesignStylePreviewCard(
-                        style = DesignStyle.APPLE_FLUID,
-                        selected = designStyle == DesignStyle.APPLE_FLUID,
-                        onSelect = { DesignStyleStore.set(context, DesignStyle.APPLE_FLUID) },
-                        label = stringResource(R.string.settings_design_apple_fluid),
-                        testTag = "design_preview_apple_fluid",
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-            item {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
+                    shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                stringResource(R.string.settings_design_style),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            if (isAppleFluid()) {
-                                FluidSegmentedControl(
-                                    labels = listOf(
-                                        stringResource(R.string.settings_design_material_expressive),
-                                        stringResource(R.string.settings_design_apple_fluid),
-                                    ),
-                                    selectedIndex = if (designStyle == DesignStyle.APPLE_FLUID) 1 else 0,
-                                    onSelect = { idx ->
-                                        DesignStyleStore.set(
-                                            context,
-                                            if (idx == 1) DesignStyle.APPLE_FLUID else DesignStyle.MATERIAL_EXPRESSIVE,
-                                        )
-                                    },
-                                    modifier = Modifier.testTag("design_style_fluid_segmented"),
-                                )
-                            } else {
-                                VaultlineConnectedButtonGroup(
-                                    options = listOf(
-                                        ConnectedOption(DesignStyle.MATERIAL_EXPRESSIVE, stringResource(R.string.settings_design_material_expressive), testTag = "design_style_material"),
-                                        ConnectedOption(DesignStyle.APPLE_FLUID, stringResource(R.string.settings_design_apple_fluid), testTag = "design_style_apple"),
-                                    ),
-                                    selected = designStyle,
-                                    onSelect = { style -> DesignStyleStore.set(context, style) },
-                                )
-                            }
-                            Text(
-                                text = stringResource(R.string.settings_design_style_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ExpressiveIconBadge(
                                 icon = Icons.Outlined.Palette,
@@ -1077,11 +1006,11 @@ fun SettingsScreen(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .heightIn(min = 48.dp)
-                                                .clip(fluidCardShape())
+                                                .clip(vaultCardShape())
                                                 .clickable { onUpdate { it.copy(accentPalette = palette, dynamicColor = false) } }
                                                 .semantics { contentDescription = label }
                                                 .testTag("accent_${palette.name.lowercase()}"),
-                                            shape = fluidCardShape(),
+                                            shape = vaultCardShape(),
                                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         ) {
                                             Row(
@@ -1188,7 +1117,7 @@ fun SettingsScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
+                    shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -1255,7 +1184,7 @@ fun SettingsScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
+                    shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -1286,7 +1215,7 @@ fun SettingsScreen(
                         Text("${stringResource(R.string.settings_purge_grace)}: ${s.purgeGraceHours}h", style = MonoNumericStyle)
                         Slider(value = s.purgeGraceHours.toFloat(), onValueChange = { v -> onUpdate { it.copy(purgeGraceHours = v.toInt()) } }, valueRange = 1f..168f)
 
-                        VaultlineStyleDivider(alpha = 0.4f)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                         Text(
                             stringResource(R.string.open_mode_title),
@@ -1370,7 +1299,7 @@ fun DiagnosticsAboutScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
+                    shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -1387,7 +1316,7 @@ fun DiagnosticsAboutScreen(
                         ) {
                             Button(
                                 onClick = onRunSelfCheck,
-                                shape = fluidControlShape(),
+                                shape = vaultControlShape(),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -1401,7 +1330,7 @@ fun DiagnosticsAboutScreen(
                             }
                             FilledTonalButton(
                                 onClick = onExportLogs,
-                                shape = fluidControlShape(),
+                                shape = vaultControlShape(),
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1447,7 +1376,7 @@ fun DiagnosticsAboutScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
+                    shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -1487,7 +1416,7 @@ fun DiagnosticsAboutScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
+                    shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -1545,7 +1474,7 @@ fun DiagnosticsAboutScreen(
                                 onCopyNotice()
                             },
                             enabled = state.logLines.isNotEmpty(),
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -1558,7 +1487,7 @@ fun DiagnosticsAboutScreen(
                         FilledTonalButton(
                             onClick = onClearLogs,
                             enabled = state.logLines.isNotEmpty(),
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1575,7 +1504,7 @@ fun DiagnosticsAboutScreen(
                     }
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = if (isAppleFluid()) fluidCardShape() else RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
@@ -1624,14 +1553,14 @@ fun NoteEditorScreen(
                 onValueChange = { onDraftChange(it, state.activeNoteContent) },
                 label = { Text(stringResource(R.string.note_filename_label)) },
                 singleLine = true,
-                shape = fluidControlShape(),
+                shape = vaultControlShape(),
                 modifier = Modifier.fillMaxWidth().testTag("note_filename_input"),
             )
             if (state.isNotePreviewMode) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = fluidSheetShape(),
+                    shape = vaultSheetShape(),
                 ) {
                     Text(
                         state.activeNoteContent,
@@ -1644,7 +1573,7 @@ fun NoteEditorScreen(
                     value = state.activeNoteContent,
                     onValueChange = { onDraftChange(state.activeNoteName, it) },
                     label = { Text(stringResource(R.string.note_content_label)) },
-                    shape = fluidSheetShape(),
+                    shape = vaultSheetShape(),
                     modifier = Modifier.fillMaxWidth().weight(1f).testTag("note_content_input"),
                 )
             }
@@ -1666,7 +1595,7 @@ fun NoteEditorScreen(
             Button(
                 onClick = onSave,
                 enabled = state.activeNoteName.isNotBlank(),
-                shape = fluidControlShape(),
+                shape = vaultControlShape(),
                 modifier = Modifier.heightIn(min = 48.dp).testTag("note_save_button"),
             ) {
                 Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1735,7 +1664,7 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
+        shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(modifier = Modifier.fillMaxWidth().height(4.dp)) {
@@ -1758,22 +1687,11 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     ExpressiveStatusPill(
-                        // MATERIAL_EXPRESSIVE: label lama dua bagian persis seperti sebelum
-                        // gaya kedua ada. Segmen gaya hanya muncul di APPLE_FLUID.
-                        text = if (LocalDesignStyle.current == DesignStyle.APPLE_FLUID) {
-                            stringResource(
-                                R.string.theme_summary_design_label,
-                                stringResource(paletteLabelRes(s.accentPalette)),
-                                stringResource(themeModeLabelRes(s.themeMode)),
-                                stringResource(R.string.settings_design_apple_fluid),
-                            )
-                        } else {
-                            stringResource(
-                                R.string.theme_summary_label,
-                                stringResource(paletteLabelRes(s.accentPalette)),
-                                stringResource(themeModeLabelRes(s.themeMode)),
-                            )
-                        },
+                        text = stringResource(
+                            R.string.theme_summary_label,
+                            stringResource(paletteLabelRes(s.accentPalette)),
+                            stringResource(themeModeLabelRes(s.themeMode)),
+                        ),
                         toneKind = ExpressiveBadgeTone.INFO,
                     )
                 }
@@ -1799,14 +1717,14 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                                 modifier = Modifier
                                     .fillMaxWidth(0.7f)
                                     .height(6.dp)
-                                    .clip(fluidTagShape())
+                                    .clip(vaultTagShape())
                                     .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)),
                             )
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(0.45f)
                                     .height(5.dp)
-                                    .clip(fluidTagShape())
+                                    .clip(vaultTagShape())
                                     .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
                             )
                         }
@@ -1814,7 +1732,7 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                             modifier = Modifier
                                 .width(44.dp)
                                 .height(16.dp)
-                                .clip(fluidTagShape())
+                                .clip(vaultTagShape())
                                 .background(MaterialTheme.colorScheme.primary),
                         )
                     }
@@ -1833,7 +1751,7 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                             modifier = Modifier
                                 .weight(1f)
                                 .height(10.dp)
-                                .clip(fluidTagShape())
+                                .clip(vaultTagShape())
                                 .background(chipColor),
                         )
                     }
@@ -1851,7 +1769,7 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                     modifier = Modifier
                         .width(36.dp)
                         .height(14.dp)
-                        .clip(fluidTagShape())
+                        .clip(vaultTagShape())
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 ) {
                     Box(

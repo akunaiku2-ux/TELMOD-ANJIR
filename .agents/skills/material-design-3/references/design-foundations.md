@@ -144,7 +144,7 @@ Use tonal elevation or a surface-container role for stationary hierarchy. Use sh
 - Do not elevate every card. If everything floats, the depth model communicates nothing.
 - On dark themes, validate actual separation; do not compensate with bright outlines around every surface.
 
-## Transparency and Liquid Glass
+## Transparency and Glass Effects
 
 Material 3 is not a liquid-glass design system. Stable semantic surfaces are the default because they preserve hierarchy, contrast, screenshots, accessibility, and predictable behavior across dynamic color and window changes.
 

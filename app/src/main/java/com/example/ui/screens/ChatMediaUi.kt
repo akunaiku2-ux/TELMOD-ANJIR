@@ -59,12 +59,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,13 +91,10 @@ import coil3.compose.AsyncImage
 import com.example.R
 import com.example.chat.YtmVoiceFocus
 import com.example.ui.Formatters
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidGroupedShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidSheetTopRadius
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultControlShape
+import com.example.ui.components.vaultSheetTopRadius
+import com.example.ui.components.vaultTagShape
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.ui.graphics.graphicsLayer
@@ -609,7 +606,7 @@ internal fun ImageMediaBubble(
                         .heightIn(max = 360.dp)
                 },
             )
-            .clip(fluidCardShape())
+            .clip(vaultCardShape())
             .background(
                 if (isSticker) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
             ),
@@ -626,7 +623,7 @@ internal fun ImageMediaBubble(
             )
             if (isGif) {
                 Surface(
-                    shape = fluidTagShape(),
+                    shape = vaultTagShape(),
                     color = Color.Black.copy(alpha = 0.55f),
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -824,10 +821,10 @@ fun ChatMediaViewerDialog(
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                             Surface(
-                                shape = fluidControlShape(),
+                                shape = vaultControlShape(),
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier
-                                    .clip(fluidControlShape())
+                                    .clip(vaultControlShape())
                                     .clickable { openFileExternally(context, file) },
                             ) {
                                 Row(
@@ -1057,7 +1054,7 @@ internal fun AttachmentPickerSheet(
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
+        shape = RoundedCornerShape(topStart = vaultSheetTopRadius(), topEnd = vaultSheetTopRadius()),
     ) {
         Column(
             modifier = Modifier
@@ -1111,7 +1108,7 @@ private fun AttachmentRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(fluidCardShape())
+            .clip(vaultCardShape())
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .heightIn(min = 48.dp),
@@ -1152,7 +1149,7 @@ internal fun AttachmentPreviewSheet(
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
+        shape = RoundedCornerShape(topStart = vaultSheetTopRadius(), topEnd = vaultSheetTopRadius()),
     ) {
         Column(
             modifier = Modifier
@@ -1182,7 +1179,7 @@ internal fun AttachmentPreviewSheet(
                     Box(
                         modifier = Modifier
                             .size(88.dp)
-                            .clip(fluidCardShape())
+                            .clip(vaultCardShape())
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                     ) {
                         if (att.isPhoto && (att.mimeType.startsWith("image/"))) {
@@ -1244,7 +1241,7 @@ internal fun AttachmentPreviewSheet(
                 onValueChange = { caption = it },
                 placeholder = { Text(stringResource(R.string.chat_s4_preview_caption_hint)) },
                 modifier = Modifier.fillMaxWidth(),
-                shape = fluidControlShape(),
+                shape = vaultControlShape(),
                 maxLines = 4,
             )
             if (hasPhoto) {
@@ -1275,7 +1272,7 @@ internal fun AttachmentPreviewSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp),
-                shape = fluidControlShape(),
+                shape = vaultControlShape(),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Send,
@@ -1301,7 +1298,7 @@ private fun SheetSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(fluidCardShape())
+            .clip(vaultCardShape())
             .clickable { onCheckedChange(!checked) }
             .padding(horizontal = 4.dp, vertical = 4.dp)
             .heightIn(min = 48.dp),
@@ -1336,7 +1333,7 @@ internal fun VaultlinePickerSheet(
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
+        shape = RoundedCornerShape(topStart = vaultSheetTopRadius(), topEnd = vaultSheetTopRadius()),
     ) {
         Column(
             modifier = Modifier
@@ -1368,7 +1365,7 @@ internal fun VaultlinePickerSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(fluidCardShape())
+                                .clip(vaultCardShape())
                                 .clickable { onPick(item) }
                                 .padding(horizontal = 8.dp, vertical = 6.dp)
                                 .heightIn(min = 48.dp),
@@ -1429,7 +1426,7 @@ internal fun GifDrawerSheet(
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
+        shape = RoundedCornerShape(topStart = vaultSheetTopRadius(), topEnd = vaultSheetTopRadius()),
     ) {
         Column(
             modifier = Modifier
@@ -1463,7 +1460,7 @@ internal fun GifDrawerSheet(
                         Box(
                             modifier = Modifier
                                 .aspectRatio(1f)
-                                .clip(fluidCardShape())
+                                .clip(vaultCardShape())
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .combinedClickable(
                                     onClick = { onSend(gif) },
@@ -1508,7 +1505,7 @@ internal fun StickerDrawerSheet(
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
+        shape = RoundedCornerShape(topStart = vaultSheetTopRadius(), topEnd = vaultSheetTopRadius()),
     ) {
         Column(
             modifier = Modifier
@@ -1536,7 +1533,7 @@ internal fun StickerDrawerSheet(
                 ) {
                     items(sets, key = { it.setId }) { set ->
                         Surface(
-                            shape = fluidTagShape(),
+                            shape = vaultTagShape(),
                             color = if (set.setId == selectedSetId) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
@@ -1575,7 +1572,7 @@ internal fun StickerDrawerSheet(
                             Box(
                                 modifier = Modifier
                                     .aspectRatio(1f)
-                                    .clip(fluidCardShape())
+                                    .clip(vaultCardShape())
                                     .clickable { onSendDoc(doc) },
                                 contentAlignment = Alignment.Center,
                             ) {

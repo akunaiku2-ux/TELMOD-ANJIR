@@ -9,12 +9,10 @@ package com.example.music
  * Antarmuka pemutar musik penuh adaptasi gaya Apple Music × BitChord: sampul full-bleed memudar ke gradien gelap album, info codec inline ke Stats for Nerds, badge sumber lirik yang bisa diketuk buat buka pengaturan provider, penanda segmen SponsorBlock halus di scrubber, transport besar polos, slider volume hardware STREAM_MUSIC real-time, sheet multi-akun & tambah akun Google, dialog tambah ke playlist akun/lokal, plus mode lirik & layar penuh.
  */
 
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidGroupedShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultControlShape
+import com.example.ui.components.vaultSheetShape
+import com.example.ui.components.vaultTagShape
 import com.example.ui.components.ExpressiveProgressBar
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -23,16 +21,6 @@ import android.content.IntentFilter
 import android.media.AudioManager
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.animation.core.Animatable
-import com.example.ui.components.isAppleFluid
-import com.example.ui.motion.FLUID_SHEET_FULL_DURATION_MS
-import com.example.ui.motion.FluidSheetCurve
-import com.example.ui.motion.fluidMoveSpring
-import com.example.ui.motion.fluidPressFeedback
-import com.example.ui.theme.LocalAppleFluidColors
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -50,7 +38,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -115,26 +102,24 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.layout.aspectRatio
@@ -185,12 +170,8 @@ fun DockedMusicMiniPlayer(
     )
 
     val haptic = LocalHapticFeedback.current
-    val miniScope = rememberCoroutineScope()
-    val isFluidMini = isAppleFluid()
-    val miniFluidColors = LocalAppleFluidColors.current
-    val miniFg = if (isFluidMini) miniFluidColors.onCanvas else Color.White
-    val miniFgSecondary = if (isFluidMini) miniFluidColors.secondaryLabel else Color.White.copy(alpha = 0.65f)
-    val miniDragOffsetY = remember { Animatable(0f) }
+    val miniFg = Color.White
+    val miniFgSecondary = Color.White.copy(alpha = 0.65f)
     var dragAccumPx by remember { mutableFloatStateOf(0f) }
     var dragAccumYPx by remember { mutableFloatStateOf(0f) }
     var dragFromSystemEdge by remember { mutableStateOf(false) }
@@ -200,35 +181,12 @@ fun DockedMusicMiniPlayer(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            // APPLE_FLUID: bilah dock satin selebar layar, nempel tepat di atas
-            // tab bar klasik (tanpa margin samping, tanpa kapsul melayang).
-            .then(if (isFluidMini) Modifier else Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-            .clip(if (isFluidMini) RectangleShape else fluidCardShape())
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .clip(vaultCardShape())
             .background(
-                if (isFluidMini) {
-                    Brush.verticalGradient(listOf(miniFluidColors.groupedCard, miniFluidColors.groupedCard))
-                } else {
-                    Brush.verticalGradient(listOf(bgTop, bgBot))
-                },
+                Brush.verticalGradient(listOf(bgTop, bgBot)),
             )
-            .then(
-                if (isFluidMini) {
-                    // Hairline atas 0.5.dp saja — tidak ada border mengelilingi.
-                    Modifier.drawBehind {
-                        val w = miniFluidColors.hairlineWidth.toPx().coerceAtLeast(1f)
-                        drawLine(
-                            color = miniFluidColors.hairline,
-                            start = Offset(0f, w / 2f),
-                            end = Offset(size.width, w / 2f),
-                            strokeWidth = w,
-                        )
-                    }
-                } else {
-                    Modifier
-                },
-            )
-            .graphicsLayer { translationY = if (isFluidMini) miniDragOffsetY.value else 0f }
-            .pointerInput(track.videoId, isFluidMini) {
+            .pointerInput(track.videoId) {
                 // Satu detektor dua sumbu: horizontal = next/prev (hormati zona tepi sistem
                 // 24dp supaya predictive back tak pernah dibajak), vertikal ke bawah = tutup.
                 detectDragGestures(
@@ -244,37 +202,21 @@ fun DockedMusicMiniPlayer(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onClose()
                             }
-                            // APPLE_FLUID: flick/short drag ke atas membuka Now Playing (1:1).
-                            isFluidMini && dragAccumYPx <= -swipeThresholdPx && kotlin.math.abs(dragAccumYPx) >= ax -> {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onExpand()
-                            }
                             dragAccumPx <= -swipeThresholdPx -> onSkipNext()
                             dragAccumPx >= swipeThresholdPx -> onSkipPrevious()
                         }
                         dragAccumPx = 0f
                         dragAccumYPx = 0f
-                        if (isFluidMini) {
-                            miniScope.launch { miniDragOffsetY.animateTo(0f, animationSpec = fluidMoveSpring()) }
-                        }
                     },
                     onDragCancel = {
-                        // pointercancel: offset selalu pulang, tidak pernah expand/close.
                         dragAccumPx = 0f
                         dragAccumYPx = 0f
-                        if (isFluidMini) {
-                            miniScope.launch { miniDragOffsetY.animateTo(0f, animationSpec = fluidMoveSpring()) }
-                        }
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
                         if (!dragFromSystemEdge) {
                             dragAccumPx += dragAmount.x
                             dragAccumYPx += dragAmount.y
-                            if (isFluidMini) {
-                                // TRACK 1:1 langsung ke Animatable — nol state Compose per move.
-                                miniScope.launch { miniDragOffsetY.snapTo(dragAccumYPx.coerceIn(-260f, 260f)) }
-                            }
                         }
                     },
                 )
@@ -295,7 +237,7 @@ fun DockedMusicMiniPlayer(
                     contentDescription = track.title,
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(fluidControlShape()),
+                        .clip(vaultControlShape()),
                     iconSize = 20.dp,
                 )
                 Spacer(Modifier.width(12.dp))
@@ -374,8 +316,8 @@ fun DockedMusicMiniPlayer(
                         0f
                     }
                 },
-                color = if (isFluidMini) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.88f),
-                trackColor = if (isFluidMini) miniFluidColors.secondaryWell else Color.White.copy(alpha = 0.12f),
+                color = Color.White.copy(alpha = 0.88f),
+                trackColor = Color.White.copy(alpha = 0.12f),
             )
             }
         }
@@ -486,13 +428,6 @@ fun NowPlayingSheet(
         },
         exit = if (lib.reduceAnimation) {
             fadeOut(tween(0))
-        } else if (isAppleFluid()) {
-            // APPLE_FLUID: sheet penuh turun 500 ms dengan kurva tepi-layar
-            // klasik (cepat di awal, mendarat mulus) — nilai dari FluidMotion.
-            slideOutVertically(
-                targetOffsetY = { it },
-                animationSpec = tween(FLUID_SHEET_FULL_DURATION_MS, easing = FluidSheetCurve),
-            ) + fadeOut(tween(FLUID_SHEET_FULL_DURATION_MS / 2))
         } else {
             slideOutVertically(
                 targetOffsetY = { it },
@@ -664,7 +599,7 @@ fun NowPlayingSheet(
                                 textDecoration = TextDecoration.Underline,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = if (isAppleFluid()) 48.dp else 12.dp)
+                                    .heightIn(min = 12.dp)
                                     .clip(RoundedCornerShape(6.dp))
                                     .clickable {
                                         vm.setNowPlayingOpen(false)
@@ -704,7 +639,6 @@ fun NowPlayingSheet(
                                 },
                                 modifier = Modifier
                                     .size(64.dp)
-                                    .fluidPressFeedback()
                                     .testTag("music_player_prev"),
                             ) {
                                 Icon(
@@ -723,7 +657,6 @@ fun NowPlayingSheet(
                                     .size(72.dp)
                                     .clip(CircleShape)
                                     .background(Color.White.copy(alpha = 0.92f))
-                                    .fluidPressFeedback()
                                     .testTag("music_player_play_pause"),
                             ) {
                                 if (state.isBuffering) {
@@ -748,7 +681,6 @@ fun NowPlayingSheet(
                                 },
                                 modifier = Modifier
                                     .size(64.dp)
-                                    .fluidPressFeedback()
                                     .testTag("music_player_next"),
                             ) {
                                 Icon(
@@ -988,7 +920,7 @@ private fun SongFullBleedPane(
                 )
                 Spacer(Modifier.weight(1f))
                 Surface(
-                    shape = fluidSheetShape(),
+                    shape = vaultSheetShape(),
                     shadowElevation = 0.dp,
                     color = Color.Black.copy(alpha = 0.25f),
                     modifier = coverModifier,
@@ -1021,8 +953,8 @@ private fun SongFullBleedPane(
                     Spacer(Modifier.height(4.dp))
                     Row(
                         modifier = Modifier
-                            .heightIn(min = if (isAppleFluid()) 48.dp else 32.dp)
-                            .clip(fluidControlShape())
+                            .heightIn(min = 32.dp)
+                            .clip(vaultControlShape())
                             .background(Color.White.copy(alpha = 0.08f))
                             .clickable(onClick = onOpenStats)
                             .padding(horizontal = 14.dp, vertical = 6.dp)
@@ -1149,8 +1081,8 @@ private fun SongFullBleedPane(
                     Spacer(Modifier.height(4.dp))
                     Row(
                         modifier = Modifier
-                            .heightIn(min = if (isAppleFluid()) 48.dp else 32.dp)
-                            .clip(fluidControlShape())
+                            .heightIn(min = 32.dp)
+                            .clip(vaultControlShape())
                             .background(Color.White.copy(alpha = 0.09f))
                             .clickable(onClick = onOpenStats)
                             .padding(horizontal = 14.dp, vertical = 6.dp)
@@ -1216,20 +1148,20 @@ private fun SongFullBleedPane(
                                     containerColor = Color.White,
                                     contentColor = Color(0xFF141418),
                                 ),
-                                modifier = Modifier.heightIn(min = if (isAppleFluid()) 48.dp else 40.dp).testTag("music_error_retry_btn"),
+                                modifier = Modifier.heightIn(min = 40.dp).testTag("music_error_retry_btn"),
                             ) {
                                 Text(stringResource(R.string.music_retry), fontSize = 12.sp)
                             }
                             OutlinedButton(
                                 onClick = onOpenStats,
-                                modifier = Modifier.heightIn(min = if (isAppleFluid()) 48.dp else 40.dp).testTag("music_error_diag_btn"),
+                                modifier = Modifier.heightIn(min = 40.dp).testTag("music_error_diag_btn"),
                             ) {
                                 Text(stringResource(R.string.music_diagnostics_button), color = Color.White, fontSize = 12.sp)
                             }
                             if (state.isBotCheckError && !state.account.isSignedIn) {
                                 OutlinedButton(
                                     onClick = onSignIn,
-                                    modifier = Modifier.heightIn(min = if (isAppleFluid()) 48.dp else 40.dp),
+                                    modifier = Modifier.heightIn(min = 40.dp),
                                 ) {
                                     Text(stringResource(R.string.music_sign_in), color = Color.White, fontSize = 12.sp)
                                 }
@@ -1352,7 +1284,7 @@ private fun DragPillHeader(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = if (isAppleFluid()) 48.dp else 24.dp)
+            .heightIn(min = 24.dp)
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragEnd = onDragReset,
@@ -1369,7 +1301,7 @@ private fun DragPillHeader(
         Box(
             modifier = Modifier
                 .size(width = 40.dp, height = 4.dp)
-                .clip(fluidTagShape())
+                .clip(vaultTagShape())
                 .background(Color.White.copy(alpha = 0.45f)),
         )
     }

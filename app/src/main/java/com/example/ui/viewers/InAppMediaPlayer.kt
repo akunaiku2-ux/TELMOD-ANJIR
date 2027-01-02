@@ -9,7 +9,6 @@ package com.example.ui.viewers
  * Pemutar video & audio internal ala TeleDrive berbasis Media3 ExoPlayer + MediaSession + PiP: selalu mulai di portrait dulu (auto-fill buat video vertikal, tombol rotasi fullscreen buat video horizontal), gestur double-tap -10/+10 dtk ber-ripple, geser brightness/volume ber-HUD pill, scrub horizontal lepas-baru-seek, long-press 2x speed, lock layar, pilih speed/audio/subtitle (+ SAF lokal), auto-save resume posisi tiap 5 dtk, dan opsi aplikasi eksternal cuma lewat menu ⋮ atau layar error codec.
  */
 
-import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
@@ -37,7 +36,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -49,7 +47,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -67,7 +64,6 @@ import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.AspectRatio
-import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.Audiotrack
 import androidx.compose.material.icons.outlined.BrightnessHigh
 import androidx.compose.material.icons.outlined.ClosedCaption
@@ -100,13 +96,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -132,7 +128,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.media3.common.AudioAttributes as Media3AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
@@ -158,18 +153,13 @@ import androidx.media3.session.MediaSession
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.R
-import com.example.platform.MediaMimeHelper
 import com.example.ui.Formatters
 import com.example.ui.components.DiskThumbnail
 import com.example.ui.components.ExtraFileProperty
 import com.example.ui.components.FilePropertiesSheet
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.isAppleFluid
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidGroupedShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultControlShape
+import com.example.ui.components.vaultSheetShape
 import com.example.ui.theme.MediaPosterCanvas
 import com.example.ui.theme.MonoNumericStyle
 import kotlinx.coroutines.Dispatchers
@@ -179,6 +169,7 @@ import vaultline.engine.DriveEngine
 import vaultline.model.FileCategory
 import vaultline.model.FileItem
 import kotlin.math.roundToInt
+import androidx.media3.common.AudioAttributes as Media3AudioAttributes
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -767,7 +758,7 @@ fun InAppMediaPlayer(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Surface(
-                    shape = if (isAppleFluid()) fluidSheetShape() else RoundedCornerShape(32.dp),
+                    shape = RoundedCornerShape(32.dp),
                     color = MediaPosterCanvas,
                     modifier = Modifier.size(188.dp),
                 ) {
@@ -1066,7 +1057,7 @@ fun InAppMediaPlayer(
             val isFwd = doubleTapBadge?.first == true
             Surface(
                 color = Color.Black.copy(alpha = 0.65f),
-                shape = fluidControlShape(),
+                shape = vaultControlShape(),
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
@@ -1096,7 +1087,7 @@ fun InAppMediaPlayer(
         ) {
             Surface(
                 color = Color.Black.copy(alpha = 0.72f),
-                shape = fluidCardShape(),
+                shape = vaultCardShape(),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -1122,7 +1113,7 @@ fun InAppMediaPlayer(
         ) {
             Surface(
                 color = Color.Black.copy(alpha = 0.72f),
-                shape = fluidCardShape(),
+                shape = vaultCardShape(),
             ) {
                 when (hudMode) {
                     "brightness", "volume" -> Row(
@@ -1165,7 +1156,7 @@ fun InAppMediaPlayer(
         if (playbackError != null && !isInPipMode) {
             Surface(
                 color = Color.Black.copy(alpha = 0.85f),
-                shape = fluidSheetShape(),
+                shape = vaultSheetShape(),
                 modifier = Modifier.align(Alignment.Center).padding(24.dp),
             ) {
                 Column(
@@ -1235,7 +1226,7 @@ fun InAppMediaPlayer(
         if (rules.isLocked && controlsVisible && !isInPipMode) {
             Surface(
                 color = Color.Black.copy(alpha = 0.65f),
-                shape = fluidCardShape(),
+                shape = vaultCardShape(),
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .padding(start = 20.dp)

@@ -55,13 +55,13 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,10 +86,7 @@ import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.components.categoryTint
 import com.example.ui.components.expressiveGroupShape
 import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.isAppleFluid
-import com.example.ui.components.resolveFluidCornerDp
-import com.example.ui.theme.AppleFluidRadii
+import com.example.ui.components.vaultControlShape
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.pressScale
 import vaultline.model.FileCategory
@@ -213,7 +210,7 @@ fun GalleryScreen(
                     }
                     // Compact unified view controls pill
                     Surface(
-                        shape = fluidControlShape(),
+                        shape = vaultControlShape(),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -374,10 +371,9 @@ private fun MediaTile(
     val tint = categoryTint(false, item.category)
     val isVideo = item.category == FileCategory.VIDEO
     val interactionSource = remember { MutableInteractionSource() }
-    // APPLE_FLUID: tile foto memakai radius kartu klasik 14.dp (bukan 28.dp
     // expressive). M3E tetap 28.dp persis seperti sebelumnya. Resolver murni
     // dipakai supaya tidak ada token mentah yang lolos dari audit.
-    val corner = if (compact) 10.dp else resolveFluidCornerDp(ExpressiveRadii.lg, AppleFluidRadii.card, isAppleFluid())
+    val corner = if (compact) 10.dp else ExpressiveRadii.lg
     Surface(
         modifier = Modifier
             .fillMaxWidth()

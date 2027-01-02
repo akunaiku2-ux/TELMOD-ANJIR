@@ -71,13 +71,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,13 +101,10 @@ import androidx.compose.animation.core.tween
 import com.example.R
 import com.example.ui.Formatters
 import com.example.ui.components.VaultIcons
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.VaultlineStyleDivider
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidGroupedShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultControlShape
+import com.example.ui.components.vaultSheetShape
+import com.example.ui.components.vaultTagShape
 import com.example.ui.theme.MonoNumericStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -368,13 +366,13 @@ fun MusicScreen(
                             modifier = Modifier
                                 .fillMaxWidth(if (selected) 0.56f else 0f)
                                 .height(3.dp)
-                                .clip(fluidTagShape())
+                                .clip(vaultTagShape())
                                 .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent),
                         )
                     }
                 }
             }
-            VaultlineStyleDivider()
+            HorizontalDivider()
 
             musicSubTabStateHolder.SaveableStateProvider(key = state.activeSubTab.name) {
             when (state.activeSubTab) {
@@ -622,7 +620,7 @@ fun MusicScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp),
-            shape = fluidSheetShape(),
+            shape = vaultSheetShape(),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.music_new_playlist)) },
             text = {
@@ -671,7 +669,7 @@ fun MusicScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp),
-            shape = fluidSheetShape(),
+            shape = vaultSheetShape(),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.music_playlist_rename)) },
             text = {
@@ -840,7 +838,7 @@ private fun FeedTabContent(
             } else if (error != null && shelves.isEmpty()) {
                 item {
                     Surface(
-                        shape = fluidCardShape(),
+                        shape = vaultCardShape(),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -974,7 +972,7 @@ private fun SearchTabContent(
                 }
             },
             singleLine = true,
-            shape = fluidCardShape(),
+            shape = vaultCardShape(),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
             modifier = Modifier
@@ -1099,7 +1097,7 @@ private fun SearchTabContent(
             } else if (state.searchError != null) {
                 item(key = "search_err") {
                     Surface(
-                        shape = fluidCardShape(),
+                        shape = vaultCardShape(),
                         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1217,11 +1215,11 @@ private fun LibraryTabContent(
         if (!state.account.isSignedIn) {
             item {
                 Surface(
-                    shape = fluidCardShape(),
+                    shape = vaultCardShape(),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(fluidCardShape())
+                        .clip(vaultCardShape())
                         .clickable(onClick = onOpenAccount),
                 ) {
                     Row(
@@ -1242,7 +1240,7 @@ private fun LibraryTabContent(
                 FilledTonalButton(
                     onClick = onSyncAccount,
                     enabled = !state.isSyncingAccount,
-                    shape = fluidCardShape(),
+                    shape = vaultCardShape(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
@@ -1293,12 +1291,12 @@ private fun LibraryTabContent(
         // Stats / Recap card
         item {
             Surface(
-                shape = fluidCardShape(),
+                shape = vaultCardShape(),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 68.dp)
-                    .clip(fluidCardShape())
+                    .clip(vaultCardShape())
                     .clickable(onClick = onOpenStats)
                     .testTag("music_stats_card"),
             ) {
@@ -1345,7 +1343,7 @@ private fun LibraryTabContent(
                 }
                 FilledTonalButton(
                     onClick = onNewPlaylist,
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("music_new_playlist_button"),
@@ -1360,12 +1358,12 @@ private fun LibraryTabContent(
         items(lib.playlists, key = { it.id }) { pl ->
             var menuOpen by remember { mutableStateOf(false) }
             Surface(
-                shape = fluidCardShape(),
+                shape = vaultCardShape(),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 60.dp)
-                    .clip(fluidCardShape())
+                    .clip(vaultCardShape())
                     .clickable { onOpenLocalPlaylist(pl) },
             ) {
                 Row(
@@ -1474,12 +1472,12 @@ private fun LibraryTabContent(
             item(key = "sync_hist_btn") {
                 val accHistLabel = stringResource(R.string.music_account_history)
                 Surface(
-                    shape = fluidCardShape(),
+                    shape = vaultCardShape(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
-                        .clip(fluidCardShape())
+                        .clip(vaultCardShape())
                         .clickable { onOpenCollection(LocalCollectionKind.ACCOUNT_HISTORY) },
                 ) {
                     Row(
@@ -1567,12 +1565,12 @@ private fun LibraryTabContent(
         } else if (state.localAudioTracks.isNotEmpty()) {
             item(key = "local_audio_count") {
                 Surface(
-                    shape = fluidCardShape(),
+                    shape = vaultCardShape(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 54.dp)
-                        .clip(fluidCardShape())
+                        .clip(vaultCardShape())
                         .clickable { onOpenCollection(LocalCollectionKind.LOCAL_AUDIO) },
                 ) {
                     Row(
@@ -1641,7 +1639,7 @@ private fun LibraryTabContent(
         } else if (lib.likedTracks.isEmpty() && lib.playlists.isEmpty() && state.localAudioTracks.isEmpty()) {
             item {
                 Surface(
-                    shape = fluidCardShape(),
+                    shape = vaultCardShape(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -1668,11 +1666,11 @@ private fun LibraryStatCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = fluidCardShape(),
+        shape = vaultCardShape(),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier
             .heightIn(min = 82.dp)
-            .clip(fluidCardShape())
+            .clip(vaultCardShape())
             .clickable(onClick = onClick),
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

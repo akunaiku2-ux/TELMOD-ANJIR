@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -57,9 +56,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,19 +79,16 @@ import com.example.ui.components.VaultlineExpandableSection
 import com.example.ui.components.VaultlineSegmentedItem
 import com.example.ui.components.VaultlineTonalBadge
 import com.example.ui.theme.MonoCodeStyle
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidGroupedShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultControlShape
+import com.example.ui.components.vaultTagShape
 import com.example.ui.theme.expressiveWriteEnabledTone
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.VaultlineExpressiveShapes
-import com.example.ui.components.fluidSheetTopRadius
-import com.example.ui.components.fluidExpressiveRadius
+import com.example.ui.components.vaultSheetTopRadius
+import com.example.ui.components.vaultExpressiveRadius
 import com.example.ui.theme.statusFailForeground
 import com.example.ui.theme.statusOkForeground
 import vaultline.model.BackupRule
@@ -119,7 +115,7 @@ fun SyncInspectorScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
+                    shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp),
@@ -168,7 +164,7 @@ fun SyncInspectorScreen(
                         }
                         Button(
                             onClick = onSyncNow,
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
@@ -184,7 +180,7 @@ fun SyncInspectorScreen(
                         ) {
                             FilledTonalButton(
                                 onClick = onExportSnapshot,
-                                shape = fluidControlShape(),
+                                shape = vaultControlShape(),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -198,7 +194,7 @@ fun SyncInspectorScreen(
                             }
                             FilledTonalButton(
                                 onClick = onImportSnapshot,
-                                shape = fluidControlShape(),
+                                shape = vaultControlShape(),
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -231,7 +227,7 @@ fun SyncInspectorScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = fluidCardShape(),
+                        shape = vaultCardShape(),
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -343,7 +339,7 @@ fun BackupHubScreen(
                     )
                     Button(
                         onClick = { showAddSheet = true },
-                        shape = fluidControlShape(),
+                        shape = vaultControlShape(),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("backup_open_sheet_button"),
@@ -371,7 +367,7 @@ fun BackupHubScreen(
                 item {
                     FilledTonalButton(
                         onClick = onRunNow,
-                        shape = fluidControlShape(),
+                        shape = vaultControlShape(),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
@@ -483,8 +479,8 @@ fun BackupHubScreen(
             sheetState = sheetState,
             sheetMaxWidth = Dp.Unspecified,
             shape = RoundedCornerShape(
-                topStart = fluidSheetTopRadius(),
-                topEnd = fluidSheetTopRadius(),
+                topStart = vaultSheetTopRadius(),
+                topEnd = vaultSheetTopRadius(),
             ),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
@@ -507,7 +503,7 @@ fun BackupHubScreen(
                     onValueChange = { uri = it },
                     label = { Text(stringResource(R.string.cd_folder)) },
                     singleLine = true,
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     trailingIcon = {
                         IconButton(
                             onClick = onPickFolder,
@@ -526,7 +522,7 @@ fun BackupHubScreen(
                     onValueChange = { exclusions = it },
                     label = { Text(stringResource(R.string.backup_exclusions_hint)) },
                     singleLine = true,
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     modifier = Modifier.fillMaxWidth().testTag("backup_exclusions_input"),
                 )
                 Column(
@@ -550,7 +546,7 @@ fun BackupHubScreen(
                                 StatusOkColor.copy(alpha = 0.14f)
                             }
                             val fg = if (skipped) statusFailForeground() else statusOkForeground()
-                            Surface(color = bg, shape = fluidTagShape()) {
+                            Surface(color = bg, shape = vaultTagShape()) {
                                 Text(
                                     text = if (skipped) "⊘ $name" else "✓ $name",
                                     style = MonoCodeStyle,
@@ -577,12 +573,12 @@ fun BackupHubScreen(
                     },
                     isError = !templateValid,
                     singleLine = true,
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     modifier = Modifier.fillMaxWidth().testTag("backup_template_input"),
                 )
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = fluidCardShape(),
+                    shape = vaultCardShape(),
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -613,7 +609,7 @@ fun BackupHubScreen(
                         }
                     },
                     enabled = uri.isNotBlank() && templateValid,
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 50.dp)
@@ -711,7 +707,7 @@ fun TrashAndPinsScreen(
                             }
                             FilledTonalButton(
                                 onClick = { onRestore(item.id) },
-                                shape = fluidControlShape(),
+                                shape = vaultControlShape(),
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.action_restore))
@@ -755,7 +751,7 @@ fun TrashAndPinsScreen(
                             }
                             FilledTonalButton(
                                 onClick = { onCancelPurge(pending.channelId, pending.messageId) },
-                                shape = fluidControlShape(),
+                                shape = vaultControlShape(),
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.action_cancel))
@@ -795,7 +791,7 @@ fun TrashAndPinsScreen(
                             )
                             FilledTonalButton(
                                 onClick = { onUnpin(item) },
-                                shape = fluidControlShape(),
+                                shape = vaultControlShape(),
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.action_remove_pin))

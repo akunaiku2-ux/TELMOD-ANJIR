@@ -210,11 +210,6 @@
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_theme_amoled">AMOLED</string>
-    <string name="settings_design_style">Design Style</string>
-    <string name="settings_design_material_expressive">Material 3 Expressive</string>
-    <string name="settings_design_apple_fluid">Apple Fluid</string>
-    <string name="settings_design_style_desc">Classic solid surfaces, 1:1 interruptible gestures, and optical type. No glass effects.</string>
-    <string name="theme_summary_design_label">%1$s · %2$s · %3$s</string>
     <string name="settings_dynamic_color">Dynamic Color (Monet)</string>
     <string name="settings_read_only_mode">Read-only mode</string>
     <string name="settings_language">Language</string>

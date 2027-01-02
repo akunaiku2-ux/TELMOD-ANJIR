@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -38,7 +37,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.theme.AppleFluidRadii
 import com.example.ui.theme.MonoNumericStyle
 
 /**
@@ -75,7 +73,7 @@ fun ExpressiveHeroCard(
     Surface(
         modifier = modifier,
         color = containerColor,
-        shape = if (isAppleFluid()) AppleFluidRadii.grouped else androidx.compose.foundation.shape.RoundedCornerShape(ExpressiveRadii.heroCard),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(ExpressiveRadii.heroCard),
         shadowElevation = 0.dp,
     ) {
         Column(
@@ -121,10 +119,8 @@ fun ExpressiveGroupedList(
 ) {
     Column(
         modifier = modifier,
-        // APPLE_FLUID: baris butt-jointed tanpa celah (pemisah = hairline),
-        // M3E: celah rapat 4.dp persis seperti sebelumnya.
         verticalArrangement = Arrangement.spacedBy(
-            if (isAppleFluid()) AppleFluidRadii.groupInner else ExpressiveRadii.groupedInner,
+            ExpressiveRadii.groupedInner,
         ),
         content = content,
     )

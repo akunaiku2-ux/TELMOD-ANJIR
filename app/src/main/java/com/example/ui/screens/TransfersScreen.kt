@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -57,12 +56,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,17 +89,12 @@ import com.example.ui.components.ExpressiveHeroCard
 import com.example.ui.components.ExpressiveLiveSpeedChart
 import com.example.ui.components.expressiveGroupShape
 import com.example.ui.theme.MonoNumericStyle
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.isAppleFluid
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidGroupedShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidSheetTopRadius
-import com.example.ui.components.fluidTagShape
-import com.example.ui.theme.ExpressiveSpacing
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultControlShape
+import com.example.ui.components.vaultSheetShape
+import com.example.ui.components.vaultSheetTopRadius
 import com.example.ui.theme.VaultlineExpressiveShapes
-import com.example.ui.components.fluidExpressiveRadius
+import com.example.ui.components.vaultExpressiveRadius
 import vaultline.model.DownloadTaskItem
 import vaultline.model.DownloadTaskState
 import vaultline.model.JobState
@@ -287,7 +281,7 @@ fun HomeTransfersHub(
 
     Surface(
         modifier = modifier.fillMaxWidth().testTag("home_transfers_hub"),
-        shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
+        shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
@@ -320,7 +314,7 @@ fun HomeTransfersHub(
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = onOpenAddDownload,
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -396,7 +390,7 @@ fun HomeTransfersHub(
             if (isEmpty) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = fluidSheetShape(),
+                    shape = vaultSheetShape(),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
                     VaultlineEmptyState(
@@ -698,7 +692,7 @@ private fun TorrentCard(
                 )
                 FilledTonalButton(
                     onClick = onOpenFiles,
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -765,7 +759,7 @@ fun TorrentFilesBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
+        shape = RoundedCornerShape(topStart = vaultSheetTopRadius(), topEnd = vaultSheetTopRadius()),
         sheetMaxWidth = Dp.Unspecified,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
@@ -802,7 +796,7 @@ fun TorrentFilesBottomSheet(
 
             if (torrent.files.isEmpty()) {
                 Surface(
-                    shape = fluidCardShape(),
+                    shape = vaultCardShape(),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -869,7 +863,7 @@ fun TorrentFilesBottomSheet(
                     items(torrent.files, key = { it.fileIndex }) { f ->
                         val isSelected = f.priority != TorrentFilePriority.SKIP
                         Surface(
-                            shape = if (isAppleFluid()) fluidCardShape() else RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             modifier = Modifier
                                 .fillMaxWidth()

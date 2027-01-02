@@ -44,10 +44,9 @@ pointer down
 
 ## Implementasi referensi Vaultline
 
-- Otak keputusan murni: `decideFluidRelease()` di `ui/motion/FluidMotion.kt`
-  (teruji di `FluidMotionMathTest`).
-- Contoh TRACK 1:1: `FluidSegmentedControl` (thumb + rubber-band kedua ujung),
-  mini-player YTM (drag vertikal; cancel selalu pulang 0).
+- Keputusan rilis gesture dipusatkan pada helper murni yang teruji unit-test
+  di modul app; pola TRACK 1:1 terpakai di mini-player YTM (drag vertikal;
+  cancel selalu pulang 0).
 - Untuk sheet/drawer kompleks, utamakan komponen Material yang ada
   (`ModalBottomSheet` + state bawaan) dan selaraskan kurva/spring-nya —
   jangan tulis ulang detektor dari nol bila tidak perlu.

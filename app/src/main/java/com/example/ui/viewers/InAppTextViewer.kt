@@ -55,15 +55,16 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,10 +84,6 @@ import com.example.ui.Formatters
 import com.example.ui.components.ExtraFileProperty
 import com.example.ui.components.FilePropertiesSheet
 import com.example.ui.components.VaultlineLoadingIndicator
-import com.example.ui.components.fluidBottomHairline
-import com.example.ui.components.VaultlineStyleDivider
-import com.example.ui.components.isAppleFluid
-import com.example.ui.theme.LocalAppleFluidColors
 import com.example.ui.theme.MonoNumericStyle
 import kotlinx.coroutines.launch
 import vaultline.engine.DriveEngine
@@ -179,14 +176,8 @@ fun InAppTextViewer(
     Scaffold(
         topBar = {
             TopAppBar(
-                // APPLE_FLUID: bar klasik groupedCard + hairline bawah; M3E default.
-                modifier = if (isAppleFluid()) Modifier.fluidBottomHairline() else Modifier,
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (isAppleFluid()) {
-                        LocalAppleFluidColors.current.groupedCard
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
+                    containerColor = MaterialTheme.colorScheme.surface,
                 ),
                 title = {
                     Column {
@@ -399,7 +390,7 @@ fun InAppTextViewer(
                                     )
                                 }
                             }
-                            VaultlineStyleDivider(thickness = 0.5.dp)
+                            HorizontalDivider(thickness = 0.5.dp)
                         }
                     }
                 }

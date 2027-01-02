@@ -57,8 +57,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultTagShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -75,7 +74,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -95,11 +93,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -140,13 +136,7 @@ import com.example.ui.components.VaultFileIcons
 import com.example.ui.components.VaultIcons
 import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.screens.MusicToolsScreen
-import com.example.ui.theme.VaultlineExpressiveShapes
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidDialogRadius
-import com.example.ui.components.fluidExpressiveRadius
-import com.example.ui.components.fluidBottomHairline
-import com.example.ui.components.isAppleFluid
-import com.example.ui.theme.LocalAppleFluidColors
+import com.example.ui.components.vaultDialogRadius
 import com.example.ui.viewers.InAppArchiveAndDocPreview
 import com.example.ui.viewers.InAppImageViewer
 import com.example.ui.viewers.InAppMediaPlayer
@@ -154,6 +144,8 @@ import com.example.ui.viewers.InAppPdfViewer
 import com.example.ui.viewers.InAppTextViewer
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -181,7 +173,6 @@ import com.example.ui.screens.TransfersScreen
 import com.example.ui.screens.TrashAndPinsScreen
 import com.example.ui.theme.VaultlineMotion
 import com.example.ui.theme.VaultlineTheme
-import com.example.ui.theme.DesignStyleStore
 import vaultline.model.AccountSummary
 import vaultline.model.ThemeMode
 import vaultline.model.FileItem
@@ -217,8 +208,6 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // Gaya desain dual (M3E vs Apple Fluid) dipersist di layer app, nol sentuhan modul core.
-        DesignStyleStore.init(applicationContext)
         captureIncomingIntent(intent)
         val app = application as VaultlineApp
         app.accountManager.beforeSwitchHook = {
@@ -370,13 +359,11 @@ class MainActivity : FragmentActivity() {
                     LocalActivityResultRegistryOwner provides this@MainActivity,
                     LocalOnBackPressedDispatcherOwner provides this@MainActivity,
                 ) {
-                    val designStyle by DesignStyleStore.style.collectAsStateWithLifecycle()
                     VaultlineTheme(
                         themeMode = state.settings.themeMode,
                         accentPalette = state.settings.accentPalette,
                         colorStyle = state.settings.colorStyle,
                         dynamicColor = state.settings.dynamicColor,
-                        designStyle = designStyle,
                     ) {
                         if (isLocked && state.settings.biometricLockEnabled) {
                             LockedScreen(
@@ -966,15 +953,8 @@ private fun VaultlineRoot(
                 } else if (!isTopLevel && topBarTitleRes != null) {
                     TopAppBar(
                         title = { Text(stringResource(topBarTitleRes)) },
-                        // APPLE_FLUID: bar klasik groupedCard + hairline bawah;
-                        // M3E tetap container background persis tanpa hairline.
-                        modifier = if (isAppleFluid()) Modifier.fluidBottomHairline() else Modifier,
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = if (isAppleFluid()) {
-                                LocalAppleFluidColors.current.groupedCard
-                            } else {
-                                MaterialTheme.colorScheme.background
-                            },
+                            containerColor = MaterialTheme.colorScheme.background,
                         ),
                         navigationIcon = {
                             IconButton(
@@ -1044,7 +1024,7 @@ private fun VaultlineRoot(
                                                 modifier = Modifier
                                                     .width(if (selected) 24.dp else 0.dp)
                                                     .height(2.dp)
-                                                    .clip(fluidTagShape())
+                                                    .clip(vaultTagShape())
                                                     .background(MaterialTheme.colorScheme.primary),
                                             )
                                             Box(contentAlignment = Alignment.TopEnd) {
@@ -1369,7 +1349,7 @@ private fun VaultlineRoot(
             onDismissRequest = vm::dismissOpenChooser,
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(fluidDialogRadius()),
+            shape = RoundedCornerShape(vaultDialogRadius()),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.open_chooser_title, item.name)) },
             confirmButton = {
@@ -1543,8 +1523,7 @@ private fun VaultlineRoot(
         ) { data ->
             Snackbar(
                 snackbarData = data,
-                // APPLE_FLUID: kotak satin 12.dp; M3E tetap 14.dp persis.
-                shape = if (isAppleFluid()) fluidControlShape() else RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(14.dp),
                 containerColor = MaterialTheme.colorScheme.inverseSurface,
                 contentColor = MaterialTheme.colorScheme.inverseOnSurface,
             )

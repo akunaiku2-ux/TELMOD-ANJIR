@@ -84,7 +84,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -92,6 +91,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Alignment
@@ -122,8 +122,6 @@ import com.example.platform.PdfRenderLock
 import com.example.platform.ThumbnailPipeline
 import com.example.ui.Formatters
 import com.example.ui.components.ExtraFileProperty
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.isAppleFluid
 import com.example.ui.components.FilePropertiesSheet
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.PdfViewerCanvas
@@ -764,7 +762,7 @@ fun InAppPdfViewer(
                 ) {
                     Surface(
                         color = Color.White.copy(alpha = 0.16f),
-                        shape = if (isAppleFluid()) fluidControlShape() else RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .clickable {
                                 jumpInput = (currentPage + 1).toString()
@@ -795,7 +793,7 @@ fun InAppPdfViewer(
                     if (uiZoom > 1.05f) {
                         Surface(
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                            shape = if (isAppleFluid()) fluidControlShape() else RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.clickable { resetZoomSmooth() },
                         ) {
                             Text(

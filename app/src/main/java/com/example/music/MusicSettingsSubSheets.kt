@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -75,12 +74,10 @@ import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material.icons.outlined.Speaker
-import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Spellcheck
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material.icons.outlined.Vibration
@@ -104,14 +101,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,7 +118,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -137,22 +134,19 @@ import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.ui.components.ConnectedOption
 import com.example.ui.components.ExpressiveIconBadge
-import com.example.ui.components.VaultlineStyleDivider
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.VaultlineConnectedButtonGroup
 import com.example.ui.components.VaultlineSegmentedColumn
 import com.example.ui.components.VaultlineSegmentedItem
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultControlShape
+import com.example.ui.components.vaultSheetShape
+import com.example.ui.components.vaultTagShape
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.statusForegroundFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 import kotlin.math.roundToInt
 
 internal data class PickerChoice<T>(
@@ -661,7 +655,7 @@ internal fun LockScreenSettingsPage(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        shape = fluidSheetShape(),
+        shape = vaultSheetShape(),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Box(
@@ -717,14 +711,14 @@ internal fun LockScreenSettingsPage(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(4.dp)
-                            .clip(fluidTagShape())
+                            .clip(vaultTagShape())
                             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)),
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(0.42f)
                                 .height(4.dp)
-                                .clip(fluidTagShape())
+                                .clip(vaultTagShape())
                                 .background(MaterialTheme.colorScheme.primary),
                         )
                     }
@@ -745,7 +739,7 @@ internal fun LockScreenSettingsPage(
                     Icon(Icons.Rounded.SkipPrevious, contentDescription = null, modifier = Modifier.size(24.dp))
                     Surface(
                         modifier = Modifier.size(40.dp),
-                        shape = fluidControlShape(),
+                        shape = vaultControlShape(),
                         color = MaterialTheme.colorScheme.primary,
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -1522,7 +1516,7 @@ internal fun <T> RadioPickerDialog(
                         }
                     }
                     if (opt != options.last()) {
-                        VaultlineStyleDivider(alpha = 0.25f)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
                     }
                 }
             }

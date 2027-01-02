@@ -12,9 +12,6 @@ package com.example.ui.screens
  * kirim, tidak ada callback tombol. Satu-satunya tulisan adalah Save.
  */
 
-import com.example.ui.components.fluidBubbleShape
-import com.example.ui.components.isAppleFluid
-import com.example.ui.theme.LocalAppleFluidColors
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -47,8 +44,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.widthIn
@@ -91,15 +86,12 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -114,21 +106,19 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import vaultline.chat.ChatOutboxEntry
-import vaultline.chat.ChatWriteResult
 import vaultline.chat.ChatWriteService
 import vaultline.chat.ChatDialogSnapshot
 import vaultline.tl.ChatKeyboardButton
@@ -137,6 +127,8 @@ import vaultline.tl.ChatPollOption
 import vaultline.tl.ChatReactionCount
 import vaultline.tl.ChatPeerRef
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -151,7 +143,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
@@ -173,20 +164,15 @@ import vaultline.tl.TgDocumentInfo
 import com.example.ui.MainUiState
 import com.example.ui.VaultlineViewModel
 import com.example.ui.components.VaultlineLoadingIndicator
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.VaultlineStyleDivider
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidGroupedShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultControlShape
+import com.example.ui.components.vaultTagShape
 import kotlinx.coroutines.delay
 import vaultline.chat.ChatAutoSaveRule
 import vaultline.chat.ChatJson
 import vaultline.chat.ChatMessageRow
 import vaultline.chat.ChatSaveMode
 import vaultline.chat.ChatSavedRef
-import vaultline.chat.ChatTopicRow
 import vaultline.tl.ChatEntityInfo
 import java.io.File
 import java.util.Calendar
@@ -854,7 +840,7 @@ private fun ChatViewerContent(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.Center,
             ) {
-                Surface(shape = fluidTagShape(), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Surface(shape = vaultTagShape(), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                     Text(
                         text = pillText,
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
@@ -922,7 +908,7 @@ private fun ChatViewerContent(
                     ) {
                         items(results, key = { "search:${it.msgId}" }) { row ->
                             Surface(
-                                shape = fluidCardShape(),
+                                shape = vaultCardShape(),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -991,7 +977,7 @@ private fun ChatViewerContent(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Surface(
-                                        shape = fluidTagShape(),
+                                        shape = vaultTagShape(),
                                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     ) {
                                         Text(
@@ -1141,7 +1127,7 @@ private fun ChatViewerContent(
 
             pinned?.let { pinnedRow ->
                 Surface(
-                    shape = fluidCardShape(),
+                    shape = vaultCardShape(),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     shadowElevation = 2.dp,
                     modifier = Modifier
@@ -1194,9 +1180,8 @@ private fun ChatViewerContent(
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 16.dp)
                         .testTag("chat_scroll_bottom_fab"),
-                    // APPLE_FLUID: FAB kotak satin klasik; M3E tetap default
                     // tema (`shapes.large`) persis seperti sebelumnya.
-                    shape = if (isAppleFluid()) fluidCardShape() else MaterialTheme.shapes.large,
+                    shape = MaterialTheme.shapes.large,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ) {
@@ -1351,7 +1336,7 @@ private fun ChatViewerContent(
     if (s4Error != null) {
         Surface(
             color = MaterialTheme.colorScheme.errorContainer,
-            shape = fluidCardShape(),
+            shape = vaultCardShape(),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 4.dp),
@@ -1620,7 +1605,7 @@ private fun ChatMessageBubble(
             contentAlignment = Alignment.Center,
         ) {
             Surface(
-                shape = fluidTagShape(),
+                shape = vaultTagShape(),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Text(
@@ -1659,29 +1644,20 @@ private fun ChatMessageBubble(
         )
     }
     var menuOpen by remember(row.msgId) { mutableStateOf(false) }
-    val chatIsFluid = isAppleFluid()
     val bubbleColor = when {
-        chatIsFluid && row.isOutgoing && !highlighted -> MaterialTheme.colorScheme.primary
-        chatIsFluid && !row.isOutgoing && !highlighted -> LocalAppleFluidColors.current.secondaryWell
         highlighted -> MaterialTheme.colorScheme.primaryContainer
         row.isOutgoing -> MaterialTheme.colorScheme.primaryContainer
         else -> MaterialTheme.colorScheme.surfaceContainerLow
     }
     val bubbleOnColor = when {
-        chatIsFluid && row.isOutgoing && !highlighted -> MaterialTheme.colorScheme.onPrimary
-        chatIsFluid && !row.isOutgoing && !highlighted -> LocalAppleFluidColors.current.onCanvas
         row.isOutgoing || highlighted -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurface
     }
-    val tailShape = if (chatIsFluid) {
-        fluidBubbleShape(outgoing = row.isOutgoing, isTail = isGroupTail)
-    } else {
-        BubbleShapes.tail(
-            outgoing = row.isOutgoing,
-            isTail = isGroupTail,
-            isHead = isGroupHead,
-        )
-    }
+    val tailShape = BubbleShapes.tail(
+        outgoing = row.isOutgoing,
+        isTail = isGroupTail,
+        isHead = isGroupHead,
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1746,7 +1722,7 @@ private fun ChatMessageBubble(
                 }
                 if (row.replyToMsgId > 0) {
                     Surface(
-                        shape = fluidTagShape(),
+                        shape = vaultTagShape(),
                         color = bubbleColor.copy(alpha = 0.55f),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1854,7 +1830,7 @@ private fun ChatMessageBubble(
                     ) {
                         reactions.forEach { reaction ->
                             Surface(
-                                shape = fluidTagShape(),
+                                shape = vaultTagShape(),
                                 color = if (reaction.chosen) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
@@ -1880,7 +1856,7 @@ private fun ChatMessageBubble(
                         }
                         if (!chatLocked) {
                             Surface(
-                                shape = fluidTagShape(),
+                                shape = vaultTagShape(),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier.clickable { onPickReaction() },
                             ) {
@@ -1918,7 +1894,7 @@ private fun ChatMessageBubble(
                     if (row.discussionCount > 0) {
                         TextButton(
                             onClick = onOpenDiscussion,
-                            modifier = Modifier.heightIn(min = if (isAppleFluid()) 48.dp else 36.dp),
+                            modifier = Modifier.heightIn(min = 36.dp),
                         ) {
                             Text(
                                 text = stringResource(R.string.chat_discussion_open),
@@ -2064,7 +2040,7 @@ private fun ChatPollBlock(poll: ChatPollInfo, outgoing: Boolean, onVote: (ChatPo
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(fluidControlShape())
+                        .clip(vaultControlShape())
                         .clickable(enabled = !poll.closed) { onVote(option) }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -2185,7 +2161,7 @@ private fun ChatMessageContextMenu(
         properties = androidx.compose.ui.window.PopupProperties(focusable = true),
     ) {
         Surface(
-            shape = fluidCardShape(),
+            shape = vaultCardShape(),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = 6.dp,
             modifier = Modifier.widthIn(max = 300.dp),
@@ -2200,7 +2176,7 @@ private fun ChatMessageContextMenu(
                     ) {
                         reactions.forEach { reaction ->
                             Surface(
-                                shape = fluidTagShape(),
+                                shape = vaultTagShape(),
                                 color = if (reaction.chosen) {
                                     MaterialTheme.colorScheme.primaryContainer
                                 } else {
@@ -2504,14 +2480,14 @@ private fun ChatMediaCard(
                 if (savedRefEarly != null) {
                     TextButton(
                         onClick = { onOpenSaved(savedRefEarly) },
-                        modifier = Modifier.heightIn(min = if (isAppleFluid()) 48.dp else 36.dp),
+                        modifier = Modifier.heightIn(min = 36.dp),
                     ) {
                         Text(stringResource(R.string.chat_open_media))
                     }
                 } else {
                     TextButton(
                         onClick = onSaveLocal,
-                        modifier = Modifier.heightIn(min = if (isAppleFluid()) 48.dp else 36.dp),
+                        modifier = Modifier.heightIn(min = 36.dp),
                     ) {
                         Text(stringResource(R.string.chat_save_to_vaultline))
                     }
@@ -2521,7 +2497,7 @@ private fun ChatMediaCard(
         return
     }
     Surface(
-        shape = fluidCardShape(),
+        shape = vaultCardShape(),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -2530,7 +2506,7 @@ private fun ChatMediaCard(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(fluidCardShape())
+                        .clip(vaultCardShape())
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2581,7 +2557,7 @@ private fun ChatMediaCard(
                 val savedRef = row.savedToVaultlineRef
                 if (savedRef != null) {
                     Surface(
-                        shape = fluidTagShape(),
+                        shape = vaultTagShape(),
                         color = MaterialTheme.colorScheme.primaryContainer,
                     ) {
                         Text(
@@ -2661,7 +2637,7 @@ private fun ChatAlbumBubble(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(fluidCardShape())
+            .clip(vaultCardShape())
             .background(
                 if (highlighted) {
                     MaterialTheme.colorScheme.primaryContainer
@@ -2679,7 +2655,7 @@ private fun ChatAlbumBubble(
                         modifier = Modifier
                             .weight(1f)
                             .height(132.dp)
-                            .clip(fluidCardShape())
+                            .clip(vaultCardShape())
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             .combinedClickable(
                                 onClick = {
@@ -2832,7 +2808,7 @@ fun ChatTopicsScreen(
                 )
             }
         }
-        VaultlineStyleDivider(alpha = 0.45f)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -2930,7 +2906,7 @@ private fun ChatTopicRowItem(
             Spacer(modifier = Modifier.width(6.dp))
         }
         if (unreadCount > 0) {
-            Surface(shape = fluidTagShape(), color = MaterialTheme.colorScheme.primary) {
+            Surface(shape = vaultTagShape(), color = MaterialTheme.colorScheme.primary) {
                 Text(
                     text = Formatters.formatCount(unreadCount, appLocale),
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
@@ -3027,7 +3003,7 @@ private fun ChatAutoSaveDialog(
                     }
                     Switch(checked = enabled, onCheckedChange = { enabled = it })
                 }
-                VaultlineStyleDivider()
+                HorizontalDivider()
                 ChatAutoSaveModeRow(
                     label = stringResource(R.string.chat_autosave_mode_local),
                     selected = mode != "FORWARD_IF_DRIVE_UNLOCKED",
@@ -3170,7 +3146,7 @@ private fun ChatComposerBar(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    TextButton(onClick = onCancelReplyEdit, modifier = Modifier.heightIn(min = if (isAppleFluid()) 48.dp else 36.dp)) {
+                    TextButton(onClick = onCancelReplyEdit, modifier = Modifier.heightIn(min = 36.dp)) {
                         Text(stringResource(R.string.chat_cancel_edit))
                     }
                 }
@@ -3199,7 +3175,7 @@ private fun ChatComposerBar(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    TextButton(onClick = onCancelReplyEdit, modifier = Modifier.heightIn(min = if (isAppleFluid()) 48.dp else 36.dp)) {
+                    TextButton(onClick = onCancelReplyEdit, modifier = Modifier.heightIn(min = 36.dp)) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
                             contentDescription = stringResource(R.string.chat_clear_selection_cd),
@@ -3312,7 +3288,7 @@ private fun ChatComposerBar(
                             unfocusedIndicatorColor = Color.Transparent,
                             disabledIndicatorColor = Color.Transparent,
                         ),
-                        shape = fluidControlShape(),
+                        shape = vaultControlShape(),
                         maxLines = 6,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(
@@ -3503,7 +3479,7 @@ private fun ReplyKeyboardTray(
                     }
                 }
             }
-            TextButton(onClick = onHide, modifier = Modifier.heightIn(min = if (isAppleFluid()) 48.dp else 36.dp)) {
+            TextButton(onClick = onHide, modifier = Modifier.heightIn(min = 36.dp)) {
                 Text(stringResource(R.string.chat_bot_keyboard_hide))
             }
         }
@@ -3590,7 +3566,7 @@ private fun ReactionPickerSheet(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         chunk.forEach { emoji ->
                             Surface(
-                                shape = fluidControlShape(),
+                                shape = vaultControlShape(),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier
                                     .size(48.dp)

@@ -69,7 +69,6 @@ import vaultline.chat.ChatDraft
 import vaultline.tl.ChatEntityInfo
 import vaultline.chat.ChatTabKind
 import vaultline.chat.ChatTopicRow
-import vaultline.chat.ChatDialogRow
 import vaultline.client.MtprotoRpcException
 import vaultline.engine.DriveEngine
 import vaultline.model.ImportVerdict

@@ -10,7 +10,6 @@ package com.example.music
  */
 
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode as AnimRepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -68,14 +67,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -90,14 +88,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.Formatters
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidGroupedShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidSheetTopRadius
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultControlShape
+import com.example.ui.components.vaultSheetShape
+import com.example.ui.components.vaultSheetTopRadius
+import com.example.ui.components.vaultTagShape
 import com.example.ui.theme.MonoNumericStyle
+import androidx.compose.animation.core.RepeatMode as AnimRepeatMode
 
 @Composable
 internal fun musicKindLabel(kind: MusicItemKind): String = stringResource(
@@ -140,7 +137,7 @@ internal fun FeedShimmerPlaceholder() {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(148.dp)
-                .clip(fluidSheetShape())
+                .clip(vaultSheetShape())
                 .background(brush),
         )
         Box(
@@ -156,7 +153,7 @@ internal fun FeedShimmerPlaceholder() {
                     Box(
                         modifier = Modifier
                             .size(136.dp)
-                            .clip(fluidCardShape())
+                            .clip(vaultCardShape())
                             .background(brush),
                     )
                     Box(
@@ -219,13 +216,13 @@ internal fun HeroFeaturedCard(
     val gradEnd = palette.deep
 
     Surface(
-        shape = fluidSheetShape(),
+        shape = vaultSheetShape(),
         color = gradEnd,
         shadowElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
             .height(148.dp)
-            .clip(fluidSheetShape())
+            .clip(vaultSheetShape())
             .clickable(onClick = onClick)
             .testTag("music_hero_card"),
     ) {
@@ -250,7 +247,7 @@ internal fun HeroFeaturedCard(
                     contentDescription = item.title,
                     modifier = Modifier
                         .size(118.dp)
-                        .clip(fluidCardShape()),
+                        .clip(vaultCardShape()),
                     iconSize = 36.dp,
                 )
                 Column(
@@ -323,7 +320,7 @@ internal fun MusicCarouselCard(
     Column(
         modifier = Modifier
             .width(152.dp)
-            .clip(fluidCardShape())
+            .clip(vaultCardShape())
             .clickable(onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -333,7 +330,7 @@ internal fun MusicCarouselCard(
                 contentDescription = item.title,
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(if (isArtist) CircleShape else fluidCardShape()),
+                    .clip(if (isArtist) CircleShape else vaultCardShape()),
                 iconSize = 36.dp,
             )
             if (!isArtist) {
@@ -522,7 +519,7 @@ internal fun MusicDetailBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
+        shape = RoundedCornerShape(topStart = vaultSheetTopRadius(), topEnd = vaultSheetTopRadius()),
         sheetMaxWidth = Dp.Unspecified,
         containerColor = sheetBg,
         contentColor = Color.White,
@@ -540,7 +537,7 @@ internal fun MusicDetailBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(210.dp)
-                        .clip(fluidCardShape()),
+                        .clip(vaultCardShape()),
                 ) {
                     MusicArtwork(
                         url = thumbUrl,
@@ -605,7 +602,7 @@ internal fun MusicDetailBottomSheet(
                         contentDescription = detail.title,
                         modifier = Modifier
                             .size(76.dp)
-                            .clip(fluidSheetShape()),
+                            .clip(vaultSheetShape()),
                         iconSize = 28.dp,
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -988,7 +985,7 @@ internal fun MusicStatsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
+        shape = RoundedCornerShape(topStart = vaultSheetTopRadius(), topEnd = vaultSheetTopRadius()),
         sheetMaxWidth = Dp.Unspecified,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
@@ -1023,7 +1020,7 @@ internal fun MusicStatsSheet(
 
             if (totalPlays == 0) {
                 Surface(
-                    shape = fluidCardShape(),
+                    shape = vaultCardShape(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -1037,7 +1034,7 @@ internal fun MusicStatsSheet(
             } else {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Surface(
-                        shape = fluidCardShape(),
+                        shape = vaultCardShape(),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.weight(1f),
                     ) {
@@ -1056,7 +1053,7 @@ internal fun MusicStatsSheet(
                         }
                     }
                     Surface(
-                        shape = fluidCardShape(),
+                        shape = vaultCardShape(),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.weight(1f),
                     ) {
@@ -1076,7 +1073,7 @@ internal fun MusicStatsSheet(
                     }
                     if (estimatedListenMs > 0L) {
                         Surface(
-                            shape = fluidCardShape(),
+                            shape = vaultCardShape(),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier.weight(1f),
                         ) {
@@ -1156,14 +1153,14 @@ internal fun MusicStatsSheet(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(4.dp)
-                                            .clip(fluidTagShape())
+                                            .clip(vaultTagShape())
                                             .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
                                     ) {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth((count.toFloat() / maxSongPlays.toFloat()).coerceIn(0.06f, 1f))
                                                 .height(4.dp)
-                                                .clip(fluidTagShape())
+                                                .clip(vaultTagShape())
                                                 .background(MaterialTheme.colorScheme.primary),
                                         )
                                     }
@@ -1190,7 +1187,7 @@ internal fun MusicStatsSheet(
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(topArtists, key = { it.key }) { (artist, count) ->
                                     Surface(
-                                        shape = fluidControlShape(),
+                                        shape = vaultControlShape(),
                                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                                     ) {
                                         Row(

@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -38,9 +37,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Radar
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Tune
@@ -62,14 +59,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -100,18 +97,14 @@ import com.example.ui.components.VaultlineWavyLinearProgressIndicator
 import com.example.ui.components.ExpressiveSearchBar
 import com.example.ui.components.ExpressiveDangerButton
 import com.example.ui.theme.MonoCodeStyle
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.isAppleFluid
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidGroupedShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultControlShape
+import com.example.ui.components.vaultSheetShape
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.VaultlineExpressiveShapes
-import com.example.ui.components.fluidSheetTopRadius
-import com.example.ui.components.fluidDialogRadius
-import com.example.ui.components.fluidExpressiveRadius
+import com.example.ui.components.vaultSheetTopRadius
+import com.example.ui.components.vaultDialogRadius
+import com.example.ui.components.vaultExpressiveRadius
 import vaultline.model.BotItem
 import vaultline.model.BotPreset
 import vaultline.model.BotStatus
@@ -177,7 +170,7 @@ fun BotsScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
+                    shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -284,7 +277,7 @@ fun BotsScreen(
                             onUpdateRate(iv, br, mp)
                         },
                         enabled = isRateDirty,
-                        shape = fluidControlShape(),
+                        shape = vaultControlShape(),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) {
                         Text(stringResource(R.string.action_save))
@@ -296,7 +289,7 @@ fun BotsScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
+                    shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -312,7 +305,7 @@ fun BotsScreen(
                                 autoCorrectEnabled = false,
                             ),
                             singleLine = true,
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("bot_token_input"),
@@ -329,7 +322,7 @@ fun BotsScreen(
                                     }
                                 },
                                 enabled = token.isNotBlank(),
-                                shape = fluidControlShape(),
+                                shape = vaultControlShape(),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -343,7 +336,7 @@ fun BotsScreen(
                             }
                             FilledTonalButton(
                                 onClick = onHealthCheck,
-                                shape = fluidControlShape(),
+                                shape = vaultControlShape(),
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -428,7 +421,7 @@ fun BotsScreen(
             onDismissRequest = { pendingRemove = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(fluidDialogRadius()),
+            shape = RoundedCornerShape(vaultDialogRadius()),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.dialog_remove_bot_title)) },
             text = { Text(stringResource(R.string.dialog_remove_bot_body, bot.username ?: "bot_${bot.botId}")) },
@@ -505,7 +498,7 @@ fun ChannelsScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
+                    shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -543,7 +536,7 @@ fun ChannelsScreen(
                             Button(
                                 onClick = onSyncChannels,
                                 enabled = !isBusy,
-                                shape = fluidControlShape(),
+                                shape = vaultControlShape(),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -561,7 +554,7 @@ fun ChannelsScreen(
                             FilledTonalButton(
                                 onClick = onScanAllChannels,
                                 enabled = !isBusy,
-                                shape = fluidControlShape(),
+                                shape = vaultControlShape(),
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -583,7 +576,7 @@ fun ChannelsScreen(
                         }
                         FilledTonalButton(
                             onClick = { showCreateSheet = true },
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
@@ -605,7 +598,7 @@ fun ChannelsScreen(
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = MaterialTheme.colorScheme.errorContainer,
-                                shape = fluidCardShape(),
+                                shape = vaultCardShape(),
                             ) {
                                 Text(
                                     text = err,
@@ -624,7 +617,7 @@ fun ChannelsScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
+                        shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -795,7 +788,7 @@ fun ChannelsScreen(
                             }
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceContainer,
-                                shape = if (isAppleFluid()) fluidControlShape() else RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(
@@ -823,7 +816,7 @@ fun ChannelsScreen(
                                                 onSelectChannel(ch.channelId)
                                             }
                                         },
-                                        shape = fluidControlShape(),
+                                        shape = vaultControlShape(),
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 48.dp)
@@ -839,7 +832,7 @@ fun ChannelsScreen(
                                 if (!ch.isIndexChannel) {
                                     FilledTonalButton(
                                         onClick = { onSetIndexChannel(ch.channelId) },
-                                        shape = fluidControlShape(),
+                                        shape = vaultControlShape(),
                                         colors = ButtonDefaults.filledTonalButtonColors(
                                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -858,7 +851,7 @@ fun ChannelsScreen(
                                 }
                                 Button(
                                     onClick = { onOpenScanner(ch.channelId) },
-                                    shape = fluidControlShape(),
+                                    shape = vaultControlShape(),
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 48.dp)
@@ -918,7 +911,7 @@ fun ChannelsScreen(
             onDismissRequest = { pendingIndexAsPrimary = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(fluidDialogRadius()),
+            shape = RoundedCornerShape(vaultDialogRadius()),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.channels_confirm_index_as_primary_title)) },
             text = { Text(stringResource(R.string.channels_confirm_index_as_primary_body)) },
@@ -947,8 +940,8 @@ fun ChannelsScreen(
             sheetState = sheetState,
             sheetMaxWidth = Dp.Unspecified,
             shape = RoundedCornerShape(
-                topStart = fluidSheetTopRadius(),
-                topEnd = fluidSheetTopRadius(),
+                topStart = vaultSheetTopRadius(),
+                topEnd = vaultSheetTopRadius(),
             ),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
@@ -971,7 +964,7 @@ fun ChannelsScreen(
                     onValueChange = { title = it },
                     label = { Text(stringResource(R.string.channels_title_label)) },
                     singleLine = true,
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -979,7 +972,7 @@ fun ChannelsScreen(
                     onValueChange = { prefix = it },
                     label = { Text(stringResource(R.string.channels_prefix_label)) },
                     singleLine = true,
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
@@ -1018,7 +1011,7 @@ fun ChannelsScreen(
                         }
                     },
                     enabled = title.isNotBlank(),
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                 ) {
                     Text(stringResource(R.string.action_add_channel))
@@ -1046,7 +1039,7 @@ fun SharesScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = fluidSheetShape(),
+                    shape = vaultSheetShape(),
                 ) {
                     Text(
                         stringResource(R.string.shares_v1_notice),

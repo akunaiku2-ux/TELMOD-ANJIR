@@ -31,9 +31,7 @@ ke semua anak; tugas kita justru memotong.
 
 ## Di Vaultline
 
-- Spring dasar M3E tetap milik `VaultlineMotion` untuk MATERIAL_EXPRESSIVE;
-  `FluidMoveSpring/SnapSpring` (`ui/motion/FluidMotion.kt`) hanya untuk
-  APPLE_FLUID. Keduanya tidak saling menimpa.
+- Spring dasar M3E adalah milik `VaultlineMotion` (`MotionScheme.expressive()`).
 - `staggeredEntrance` existing hanya untuk permukaan cold-start frekuensi
   rendah; jangan tempel ke LazyColumn chat/list.
 - Transisi tab/detail mengikuti arah indeks tab (existing), bukan fade acak.
