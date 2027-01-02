@@ -23,6 +23,7 @@ import com.example.ui.components.isAppleFluid
 import com.example.ui.motion.fluidMoveSpring
 import com.example.ui.motion.fluidPressFeedback
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -174,6 +175,7 @@ fun DockedMusicMiniPlayer(
     )
 
     val haptic = LocalHapticFeedback.current
+    val miniScope = rememberCoroutineScope()
     val isFluidMini = isAppleFluid()
     val miniDragOffsetY = remember { Animatable(0f) }
     var dragAccumPx by remember { mutableFloatStateOf(0f) }
@@ -216,7 +218,7 @@ fun DockedMusicMiniPlayer(
                         dragAccumPx = 0f
                         dragAccumYPx = 0f
                         if (isFluidMini) {
-                            launch { miniDragOffsetY.animateTo(0f, animationSpec = fluidMoveSpring()) }
+                            miniScope.launch { miniDragOffsetY.animateTo(0f, animationSpec = fluidMoveSpring()) }
                         }
                     },
                     onDragCancel = {
@@ -224,7 +226,7 @@ fun DockedMusicMiniPlayer(
                         dragAccumPx = 0f
                         dragAccumYPx = 0f
                         if (isFluidMini) {
-                            launch { miniDragOffsetY.animateTo(0f, animationSpec = fluidMoveSpring()) }
+                            miniScope.launch { miniDragOffsetY.animateTo(0f, animationSpec = fluidMoveSpring()) }
                         }
                     },
                     onDrag = { change, dragAmount ->
@@ -234,7 +236,7 @@ fun DockedMusicMiniPlayer(
                             dragAccumYPx += dragAmount.y
                             if (isFluidMini) {
                                 // TRACK 1:1 langsung ke Animatable — nol state Compose per move.
-                                launch { miniDragOffsetY.snapTo(dragAccumYPx.coerceIn(-260f, 260f)) }
+                                miniScope.launch { miniDragOffsetY.snapTo(dragAccumYPx.coerceIn(-260f, 260f)) }
                             }
                         }
                     },
