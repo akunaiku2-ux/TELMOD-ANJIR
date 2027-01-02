@@ -401,6 +401,38 @@ fun DesignStylePreviewCard(
 }
 
 /**
+ * Helper bentuk sadar-gaya: kembalikan radius klasik Apple Fluid saat aktif,
+ * atau token expressive M3E persis saat tidak. Dipakai di seluruh layar untuk
+ * mengganti `ExpressiveRadii.*` yang sebelumnya hardcoded.
+ */
+@Composable
+private fun resolveFluidDpShape(
+    m3: androidx.compose.ui.unit.Dp,
+    fluid: androidx.compose.ui.unit.Dp,
+): RoundedCornerShape =
+    RoundedCornerShape(resolveFluidCornerDp(m3, fluid, isAppleFluid()))
+
+@Composable
+fun fluidCardShape(): RoundedCornerShape =
+    resolveFluidDpShape(com.example.ui.theme.ExpressiveRadii.md, AppleFluidRadii.card)
+
+@Composable
+fun fluidControlShape(): RoundedCornerShape =
+    resolveFluidDpShape(com.example.ui.theme.ExpressiveRadii.sm, AppleFluidRadii.control)
+
+@Composable
+fun fluidSheetShape(): RoundedCornerShape =
+    resolveFluidDpShape(com.example.ui.theme.ExpressiveRadii.lg, AppleFluidRadii.sheet)
+
+@Composable
+fun fluidTagShape(): RoundedCornerShape =
+    if (isAppleFluid()) RoundedCornerShape(8.dp) else com.example.ui.theme.ExpressiveRadii.tag
+
+@Composable
+fun fluidGroupedShape(): RoundedCornerShape =
+    resolveFluidDpShape(com.example.ui.theme.ExpressiveRadii.groupedOuter, AppleFluidRadii.groupOuter)
+
+/**
  * Geometri bubble chat klasik Apple Fluid: 18.dp di semua sudut kecuali
  * sudut ekor 4.dp di sisi pengirim. Di M3E pemanggil tetap memakai
  * BubbleShapes.tail sehingga nol pixel bubble expressive berubah.
