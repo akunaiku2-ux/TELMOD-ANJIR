@@ -57,7 +57,7 @@ cak cek spesifikasi HP ko dulu sebelum ngomong "gak jalan", nanti bodat lah kau 
 | JDK | 21 |
 | Gradle Wrapper | 9.3.1 |
 | Android build tools (dipasang CI) | 37.0.0 |
-| Versi aplikasi | 1.0.22, version code 23 |
+| Versi aplikasi | 1.0.23, version code 24 |
 
 `arm64-v8a`, halaman memori 16 KB. kredensial Telegram dijaga lewat Android Keystore, nda ditaruh di file biasa. ya udah, seperlunya aja, jangan nanya panjang-panjang.
 
@@ -199,3 +199,5 @@ awas kau kalo ngerasa aman terus. telegram bukan backup bergaransi, retensi, bat
 apache license 2.0, aturannya di [LICENSE](LICENSE) dan [NOTICE](NOTICE). dikerjakan *clean-room* Kotlin/Jetpack Compose, skema TL Telegram (`mtproto.tl`, `api.tl`) + kunci RSA publiknya dari spesifikasi protokol resmi Telegram Desktop, kode dari teldrive, gotd/td, TDLib, Telethon, Pyrogram? gadak, nol, tak usah curiga.
 
 ya udah segitu. ko mau coba? gas build, jangan berdiri di situ aja bodat. ada masalah? buka issue atau kirim PR, jangan merepet di kolom kosong, nanti ku tengok.
+
+| Stage 4 | Parallel chunk-aligned CDN media engine, attachments/albums, zero-reupload, voice/video notes, GIF/stickers, Firebase-free push, cache manager | IMPLEMENTATION_COMPLETE; CI-PENDING |

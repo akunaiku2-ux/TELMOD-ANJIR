@@ -573,6 +573,75 @@ class DriveEngine(
         )
     }
 
+    /**
+     * Stage 4: passthrough RPC bertipe untuk core/chat (upload.getFile,
+     * saveFilePart, getCdnFileHashes, registerDevice, …). DC tujuan boleh
+     * ditimpa untuk file media; migrasi standar tetap berlaku.
+     */
+    suspend fun <R> chatRpcTyped(
+        function: vaultline.tl.TlFunction<R>,
+        methodFamily: String,
+        mediaDc: Boolean = false,
+        dcId: Int? = null,
+    ): R {
+        val (userId, homeDc) = requireAuthenticatedSession()
+        return clientPool.invokeWithMigration(
+            ownerKind = "user",
+            ownerId = userId,
+            homeDc = dcId ?: homeDc,
+            function = function,
+            methodFamily = methodFamily,
+            mediaDc = mediaDc,
+            authHomeDc = homeDc,
+            lane = "dl",
+        )
+    }
+
+    /**
+     * Stage 4: satu fragmen `upload.getCdnFile` mentah dari DC CDN khusus.
+     * Dekripsi AES-256-CTR + verifikasi SHA-256 adalah tanggung jawab
+     * pemanggil (core/chat memakai vaultline.tl.CdnParts yang sama).
+     */
+    suspend fun chatCdnFetch(
+        fileToken: ByteArray,
+        offset: Long,
+        limit: Int,
+        dcId: Int,
+    ): vaultline.tl.CdnFileResult {
+        val (userId, _) = requireAuthenticatedSession()
+        val conn = clientPool.connection(
+            ownerKind = "cdn",
+            ownerId = userId,
+            dcId = dcId,
+            lane = "cdn",
+            cdn = true,
+        )
+        return conn.invoke(
+            function = vaultline.tl.ApiFunctions.uploadGetCdnFile(fileToken, offset, limit),
+            methodFamily = "upload",
+        )
+    }
+
+    /**
+     * Stage 4: referensi dokumen Telegram tunggal untuk berkas katalog
+     * (kirim-ulang nol-byte via inputMediaDocument). Null bila berkas
+     * multi-part, lokal saja, atau referensinya tak lengkap — pemanggil
+     * wajib jatuh ke jalur unduh-lalu-unggah yang jujur.
+     */
+    suspend fun chatExistingDocumentRef(fileId: String): vaultline.model.ChatExistingDocRef? {
+        val detail = database.getFileDetail(fileId) ?: return null
+        if (detail.parts.size != 1) return null
+        val part = detail.parts[0]
+        val docId = part.tgDocId ?: return null
+        val accessHash = part.tgAccessHash ?: return null
+        val ref = database.loadPartFileRef(fileId, part.partNo) ?: return null
+        return vaultline.model.ChatExistingDocRef(docId, accessHash, ref)
+    }
+
+    /** Stage 4: unduh berkas katalog ke cache lokal untuk diunggah ke chat. */
+    suspend fun chatDownloadCatalogFile(fileId: String, fileNameHint: String?): java.io.File =
+        downloadFileToCache(fileId, vaultline.model.CacheCategory.DOCS, fileNameHint)
+
     /** Sisa cooldown FLOOD_WAIT global (detik) buat indikator UI chat. 0 = bebas. */
     fun chatFloodWaitRemainingSeconds(): Int {
         val (userId, homeDc) = try {

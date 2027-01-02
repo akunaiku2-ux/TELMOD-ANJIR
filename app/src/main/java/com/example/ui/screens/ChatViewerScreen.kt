@@ -15,9 +15,15 @@ package com.example.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -66,6 +72,7 @@ import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Forward
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Reply
+import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Send
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -107,6 +114,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -114,6 +122,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import vaultline.chat.ChatOutboxEntry
 import vaultline.chat.ChatWriteResult
@@ -151,7 +161,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.chat.VoiceRecorder
+import com.example.chat.YtmVoiceFocus
+import com.example.music.MusicViewModel
 import com.example.ui.Formatters
+import vaultline.chat.ChatMediaPayload
+import vaultline.tl.ChatWaveform
+import vaultline.tl.TgDocumentInfo
 import com.example.ui.MainUiState
 import com.example.ui.VaultlineViewModel
 import com.example.ui.components.VaultlineLoadingIndicator
@@ -164,6 +180,7 @@ import vaultline.chat.ChatSaveMode
 import vaultline.chat.ChatSavedRef
 import vaultline.chat.ChatTopicRow
 import vaultline.tl.ChatEntityInfo
+import java.io.File
 import java.util.Calendar
 import java.util.Locale
 
@@ -331,6 +348,156 @@ private fun ChatViewerContent(
     var replyKeyboardHidden by remember(peerKey, topicId) { mutableStateOf(false) }
     var showScrollFab by remember(peerKey, topicId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    // Stage 4: lampiran, catatan suara, drawer GIF/stiker, viewer media.
+    val s4Context = LocalContext.current
+    var showAttachSheet by remember(peerKey) { mutableStateOf(false) }
+    var showVaultlinePicker by remember(peerKey) { mutableStateOf(false) }
+    var showGifDrawer by remember(peerKey) { mutableStateOf(false) }
+    var showStickerDrawer by remember(peerKey) { mutableStateOf(false) }
+    var pendingAttachments by remember(peerKey) { mutableStateOf<List<PendingAttachment>>(emptyList()) }
+    var viewerTarget by remember(peerKey) { mutableStateOf<Triple<File, String, String>?>(null) }
+    var selectedStickerSetId by remember(peerKey) { mutableStateOf<Long?>(null) }
+    var s4ErrorText by remember(peerKey) { mutableStateOf<String?>(null) }
+    val voiceRecorder = remember { VoiceRecorder(s4Context) }
+    var voiceRecording by remember(peerKey) { mutableStateOf(false) }
+    var voicePaused by remember(peerKey) { mutableStateOf(false) }
+    var voiceElapsedMs by remember(peerKey) { mutableLongStateOf(0L) }
+    var voicePeaks by remember(peerKey) { mutableStateOf<List<Float>>(emptyList()) }
+    var voiceWasPlaying by remember(peerKey) { mutableStateOf(false) }
+    var showVoicePermissionRationale by remember(peerKey) { mutableStateOf(false) }
+    val s4ViewModelOwner = androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner.current
+    val s4MusicVm: MusicViewModel? = if (s4ViewModelOwner != null) {
+        androidx.lifecycle.viewmodel.compose.viewModel<MusicViewModel>(
+            viewModelStoreOwner = s4ViewModelOwner,
+        )
+    } else {
+        null
+    }
+    LaunchedEffect(s4MusicVm) { YtmVoiceFocus.attach(s4MusicVm) }
+
+    fun startVoiceRecording() {
+        val granted = ContextCompat.checkSelfPermission(
+            s4Context,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) return
+        voiceWasPlaying = YtmVoiceFocus.pauseForVoiceNote()
+        val started = runCatching { voiceRecorder.start() }
+        started.onSuccess {
+            voicePeaks = emptyList()
+            voiceElapsedMs = 0L
+            voicePaused = false
+            voiceRecording = true
+        }.onFailure {
+            if (voiceWasPlaying) {
+                YtmVoiceFocus.restoreAfterVoiceNote(true)
+                voiceWasPlaying = false
+            }
+            s4ErrorText = it.message ?: "RECORD_FAILED"
+        }
+    }
+
+    fun stopVoiceAndSend() {
+        val recording = voiceRecorder.stop(voicePeaks.toFloatArray())
+        voiceRecording = false
+        voicePaused = false
+        voicePeaks = emptyList()
+        if (voiceWasPlaying) {
+            YtmVoiceFocus.restoreAfterVoiceNote(true)
+            voiceWasPlaying = false
+        }
+        if (recording == null || recording.durationMs < 500L) {
+            recording?.file?.delete()
+            return
+        }
+        val waveformBytes = ChatWaveform.fromPeakAmplitudes(recording.peaks)
+        val rt = replyTarget
+        val replyId = rt?.msgId ?: 0
+        val topId = if (topicId > 0 && rt != null) {
+            if (rt.replyToTopId > 0) rt.replyToTopId else topicId
+        } else if (topicId > 0) {
+            topicId
+        } else {
+            rt?.replyToTopId ?: 0
+        }
+        vm.sendChatMediaUploads(
+            payloads = listOf(
+                ChatMediaPayload.UploadSingle(
+                    localPath = recording.file.absolutePath,
+                    displayName = recording.file.name,
+                    mimeType = recording.mimeType,
+                    isPhoto = false,
+                    durationSec = recording.durationMs / 1000.0,
+                    voice = true,
+                    waveformB64 = java.util.Base64.getEncoder().encodeToString(waveformBytes),
+                ),
+            ),
+            caption = "",
+            topicId = topicId,
+            replyToMsgId = replyId,
+            replyToTopId = topId,
+        )
+        replyTarget = null
+    }
+
+    fun cancelVoiceRecording() {
+        voiceRecorder.cancel()
+        voiceRecording = false
+        voicePaused = false
+        voicePeaks = emptyList()
+        voiceElapsedMs = 0L
+        if (voiceWasPlaying) {
+            YtmVoiceFocus.restoreAfterVoiceNote(true)
+            voiceWasPlaying = false
+        }
+    }
+
+    LaunchedEffect(voiceRecording) {
+        while (voiceRecording) {
+            if (!voicePaused) {
+                voicePeaks = voicePeaks + voiceRecorder.peakNow()
+                voiceElapsedMs = voiceRecorder.elapsedMs()
+            }
+            kotlinx.coroutines.delay(120L)
+        }
+    }
+
+    val voicePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            startVoiceRecording()
+        } else {
+            showVoicePermissionRationale = true
+        }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            scope.launch(Dispatchers.IO) {
+                val imported = uris.mapNotNull { uri -> importUriToCacheFile(s4Context, uri) }
+                withContext(Dispatchers.Main) {
+                    pendingAttachments = pendingAttachments + imported
+                }
+            }
+        }
+    }
+
+    val documentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            scope.launch(Dispatchers.IO) {
+                val imported = uris.mapNotNull { uri -> importUriToCacheFile(s4Context, uri) }
+                withContext(Dispatchers.Main) {
+                    pendingAttachments = pendingAttachments + imported
+                }
+            }
+        }
+    }
+
     val replyKeyboard = remember(peerKey, state.chatMessages) {
         if (replyKeyboardHidden) null
         else {
@@ -843,6 +1010,10 @@ private fun ChatViewerContent(
                                         )
                                     },
                                     onOpenSaved = { vm.openSavedChatFile(it) },
+                                    mediaFiles = state.chatMediaFiles,
+                                    onEnsureMediaDownload = { msgId, thumb ->
+                                        vm.ensureChatMediaDownload(msgId, thumb)
+                                    },
                                 )
                             }
                             is ChatDisplayItem.Single -> {
@@ -883,6 +1054,14 @@ private fun ChatViewerContent(
                                         )
                                     },
                                     onOpenSaved = { vm.openSavedChatFile(it) },
+                                    mediaFiles = state.chatMediaFiles,
+                                    mediaProgress = state.chatMediaProgress,
+                                    onEnsureMediaDownload = { msgId, thumb ->
+                                        vm.ensureChatMediaDownload(msgId, thumb)
+                                    },
+                                    onOpenMedia = { file, kind, name ->
+                                        viewerTarget = Triple(file, kind, name)
+                                    },
                                     onOpenDiscussion = {
                                         vm.openChatDiscussion(item.message.peerKey, item.message.msgId)
                                     },
@@ -1125,6 +1304,250 @@ private fun ChatViewerContent(
                 composerText = TextFieldValue(label, TextRange(label.length))
             },
             onHideReplyKeyboard = { replyKeyboardHidden = true },
+            onAttachClick = { showAttachSheet = true },
+            voiceRecording = voiceRecording,
+            voicePeaks = voicePeaks,
+            voiceElapsedMs = voiceElapsedMs,
+            voicePaused = voicePaused,
+            voiceIsOpus = voiceRecorder.usesOpusOgg(),
+            onVoiceStart = {
+                val granted = ContextCompat.checkSelfPermission(
+                    s4Context,
+                    Manifest.permission.RECORD_AUDIO,
+                ) == PackageManager.PERMISSION_GRANTED
+                if (granted) {
+                    startVoiceRecording()
+                } else {
+                    voicePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            },
+            onVoiceSend = { stopVoiceAndSend() },
+            onVoiceCancel = { cancelVoiceRecording() },
+            onVoicePauseToggle = {
+                if (voicePaused) {
+                    voiceRecorder.resume()
+                    voicePaused = false
+                } else {
+                    voiceRecorder.pause()
+                    voicePaused = true
+                }
+            },
+        )
+    }
+
+    // Stage 4: error media jujur + sheet lampiran/drawer/viewer.
+    val s4Error = s4ErrorText ?: state.chatMediaError
+    if (s4Error != null) {
+        Surface(
+            color = MaterialTheme.colorScheme.errorContainer,
+            shape = ExpressiveRadii.card,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = if (s4Error == "VAULTLINE_DOWNLOAD_FAILED") {
+                        stringResource(R.string.chat_s4_media_failed)
+                    } else {
+                        s4Error
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = {
+                        s4ErrorText = null
+                        vm.clearChatMediaError()
+                    },
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.chat_s4_attach_close),
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    if (showVoicePermissionRationale) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showVoicePermissionRationale = false },
+            title = { Text(stringResource(R.string.chat_s4_voice_permission_title)) },
+            text = { Text(stringResource(R.string.chat_s4_voice_permission_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showVoicePermissionRationale = false
+                        voicePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    },
+                ) {
+                    Text(stringResource(android.R.string.ok))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showVoicePermissionRationale = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (showAttachSheet) {
+        AttachmentPickerSheet(
+            onPhotoVideo = {
+                showAttachSheet = false
+                photoPickerLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
+                )
+            },
+            onDocument = {
+                showAttachSheet = false
+                documentLauncher.launch(arrayOf("*/*"))
+            },
+            onVaultline = {
+                showAttachSheet = false
+                showVaultlinePicker = true
+            },
+            onGifs = {
+                showAttachSheet = false
+                vm.refreshChatStickers()
+                showGifDrawer = true
+            },
+            onStickers = {
+                showAttachSheet = false
+                vm.refreshChatStickers()
+                showStickerDrawer = true
+            },
+            onDismiss = { showAttachSheet = false },
+        )
+    }
+
+    if (pendingAttachments.isNotEmpty()) {
+        AttachmentPreviewSheet(
+            items = pendingAttachments,
+            onDismiss = { pendingAttachments = emptyList() },
+            onRemove = { att ->
+                pendingAttachments = pendingAttachments.filterNot { it.localPath == att.localPath }
+            },
+            onSend = { items, caption, compress, spoiler, forceFile ->
+                val rt = replyTarget
+                val replyId = rt?.msgId ?: 0
+                val topId = if (topicId > 0 && rt != null) {
+                    if (rt.replyToTopId > 0) rt.replyToTopId else topicId
+                } else if (topicId > 0) {
+                    topicId
+                } else {
+                    rt?.replyToTopId ?: 0
+                }
+                scope.launch(Dispatchers.IO) {
+                    val prepared = items.map { att ->
+                        val base = if (compress) compressImageAttachment(s4Context, att) else att
+                        ChatMediaPayload.UploadSingle(
+                            localPath = base.localPath,
+                            displayName = base.displayName,
+                            mimeType = base.mimeType,
+                            isPhoto = base.isPhoto,
+                            forceFile = forceFile,
+                            spoiler = spoiler,
+                            width = base.width,
+                            height = base.height,
+                            durationSec = base.durationSec,
+                        )
+                    }
+                    withContext(Dispatchers.Main) {
+                        pendingAttachments = emptyList()
+                        vm.sendChatMediaUploads(
+                            payloads = prepared,
+                            caption = caption,
+                            topicId = topicId,
+                            replyToMsgId = replyId,
+                            replyToTopId = topId,
+                        )
+                        replyTarget = null
+                    }
+                }
+            },
+        )
+    }
+
+    if (showVaultlinePicker) {
+        val vaultlineFiles = (state.files.filterNot { it.isFolder } +
+            state.recentFiles.filterNot { it.isFolder })
+            .distinctBy { it.id }
+            .take(40)
+        VaultlinePickerSheet(
+            files = vaultlineFiles,
+            onPick = { item ->
+                showVaultlinePicker = false
+                vm.sendChatVaultlineFile(item)
+            },
+            onDismiss = { showVaultlinePicker = false },
+        )
+    }
+
+    if (showGifDrawer) {
+        GifDrawerSheet(
+            gifs = state.chatSavedGifs,
+            onSend = { gif ->
+                showGifDrawer = false
+                vm.sendChatExistingMedia(
+                    ChatMediaPayload.Existing(
+                        isPhoto = false,
+                        id = gif.docId,
+                        accessHash = gif.accessHash,
+                        fileRefB64 = gif.fileRefB64,
+                    ),
+                )
+            },
+            onToggleSave = { gif ->
+                val doc = TgDocumentInfo(
+                    id = gif.docId,
+                    accessHash = gif.accessHash,
+                    fileReference = runCatching {
+                        java.util.Base64.getDecoder().decode(gif.fileRefB64)
+                    }.getOrDefault(ByteArray(0)),
+                    date = gif.date,
+                    mimeType = gif.mimeType,
+                    size = gif.sizeBytes,
+                    dcId = gif.dcId,
+                )
+                vm.saveChatGif(doc, unsave = true)
+            },
+            onDismiss = { showGifDrawer = false },
+        )
+    }
+
+    if (showStickerDrawer) {
+        StickerDrawerSheet(
+            sets = state.chatStickerSets,
+            docsBySet = state.chatStickerDocs,
+            selectedSetId = selectedStickerSetId,
+            onSelectSet = { set ->
+                selectedStickerSetId = set.setId
+                vm.loadChatStickerSetDocuments(set.setId, set.accessHash)
+            },
+            onSendDoc = { doc ->
+                showStickerDrawer = false
+                vm.sendChatExistingDocument(doc)
+            },
+            onDismiss = { showStickerDrawer = false },
+        )
+    }
+
+    viewerTarget?.let { (file, kind, name) ->
+        ChatMediaViewerDialog(
+            file = file,
+            kind = kind,
+            displayName = name,
+            onDismiss = { viewerTarget = null },
         )
     }
 
@@ -1170,6 +1593,10 @@ private fun ChatMessageBubble(
     onForward: () -> Unit,
     onReact: (emoticon: String) -> Unit,
     onPickReaction: () -> Unit,
+    mediaFiles: Map<String, String> = emptyMap(),
+    mediaProgress: Map<String, Float> = emptyMap(),
+    onEnsureMediaDownload: (Int, String?) -> Unit = { _, _ -> },
+    onOpenMedia: (File, String, String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val appLocale = LocalConfiguration.current.locales.get(0)
@@ -1381,6 +1808,10 @@ private fun ChatMessageBubble(
                         onSaveLocal = onSaveLocal,
                         onSaveForward = onSaveForward,
                         onOpenSaved = onOpenSaved,
+                        mediaFiles = mediaFiles,
+                        mediaProgress = mediaProgress,
+                        onEnsureMediaDownload = onEnsureMediaDownload,
+                        onOpenMedia = onOpenMedia,
                     )
                 }
                 if (poll != null) {
@@ -1995,11 +2426,80 @@ private fun ChatMediaCard(
     onSaveLocal: () -> Unit,
     onSaveForward: () -> Unit,
     onOpenSaved: (String) -> Unit,
+    mediaFiles: Map<String, String> = emptyMap(),
+    mediaProgress: Map<String, Float> = emptyMap(),
+    onEnsureMediaDownload: (Int, String?) -> Unit = { _, _ -> },
+    onOpenMedia: (File, String, String) -> Unit = { _, _, _ -> },
 ) {
     val appLocale = LocalConfiguration.current.locales.get(0)
     val kindLabel = stringResource(mediaLabelRes(row.mediaKind))
     val fileName = row.docName ?: row.photoName ?: kindLabel
     val size = if (row.docId != null) row.docSize else row.photoSize
+    // Stage 4: media kaya (voice/video-note/foto/gif/stiker) dirender penuh,
+    // bukan kartu ikon. Unduhan foto/gif/stiker otomatis; sisanya atas ketukan.
+    val s4Kind = row.mediaKind.lowercase()
+    val s4Key = row.peerKey + "\u0001" + row.msgId
+    val s4Path = mediaFiles[s4Key]
+    val s4Progress = mediaProgress[s4Key]
+    if (s4Kind == "voice" || s4Kind == "video_note" || s4Kind == "photo" ||
+        s4Kind == "gif" || s4Kind == "sticker"
+    ) {
+        LaunchedEffect(row.msgId, s4Kind) {
+            if (s4Kind == "photo" || s4Kind == "gif" || s4Kind == "sticker") {
+                onEnsureMediaDownload(row.msgId, null)
+            }
+        }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            when (s4Kind) {
+                "voice" -> VoiceNoteBubble(
+                    row = row,
+                    localPath = s4Path,
+                    downloadProgress = s4Progress,
+                    onEnsureDownload = { onEnsureMediaDownload(row.msgId, null) },
+                )
+                "video_note" -> VideoNoteBubble(
+                    row = row,
+                    localPath = s4Path,
+                    downloadProgress = s4Progress,
+                    onEnsureDownload = { onEnsureMediaDownload(row.msgId, null) },
+                    onOpenViewer = { file -> onOpenMedia(file, s4Kind, fileName) },
+                )
+                else -> ImageMediaBubble(
+                    row = row,
+                    localPath = s4Path,
+                    downloadProgress = s4Progress,
+                    isSticker = s4Kind == "sticker",
+                    isGif = s4Kind == "gif",
+                    onEnsureDownload = { onEnsureMediaDownload(row.msgId, null) },
+                    onOpenViewer = { file -> onOpenMedia(file, s4Kind, fileName) },
+                )
+            }
+            val savedRefEarly = row.savedToVaultlineRef
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (savedRefEarly != null) {
+                    TextButton(
+                        onClick = { onOpenSaved(savedRefEarly) },
+                        modifier = Modifier.heightIn(min = 36.dp),
+                    ) {
+                        Text(stringResource(R.string.chat_open_media))
+                    }
+                } else {
+                    TextButton(
+                        onClick = onSaveLocal,
+                        modifier = Modifier.heightIn(min = 36.dp),
+                    ) {
+                        Text(stringResource(R.string.chat_save_to_vaultline))
+                    }
+                }
+            }
+        }
+        return
+    }
     Surface(
         shape = ExpressiveRadii.card,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -2094,6 +2594,31 @@ private fun ChatMediaCard(
                         Text(stringResource(R.string.chat_save_forward_storage))
                     }
                 }
+                // Stage 4: buka media terunduh di viewer in-app / unduh atas ketuk.
+                val s4LocalFile = s4Path?.let { File(it) }
+                if (s4LocalFile != null && s4LocalFile.isFile) {
+                    TextButton(
+                        onClick = { onOpenMedia(s4LocalFile, s4Kind, fileName) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.chat_s4_open))
+                    }
+                } else if (s4Progress != null) {
+                    Text(
+                        text = stringResource(R.string.chat_s4_downloading) + " " +
+                            (s4Progress * 100).toInt().toString() + "%",
+                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                } else if (s4Kind == "video" || s4Kind == "audio" || s4Kind == "document") {
+                    TextButton(
+                        onClick = { onEnsureMediaDownload(row.msgId, null) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.chat_s4_download))
+                    }
+                }
             }
         }
     }
@@ -2110,6 +2635,8 @@ private fun ChatAlbumBubble(
     onToggleSelection: (ChatMessageRow) -> Unit,
     onSave: (ChatMessageRow) -> Unit,
     onOpenSaved: (String) -> Unit,
+    mediaFiles: Map<String, String> = emptyMap(),
+    onEnsureMediaDownload: (Int, String?) -> Unit = { _, _ -> },
 ) {
     Column(
         modifier = Modifier
@@ -2147,6 +2674,20 @@ private fun ChatAlbumBubble(
                             )
                             .testTag("chat_album_${row.msgId}"),
                     ) {
+                        // Stage 4: thumbnail terunduh mengisi sel album.
+                        val albumPath = mediaFiles[row.peerKey + "\u0001" + row.msgId]
+                        val albumFile = albumPath?.let { File(it) }
+                        LaunchedEffect(row.msgId) {
+                            if (albumFile == null) onEnsureMediaDownload(row.msgId, null)
+                        }
+                        if (albumFile != null && albumFile.isFile) {
+                            coil3.compose.AsyncImage(
+                                model = albumFile,
+                                contentDescription = null,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                         Column(
                             modifier = Modifier.fillMaxSize().padding(10.dp),
                             verticalArrangement = Arrangement.SpaceBetween,
@@ -2214,7 +2755,7 @@ private fun ChatAlbumBubble(
     }
 }
 
-private fun mediaLabelRes(mediaKind: String): Int = when (mediaKind.lowercase()) {
+internal fun mediaLabelRes(mediaKind: String): Int = when (mediaKind.lowercase()) {
     "photo" -> R.string.chat_media_photo
     "video" -> R.string.chat_media_video
     "video_note" -> R.string.chat_media_video_note
@@ -2226,7 +2767,7 @@ private fun mediaLabelRes(mediaKind: String): Int = when (mediaKind.lowercase())
     else -> R.string.chat_media_other
 }
 
-private fun mediaIcon(mediaKind: String): ImageVector = when (mediaKind.lowercase()) {
+internal fun mediaIcon(mediaKind: String): ImageVector = when (mediaKind.lowercase()) {
     "photo", "gif", "sticker" -> Icons.Outlined.Image
     "video", "video_note" -> Icons.Outlined.Videocam
     "audio" -> Icons.Outlined.MusicNote
@@ -2570,6 +3111,16 @@ private fun ChatComposerBar(
     replyKeyboard: Pair<String, String>?,
     onReplyKeyboardButton: (String) -> Unit,
     onHideReplyKeyboard: () -> Unit,
+    onAttachClick: () -> Unit = {},
+    voiceRecording: Boolean = false,
+    voicePeaks: List<Float> = emptyList(),
+    voiceElapsedMs: Long = 0L,
+    voicePaused: Boolean = false,
+    voiceIsOpus: Boolean = true,
+    onVoiceStart: () -> Unit = {},
+    onVoiceSend: () -> Unit = {},
+    onVoiceCancel: () -> Unit = {},
+    onVoicePauseToggle: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showFormat by remember { mutableStateOf(false) }
@@ -2663,6 +3214,16 @@ private fun ChatComposerBar(
                         modifier = Modifier.weight(1f),
                     )
                 }
+            } else if (voiceRecording) {
+                VoiceRecordingBar(
+                    peaks = voicePeaks,
+                    elapsedMs = voiceElapsedMs,
+                    paused = voicePaused,
+                    isOpus = voiceIsOpus,
+                    onCancel = onVoiceCancel,
+                    onPauseToggle = onVoicePauseToggle,
+                    onSend = onVoiceSend,
+                )
             } else {
                 Row(
                     modifier = Modifier
@@ -2695,6 +3256,22 @@ private fun ChatComposerBar(
                             }
                         }
                     }
+                    IconButton(
+                        onClick = onAttachClick,
+                        enabled = !locked,
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AttachFile,
+                            contentDescription = stringResource(R.string.chat_s4_attach_title),
+                            tint = if (locked) {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                     TextField(
                         value = draftText,
                         onValueChange = onDraftChange,
@@ -2723,30 +3300,47 @@ private fun ChatComposerBar(
                         ),
                     )
                     Box {
-                        IconButton(
-                            onClick = { if (canSend) onSend(false) },
-                            enabled = canSend,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .background(
-                                    if (canSend) {
-                                        MaterialTheme.colorScheme.primary
+                        if (draftText.text.isBlank() && !locked && !voiceRecording) {
+                            // Stage 4: mic catatan suara menggantikan send saat teks kosong.
+                            IconButton(
+                                onClick = onVoiceStart,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .background(MaterialTheme.colorScheme.primary, CircleShape),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Mic,
+                                    contentDescription = stringResource(R.string.chat_s4_voice_send),
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        } else {
+                            IconButton(
+                                onClick = { if (canSend) onSend(false) },
+                                enabled = canSend,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .background(
+                                        if (canSend) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            Color.Transparent
+                                        },
+                                        CircleShape,
+                                    ),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Send,
+                                    contentDescription = stringResource(R.string.chat_action_forward),
+                                    tint = if (canSend) {
+                                        MaterialTheme.colorScheme.onPrimary
                                     } else {
-                                        Color.Transparent
+                                        MaterialTheme.colorScheme.onSurfaceVariant
                                     },
-                                    CircleShape,
-                                ),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Send,
-                                contentDescription = stringResource(R.string.chat_action_forward),
-                                tint = if (canSend) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.size(22.dp),
-                            )
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
                         }
                     }
                 }

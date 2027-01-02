@@ -5,6 +5,8 @@
  */
 package vaultline.chat
 
+import java.io.File
+import java.util.Base64
 import java.util.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +29,11 @@ import vaultline.tl.TgPeerKind
 import vaultline.tl.ChatPeerRef
 import vaultline.tl.ChatReactionCount
 import vaultline.tl.ChatUpdate
+import vaultline.tl.ChatDocAttrs
+import vaultline.tl.ChatInputFile
+import vaultline.tl.ChatInputMedia
+import vaultline.tl.ChatMediaFunctions
+import vaultline.tl.ChatSingleMedia
 import vaultline.tl.InputUser
 import vaultline.tl.TlReader
 
@@ -55,6 +62,7 @@ class ChatWriteService(
     private val bridge: ChatBridge,
     private val accountIdProvider: () -> String?,
     private val isWriteUnlocked: () -> Boolean,
+    private val mediaEngine: ChatMediaEngine? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val dispatchMutex = Mutex()
@@ -164,6 +172,18 @@ class ChatWriteService(
     }
 
     private suspend fun sendOne(accountId: String, entry: ChatOutboxEntry) {
+        // Stage 4: baris outbox media (punya transfer UPLOAD berpigmen payload)
+        // dispatch lewat jalur media; baris teks tetap jalur Stage 3 apa adanya.
+        val mediaRows = store.mediaTransfers(accountId)
+            .filter {
+                it.direction == ChatMediaDirection.UPLOAD &&
+                    it.localOutboxId == entry.localId && it.payloadJson.isNotBlank()
+            }
+            .sortedBy { it.transferId }
+        if (mediaRows.isNotEmpty()) {
+            sendMediaOne(accountId, entry, mediaRows)
+            return
+        }
         val peer = resolvePeer(accountId, entry.peerKey) ?: run {
             store.updateOutboxState(
                 accountId, entry.localId, ChatOutboxStates.FAILED,
@@ -184,49 +204,9 @@ class ChatWriteService(
         )
         try {
             val raw = bridge.rpc(fn, "messages.sendMessage")
-            // updates#... berisi updateShortSentMessage/updateMessageID/
-            // updateNewMessage — rekonsiliasi lewat store.applyChatUpdates.
-            val envelope = runCatching { ChatTlDecoder.decodeUpdatesFrame(raw) }.getOrNull()
-            if (envelope != null) {
-                store.inTransaction {
-                    store.applyChatUpdatesInCurrentTransaction(
-                        accountId, envelope.updates, envelope.users, envelope.groups,
-                    )
-                }
-            }
-            // updateShortSentMessage ber-pts resmi: server_msg_id final langsung.
-            val reconciled = store.findOutboxByRandomId(accountId, entry.randomId)
-            val serverId = reconciled?.serverMsgId ?: 0
-            if (serverId > 0) {
-                store.deleteOutbox(accountId, entry.localId)
-            } else if (envelope?.updates?.any { it is ChatUpdate.NewMessage } == true) {
-                // Pesan server sudah masuk via updateNewMessage; baris outbox
-                // ditandai SENT lalu dibersihkan oleh pembersih berkala.
-                store.updateOutboxState(
-                    accountId, entry.localId, "SENT", serverMsgId = 0,
-                )
-                store.deleteOutbox(accountId, entry.localId)
-            } else {
-                // RPC sukses tapi update balasan belum tiba: PENDING kembali
-                // dengan random_id sama (idempotent — server deduplikasi).
-                store.updateOutboxState(accountId, entry.localId, ChatOutboxStates.PENDING)
-            }
+            finishSent(accountId, entry, raw)
         } catch (e: ChatRpcException) {
-            val failed = rpcFailedReason(e)
-            val flood = e.floodWaitSeconds ?: 0
-            if (flood > 0) {
-                // SLOWMODE/FLOOD: antre lagi, jangan FAILED permanen.
-                store.updateOutboxState(
-                    accountId, entry.localId, ChatOutboxStates.PENDING,
-                    failReason = failed.reason,
-                    retryAfterEpochMs = failed.retryAfterEpochMs,
-                )
-            } else {
-                store.updateOutboxState(
-                    accountId, entry.localId, ChatOutboxStates.FAILED,
-                    failReason = failed.reason,
-                )
-            }
+            failFromRpc(accountId, entry, e)
         } catch (e: Exception) {
             store.updateOutboxState(
                 accountId, entry.localId, ChatOutboxStates.FAILED,
@@ -234,6 +214,411 @@ class ChatWriteService(
             )
         }
         refreshOutboxSnapshot()
+    }
+
+    /** Rekonsiliasi balasan server (dipakai jalur teks Stage 3 dan media Stage 4). */
+    private fun finishSent(accountId: String, entry: ChatOutboxEntry, raw: ByteArray) {
+        // updates#... berisi updateShortSentMessage/updateMessageID/
+        // updateNewMessage — rekonsiliasi lewat store.applyChatUpdates.
+        val envelope = runCatching { ChatTlDecoder.decodeUpdatesFrame(raw) }.getOrNull()
+        if (envelope != null) {
+            store.inTransaction {
+                store.applyChatUpdatesInCurrentTransaction(
+                    accountId, envelope.updates, envelope.users, envelope.groups,
+                )
+            }
+        }
+        // updateShortSentMessage ber-pts resmi: server_msg_id final langsung.
+        val reconciled = store.findOutboxByRandomId(accountId, entry.randomId)
+        val serverId = reconciled?.serverMsgId ?: 0
+        if (serverId > 0) {
+            store.deleteOutbox(accountId, entry.localId)
+        } else if (envelope?.updates?.any { it is ChatUpdate.NewMessage } == true) {
+            // Pesan server sudah masuk via updateNewMessage; baris outbox
+            // ditandai SENT lalu dibersihkan oleh pembersih berkala.
+            store.updateOutboxState(
+                accountId, entry.localId, "SENT", serverMsgId = 0,
+            )
+            store.deleteOutbox(accountId, entry.localId)
+        } else {
+            // RPC sukses tapi update balasan belum tiba: PENDING kembali
+            // dengan random_id sama (idempotent — server deduplikasi).
+            store.updateOutboxState(accountId, entry.localId, ChatOutboxStates.PENDING)
+        }
+    }
+
+    /** FLOOD/SLOWMODE -> antre ulang ber-timing; error lain -> FAILED jujur. */
+    private fun failFromRpc(accountId: String, entry: ChatOutboxEntry, e: ChatRpcException) {
+        val failed = rpcFailedReason(e)
+        val flood = e.floodWaitSeconds ?: 0
+        if (flood > 0) {
+            store.updateOutboxState(
+                accountId, entry.localId, ChatOutboxStates.PENDING,
+                failReason = failed.reason,
+                retryAfterEpochMs = failed.retryAfterEpochMs,
+            )
+        } else {
+            store.updateOutboxState(
+                accountId, entry.localId, ChatOutboxStates.FAILED,
+                failReason = failed.reason,
+            )
+        }
+    }
+
+    private class ChatMediaSendException(
+        val reason: String,
+        val retryAfterEpochMs: Long = 0L,
+    ) : Exception(reason)
+
+    private suspend fun sendMediaOne(
+        accountId: String,
+        entry: ChatOutboxEntry,
+        rows: List<ChatMediaTransferRow>,
+    ) {
+        val engine = mediaEngine ?: run {
+            store.updateOutboxState(
+                accountId, entry.localId, ChatOutboxStates.FAILED,
+                failReason = "Mesin media tidak tersedia",
+            )
+            refreshOutboxSnapshot()
+            return
+        }
+        val peer = resolvePeer(accountId, entry.peerKey) ?: run {
+            store.updateOutboxState(
+                accountId, entry.localId, ChatOutboxStates.FAILED,
+                failReason = "Peer tidak ditemukan",
+            )
+            refreshOutboxSnapshot()
+            return
+        }
+        store.updateOutboxState(accountId, entry.localId, ChatOutboxStates.SENDING)
+        refreshOutboxSnapshot()
+        val entities = ChatJson.entitiesFromJson(entry.entitiesJson)
+        try {
+            val raw: ByteArray = if (rows.size == 1) {
+                val payload = ChatMediaPayload.decode(rows[0].payloadJson)
+                    ?: throw ChatMediaSendException("Payload media rusak")
+                when (payload) {
+                    is ChatMediaPayload.UploadSingle -> {
+                        val media = buildUploadedMedia(engine, rows[0], payload)
+                        bridge.rpc(
+                            ChatMediaFunctions.messagesSendMedia(
+                                peer = peer,
+                                media = media,
+                                randomId = entry.randomId,
+                                caption = entry.text,
+                                entities = entities,
+                                replyToMsgId = entry.replyToMsgId,
+                                topMsgId = entry.replyToTopId,
+                            ),
+                            "messages.sendMedia",
+                        )
+                    }
+                    is ChatMediaPayload.Existing -> {
+                        val media = buildExistingMedia(payload)
+                        try {
+                            bridge.rpc(
+                                ChatMediaFunctions.messagesSendMedia(
+                                    peer = peer,
+                                    media = media,
+                                    randomId = entry.randomId,
+                                    caption = entry.text,
+                                    entities = entities,
+                                    replyToMsgId = entry.replyToMsgId,
+                                    topMsgId = entry.replyToTopId,
+                                ),
+                                "messages.sendMedia",
+                            )
+                        } catch (e: ChatRpcException) {
+                            if (!e.rpcMessage.contains("FILE_REFERENCE_EXPIRED", ignoreCase = true)) throw e
+                            // Refetch SATU kali dari pesan asal di SQLite lokal.
+                            val fresh = refetchExistingMedia(accountId, payload)
+                                ?: throw ChatMediaSendException("Referensi file kedaluwarsa")
+                            bridge.rpc(
+                                ChatMediaFunctions.messagesSendMedia(
+                                    peer = peer,
+                                    media = fresh,
+                                    randomId = entry.randomId,
+                                    caption = entry.text,
+                                    entities = entities,
+                                    replyToMsgId = entry.replyToMsgId,
+                                    topMsgId = entry.replyToTopId,
+                                ),
+                                "messages.sendMedia",
+                            )
+                        }
+                    }
+                }
+            } else {
+                val items = ArrayList<ChatSingleMedia>(rows.size)
+                for ((index, row) in rows.withIndex()) {
+                    val payload = ChatMediaPayload.decode(row.payloadJson) as? ChatMediaPayload.UploadSingle
+                        ?: throw ChatMediaSendException("Payload album rusak")
+                    val media = buildUploadedMedia(engine, row, payload)
+                    items.add(
+                        ChatSingleMedia(
+                            media = media,
+                            randomId = deriveAlbumRandomId(entry.randomId, index),
+                            message = if (index == 0) entry.text else "",
+                            entities = if (index == 0) entities else emptyList(),
+                        ),
+                    )
+                }
+                bridge.rpc(
+                    ChatMediaFunctions.messagesSendMultiMedia(
+                        peer = peer,
+                        items = items,
+                        replyToMsgId = entry.replyToMsgId,
+                        topMsgId = entry.replyToTopId,
+                    ),
+                    "messages.sendMultiMedia",
+                )
+            }
+            finishSent(accountId, entry, raw)
+        } catch (e: ChatMediaSendException) {
+            if (e.retryAfterEpochMs > 0L) {
+                store.updateOutboxState(
+                    accountId, entry.localId, ChatOutboxStates.PENDING,
+                    failReason = e.reason,
+                    retryAfterEpochMs = e.retryAfterEpochMs,
+                )
+            } else {
+                store.updateOutboxState(
+                    accountId, entry.localId, ChatOutboxStates.FAILED,
+                    failReason = e.reason,
+                )
+            }
+        } catch (e: ChatRpcException) {
+            failFromRpc(accountId, entry, e)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            store.updateOutboxState(
+                accountId, entry.localId, ChatOutboxStates.FAILED,
+                failReason = e.message ?: "Kirim media gagal",
+            )
+        }
+        refreshOutboxSnapshot()
+    }
+
+    private suspend fun buildUploadedMedia(
+        engine: ChatMediaEngine,
+        row: ChatMediaTransferRow,
+        payload: ChatMediaPayload.UploadSingle,
+    ): ChatInputMedia {
+        val outcome = engine.upload(
+            transferId = row.transferId,
+            source = File(payload.localPath),
+            displayName = payload.displayName,
+            peerKey = row.peerKey,
+            localOutboxId = row.localOutboxId,
+            payloadJson = row.payloadJson,
+        )
+        return when (outcome) {
+            is ChatUploadOutcome.Done -> {
+                val inputFile: ChatInputFile = outcome.inputFile
+                if (payload.isPhoto) {
+                    ChatInputMedia.UploadedPhoto(inputFile, spoiler = payload.spoiler)
+                } else {
+                    ChatInputMedia.UploadedDocument(
+                        file = inputFile,
+                        mimeType = payload.mimeType.ifBlank { "application/octet-stream" },
+                        attributes = buildDocumentAttrs(payload),
+                        forceFile = payload.forceFile,
+                        spoiler = payload.spoiler,
+                    )
+                }
+            }
+            ChatUploadOutcome.Locked -> throw ChatMediaSendException("Gate tulis chat tertutup")
+            is ChatUploadOutcome.Failed -> throw ChatMediaSendException(outcome.reason, outcome.retryAfterEpochMs)
+        }
+    }
+
+    private fun buildDocumentAttrs(payload: ChatMediaPayload.UploadSingle): List<ByteArray> {
+        val attrs = ArrayList<ByteArray>()
+        attrs += ChatDocAttrs.filename(payload.displayName)
+        if (payload.voice) {
+            val waveform = payload.waveformB64.takeIf { it.isNotBlank() }?.let { encoded ->
+                runCatching { Base64.getDecoder().decode(encoded) }.getOrNull()
+            }
+            attrs += ChatDocAttrs.audio(
+                durationSec = payload.durationSec.toInt(),
+                voice = true,
+                waveform = waveform,
+            )
+        } else if (payload.mimeType.startsWith("video/") && payload.durationSec > 0.0) {
+            attrs += ChatDocAttrs.video(
+                durationSec = payload.durationSec,
+                width = payload.width,
+                height = payload.height,
+                roundMessage = payload.roundMessage,
+            )
+        } else if (payload.width > 0 && payload.height > 0) {
+            attrs += ChatDocAttrs.imageSize(payload.width, payload.height)
+        }
+        if (payload.mimeType == "image/gif") {
+            attrs += ChatDocAttrs.animated()
+        }
+        return attrs
+    }
+
+    private fun buildExistingMedia(payload: ChatMediaPayload.Existing): ChatInputMedia {
+        val ref = runCatching { Base64.getDecoder().decode(payload.fileRefB64) }.getOrNull()
+            ?: throw ChatMediaSendException("Referensi file rusak")
+        return if (payload.isPhoto) {
+            ChatInputMedia.ExistingPhoto(payload.id, payload.accessHash, ref, spoiler = payload.spoiler)
+        } else {
+            ChatInputMedia.ExistingDocument(payload.id, payload.accessHash, ref, spoiler = payload.spoiler)
+        }
+    }
+
+    private fun refetchExistingMedia(accountId: String, payload: ChatMediaPayload.Existing): ChatInputMedia? {
+        if (payload.sourcePeerKey.isBlank() || payload.sourceMsgId <= 0) return null
+        val row = store.loadMessage(accountId, payload.sourcePeerKey, payload.sourceMsgId) ?: return null
+        val fresh = if (payload.isPhoto) {
+            val id = row.photoId ?: return null
+            val access = row.photoAccessHash ?: return null
+            val refB64 = row.photoFileRefB64?.takeIf { it.isNotBlank() } ?: return null
+            payload.copy(id = id, accessHash = access, fileRefB64 = refB64)
+        } else {
+            val id = row.docId ?: return null
+            val access = row.docAccessHash ?: return null
+            val refB64 = row.docFileRefB64?.takeIf { it.isNotBlank() } ?: return null
+            payload.copy(id = id, accessHash = access, fileRefB64 = refB64)
+        }
+        return runCatching { buildExistingMedia(fresh) }.getOrNull()
+    }
+
+    /** random_id album deterministik dari random_id entri (idempoten antar-retry). */
+    private fun deriveAlbumRandomId(base: Long, index: Int): Long {
+        var z = base + (index.toLong() + 1L) * -7046029254386353131L
+        z = (z xor (z ushr 30)) * -4658895280553007687L
+        z = (z xor (z ushr 27)) * -7723592293110705685L
+        z = z xor (z ushr 31)
+        return (z and Long.MAX_VALUE).takeIf { it != 0L } ?: (index.toLong() + 1L)
+    }
+
+    // ------------------------------------------------------------------
+    // Stage 4: enqueue media (gate fail-closed, payload persisten)
+    // ------------------------------------------------------------------
+
+    fun enqueueMediaUpload(
+        peerKey: String,
+        payload: ChatMediaPayload.UploadSingle,
+        caption: String = "",
+        entities: List<ChatEntityInfo> = emptyList(),
+        topicId: Int = 0,
+        replyToMsgId: Int = 0,
+        replyToTopId: Int = 0,
+    ): ChatWriteResult {
+        if (mediaEngine == null) return ChatWriteResult.Failed("Mesin media tidak tersedia")
+        return enqueueMediaInternal(
+            peerKey = peerKey,
+            caption = caption,
+            entities = entities,
+            topicId = topicId,
+            replyToMsgId = replyToMsgId,
+            replyToTopId = replyToTopId,
+            transfers = listOf(
+                "up-PLACEHOLDER" to payload,
+            ),
+        )
+    }
+
+    fun enqueueMediaAlbum(
+        peerKey: String,
+        items: List<ChatMediaPayload.UploadSingle>,
+        caption: String = "",
+        entities: List<ChatEntityInfo> = emptyList(),
+        topicId: Int = 0,
+        replyToMsgId: Int = 0,
+        replyToTopId: Int = 0,
+    ): ChatWriteResult {
+        if (mediaEngine == null) return ChatWriteResult.Failed("Mesin media tidak tersedia")
+        if (items.isEmpty()) return ChatWriteResult.Failed("Album kosong")
+        if (items.size == 1) {
+            return enqueueMediaUpload(peerKey, items[0], caption, entities, topicId, replyToMsgId, replyToTopId)
+        }
+        return enqueueMediaInternal(
+            peerKey = peerKey,
+            caption = caption,
+            entities = entities,
+            topicId = topicId,
+            replyToMsgId = replyToMsgId,
+            replyToTopId = replyToTopId,
+            transfers = items.mapIndexed { index, item -> "up-PLACEHOLDER-" + "%02d".format(index) to item },
+        )
+    }
+
+    fun enqueueExistingMedia(
+        peerKey: String,
+        payload: ChatMediaPayload.Existing,
+        caption: String = "",
+        entities: List<ChatEntityInfo> = emptyList(),
+        topicId: Int = 0,
+        replyToMsgId: Int = 0,
+        replyToTopId: Int = 0,
+    ): ChatWriteResult {
+        if (mediaEngine == null) return ChatWriteResult.Failed("Mesin media tidak tersedia")
+        return enqueueMediaInternal(
+            peerKey = peerKey,
+            caption = caption,
+            entities = entities,
+            topicId = topicId,
+            replyToMsgId = replyToMsgId,
+            replyToTopId = replyToTopId,
+            transfers = listOf("ex-PLACEHOLDER" to payload),
+        )
+    }
+
+    private fun enqueueMediaInternal(
+        peerKey: String,
+        caption: String,
+        entities: List<ChatEntityInfo>,
+        topicId: Int,
+        replyToMsgId: Int,
+        replyToTopId: Int,
+        transfers: List<Pair<String, ChatMediaPayload>>,
+    ): ChatWriteResult {
+        if (!isWriteUnlocked()) return ChatWriteResult.Locked
+        val accountId = accountIdProvider() ?: return ChatWriteResult.Failed("Tidak ada akun aktif")
+        if (resolvePeer(accountId, peerKey) == null) {
+            return ChatWriteResult.Failed("Peer tidak ditemukan di cache lokal")
+        }
+        val localId = store.nextOutboxLocalId(accountId)
+        val entry = ChatOutboxEntry(
+            localId = localId,
+            peerKey = peerKey,
+            topicId = topicId,
+            replyToMsgId = replyToMsgId,
+            replyToTopId = replyToTopId,
+            text = caption.trim(),
+            entitiesJson = ChatJson.entitiesToJson(entities),
+            randomId = (random.nextLong() and Long.MAX_VALUE).takeIf { it != 0L } ?: 1L,
+            createdEpochMs = System.currentTimeMillis(),
+        )
+        store.enqueueOutbox(accountId, entry)
+        val now = System.currentTimeMillis()
+        for ((templateId, payload) in transfers) {
+            val transferId = templateId.replace("PLACEHOLDER", localId.toString().removePrefix("-"))
+            store.upsertMediaTransfer(
+                accountId,
+                ChatMediaTransferRow(
+                    transferId = transferId,
+                    direction = ChatMediaDirection.UPLOAD,
+                    peerKey = peerKey,
+                    localOutboxId = localId,
+                    tempPath = (payload as? ChatMediaPayload.UploadSingle)?.localPath ?: "",
+                    mimeType = (payload as? ChatMediaPayload.UploadSingle)?.mimeType ?: "",
+                    status = ChatMediaTransferStatus.QUEUED,
+                    updatedAt = now,
+                    payloadJson = payload.encode(),
+                ),
+            )
+        }
+        refreshOutboxSnapshot()
+        scope.launch { dispatchPending() }
+        return ChatWriteResult.Queued(localId)
     }
 
     /** Kirim ulang baris FAILED dengan random_id yang sama persis. */

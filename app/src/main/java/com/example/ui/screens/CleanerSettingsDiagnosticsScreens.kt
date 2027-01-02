@@ -75,6 +75,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -155,6 +156,9 @@ fun CleanerPermissionsScreen(
     onClearCache: (Set<CacheCategory>) -> Unit,
     onClearAllCache: () -> Unit = { onClearCache(CacheCategory.entries.toSet()) },
     onUpdateSettings: ((AppSettingsSnapshot) -> AppSettingsSnapshot) -> Unit = {},
+    onPushToggle: (Boolean) -> Unit = {},
+    onClearChatMediaCache: () -> Unit = {},
+    onChatCacheStats: () -> Pair<Long, Int> = { 0L to 0 },
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -422,6 +426,76 @@ fun CleanerPermissionsScreen(
                         SettingToggle(stringResource(R.string.cache_auto_clear_pins_switch), s.autoClearPinsOnAccountSwitch) { v ->
                             onUpdateSettings { it.copy(autoClearPinsOnAccountSwitch = v) }
                         }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                        // Stage 4: notifikasi push opsional (Firebase-Free) + cache media chat.
+                        Text(
+                            stringResource(R.string.chat_s4_push_title),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            stringResource(R.string.chat_s4_push_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        SettingToggle(
+                            label = if (state.chatPushEnabled) {
+                                stringResource(R.string.chat_s4_push_disable)
+                            } else {
+                                stringResource(R.string.chat_s4_push_enable)
+                            },
+                            checked = state.chatPushEnabled,
+                        ) { v -> onPushToggle(v) }
+                        state.chatPushError?.let { errorText ->
+                            Text(
+                                text = stringResource(R.string.chat_s4_push_failed) + ": " + errorText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        state.chatPushEndpointPreview?.let { preview ->
+                            Text(
+                                text = stringResource(R.string.chat_s4_push_endpoint) +
+                                    ": " + preview + "…",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                        Text(
+                            stringResource(R.string.chat_s4_cache_title),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            stringResource(R.string.chat_s4_cache_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        var chatCacheInfo by remember { mutableStateOf<Pair<Long, Int>?>(null) }
+                        LaunchedEffect(Unit) {
+                            chatCacheInfo = runCatching { onChatCacheStats() }.getOrNull()
+                        }
+                        if (chatCacheInfo != null) {
+                            Text(
+                                text = stringResource(R.string.chat_s4_cache_size) + ": " +
+                                    Formatters.formatBytes(chatCacheInfo!!.first) +
+                                    " (" + chatCacheInfo!!.second.toString() + ")",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                onClearChatMediaCache()
+                                chatCacheInfo = null
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text(stringResource(R.string.chat_s4_cache_clear))
+                        }
+
                     }
                 }
             }

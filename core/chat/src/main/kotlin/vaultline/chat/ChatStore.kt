@@ -20,7 +20,7 @@ import java.io.File
 
 /** Skema beda file dari Drive catalog — database chat tidak pernah menyentuh Drive schema. */
 internal object ChatSchema {
-    const val VERSION = 3
+    const val VERSION = 4
 
     val CREATE_STATEMENTS: List<String> = listOf(
         """
@@ -226,6 +226,94 @@ CREATE TABLE IF NOT EXISTS chat_reply_keyboards (
     PRIMARY KEY (account_id, peer_key, msg_id)
 ) STRICT""",
         """
+        CREATE TABLE IF NOT EXISTS chat_media_transfers(
+          account_id TEXT NOT NULL,
+          transfer_id TEXT NOT NULL,
+          direction TEXT NOT NULL,
+          peer_key TEXT NOT NULL DEFAULT '',
+          msg_id INTEGER NOT NULL DEFAULT 0,
+          local_outbox_id INTEGER NOT NULL DEFAULT 0,
+          file_id INTEGER NOT NULL DEFAULT 0,
+          file_key_hash TEXT NOT NULL DEFAULT '',
+          part_size INTEGER NOT NULL DEFAULT 0,
+          total_parts INTEGER NOT NULL DEFAULT 0,
+          completed_parts INTEGER NOT NULL DEFAULT 0,
+          bytes_done INTEGER NOT NULL DEFAULT 0,
+          total_bytes INTEGER NOT NULL DEFAULT 0,
+          temp_path TEXT NOT NULL DEFAULT '',
+          final_path TEXT NOT NULL DEFAULT '',
+          mime_type TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'QUEUED',
+          error_code TEXT NOT NULL DEFAULT '',
+          updated_at INTEGER NOT NULL DEFAULT 0,
+          payload_json TEXT NOT NULL DEFAULT '',
+          PRIMARY KEY(account_id, transfer_id)
+        ) STRICT
+        """.trimIndent(),
+        """
+        CREATE TABLE IF NOT EXISTS chat_media_cache_index(
+          account_id TEXT NOT NULL,
+          cache_key TEXT NOT NULL,
+          category TEXT NOT NULL,
+          local_path TEXT NOT NULL,
+          size_bytes INTEGER NOT NULL DEFAULT 0,
+          is_protected INTEGER NOT NULL DEFAULT 0,
+          last_accessed_at INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY(account_id, cache_key)
+        ) STRICT
+        """.trimIndent(),
+        """
+        CREATE TABLE IF NOT EXISTS chat_sticker_sets(
+          account_id TEXT NOT NULL,
+          set_id INTEGER NOT NULL,
+          access_hash INTEGER NOT NULL DEFAULT 0,
+          title TEXT NOT NULL DEFAULT '',
+          short_name TEXT NOT NULL DEFAULT '',
+          doc_count INTEGER NOT NULL DEFAULT 0,
+          hash INTEGER NOT NULL DEFAULT 0,
+          official INTEGER NOT NULL DEFAULT 0,
+          masks INTEGER NOT NULL DEFAULT 0,
+          thumb_document_id INTEGER NOT NULL DEFAULT 0,
+          updated_at INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY(account_id, set_id)
+        ) STRICT
+        """.trimIndent(),
+        """
+        CREATE TABLE IF NOT EXISTS chat_saved_gifs(
+          account_id TEXT NOT NULL,
+          doc_id INTEGER NOT NULL,
+          access_hash INTEGER NOT NULL DEFAULT 0,
+          file_ref_b64 TEXT NOT NULL DEFAULT '',
+          mime_type TEXT NOT NULL DEFAULT '',
+          size_bytes INTEGER NOT NULL DEFAULT 0,
+          dc_id INTEGER NOT NULL DEFAULT 0,
+          date INTEGER NOT NULL DEFAULT 0,
+          position INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY(account_id, doc_id)
+        ) STRICT
+        """.trimIndent(),
+        """
+        CREATE TABLE IF NOT EXISTS chat_push_settings(
+          account_id TEXT NOT NULL,
+          mode TEXT NOT NULL DEFAULT 'OFF',
+          distributor_pkg TEXT NOT NULL DEFAULT '',
+          privacy_hide_preview INTEGER NOT NULL DEFAULT 0,
+          mute_respect INTEGER NOT NULL DEFAULT 1,
+          last_sync_at INTEGER NOT NULL DEFAULT 0,
+          status_redacted TEXT NOT NULL DEFAULT '',
+          PRIMARY KEY(account_id)
+        ) STRICT
+        """.trimIndent(),
+        """
+        CREATE TABLE IF NOT EXISTS chat_meta_kv(
+          account_id TEXT NOT NULL,
+          kv_key TEXT NOT NULL,
+          kv_value TEXT NOT NULL,
+          PRIMARY KEY(account_id, kv_key)
+        ) STRICT
+        """.trimIndent(),
+        """
         CREATE TABLE IF NOT EXISTS chat_schema_meta(
           key TEXT PRIMARY KEY,
           value TEXT NOT NULL
@@ -238,6 +326,8 @@ CREATE TABLE IF NOT EXISTS chat_reply_keyboards (
         "CREATE INDEX IF NOT EXISTS idx_chat_dialogs_account ON chat_dialogs(account_id, peer_key)",
         "CREATE INDEX IF NOT EXISTS idx_chat_topics_peer ON chat_topics(account_id, peer_key, topic_id)",
         "CREATE INDEX IF NOT EXISTS idx_chat_outbox_peer ON chat_outbox(account_id, peer_key, created_epoch_ms)",
+        "CREATE INDEX IF NOT EXISTS idx_chat_media_transfers_status ON chat_media_transfers(account_id, status, updated_at)",
+        "CREATE INDEX IF NOT EXISTS idx_chat_media_cache_lru ON chat_media_cache_index(account_id, is_protected, last_accessed_at)",
     )
 }
 
@@ -302,6 +392,32 @@ class ChatStore internal constructor(
         }
         if ("photo_file_ref_b64" !in columns) {
             conn.execSQL("ALTER TABLE chat_messages ADD COLUMN photo_file_ref_b64 TEXT")
+        }
+        if ("photo_access_hash" !in columns) {
+            conn.execSQL("ALTER TABLE chat_messages ADD COLUMN photo_access_hash INTEGER")
+        }
+        if ("doc_waveform_b64" !in columns) {
+            conn.execSQL("ALTER TABLE chat_messages ADD COLUMN doc_waveform_b64 TEXT")
+        }
+        // Stage 4: payload_json pada chat_media_transfers untuk DB v4 lama.
+        conn.execSQL(
+            "CREATE TABLE IF NOT EXISTS chat_media_transfers (" +
+                "transfer_id TEXT NOT NULL, account_id TEXT NOT NULL, " +
+                "chat_key TEXT NOT NULL DEFAULT '', msg_id INTEGER NOT NULL DEFAULT 0, " +
+                "kind TEXT NOT NULL, direction TEXT NOT NULL, " +
+                "remote_doc_id INTEGER NOT NULL DEFAULT 0, remote_access_hash INTEGER, " +
+                "remote_file_ref_b64 TEXT, total_size INTEGER NOT NULL DEFAULT 0, " +
+                "completed_parts INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'pending', " +
+                "error TEXT, created_at INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0, " +
+                "payload_json TEXT NOT NULL DEFAULT '', " +
+                "PRIMARY KEY(account_id, transfer_id)) STRICT",
+        )
+        val transferColumns = HashSet<String>()
+        conn.prepare("PRAGMA table_info(chat_media_transfers)").use { st ->
+            while (st.step()) transferColumns.add(st.getText(1))
+        }
+        if ("payload_json" !in transferColumns) {
+            conn.execSQL("ALTER TABLE chat_media_transfers ADD COLUMN payload_json TEXT NOT NULL DEFAULT ''")
         }
         val oldVersion = conn.prepare("SELECT value FROM chat_schema_meta WHERE key = 'version'").use { st ->
             if (st.step()) st.getText(0) else null
@@ -824,8 +940,8 @@ class ChatStore internal constructor(
               photo_id, photo_name, photo_width, photo_height, photo_size, photo_dc_id,
               grouped_id, reply_to_msg_id, reply_to_top_id, reply_peer_key, quote_text,
               fwd_peer_key, fwd_name, fwd_date, is_outgoing, is_pinned, views, discussion_count,
-              reactions_json, keyboard_json, saved_to_vaultline_ref, is_deleted, service_kind, doc_file_ref_b64, photo_file_ref_b64, poll_json, markup_kind)
-            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              reactions_json, keyboard_json, saved_to_vaultline_ref, is_deleted, service_kind, doc_file_ref_b64, photo_file_ref_b64, poll_json, markup_kind, photo_access_hash, doc_waveform_b64)
+            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(account_id, peer_key, msg_id) DO UPDATE SET
               topic_id=excluded.topic_id, from_key=excluded.from_key, from_name=excluded.from_name,
               date=excluded.date, edit_date=excluded.edit_date, text=excluded.text, entities_json=excluded.entities_json,
@@ -842,7 +958,9 @@ class ChatStore internal constructor(
               is_deleted=0, service_kind=excluded.service_kind,
               doc_file_ref_b64=COALESCE(excluded.doc_file_ref_b64, chat_messages.doc_file_ref_b64),
               photo_file_ref_b64=COALESCE(excluded.photo_file_ref_b64, chat_messages.photo_file_ref_b64),
-              poll_json=excluded.poll_json, markup_kind=excluded.markup_kind
+              poll_json=excluded.poll_json, markup_kind=excluded.markup_kind,
+              photo_access_hash=COALESCE(excluded.photo_access_hash, chat_messages.photo_access_hash),
+              doc_waveform_b64=COALESCE(excluded.doc_waveform_b64, chat_messages.doc_waveform_b64)
             """.trimIndent(),
         ).use { st ->
             bindMessage(st, accountId, row)
@@ -897,6 +1015,8 @@ class ChatStore internal constructor(
         row.photoFileRefB64?.let { st.bindText(42, it) } ?: st.bindNull(42)
         st.bindText(43, row.pollJson)
         st.bindText(44, row.markupKind)
+        row.photoAccessHash?.let { st.bindLong(45, it) } ?: st.bindNull(45)
+        row.docWaveformB64?.let { st.bindText(46, it) } ?: st.bindNull(46)
     }
 
     private fun messageFromRow(st: SQLiteStatement, offset: Int): ChatMessageRow {
@@ -945,6 +1065,8 @@ class ChatStore internal constructor(
             photoFileRefB64 = txt(40),
             pollJson = st.getText(offset + 41),
             markupKind = st.getText(offset + 42),
+            photoAccessHash = if (st.isNull(offset + 43)) null else st.getLong(offset + 43),
+            docWaveformB64 = txt(44),
         )
     }
 
@@ -954,7 +1076,7 @@ class ChatStore internal constructor(
             "photo_id, photo_name, photo_width, photo_height, photo_size, photo_dc_id, " +
             "grouped_id, reply_to_msg_id, reply_to_top_id, reply_peer_key, quote_text, " +
             "fwd_peer_key, fwd_name, fwd_date, is_outgoing, is_pinned, views, discussion_count, " +
-            "reactions_json, keyboard_json, saved_to_vaultline_ref, is_deleted, service_kind, doc_file_ref_b64, photo_file_ref_b64, poll_json, markup_kind"
+            "reactions_json, keyboard_json, saved_to_vaultline_ref, is_deleted, service_kind, doc_file_ref_b64, photo_file_ref_b64, poll_json, markup_kind, photo_access_hash, doc_waveform_b64"
 
     fun loadMessage(accountId: String, peerKey: String, msgId: Int): ChatMessageRow? =
         conn.prepare(
@@ -1349,6 +1471,367 @@ class ChatStore internal constructor(
             if (!st.step()) 0 else st.getLong(0).toInt()
         }
 
+    // ------------------------------------------------------------------
+    // Stage 4: media transfers / cache index / stickers+GIFs / push settings
+    // ------------------------------------------------------------------
+
+    private val mediaTransferColumns =
+        "transfer_id, direction, peer_key, msg_id, local_outbox_id, file_id, file_key_hash, " +
+            "part_size, total_parts, completed_parts, bytes_done, total_bytes, temp_path, " +
+            "final_path, mime_type, status, error_code, updated_at, payload_json"
+
+    fun upsertMediaTransfer(accountId: String, row: ChatMediaTransferRow) {
+        conn.prepare(
+            """
+            INSERT OR REPLACE INTO chat_media_transfers(account_id, transfer_id, direction, peer_key,
+              msg_id, local_outbox_id, file_id, file_key_hash, part_size, total_parts,
+              completed_parts, bytes_done, total_bytes, temp_path, final_path, mime_type,
+              status, error_code, updated_at, payload_json)
+            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """.trimIndent(),
+        ).use { st ->
+            st.bindText(1, accountId)
+            st.bindText(2, row.transferId)
+            st.bindText(3, row.direction)
+            st.bindText(4, row.peerKey)
+            st.bindLong(5, row.msgId.toLong())
+            st.bindLong(6, row.localOutboxId)
+            st.bindLong(7, row.fileId)
+            st.bindText(8, row.fileKeyHash)
+            st.bindLong(9, row.partSize.toLong())
+            st.bindLong(10, row.totalParts.toLong())
+            st.bindLong(11, row.completedParts.toLong())
+            st.bindLong(12, row.bytesDone)
+            st.bindLong(13, row.totalBytes)
+            st.bindText(14, row.tempPath)
+            st.bindText(15, row.finalPath)
+            st.bindText(16, row.mimeType)
+            st.bindText(17, row.status)
+            st.bindText(18, row.errorCode)
+            st.bindLong(19, row.updatedAt)
+            st.bindText(20, row.payloadJson)
+            st.step()
+        }
+    }
+
+    fun mediaTransfer(accountId: String, transferId: String): ChatMediaTransferRow? =
+        conn.prepare(
+            "SELECT $mediaTransferColumns FROM chat_media_transfers WHERE account_id = ? AND transfer_id = ?",
+        ).use { st ->
+            st.bindText(1, accountId)
+            st.bindText(2, transferId)
+            if (st.step()) mediaTransferFromRow(st) else null
+        }
+
+    fun mediaTransfers(accountId: String, status: String? = null): List<ChatMediaTransferRow> {
+        val out = ArrayList<ChatMediaTransferRow>()
+        val sql = if (status == null) {
+            "SELECT $mediaTransferColumns FROM chat_media_transfers WHERE account_id = ? ORDER BY updated_at DESC, transfer_id"
+        } else {
+            "SELECT $mediaTransferColumns FROM chat_media_transfers WHERE account_id = ? AND status = ? ORDER BY updated_at DESC, transfer_id"
+        }
+        conn.prepare(sql).use { st ->
+            st.bindText(1, accountId)
+            if (status != null) st.bindText(2, status)
+            while (st.step()) out.add(mediaTransferFromRow(st))
+        }
+        return out
+    }
+
+    fun deleteMediaTransfer(accountId: String, transferId: String) {
+        conn.prepare("DELETE FROM chat_media_transfers WHERE account_id = ? AND transfer_id = ?").use { st ->
+            st.bindText(1, accountId)
+            st.bindText(2, transferId)
+            st.step()
+        }
+    }
+
+    private fun mediaTransferFromRow(st: SQLiteStatement): ChatMediaTransferRow =
+        ChatMediaTransferRow(
+            transferId = st.getText(0),
+            direction = st.getText(1),
+            peerKey = st.getText(2),
+            msgId = st.getLong(3).toInt(),
+            localOutboxId = st.getLong(4),
+            fileId = st.getLong(5),
+            fileKeyHash = st.getText(6),
+            partSize = st.getLong(7).toInt(),
+            totalParts = st.getLong(8).toInt(),
+            completedParts = st.getLong(9).toInt(),
+            bytesDone = st.getLong(10),
+            totalBytes = st.getLong(11),
+            tempPath = st.getText(12),
+            finalPath = st.getText(13),
+            mimeType = st.getText(14),
+            status = st.getText(15),
+            errorCode = st.getText(16),
+            updatedAt = st.getLong(17),
+            payloadJson = st.getText(18),
+        )
+
+    private val mediaCacheColumns =
+        "cache_key, category, local_path, size_bytes, is_protected, last_accessed_at, created_at"
+
+    fun upsertMediaCache(accountId: String, row: ChatMediaCacheRow) {
+        conn.prepare(
+            """
+            INSERT OR REPLACE INTO chat_media_cache_index(account_id, cache_key, category,
+              local_path, size_bytes, is_protected, last_accessed_at, created_at)
+            VALUES(?, ?, ?, ?, ?, ?, ?, ?)
+            """.trimIndent(),
+        ).use { st ->
+            st.bindText(1, accountId)
+            st.bindText(2, row.cacheKey)
+            st.bindText(3, row.category)
+            st.bindText(4, row.localPath)
+            st.bindLong(5, row.sizeBytes)
+            st.bindLong(6, if (row.isProtected) 1L else 0L)
+            st.bindLong(7, row.lastAccessedAt)
+            st.bindLong(8, row.createdAt)
+            st.step()
+        }
+    }
+
+    fun mediaCacheEntry(accountId: String, cacheKey: String): ChatMediaCacheRow? =
+        conn.prepare(
+            "SELECT $mediaCacheColumns FROM chat_media_cache_index WHERE account_id = ? AND cache_key = ?",
+        ).use { st ->
+            st.bindText(1, accountId)
+            st.bindText(2, cacheKey)
+            if (st.step()) mediaCacheFromRow(st) else null
+        }
+
+    fun mediaCacheTotalsByCategory(accountId: String): Map<String, Long> {
+        val out = LinkedHashMap<String, Long>()
+        conn.prepare(
+            "SELECT category, COALESCE(SUM(size_bytes), 0) FROM chat_media_cache_index WHERE account_id = ? GROUP BY category",
+        ).use { st ->
+            st.bindText(1, accountId)
+            while (st.step()) out[st.getText(0)] = st.getLong(1)
+        }
+        return out
+    }
+
+    fun mediaCacheTotalBytes(accountId: String): Long =
+        conn.prepare(
+            "SELECT COALESCE(SUM(size_bytes), 0) FROM chat_media_cache_index WHERE account_id = ?",
+        ).use { st ->
+            st.bindText(1, accountId)
+            if (st.step()) st.getLong(0) else 0L
+        }
+
+    /**
+     * Baris cache TERLAMA yang boleh dieviktori (belum terproteksi) sampai
+     * kelebihan di atas [maxBytes] tertutup. Baris terproteksi tidak pernah
+     * dipilih — jaminan keras Cache Manager Stage 4.
+     */
+    fun mediaCacheEvictableLru(accountId: String, maxBytes: Long): List<ChatMediaCacheRow> {
+        if (maxBytes < 0L) return emptyList()
+        val total = mediaCacheTotalBytes(accountId)
+        if (total <= maxBytes) return emptyList()
+        var remainingToFree = total - maxBytes
+        val out = ArrayList<ChatMediaCacheRow>()
+        conn.prepare(
+            "SELECT $mediaCacheColumns FROM chat_media_cache_index " +
+                "WHERE account_id = ? AND is_protected = 0 ORDER BY last_accessed_at ASC, created_at ASC, cache_key",
+        ).use { st ->
+            st.bindText(1, accountId)
+            while (remainingToFree > 0L && st.step()) {
+                val row = mediaCacheFromRow(st)
+                out.add(row)
+                remainingToFree -= row.sizeBytes
+            }
+        }
+        return out
+    }
+
+    fun deleteMediaCache(accountId: String, cacheKey: String) {
+        conn.prepare("DELETE FROM chat_media_cache_index WHERE account_id = ? AND cache_key = ?").use { st ->
+            st.bindText(1, accountId)
+            st.bindText(2, cacheKey)
+            st.step()
+        }
+    }
+
+    fun touchMediaCache(accountId: String, cacheKey: String, atMs: Long) {
+        conn.prepare(
+            "UPDATE chat_media_cache_index SET last_accessed_at = ? WHERE account_id = ? AND cache_key = ?",
+        ).use { st ->
+            st.bindLong(1, atMs)
+            st.bindText(2, accountId)
+            st.bindText(3, cacheKey)
+            st.step()
+        }
+    }
+
+    private fun mediaCacheFromRow(st: SQLiteStatement): ChatMediaCacheRow =
+        ChatMediaCacheRow(
+            cacheKey = st.getText(0),
+            category = st.getText(1),
+            localPath = st.getText(2),
+            sizeBytes = st.getLong(3),
+            isProtected = st.getLong(4) != 0L,
+            lastAccessedAt = st.getLong(5),
+            createdAt = st.getLong(6),
+        )
+
+    fun upsertStickerSets(accountId: String, sets: List<ChatStickerSetRow>) {
+        for (row in sets) {
+            conn.prepare(
+                """
+                INSERT OR REPLACE INTO chat_sticker_sets(account_id, set_id, access_hash, title,
+                  short_name, doc_count, hash, official, masks, thumb_document_id, updated_at)
+                VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """.trimIndent(),
+            ).use { st ->
+                st.bindText(1, accountId)
+                st.bindLong(2, row.setId)
+                st.bindLong(3, row.accessHash)
+                st.bindText(4, row.title)
+                st.bindText(5, row.shortName)
+                st.bindLong(6, row.docCount.toLong())
+                st.bindLong(7, row.hash.toLong())
+                st.bindLong(8, if (row.official) 1L else 0L)
+                st.bindLong(9, if (row.masks) 1L else 0L)
+                st.bindLong(10, row.thumbDocumentId)
+                st.bindLong(11, row.updatedAt)
+                st.step()
+            }
+        }
+    }
+
+    fun stickerSets(accountId: String): List<ChatStickerSetRow> {
+        val out = ArrayList<ChatStickerSetRow>()
+        conn.prepare(
+            "SELECT set_id, access_hash, title, short_name, doc_count, hash, official, masks, " +
+                "thumb_document_id, updated_at FROM chat_sticker_sets WHERE account_id = ? ORDER BY title, set_id",
+        ).use { st ->
+            st.bindText(1, accountId)
+            while (st.step()) {
+                out.add(
+                    ChatStickerSetRow(
+                        setId = st.getLong(0),
+                        accessHash = st.getLong(1),
+                        title = st.getText(2),
+                        shortName = st.getText(3),
+                        docCount = st.getLong(4).toInt(),
+                        hash = st.getLong(5).toInt(),
+                        official = st.getLong(6) != 0L,
+                        masks = st.getLong(7) != 0L,
+                        thumbDocumentId = st.getLong(8),
+                        updatedAt = st.getLong(9),
+                    ),
+                )
+            }
+        }
+        return out
+    }
+
+    fun replaceSavedGifs(accountId: String, gifs: List<ChatSavedGifRow>) {
+        inTransaction {
+            conn.prepare("DELETE FROM chat_saved_gifs WHERE account_id = ?").use { st ->
+                st.bindText(1, accountId)
+                st.step()
+            }
+            for (row in gifs) {
+                conn.prepare(
+                    """
+                    INSERT OR REPLACE INTO chat_saved_gifs(account_id, doc_id, access_hash,
+                      file_ref_b64, mime_type, size_bytes, dc_id, date, position)
+                    VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """.trimIndent(),
+                ).use { st ->
+                    st.bindText(1, accountId)
+                    st.bindLong(2, row.docId)
+                    st.bindLong(3, row.accessHash)
+                    st.bindText(4, row.fileRefB64)
+                    st.bindText(5, row.mimeType)
+                    st.bindLong(6, row.sizeBytes)
+                    st.bindLong(7, row.dcId.toLong())
+                    st.bindLong(8, row.date.toLong())
+                    st.bindLong(9, row.position.toLong())
+                    st.step()
+                }
+            }
+        }
+    }
+
+    fun savedGifs(accountId: String): List<ChatSavedGifRow> {
+        val out = ArrayList<ChatSavedGifRow>()
+        conn.prepare(
+            "SELECT doc_id, access_hash, file_ref_b64, mime_type, size_bytes, dc_id, date, position " +
+                "FROM chat_saved_gifs WHERE account_id = ? ORDER BY position ASC, doc_id",
+        ).use { st ->
+            st.bindText(1, accountId)
+            while (st.step()) {
+                out.add(
+                    ChatSavedGifRow(
+                        docId = st.getLong(0),
+                        accessHash = st.getLong(1),
+                        fileRefB64 = st.getText(2),
+                        mimeType = st.getText(3),
+                        sizeBytes = st.getLong(4),
+                        dcId = st.getLong(5).toInt(),
+                        date = st.getLong(6).toInt(),
+                        position = st.getLong(7).toInt(),
+                    ),
+                )
+            }
+        }
+        return out
+    }
+
+    fun pushSettings(accountId: String): ChatPushSettingsRow? =
+        conn.prepare(
+            "SELECT mode, distributor_pkg, privacy_hide_preview, mute_respect, last_sync_at, status_redacted " +
+                "FROM chat_push_settings WHERE account_id = ?",
+        ).use { st ->
+            st.bindText(1, accountId)
+            if (!st.step()) {
+                null
+            } else {
+                ChatPushSettingsRow(
+                    mode = st.getText(0),
+                    distributorPkg = st.getText(1),
+                    privacyHidePreview = st.getLong(2) != 0L,
+                    muteRespect = st.getLong(3) != 0L,
+                    lastSyncAt = st.getLong(4),
+                    statusRedacted = st.getText(5),
+                )
+            }
+        }
+
+    fun upsertPushSettings(accountId: String, row: ChatPushSettingsRow) {
+        conn.prepare(
+            """
+            INSERT OR REPLACE INTO chat_push_settings(account_id, mode, distributor_pkg,
+              privacy_hide_preview, mute_respect, last_sync_at, status_redacted)
+            VALUES(?, ?, ?, ?, ?, ?, ?)
+            """.trimIndent(),
+        ).use { st ->
+            st.bindText(1, accountId)
+            st.bindText(2, row.mode)
+            st.bindText(3, row.distributorPkg)
+            st.bindLong(4, if (row.privacyHidePreview) 1L else 0L)
+            st.bindLong(5, if (row.muteRespect) 1L else 0L)
+            st.bindLong(6, row.lastSyncAt)
+            st.bindText(7, row.statusRedacted)
+            st.step()
+        }
+    }
+
+    // Stage 4: meta KV kecil (endpoint UnifiedPush TIDAK pernah di-log).
+    fun chatMetaKvPut(accountId: String, key: String, value: String) {
+        ChatMetaKv.put(conn, accountId, key, value)
+    }
+
+    fun chatMetaKvGet(accountId: String, key: String): String? =
+        ChatMetaKv.get(conn, accountId, key)
+
+    fun chatMetaKvDelete(accountId: String, key: String) {
+        ChatMetaKv.delete(conn, accountId, key)
+    }
+
     fun wipeAccount(accountId: String) {
         inTransaction {
             val ftsRowids = ArrayList<Long>()
@@ -1361,6 +1844,8 @@ class ChatStore internal constructor(
                 "chat_auto_save_rules", "chat_topics", "chat_dialog_filters",
                 "chat_messages", "chat_dialogs", "chat_peers", "chat_channel_state", "chat_update_state",
                 "chat_outbox", "chat_drafts", "chat_bot_commands", "chat_reply_keyboards",
+                "chat_media_transfers", "chat_media_cache_index", "chat_sticker_sets",
+                "chat_saved_gifs", "chat_push_settings", "chat_meta_kv",
             )) {
                 conn.prepare("DELETE FROM $table WHERE account_id = ?").use { st ->
                     st.bindText(1, accountId)

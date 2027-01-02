@@ -87,6 +87,8 @@ data class ChatMessageRow(
     val photoFileRefB64: String? = null,
     val pollJson: String = "",
     val markupKind: String = "",
+    val photoAccessHash: Long? = null,
+    val docWaveformB64: String? = null,
 )
 
 data class ChatAutoSaveRule(
@@ -127,6 +129,106 @@ object ChatOutboxStates {
     const val FAILED = "FAILED"
 }
 
+// ---------------------------------------------------------------------------
+// Stage 4: media transfers, cache index, stickers/GIFs, push settings
+// ---------------------------------------------------------------------------
+
+object ChatMediaTransferStatus {
+    const val QUEUED = "QUEUED"
+    const val RUNNING = "RUNNING"
+    const val PAUSED = "PAUSED"
+    const val VERIFYING = "VERIFYING"
+    const val DONE = "DONE"
+    const val FAILED = "FAILED"
+    const val CANCELLED = "CANCELLED"
+}
+
+object ChatMediaDirection {
+    const val DOWNLOAD = "DOWNLOAD"
+    const val UPLOAD = "UPLOAD"
+}
+
+object ChatMediaCacheCategory {
+    const val PHOTO = "PHOTO"
+    const val VIDEO = "VIDEO"
+    const val DOC = "DOC"
+    const val VOICE = "VOICE"
+    const val STICKER_GIF = "STICKER_GIF"
+    const val THUMB = "THUMB"
+}
+
+data class ChatMediaTransferRow(
+    val transferId: String,
+    val direction: String,
+    val peerKey: String = "",
+    val msgId: Int = 0,
+    val localOutboxId: Long = 0L,
+    val fileId: Long = 0L,
+    val fileKeyHash: String = "",
+    val partSize: Int = 0,
+    val totalParts: Int = 0,
+    val completedParts: Int = 0,
+    val bytesDone: Long = 0L,
+    val totalBytes: Long = 0L,
+    val tempPath: String = "",
+    val finalPath: String = "",
+    val mimeType: String = "",
+    val status: String = ChatMediaTransferStatus.QUEUED,
+    val errorCode: String = "",
+    val updatedAt: Long = 0L,
+    val payloadJson: String = "",
+)
+
+data class ChatMediaCacheRow(
+    val cacheKey: String,
+    val category: String,
+    val localPath: String,
+    val sizeBytes: Long,
+    val isProtected: Boolean = false,
+    val lastAccessedAt: Long = 0L,
+    val createdAt: Long = 0L,
+)
+
+data class ChatStickerSetRow(
+    val setId: Long,
+    val accessHash: Long,
+    val title: String,
+    val shortName: String,
+    val docCount: Int,
+    val hash: Int,
+    val official: Boolean = false,
+    val masks: Boolean = false,
+    val thumbDocumentId: Long = 0L,
+    val updatedAt: Long = 0L,
+)
+
+data class ChatSavedGifRow(
+    val docId: Long,
+    val accessHash: Long,
+    val fileRefB64: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val dcId: Int,
+    val date: Int,
+    val position: Int,
+)
+
+object ChatPushModes {
+    const val OFF = "OFF"
+    const val UNIFIED_PUSH = "UNIFIED_PUSH"
+    const val BACKGROUND_POLL = "BACKGROUND_POLL"
+}
+
+data class ChatPushSettingsRow(
+    val mode: String = ChatPushModes.OFF,
+    val distributorPkg: String = "",
+    val privacyHidePreview: Boolean = false,
+    val muteRespect: Boolean = true,
+    val lastSyncAt: Long = 0L,
+    val statusRedacted: String = "",
+)
+
+
 enum class ChatTabKind {
     ALL, DM_DIRECT, GROUPS, SUPERGROUPS, CHANNELS, BOTS, UNREAD, FAVORITES,
 }
@@ -160,6 +262,8 @@ internal fun ChatMessageFull.toRow(peerKeyOverride: String? = null): ChatMessage
         docSize = doc?.size ?: 0L,
         docFileRefB64 = doc?.fileReference?.takeIf { it.isNotEmpty() }
             ?.let { java.util.Base64.getEncoder().encodeToString(it) },
+        docWaveformB64 = doc?.waveform?.takeIf { it.isNotEmpty() }
+            ?.let { java.util.Base64.getEncoder().encodeToString(it) },
         docDcId = doc?.dcId ?: 0,
         photoId = photo?.photoId,
         photoName = if (photo != null) "photo_${photo.photoId}.jpg" else null,
@@ -169,6 +273,7 @@ internal fun ChatMessageFull.toRow(peerKeyOverride: String? = null): ChatMessage
         photoDcId = photo?.dcId ?: 0,
         photoFileRefB64 = photo?.fileReference?.takeIf { it.isNotEmpty() }
             ?.let { java.util.Base64.getEncoder().encodeToString(it) },
+        photoAccessHash = photo?.accessHash?.takeIf { it != 0L },
         topicId = topicId,
         groupedId = groupedId,
         replyToMsgId = replyToMsgId,
