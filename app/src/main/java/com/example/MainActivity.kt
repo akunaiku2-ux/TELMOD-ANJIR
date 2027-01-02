@@ -210,7 +210,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // Gaya desain dual (M3E vs Apple Fluid) dipersist di layer app, nol sentuhan core/*.
+        // Gaya desain dual (M3E vs Apple Fluid) dipersist di layer app, nol sentuhan modul core.
         DesignStyleStore.init(applicationContext)
         captureIncomingIntent(intent)
         val app = application as VaultlineApp

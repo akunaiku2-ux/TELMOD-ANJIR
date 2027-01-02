@@ -34,7 +34,7 @@ fun parseDesignStyle(raw: String?): DesignStyle = when (raw) {
 
 /**
  * Store gaya desain berbasis SharedPreferences. Sengaja tidak memakai
- * `AppSettingsSnapshot` agar perubahan ini nol sentuhan ke `core/*`;
+ * `AppSettingsSnapshot` agar perubahan ini nol sentuhan ke modul core;
  * urusan tema (mode/palette) tetap di snapshot seperti sebelumnya.
  */
 object DesignStyleStore {
