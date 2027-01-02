@@ -120,8 +120,8 @@ fun FluidSegmentedControl(
                 .pointerInput(labels.size, segmentWidthPx) {
                     detectHorizontalDragGestures(
                         onDragStart = { change ->
-                            // Re-grab mid-flight: mulai dari presentation value live.
-                            thumbOffsetPx.stop()
+                            // Re-grab mid-flight: snapTo/animateTo berikutnya mengambil
+                            // alih dari presentation value live (tanpa lompatan).
                             dragVelocityPxPerSec = 0f
                             lastMoveTimeMs = change.uptimeMillis
                             lastMoveOffsetPx = thumbOffsetPx.value
