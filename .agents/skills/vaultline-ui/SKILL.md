@@ -81,22 +81,3 @@ allowed-tools: Read, Write, Edit, Glob, Grep
       komposisi tile (`ThumbnailPipeline.enqueueAutoThumb`), state gagal
       thumbnail tampil redup jujur; format angka locale-aware lewat
       `Formatters.formatCount/formatPercent`
-
-## Gaya kedua: APPLE_FLUID (2027-01-02)
-
-- Bila `LocalDesignStyle.current == APPLE_FLUID`, permukaan/tipografi/
-  shapes memakai token klasik di `ui/theme/AppleFluidTokens.kt` dan gerak
-  memakai `ui/motion/FluidMotion.kt`. Skill lengkap:
-  `.agents/skills/apple-fluid-design/SKILL.md`.
-- **Isolasi keras:** jangan ubah token/komponen M3E demi gaya fluid.
-  Perilaku fluid wajib di belakang `isAppleFluid()`/`LocalDesignStyle`;
-  di `MATERIAL_EXPRESSIVE` modifier fluid adalah no-op.
-- **Nol Liquid Glass** di kedua gaya: tanpa backdrop blur/`RenderEffect`
-  kaca/refraction. Lihat ledger `docs/design-refs/APPLE-FLUID-REFERENCES.md`.
-- Skill bersama yang berlaku untuk kedua gaya:
-  `compose-choreography`, `compose-gestures`,
-  `compose-layout-stability` (+CATALOG), `ui-research-protocol`.
-
-- Audit bertahap APPLE_FLUID: `docs/apple-fluid-stages/AF-STAGE-TRACKER.md`
-  (Stage 1 UI/UX/layout selesai; Stage 2 ikon/animasi dan Stage 3
-  gesture/performa masih `NOT_STARTED`).

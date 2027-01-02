@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Backup
@@ -64,19 +63,14 @@ import com.example.ui.components.ExpressiveIconBadge
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.VaultIcons
 import com.example.ui.components.expressiveGroupShape
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidGroupedShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultTagShape
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.StatusWarnColor
 import com.example.ui.theme.staggeredEntrance
 import com.example.ui.theme.statusForegroundFor
-import com.example.ui.theme.statusOkForeground
 
 private data class ToolEntry(
     val destination: AppDestination,
@@ -289,7 +283,7 @@ fun ToolsHubScreen(
                         Box(
                             modifier = Modifier
                                 .size(46.dp)
-                                .clip(fluidCardShape())
+                                .clip(vaultCardShape())
                                 .background(
                                     if (isAuthed) MaterialTheme.colorScheme.primaryContainer
                                     else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -394,7 +388,7 @@ fun ToolsHubScreen(
                                         val bTint = entry.badgeTint
                                         Surface(
                                             color = bTint?.copy(alpha = 0.14f) ?: MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            shape = fluidTagShape(),
+                                            shape = vaultTagShape(),
                                         ) {
                                             Text(
                                                 text = badgeText,

@@ -25,9 +25,6 @@ import com.example.ui.MainUiState
 import com.example.ui.VaultlineViewModel
 import com.example.ui.components.ConnectedOption
 import com.example.ui.components.VaultlineConnectedButtonGroup
-import com.example.ui.components.FluidSegmentedControl
-import com.example.ui.components.isAppleFluid
-import com.example.ui.motion.fluidPressFeedback
 import vaultline.model.FileItem
 import java.io.File
 
@@ -48,24 +45,6 @@ fun BerkasScreen(
 ) {
     val holder = rememberSaveableStateHolder()
     Column(modifier = modifier.fillMaxSize()) {
-        if (isAppleFluid()) {
-            // APPLE_FLUID: segmented klasik dengan thumb geser 1:1 + rubber-band.
-            FluidSegmentedControl(
-                labels = listOf(
-                    stringResource(R.string.berkas_mode_folder),
-                    stringResource(R.string.nav_gallery),
-                ),
-                selectedIndex = if (state.berkasMode == BerkasMode.FOLDER) 0 else 1,
-                onSelect = { idx ->
-                    vm.setBerkasMode(if (idx == 0) BerkasMode.FOLDER else BerkasMode.GALERI)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .fluidPressFeedback(),
-                testTag = "berkas_fluid_segmented",
-            )
-        } else {
         VaultlineConnectedButtonGroup(
             options = listOf(
                 ConnectedOption(
@@ -85,7 +64,6 @@ fun BerkasScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         )
-        }
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             holder.SaveableStateProvider(key = state.berkasMode.name) {
                 when (state.berkasMode) {

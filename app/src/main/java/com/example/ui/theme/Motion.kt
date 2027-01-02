@@ -24,15 +24,14 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
-import com.example.ui.motion.fluidStaggerDelayMs
 import kotlinx.coroutines.delay
 
 object VaultlineMotion {
@@ -114,9 +113,7 @@ fun Modifier.pressScale(
 @Composable
 fun Modifier.staggeredEntrance(index: Int, maxDelayMs: Long = 220L): Modifier {
     var visible by rememberSaveable { mutableStateOf(false) }
-    // Satu sumber kebenaran stagger: helper murni di FluidMotion.kt supaya
-    // nilai step/batas atas tidak pernah bercabang dua di codebase.
-    val clampedDelay = fluidStaggerDelayMs(index = index, isHighFrequencySurface = false, maxDelayMs = maxDelayMs)
+    val clampedDelay = staggerDelayMs(index = index, isHighFrequencySurface = false, maxDelayMs = maxDelayMs)
     LaunchedEffect(Unit) {
         if (clampedDelay > 0L) delay(clampedDelay)
         visible = true
@@ -135,4 +132,10 @@ fun Modifier.staggeredEntrance(index: Int, maxDelayMs: Long = 220L): Modifier {
         this.alpha = alpha
         translationY = offsetY
     }
+}
+
+/** Stagger untuk permukaan: frekuensi tinggi (list/tab/chat) SELALU 0 ms. */
+fun staggerDelayMs(index: Int, isHighFrequencySurface: Boolean, stepMs: Long = 36L, maxDelayMs: Long = 220L): Long {
+    if (isHighFrequencySurface || index <= 0) return 0L
+    return (index.toLong() * stepMs).coerceAtMost(maxDelayMs)
 }

@@ -68,14 +68,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,20 +100,13 @@ import com.example.ui.VaultlineViewModel
 import com.example.ui.components.ExpressiveIconBadge
 import com.example.ui.components.VaultIcons
 import com.example.ui.components.VaultPullToRefreshBox
-import com.example.ui.motion.fluidPressFeedback
 import com.example.ui.components.VaultlineEmptyState
 import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.components.WriteGateConfirmDialog
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidGroupedShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidSheetTopRadius
-import com.example.ui.components.fluidTagShape
-import com.example.ui.components.VaultlineStyleDivider
-import com.example.ui.components.isAppleFluid
-import com.example.ui.theme.LocalAppleFluidColors
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultControlShape
+import com.example.ui.components.vaultSheetTopRadius
+import com.example.ui.components.vaultTagShape
 import kotlinx.coroutines.delay
 import vaultline.chat.ChatDialogSnapshot
 import vaultline.chat.ChatSyncStep
@@ -205,10 +199,6 @@ fun ChatScreen(
     var showChatDiagnostics by rememberSaveable { mutableStateOf(false) }
     var showAccounts by rememberSaveable { mutableStateOf(false) }
     val openPeerKey = state.chatOpenPeerKey
-    // APPLE_FLUID: strip filter jadi segmen klasik (well terpilih, sisanya
-    // transparan) bukan pil tonal M3E. M3E memakai cabang else yang persis.
-    val chatFilterIsFluid = isAppleFluid()
-    val chatFilterFluidColors = LocalAppleFluidColors.current
 
     LaunchedEffect(openPeerKey) {
         showTopics = false
@@ -319,9 +309,8 @@ fun ChatScreen(
                         Box(
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
-                                .clip(fluidTagShape())
+                                .clip(vaultTagShape())
                                 .clickable { onChatFilterChanged(filter) }
-                                .fluidPressFeedback()
                                 .padding(vertical = 4.dp)
                                 .testTag("chat_filter_${filter.name.lowercase(appLocale)}"),
                             contentAlignment = Alignment.Center,
@@ -329,12 +318,10 @@ fun ChatScreen(
                             Box(
                                 modifier = Modifier
                                     .height(40.dp)
-                                    .clip(fluidTagShape())
+                                    .clip(vaultTagShape())
                                     .background(
                                         when {
-                                            selected && chatFilterIsFluid -> chatFilterFluidColors.secondaryWell
                                             selected -> MaterialTheme.colorScheme.primaryContainer
-                                            chatFilterIsFluid -> Color.Transparent
                                             else -> MaterialTheme.colorScheme.surfaceContainerLow
                                         },
                                     )
@@ -345,9 +332,7 @@ fun ChatScreen(
                                     text = stringResource(chatFilterLabelRes(filter)),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = when {
-                                        selected && chatFilterIsFluid -> chatFilterFluidColors.onCanvas
                                         selected -> MaterialTheme.colorScheme.onPrimaryContainer
-                                        chatFilterIsFluid -> chatFilterFluidColors.secondaryLabel
                                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                                     },
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
@@ -376,13 +361,13 @@ fun ChatScreen(
                 }
 
                 Surface(
-                    shape = fluidCardShape(),
+                    shape = vaultCardShape(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     shadowElevation = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .clip(fluidCardShape())
+                        .clip(vaultCardShape())
                         .clickable { toggleScope(WriteScope.CHAT) }
                         .testTag("chat_gate_card"),
                 ) {
@@ -580,7 +565,7 @@ fun ChatScreen(
                                                     onPinned = { vm.setChatDialogPinned(snapshot.dialog.peerKey, it) },
                                                     onMuted = { vm.setChatDialogMuted(snapshot.dialog.peerKey, it) },
                                                 )
-                                                VaultlineStyleDivider(alpha = 0.45f, modifier = Modifier.padding(start = 72.dp))
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), modifier = Modifier.padding(start = 72.dp))
                                             }
                                         }
                                     }
@@ -661,12 +646,12 @@ private fun ChatHeader(
         val accountLabel = auth.displayName ?: auth.username
             ?: stringResource(R.string.chat_account_signed_out)
         Surface(
-            shape = fluidTagShape(),
+            shape = vaultTagShape(),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = 0.dp,
             modifier = Modifier
                 .heightIn(min = 48.dp)
-                .clip(fluidTagShape())
+                .clip(vaultTagShape())
                 .clickable {
                     if (auth.isSignedIn) onAccountsTap() else onNavigate(AppDestination.AUTH)
                 }
@@ -857,7 +842,7 @@ private fun ChatDiagnosticsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
+        shape = RoundedCornerShape(topStart = vaultSheetTopRadius(), topEnd = vaultSheetTopRadius()),
         modifier = Modifier.testTag("chat_diagnostics_sheet"),
     ) {
         Column(
@@ -998,12 +983,12 @@ private fun ChatStatusRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Surface(
-            shape = fluidTagShape(),
+            shape = vaultTagShape(),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 48.dp)
-                .clip(fluidTagShape())
+                .clip(vaultTagShape())
                 .clickable { onShowDiagnostics() }
                 .testTag("chat_sync_chip"),
         ) {
@@ -1028,12 +1013,12 @@ private fun ChatStatusRow(
             }
         }
         Surface(
-            shape = fluidTagShape(),
+            shape = vaultTagShape(),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 48.dp)
-                .clip(fluidTagShape())
+                .clip(vaultTagShape())
                 .clickable { onToggleDriveGate() }
                 .testTag("chat_drive_gate_chip"),
         ) {
@@ -1114,7 +1099,6 @@ private fun ChatDialogRowItem(
                     onClick = onClick,
                     onLongClick = { onMenuOpenChange(true) },
                 )
-                .fluidPressFeedback()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .testTag("chat_dialog_${dialog.peerKey}"),
             verticalAlignment = Alignment.CenterVertically,
@@ -1212,7 +1196,7 @@ private fun ChatDialogRowItem(
                     if (dialog.unreadCount > 0) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Surface(
-                            shape = fluidTagShape(),
+                            shape = vaultTagShape(),
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.heightIn(min = 24.dp),
                         ) {
@@ -1294,7 +1278,7 @@ private fun ChatDialogRowItem(
 private fun ChatMiniBadge(label: String) {
     Spacer(modifier = Modifier.width(6.dp))
     Surface(
-        shape = fluidTagShape(),
+        shape = vaultTagShape(),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Text(
@@ -1379,7 +1363,7 @@ private fun ChatSearchResults(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    VaultlineStyleDivider(alpha = 0.45f)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 }
             }
         }
@@ -1395,7 +1379,7 @@ private fun ChatActionButton(
 ) {
     FilledTonalButton(
         onClick = onClick,
-        shape = fluidControlShape(),
+        shape = vaultControlShape(),
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)

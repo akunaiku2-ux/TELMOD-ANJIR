@@ -22,50 +22,15 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import vaultline.model.AccentPalette
 import vaultline.model.ColorStyle
-import vaultline.model.SelfCheckStatus
 import vaultline.model.ThemeMode
 
 /**
- * Sinyal high-contrast teks Android (`high_text_contrast_enabled`). Dibaca
- * toleran: error apa pun → false, permukaan klasik tetap aman tanpa boost.
- */
-@Composable
-private fun rememberFluidHighContrast(context: android.content.Context): Boolean =
-    androidx.compose.runtime.remember {
-        runCatching {
-            android.provider.Settings.Secure.getInt(
-                context.contentResolver,
-                "high_text_contrast_enabled", // Settings.Secure.HIGH_TEXT_CONTRAST_ENABLED (hidden API)
-                0,
-            ) == 1
-        }.getOrDefault(false)
-    }
-
-val LocalIsAmoled = compositionLocalOf { false }
-val LocalIsDarkTheme = compositionLocalOf { true }
-
-@Composable
-fun statusOkForeground(): Color = if (LocalIsDarkTheme.current) StatusOkDarkText else StatusOkLightText
-
-@Composable
-fun statusWarnForeground(): Color = if (LocalIsDarkTheme.current) StatusWarnDarkText else StatusWarnLightText
-
-@Composable
-fun statusFailForeground(): Color = if (LocalIsDarkTheme.current) StatusFailDarkText else StatusFailLightText
-
-@Composable
-fun statusForeground(status: SelfCheckStatus): Color = when (status) {
-    SelfCheckStatus.OK -> statusOkForeground()
-    SelfCheckStatus.WARN -> statusWarnForeground()
-    SelfCheckStatus.FAIL -> statusFailForeground()
-}
 
 @Composable
 fun statusForegroundFor(base: Color): Color = when (base) {
@@ -247,7 +212,6 @@ fun VaultlineTheme(
     accentPalette: AccentPalette = AccentPalette.BLUE,
     colorStyle: ColorStyle = ColorStyle.TONAL_SPOT,
     dynamicColor: Boolean = true,
-    designStyle: DesignStyle = DesignStyle.MATERIAL_EXPRESSIVE,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -278,41 +242,18 @@ fun VaultlineTheme(
         useDark -> buildDarkScheme(accentPalette, colorStyle, isAmoled)
         else -> buildLightScheme(accentPalette, colorStyle)
     }
-    val isFluid = designStyle == DesignStyle.APPLE_FLUID
-    // Dibaca tanpa syarat (remember stabil) agar toggle gaya tidak mismatch slot.
-    val fluidHighContrast = rememberFluidHighContrast(context)
-    // APPLE_FLUID: permukaan klasik + tipografi optik + shapes klasik di atas
-    // scheme dasar yang SAMA (palette/dynamic user tetap jadi seed accent).
-    // MATERIAL_EXPRESSIVE: jalur lama persis, nol pixel berubah.
-    val fluidColors = if (isFluid) {
-        AppleFluidColors.forMode(isDark = useDark, isAmoled = isAmoled, highContrast = fluidHighContrast)
-    } else {
-        null
-    }
     CompositionLocalProvider(
         LocalIsAmoled provides isAmoled,
         LocalIsDarkTheme provides useDark,
-        LocalDesignStyle provides designStyle,
-        LocalAppleFluidColors provides (fluidColors ?: AppleFluidColors.light),
         LocalExpressiveColors provides if (useDark) ExpressiveColors.dark else ExpressiveColors.light,
     ) {
-        if (isFluid) {
-            MaterialExpressiveTheme(
-                colorScheme = appleFluidColorScheme(scheme, fluidColors ?: AppleFluidColors.light),
-                typography = AppleFluidTypography,
-                shapes = VaultlineFluidShapes,
-                motionScheme = MotionScheme.standard(),
-                content = content,
-            )
-        } else {
-            MaterialExpressiveTheme(
-                colorScheme = scheme,
-                typography = VaultlineTypography,
-                shapes = VaultlineShapes,
-                motionScheme = MotionScheme.expressive(),
-                content = content,
-            )
-        }
+        MaterialExpressiveTheme(
+            colorScheme = scheme,
+            typography = VaultlineTypography,
+            shapes = VaultlineShapes,
+            motionScheme = MotionScheme.expressive(),
+            content = content,
+        )
     }
 }
 

@@ -36,11 +36,12 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,14 +56,8 @@ import com.example.platform.MediaMimeHelper
 import com.example.ui.Formatters
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoNumericStyle
-import com.example.ui.theme.VaultlineExpressiveShapes
-import com.example.ui.components.fluidSheetTopRadius
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidGroupedShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultSheetTopRadius
+import com.example.ui.components.vaultCardShape
 import vaultline.engine.DriveEngine
 import vaultline.model.ChannelItem
 import vaultline.model.FileDetail
@@ -104,8 +99,8 @@ fun FilePropertiesSheet(
         sheetState = sheetState,
         sheetMaxWidth = Dp.Unspecified,
         shape = RoundedCornerShape(
-            topStart = fluidSheetTopRadius(),
-            topEnd = fluidSheetTopRadius(),
+            topStart = vaultSheetTopRadius(),
+            topEnd = vaultSheetTopRadius(),
         ),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
@@ -178,7 +173,7 @@ fun FilePropertiesSheet(
 
             // General metadata card
             Surface(
-                shape = fluidCardShape(),
+                shape = vaultCardShape(),
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -240,7 +235,7 @@ fun FilePropertiesSheet(
             // Viewer-supplied live technical specs (resolution, codec, HDR, pages, etc.)
             if (extraProperties.isNotEmpty()) {
                 Surface(
-                    shape = fluidCardShape(),
+                    shape = vaultCardShape(),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -263,7 +258,7 @@ fun FilePropertiesSheet(
 
             // Storage & Integrity card
             Surface(
-                shape = fluidCardShape(),
+                shape = vaultCardShape(),
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -314,7 +309,7 @@ fun FilePropertiesSheet(
                             )
                         }
                         if (!d.hashValue.isNullOrBlank()) {
-                            VaultlineStyleDivider(alpha = 0.5f)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             PropertyRow(
                                 label = stringResource(R.string.files_detail_hash),
                                 value = d.hashValue!!,

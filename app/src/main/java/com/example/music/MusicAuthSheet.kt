@@ -9,13 +9,8 @@ package com.example.music
  * Sheet login WebView & pengelola multi-akun Google YouTube Music: bersihin token "; wv" & "Version/x.x" biar 2FA lancar, batasi navigasi cuma ke host resmi Google/YouTube HTTPS, dukung mode Tambah Akun baru (bersihin cookie WebView sementara tanpa ngehapus akun tersimpan!), daftar ganti akun satu ketukan, hapus akun per item, maupun keluar semua akun.
  */
 
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidGroupedShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidSheetTopRadius
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultSheetTopRadius
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
@@ -74,10 +69,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -228,7 +223,7 @@ fun MusicLoginWebViewSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
+        shape = RoundedCornerShape(topStart = vaultSheetTopRadius(), topEnd = vaultSheetTopRadius()),
         sheetMaxWidth = Dp.Unspecified,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
@@ -542,7 +537,7 @@ fun MusicAccountSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
+        shape = RoundedCornerShape(topStart = vaultSheetTopRadius(), topEnd = vaultSheetTopRadius()),
         sheetMaxWidth = Dp.Unspecified,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
@@ -563,7 +558,7 @@ fun MusicAccountSheet(
 
             // Active Account Hero Card
             Surface(
-                shape = fluidCardShape(),
+                shape = vaultCardShape(),
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -628,7 +623,7 @@ fun MusicAccountSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     savedAccounts.forEach { saved ->
                         Surface(
-                            shape = fluidCardShape(),
+                            shape = vaultCardShape(),
                             color = if (saved.isActive) {
                                 MaterialTheme.colorScheme.surfaceContainerHigh
                             } else {
@@ -636,7 +631,7 @@ fun MusicAccountSheet(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(fluidCardShape())
+                                .clip(vaultCardShape())
                                 .clickable {
                                     if (!saved.isActive) {
                                         onSwitchAccount(saved.id)

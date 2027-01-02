@@ -42,7 +42,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -77,11 +76,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,20 +112,15 @@ import com.example.ui.components.VaultlineEmptyState
 import com.example.ui.components.VaultlineSegmentedItem
 import com.example.ui.components.VaultlineWavyLinearProgressIndicator
 import com.example.ui.theme.MonoCodeStyle
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.isAppleFluid
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidGroupedShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultControlShape
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.StatusWarnColor
 import com.example.ui.theme.VaultlineExpressiveShapes
-import com.example.ui.components.fluidSheetTopRadius
-import com.example.ui.components.fluidDialogRadius
-import com.example.ui.components.fluidExpressiveRadius
+import com.example.ui.components.vaultSheetTopRadius
+import com.example.ui.components.vaultDialogRadius
+import com.example.ui.components.vaultExpressiveRadius
 import com.example.ui.theme.statusOkForeground
 import com.example.ui.theme.statusWarnForeground
 import vaultline.engine.TdkbKeyBackup
@@ -192,7 +186,7 @@ fun AccountsManagerScreen(
                     )
                     Button(
                         onClick = { showAddDialog = true },
-                        shape = fluidControlShape(),
+                        shape = vaultControlShape(),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("add_account_button"),
@@ -227,7 +221,7 @@ fun AccountsManagerScreen(
                             Box(
                                 modifier = Modifier
                                     .size(46.dp)
-                                    .clip(fluidCardShape())
+                                    .clip(vaultCardShape())
                                     .background(
                                         if (isActive) MaterialTheme.colorScheme.surfaceContainerHigh
                                         else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -290,7 +284,7 @@ fun AccountsManagerScreen(
                             if (!isActive) {
                                 Button(
                                     onClick = { onSwitchAccount(acc.accountId) },
-                                    shape = fluidControlShape(),
+                                    shape = vaultControlShape(),
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
                                         .testTag("switch_account_${acc.accountId}")
@@ -306,7 +300,7 @@ fun AccountsManagerScreen(
                                     deleteLocal = false
                                     pendingRemove = acc
                                 },
-                                shape = fluidControlShape(),
+                                shape = vaultControlShape(),
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -331,7 +325,7 @@ fun AccountsManagerScreen(
             onDismissRequest = { detailAccount = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(fluidDialogRadius()),
+            shape = RoundedCornerShape(vaultDialogRadius()),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.accounts_details_title)) },
             text = {
@@ -372,7 +366,7 @@ fun AccountsManagerScreen(
             onDismissRequest = { showAddDialog = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(fluidDialogRadius()),
+            shape = RoundedCornerShape(vaultDialogRadius()),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.accounts_add_title)) },
             text = {
@@ -381,7 +375,7 @@ fun AccountsManagerScreen(
                     onValueChange = { newName = it },
                     label = { Text(stringResource(R.string.accounts_name_label)) },
                     singleLine = true,
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     modifier = Modifier.fillMaxWidth().testTag("new_account_name_input"),
                 )
             },
@@ -392,7 +386,7 @@ fun AccountsManagerScreen(
                         newName = ""
                         showAddDialog = false
                     },
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     modifier = Modifier.testTag("confirm_add_account_button"),
                 ) {
                     Text(stringResource(R.string.accounts_add))
@@ -411,7 +405,7 @@ fun AccountsManagerScreen(
             onDismissRequest = { pendingRemove = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(fluidDialogRadius()),
+            shape = RoundedCornerShape(vaultDialogRadius()),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.accounts_remove_title)) },
             text = {
@@ -435,7 +429,7 @@ fun AccountsManagerScreen(
                         onRemoveAccount(target.accountId, deleteLocal)
                         pendingRemove = null
                     },
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
@@ -498,7 +492,7 @@ fun EncryptionWizardScreen(
         ) {
             item {
                 Surface(
-                    shape = fluidCardShape(),
+                    shape = vaultCardShape(),
                     color = StatusWarnColor.copy(alpha = 0.14f),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -524,7 +518,7 @@ fun EncryptionWizardScreen(
             item {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
+                    shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -541,7 +535,7 @@ fun EncryptionWizardScreen(
                             onValueChange = { label = it },
                             label = { Text(stringResource(R.string.encryption_key_label)) },
                             singleLine = true,
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             modifier = Modifier.fillMaxWidth().testTag("encryption_label_input"),
                         )
                         OutlinedTextField(
@@ -549,7 +543,7 @@ fun EncryptionWizardScreen(
                             onValueChange = { hint = it },
                             label = { Text(stringResource(R.string.encryption_key_hint)) },
                             singleLine = true,
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
@@ -557,7 +551,7 @@ fun EncryptionWizardScreen(
                             onValueChange = { passphrase = it },
                             label = { Text(stringResource(R.string.encryption_passphrase)) },
                             singleLine = true,
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Password,
@@ -591,7 +585,7 @@ fun EncryptionWizardScreen(
                                 passphrase = ""
                             },
                             enabled = label.isNotBlank() && passphrase.length >= 8,
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 50.dp)
@@ -649,7 +643,7 @@ fun EncryptionWizardScreen(
                             } else {
                                 FilledTonalButton(
                                     onClick = { onSetActiveKey(key.keyId) },
-                                    shape = fluidControlShape(),
+                                    shape = vaultControlShape(),
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) {
                                     Text(stringResource(R.string.encryption_set_active))
@@ -754,8 +748,8 @@ fun AddDownloadDialog(
         sheetState = sheetState,
         sheetMaxWidth = Dp.Unspecified,
         shape = RoundedCornerShape(
-            topStart = fluidSheetTopRadius(),
-            topEnd = fluidSheetTopRadius(),
+            topStart = vaultSheetTopRadius(),
+            topEnd = vaultSheetTopRadius(),
         ),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
@@ -783,7 +777,7 @@ fun AddDownloadDialog(
             ) {
                 if (onCellular) {
                     Surface(
-                        shape = if (isAppleFluid()) fluidCardShape() else RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = StatusWarnColor.copy(alpha = 0.14f),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -820,7 +814,7 @@ fun AddDownloadDialog(
                         onValueChange = { url = it },
                         label = { Text(stringResource(R.string.downloads_url_label)) },
                         singleLine = true,
-                        shape = fluidControlShape(),
+                        shape = vaultControlShape(),
                         modifier = Modifier.fillMaxWidth().testTag("http_download_url_input"),
                     )
                     Text(
@@ -838,7 +832,7 @@ fun AddDownloadDialog(
                         onValueChange = { checksum = it },
                         label = { Text(stringResource(R.string.downloads_checksum_label)) },
                         singleLine = true,
-                        shape = fluidControlShape(),
+                        shape = vaultControlShape(),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     SwitchRow(stringResource(R.string.downloads_allow_lan), allowLan) { allowLan = it }
@@ -848,7 +842,7 @@ fun AddDownloadDialog(
                     }
                 } else {
                     Surface(
-                        shape = if (isAppleFluid()) fluidCardShape() else RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -864,12 +858,12 @@ fun AddDownloadDialog(
                         onValueChange = { magnetUri = it },
                         label = { Text(stringResource(R.string.downloads_magnet_label)) },
                         maxLines = 3,
-                        shape = fluidControlShape(),
+                        shape = vaultControlShape(),
                         modifier = Modifier.fillMaxWidth().testTag("magnet_uri_input"),
                     )
                     FilledTonalButton(
                         onClick = { torrentPicker.launch(arrayOf("application/x-bittorrent", "application/octet-stream", "*/*")) },
-                        shape = fluidControlShape(),
+                        shape = vaultControlShape(),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) {
                         Icon(Icons.Outlined.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -892,7 +886,7 @@ fun AddDownloadDialog(
                     label = { Text(stringResource(R.string.downloads_template_label)) },
                     isError = !AutoFolderTemplate.validate(template),
                     singleLine = true,
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 SwitchRow(stringResource(R.string.downloads_sort_mime), sortByMime) { sortByMime = it }
@@ -924,7 +918,7 @@ fun AddDownloadDialog(
                         }
                     },
                     enabled = if (tabIndex == 0) url.trim().startsWith("http") else (magnetUri.trim().startsWith("magnet:") || pickedTorrentBytes != null),
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     modifier = Modifier.heightIn(min = 48.dp).testTag("confirm_start_download_button"),
                 ) {
                     Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -984,8 +978,8 @@ fun ChannelScannerSheet(
         sheetState = sheetState,
         sheetMaxWidth = Dp.Unspecified,
         shape = RoundedCornerShape(
-            topStart = fluidSheetTopRadius(),
-            topEnd = fluidSheetTopRadius(),
+            topStart = vaultSheetTopRadius(),
+            topEnd = vaultSheetTopRadius(),
         ),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
@@ -1028,7 +1022,7 @@ fun ChannelScannerSheet(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.errorContainer,
-                    shape = fluidCardShape(),
+                    shape = vaultCardShape(),
                 ) {
                     Text(
                         text = err,
@@ -1046,7 +1040,7 @@ fun ChannelScannerSheet(
                     FilledTonalButton(
                         onClick = onScanNewest,
                         enabled = !state.isScanningChannel,
-                        shape = fluidControlShape(),
+                        shape = vaultControlShape(),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -1062,7 +1056,7 @@ fun ChannelScannerSheet(
                     FilledTonalButton(
                         onClick = onScanNext,
                         enabled = !state.isScanningChannel,
-                        shape = fluidControlShape(),
+                        shape = vaultControlShape(),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1083,7 +1077,7 @@ fun ChannelScannerSheet(
             Button(
                 onClick = onImportSelected,
                 enabled = selectedCount > 0,
-                shape = fluidControlShape(),
+                shape = vaultControlShape(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
@@ -1269,7 +1263,7 @@ fun EncryptedConfigCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
+        shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -1303,7 +1297,7 @@ fun EncryptedConfigCard(
                 onValueChange = { passphrase = it },
                 label = { Text(stringResource(R.string.config_passphrase_label)) },
                 singleLine = true,
-                shape = fluidControlShape(),
+                shape = vaultControlShape(),
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Password,
@@ -1322,7 +1316,7 @@ fun EncryptedConfigCard(
                         }
                     },
                     enabled = passphrase.length >= 8,
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("export_config_button"),
                 ) {
                     Text(stringResource(R.string.config_export))
@@ -1330,7 +1324,7 @@ fun EncryptedConfigCard(
                 FilledTonalButton(
                     onClick = { importLauncher.launch(arrayOf("*/*")) },
                     enabled = passphrase.length >= 8,
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,

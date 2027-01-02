@@ -15,7 +15,6 @@ package com.example.ui.components
 
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,7 +58,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.statusFailForeground
 import com.example.ui.theme.statusOkForeground
@@ -70,10 +68,9 @@ import com.example.ui.theme.StatusWarnColor
 import com.example.ui.theme.ExpressiveMetricMedium
 import com.example.ui.theme.ExpressiveMetricSmall
 import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultControlShape
+import com.example.ui.components.vaultSheetShape
 import com.example.ui.theme.ExpressiveSpacing
 import com.example.ui.theme.expressiveReadOnlyTone
 import com.example.ui.theme.expressiveSourceBtTone
@@ -89,7 +86,7 @@ fun ExpressivePanel(
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val resolvedShape = if (shape === ExpressiveRadii.card) fluidCardShape() else shape
+    val resolvedShape = if (shape === ExpressiveRadii.card) vaultCardShape() else shape
     Surface(
         modifier = modifier,
         shape = resolvedShape,
@@ -122,7 +119,7 @@ fun ExpressiveMetricTile(
     Surface(
         modifier = modifier,
         color = container,
-        shape = fluidCardShape(),
+        shape = vaultCardShape(),
         shadowElevation = 0.dp,
     ) {
         Column(
@@ -284,7 +281,7 @@ fun ExpressiveWriteGateCard(
     val tone = if (readOnly) expressiveReadOnlyTone() else expressiveWriteEnabledTone()
     Surface(
         modifier = modifier,
-        shape = fluidCardShape(),
+        shape = vaultCardShape(),
         color = tone.container,
         shadowElevation = 0.dp,
     ) {
@@ -431,7 +428,7 @@ fun ExpressivePrimaryButton(
     loading: Boolean = false,
     shape: Shape = ExpressiveRadii.control,
 ) {
-    val resolvedShape = if (shape === ExpressiveRadii.control) fluidControlShape() else shape
+    val resolvedShape = if (shape === ExpressiveRadii.control) vaultControlShape() else shape
     Button(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
@@ -460,7 +457,7 @@ fun ExpressiveTonalButton(
     loading: Boolean = false,
     shape: Shape = ExpressiveRadii.control,
 ) {
-    val resolvedShape = if (shape === ExpressiveRadii.control) fluidControlShape() else shape
+    val resolvedShape = if (shape === ExpressiveRadii.control) vaultControlShape() else shape
     FilledTonalButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
@@ -491,7 +488,7 @@ fun ExpressiveDangerButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
         enabled = enabled,
-        shape = fluidControlShape(),
+        shape = vaultControlShape(),
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.error,
             contentColor = MaterialTheme.colorScheme.onError,
@@ -558,7 +555,7 @@ fun ExpressiveTextField(
         singleLine = singleLine,
         isError = isError,
         supportingText = supportingText?.let { { Text(it) } },
-        shape = fluidControlShape(),
+        shape = vaultControlShape(),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = MaterialTheme.colorScheme.primary,
             unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -595,7 +592,7 @@ fun ExpressiveSearchBar(
                 }
             }
         },
-        shape = fluidControlShape(),
+        shape = vaultControlShape(),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = MaterialTheme.colorScheme.primary,
             unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -624,7 +621,7 @@ fun ExpressiveConfirmDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier,
-        shape = fluidSheetShape(),
+        shape = vaultSheetShape(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = { Text(text = title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
@@ -637,7 +634,7 @@ fun ExpressiveConfirmDialog(
             if (destructive) {
                 Button(
                     onClick = onConfirm,
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     modifier = Modifier.heightIn(min = 48.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
@@ -649,7 +646,7 @@ fun ExpressiveConfirmDialog(
             } else {
                 androidx.compose.material3.TextButton(
                     onClick = onConfirm,
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(text = confirmLabel, maxLines = 1)
@@ -660,7 +657,7 @@ fun ExpressiveConfirmDialog(
             if (cancelLabel != null) {
                 androidx.compose.material3.TextButton(
                     onClick = onDismiss,
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(text = cancelLabel, maxLines = 1)

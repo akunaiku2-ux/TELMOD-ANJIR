@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -44,7 +43,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,10 +50,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,17 +74,12 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.VaultlineExpandableSection
 import com.example.ui.components.VaultlineWavyLinearProgressIndicator
 import com.example.ui.theme.MonoCodeStyle
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.isAppleFluid
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidGroupedShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultControlShape
 import com.example.ui.theme.expressiveWriteEnabledTone
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.VaultlineExpressiveShapes
-import com.example.ui.components.fluidExpressiveRadius
+import com.example.ui.components.vaultExpressiveRadius
 import vaultline.model.ImportVerdict
 import vaultline.model.SelfCheckStatus
 
@@ -128,7 +120,7 @@ fun ImporterScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
+                    shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -180,7 +172,7 @@ fun ImporterScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
+                    shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -226,7 +218,7 @@ fun ImporterScreen(
                                 }
                             },
                             singleLine = true,
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             modifier = Modifier.fillMaxWidth().testTag("importer_pg_uri_input"),
                         )
                         OutlinedTextField(
@@ -235,7 +227,7 @@ fun ImporterScreen(
                             label = { Text(stringResource(R.string.importer_user_id_optional)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Button(
@@ -245,7 +237,7 @@ fun ImporterScreen(
                                 onConnectPostgres(submitted, userIdFilter)
                             },
                             enabled = !state.isLoading && pgUri.isNotBlank(),
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 50.dp)
@@ -274,7 +266,7 @@ fun ImporterScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
+                        shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                     ) {
                         Column(
                             modifier = Modifier.padding(18.dp),
@@ -377,7 +369,7 @@ fun ImporterScreen(
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     color = warnTone.container,
-                                    shape = fluidCardShape(),
+                                    shape = vaultCardShape(),
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(12.dp),
@@ -424,7 +416,7 @@ fun ImporterScreen(
                                     )
                                     FilledTonalButton(
                                         onClick = onOpenChannels,
-                                        shape = fluidControlShape(),
+                                        shape = vaultControlShape(),
                                         modifier = Modifier.heightIn(min = 48.dp).testTag("importer_open_channels_button"),
                                     ) {
                                         Icon(Icons.Outlined.Dns, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -442,7 +434,7 @@ fun ImporterScreen(
                                 FilledTonalButton(
                                     onClick = onBackfillSizes,
                                     enabled = !state.isLoading,
-                                    shape = fluidControlShape(),
+                                    shape = vaultControlShape(),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
@@ -498,7 +490,7 @@ fun ImporterScreen(
                     )
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = if (isAppleFluid()) fluidCardShape() else RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(14.dp),
                     ) {
                         Row(
                             modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
@@ -518,7 +510,7 @@ fun ImporterScreen(
                     FilledTonalButton(
                         onClick = onPickDump,
                         enabled = !state.isLoading,
-                        shape = fluidControlShape(),
+                        shape = vaultControlShape(),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
@@ -550,7 +542,7 @@ fun ImporterScreen(
                     ) {
                         FilledTonalButton(
                             onClick = onVerifySamples,
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -564,7 +556,7 @@ fun ImporterScreen(
                         }
                         FilledTonalButton(
                             onClick = onBackfillSizes,
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 contentColor = MaterialTheme.colorScheme.onSurface,
@@ -616,7 +608,7 @@ private fun ImporterMetricTile(
     Surface(
         modifier = modifier,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = fluidCardShape(),
+        shape = vaultCardShape(),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),

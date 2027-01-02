@@ -65,7 +65,7 @@ Expressive color may be more vibrant or contrasting, but it still uses semantic 
 - Use tertiary or container roles for controlled contrast, not a rainbow of section colors.
 - Validate light, dark, dynamic, and high-contrast outcomes with real components and content.
 
-Expressive does not mean transparent. Keep the primary content surfaces stable and semantic. Do not reinterpret Expressive as liquid glass, frosted cards, alpha-heavy gradients, blurred backgrounds, or translucent chrome. If a product needs a transparent media overlay, isolate it to that overlay and preserve a solid fallback and readable contrast.
+Expressive does not mean transparent. Keep the primary content surfaces stable and semantic. Do not reinterpret Expressive as glass effects, frosted cards, alpha-heavy gradients, blurred backgrounds, or translucent chrome. If a product needs a transparent media overlay, isolate it to that overlay and preserve a solid fallback and readable contrast.
 
 ## Shape
 
@@ -155,4 +155,4 @@ Do not mix old and new component families accidentally. A deliberate phased migr
 - Does the code use public theme/component APIs rather than copied token internals?
 - Is every experimental dependency and annotation intentional?
 - Could any morph, color, or shape be removed without losing meaning? If yes, remove it.
-- Does any transparency or blur exist for a real product/system reason, or is it only imitating liquid glass? Remove the latter.
+- Does any transparency or blur exist for a real product/system reason, or is it only imitating glass effects? Remove the latter.

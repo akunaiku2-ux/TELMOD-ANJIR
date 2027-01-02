@@ -10,7 +10,6 @@ package com.example.ui.components
  */
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
@@ -24,12 +23,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -51,7 +47,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -66,8 +61,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -95,11 +90,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.theme.ExpressiveRadii
-import com.example.ui.components.fluidCardShape
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidSheetShape
-import com.example.ui.components.fluidTagShape
+import com.example.ui.components.vaultCardShape
+import com.example.ui.components.vaultControlShape
+import com.example.ui.components.vaultSheetShape
+import com.example.ui.components.vaultTagShape
 import com.example.ui.theme.VaultlineExpressiveShapes
 import com.example.ui.theme.VaultlineMotion
 import com.example.ui.theme.pressScale
@@ -175,7 +169,7 @@ fun VaultlineEmptyState(
         Box(
             modifier = Modifier
                 .size(72.dp)
-                .clip(fluidSheetShape())
+                .clip(vaultSheetShape())
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
@@ -209,7 +203,7 @@ fun VaultlineEmptyState(
             if (tonalAction) {
                 FilledTonalButton(
                     onClick = onAction,
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     modifier = btnMod,
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -225,7 +219,7 @@ fun VaultlineEmptyState(
             } else {
                 Button(
                     onClick = onAction,
-                    shape = fluidControlShape(),
+                    shape = vaultControlShape(),
                     modifier = btnMod,
                 ) {
                     if (actionIcon != null) {
@@ -254,8 +248,8 @@ fun <T> VaultlineConnectedButtonGroup(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val outer = fluidExpressiveRadius(VaultlineExpressiveShapes.connectedOuter)
-    val inner = fluidExpressiveRadius(VaultlineExpressiveShapes.connectedInner)
+    val outer = vaultExpressiveRadius(VaultlineExpressiveShapes.connectedOuter)
+    val inner = vaultExpressiveRadius(VaultlineExpressiveShapes.connectedInner)
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -392,12 +386,12 @@ fun <T> VaultlineFilterChipRow(
             )
             val interactionSource = remember { MutableInteractionSource() }
             Surface(
-                shape = fluidControlShape(),
+                shape = vaultControlShape(),
                 color = bg,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .pressScale(interactionSource, pressedScale = 0.96f)
-                    .clip(fluidControlShape())
+                    .clip(vaultControlShape())
                     .semantics {
                         this.role = Role.Tab
                         this.selected = isSelected
@@ -453,7 +447,7 @@ fun <T> VaultSegmentedFilter(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = fluidTagShape(),
+        shape = vaultTagShape(),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shadowElevation = 0.dp,
         modifier = modifier.fillMaxWidth(),
@@ -481,7 +475,7 @@ fun <T> VaultSegmentedFilter(
                         .weight(1f)
                         .heightIn(min = 48.dp)
                         .pressScale(interactionSource, pressedScale = 0.96f)
-                        .clip(fluidTagShape())
+                        .clip(vaultTagShape())
                         .semantics {
                             this.role = Role.Tab
                             this.selected = isSelected
@@ -498,7 +492,7 @@ fun <T> VaultSegmentedFilter(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(40.dp)
-                            .clip(fluidTagShape())
+                            .clip(vaultTagShape())
                             .background(bg),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -575,7 +569,7 @@ fun VaultlineFabMenu(
                 ) {
                     items.forEach { item ->
                         Surface(
-                            shape = fluidControlShape(),
+                            shape = vaultControlShape(),
                             color = if (item.enabled) {
                                 MaterialTheme.colorScheme.surfaceContainerHigh
                             } else {
@@ -584,7 +578,7 @@ fun VaultlineFabMenu(
                             shadowElevation = 0.dp,
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
-                                .clip(fluidControlShape())
+                                .clip(vaultControlShape())
                                 .clickable(enabled = item.enabled) {
                                     onExpandedChange(false)
                                     item.onClick()
@@ -630,7 +624,7 @@ fun VaultlineFabMenu(
                 onClick = { onExpandedChange(!expanded) },
                 containerColor = if (expanded) MaterialTheme.colorScheme.primary else containerColor,
                 contentColor = if (expanded) MaterialTheme.colorScheme.onPrimary else iconTint,
-                shape = if (expanded) fluidSheetShape() else fluidCardShape(),
+                shape = if (expanded) vaultSheetShape() else vaultCardShape(),
                 modifier = Modifier.size(56.dp).testTag(toggleTestTag),
             ) {
                 Icon(
@@ -654,7 +648,7 @@ fun VaultlineHorizontalFloatingToolbar(
 ) {
     Surface(
         modifier = modifier.heightIn(min = 56.dp),
-        shape = fluidControlShape(),
+        shape = vaultControlShape(),
         color = containerColor,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
@@ -810,14 +804,14 @@ fun VaultlineLoadingIndicator(
                 scaleY = pulse
                 rotationZ = rotation
             }
-            .clip(fluidControlShape())
+            .clip(vaultControlShape())
             .background(containerColor),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
                 .size(size * 0.44f)
-                .clip(fluidTagShape())
+                .clip(vaultTagShape())
                 .background(indicatorColor),
         )
     }
@@ -842,7 +836,7 @@ fun VaultlineExpandableSection(
     )
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
+        shape = RoundedCornerShape(vaultExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -925,7 +919,7 @@ fun VaultlineTonalBadge(
     Surface(
         modifier = modifier,
         color = containerColor,
-        shape = fluidTagShape(),
+        shape = vaultTagShape(),
     ) {
         Text(
             text = text,
@@ -951,7 +945,7 @@ fun ToolbarActionChip(
 ) {
     FilledTonalButton(
         onClick = onClick,
-        shape = fluidControlShape(),
+        shape = vaultControlShape(),
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = containerColor,
             contentColor = contentColor,
