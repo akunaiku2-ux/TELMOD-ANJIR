@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -57,7 +58,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -79,6 +79,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -107,7 +108,11 @@ import com.example.ui.components.fluidCardShape
 import com.example.ui.components.fluidControlShape
 import com.example.ui.components.fluidGroupedShape
 import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidSheetTopRadius
 import com.example.ui.components.fluidTagShape
+import com.example.ui.components.VaultlineStyleDivider
+import com.example.ui.components.isAppleFluid
+import com.example.ui.theme.LocalAppleFluidColors
 import kotlinx.coroutines.delay
 import vaultline.chat.ChatDialogSnapshot
 import vaultline.chat.ChatSyncStep
@@ -200,6 +205,10 @@ fun ChatScreen(
     var showChatDiagnostics by rememberSaveable { mutableStateOf(false) }
     var showAccounts by rememberSaveable { mutableStateOf(false) }
     val openPeerKey = state.chatOpenPeerKey
+    // APPLE_FLUID: strip filter jadi segmen klasik (well terpilih, sisanya
+    // transparan) bukan pil tonal M3E. M3E memakai cabang else yang persis.
+    val chatFilterIsFluid = isAppleFluid()
+    val chatFilterFluidColors = LocalAppleFluidColors.current
 
     LaunchedEffect(openPeerKey) {
         showTopics = false
@@ -322,10 +331,11 @@ fun ChatScreen(
                                     .height(40.dp)
                                     .clip(fluidTagShape())
                                     .background(
-                                        if (selected) {
-                                            MaterialTheme.colorScheme.primaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.surfaceContainerLow
+                                        when {
+                                            selected && chatFilterIsFluid -> chatFilterFluidColors.secondaryWell
+                                            selected -> MaterialTheme.colorScheme.primaryContainer
+                                            chatFilterIsFluid -> Color.Transparent
+                                            else -> MaterialTheme.colorScheme.surfaceContainerLow
                                         },
                                     )
                                     .padding(horizontal = 16.dp),
@@ -334,11 +344,13 @@ fun ChatScreen(
                                 Text(
                                     text = stringResource(chatFilterLabelRes(filter)),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = when {
+                                        selected && chatFilterIsFluid -> chatFilterFluidColors.onCanvas
+                                        selected -> MaterialTheme.colorScheme.onPrimaryContainer
+                                        chatFilterIsFluid -> chatFilterFluidColors.secondaryLabel
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
                                     },
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     maxLines = 1,
                                 )
                             }
@@ -568,10 +580,7 @@ fun ChatScreen(
                                                     onPinned = { vm.setChatDialogPinned(snapshot.dialog.peerKey, it) },
                                                     onMuted = { vm.setChatDialogMuted(snapshot.dialog.peerKey, it) },
                                                 )
-                                                HorizontalDivider(
-                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                                                    modifier = Modifier.padding(start = 72.dp),
-                                                )
+                                                VaultlineStyleDivider(alpha = 0.45f, modifier = Modifier.padding(start = 72.dp))
                                             }
                                         }
                                     }
@@ -848,6 +857,7 @@ private fun ChatDiagnosticsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
         modifier = Modifier.testTag("chat_diagnostics_sheet"),
     ) {
         Column(
@@ -1369,7 +1379,7 @@ private fun ChatSearchResults(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    VaultlineStyleDivider(alpha = 0.45f)
                 }
             }
         }

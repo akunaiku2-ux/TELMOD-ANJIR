@@ -45,7 +45,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +52,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,7 +84,11 @@ import com.example.ui.components.fluidCardShape
 import com.example.ui.components.fluidControlShape
 import com.example.ui.components.fluidGroupedShape
 import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidBottomHairline
+import com.example.ui.components.VaultlineStyleDivider
 import com.example.ui.components.fluidTagShape
+import com.example.ui.components.isAppleFluid
+import com.example.ui.theme.LocalAppleFluidColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
@@ -171,6 +175,15 @@ fun InAppArchiveAndDocPreview(
     Scaffold(
         topBar = {
             TopAppBar(
+                // APPLE_FLUID: bar klasik groupedCard + hairline bawah; M3E default.
+                modifier = if (isAppleFluid()) Modifier.fluidBottomHairline() else Modifier,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = if (isAppleFluid()) {
+                        LocalAppleFluidColors.current.groupedCard
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    },
+                ),
                 title = { Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("archive_preview_back")) {
@@ -419,7 +432,7 @@ fun InAppArchiveAndDocPreview(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                            VaultlineStyleDivider(thickness = 0.5.dp)
                         }
                     }
                 }

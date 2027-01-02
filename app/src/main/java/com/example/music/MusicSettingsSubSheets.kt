@@ -97,7 +97,6 @@ import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -138,6 +137,7 @@ import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.ui.components.ConnectedOption
 import com.example.ui.components.ExpressiveIconBadge
+import com.example.ui.components.VaultlineStyleDivider
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.VaultlineConnectedButtonGroup
 import com.example.ui.components.VaultlineSegmentedColumn
@@ -1522,7 +1522,7 @@ internal fun <T> RadioPickerDialog(
                         }
                     }
                     if (opt != options.last()) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                        VaultlineStyleDivider(alpha = 0.25f)
                     }
                 }
             }

@@ -64,7 +64,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -114,6 +113,7 @@ import com.example.ui.Formatters
 import com.example.ui.MainUiState
 import com.example.ui.components.ExpressiveSegmentedBar
 import com.example.ui.components.ConnectedOption
+import com.example.ui.components.VaultlineStyleDivider
 import com.example.ui.components.ExpressiveIconBadge
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
@@ -266,7 +266,7 @@ fun CleanerPermissionsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        VaultlineStyleDivider(alpha = 0.4f)
 
                         CacheCategoryRow(
                             label = stringResource(R.string.cache_cat_media),
@@ -405,7 +405,7 @@ fun CleanerPermissionsScreen(
                             }
                         }
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        VaultlineStyleDivider(alpha = 0.4f)
 
                         Text("${stringResource(R.string.cache_media_limit)}: ${s.cacheMediaMaxMib} MiB", style = MonoNumericStyle)
                         Slider(
@@ -426,7 +426,7 @@ fun CleanerPermissionsScreen(
                             valueRange = 64f..2048f,
                         )
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        VaultlineStyleDivider(alpha = 0.4f)
 
                         SettingToggle(stringResource(R.string.cache_auto_clear_stream), s.clearStreamCacheOnClose) { v ->
                             onUpdateSettings { it.copy(clearStreamCacheOnClose = v) }
@@ -440,7 +440,7 @@ fun CleanerPermissionsScreen(
                         SettingToggle(stringResource(R.string.cache_auto_clear_pins_switch), s.autoClearPinsOnAccountSwitch) { v ->
                             onUpdateSettings { it.copy(autoClearPinsOnAccountSwitch = v) }
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        VaultlineStyleDivider(alpha = 0.4f)
 
                         // Stage 4: notifikasi push opsional (Firebase-Free) + cache media chat.
                         Text(
@@ -476,7 +476,7 @@ fun CleanerPermissionsScreen(
                             )
                         }
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        VaultlineStyleDivider(alpha = 0.4f)
 
                         Text(
                             stringResource(R.string.chat_s4_cache_title),
@@ -1286,7 +1286,7 @@ fun SettingsScreen(
                         Text("${stringResource(R.string.settings_purge_grace)}: ${s.purgeGraceHours}h", style = MonoNumericStyle)
                         Slider(value = s.purgeGraceHours.toFloat(), onValueChange = { v -> onUpdate { it.copy(purgeGraceHours = v.toInt()) } }, valueRange = 1f..168f)
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        VaultlineStyleDivider(alpha = 0.4f)
 
                         Text(
                             stringResource(R.string.open_mode_title),
