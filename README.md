@@ -11,12 +11,9 @@
 
 # Vaultline
 
-aih, dah kubilang berkali-kali, jan kau jelasin isi aplikasi panjang-panjang. gausa pake kalimat terstruktur, gausa bagus-bagus kali buat, masa ko ga paham. bapakmu lah itu kalau README dibuka terus disuguhi tur fitur satu-satu. jadi begini aja: berkas di HP ko nyangkut sana-sini, hasil render ilang, nah lo pake ini aja, disobek sikit-sikit ditaruh di akun Telegram lo sendiri, pas dibuka disusun balik, nama file tetep. gak usah kutafsirin, cak ko coba sendiri dah paham.
+Woi bujang, cak lah ko tengok ini... aih, jangan palak dulu, ku dah baca omongan ko tadi. ko bilang jan jelasin isi, jan bagus-bagus kali, jan kek laporan, kan? nda lah ku bikin tur fitur lagi, tak usah. judul seksi juga kubuang semua, ko tengok aja gambar sama tabel di bawah, paham sendiri tanpa ku omongin panjang-panjang. cemana? ya gitu lah. kalau nanti ada yang kaco, jangan merepet dulu, baca pelan-pelan.
 
-kodenya Kotlin, Jetpack Compose, clean-room dari spesifikasi Telegram Desktop, gak ada nyontek proyek lain. gak usah nanya soal Firebase sama analytics, emang gak dipasang. sisanya ko baca tabel sama gambar di bawah aja, gausa kubacain, nanti balik formal lagi kan.
-
-> [!IMPORTANT]
-> eh ini beneran ya, jan anggap remeh. Telegram punya orang lain, bukan harddisk lo. batas ukuran, retensi, kebijakan akun? di tangan mereka. jangan taruh satu-satunya salinan di situ, bikin cadangan di tempat lain, nanti kalau ilang ko gondok sendiri. Vaultline ngurus kirim sama rakit berkas doang, soal jaminan Telegram jangan nanya ke sini.
+eh, satu dulu sebelum ko gaskeun. ngeri kali kalau ko anggap Telegram itu harddisk ko sendiri. bukan. retensi, batas ukuran, akun kena apa-apa? itu urusan mereka, bukan kita. jangan taruh satu-satunya salinan di situ, makannya bikin cadangan di tempat lain, nanti ilang ko yang gondok sendiri, nda ada yang gantiin.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/feature-dark.svg">
@@ -24,7 +21,7 @@ kodenya Kotlin, Jetpack Compose, clean-room dari spesifikasi Telegram Desktop, g
   <img alt="Empat kartu fitur Vaultline, Delta Sync, Loopback Stream, Telegram Import, dan Music YTM, semuanya offline-first" src=".github/assets/feature-dark.svg">
 </picture>
 
-empat kartu itu emang cuma empat, ko tengok aja, gak usah kutafsirin. yang sering ditanya orang: sinyal putus gimana? daftar berkas tetap kelihatan, santuy, katalog dan antarmukanya *offline-first* lah.
+empat kartu di gambar itu emang cuma empat, jangan ditanya satu-satu, ku tak jelasin. yang sering ditanya orang cuma satu, sinyal putus gimana? nda apa-apa, daftar berkas tetap kelihatan, santuy. katalog sama antarmukanya offline-first, bukan basa-basi.
 
 | catatan sikit | isi teknisnya |
 | --- | --- |
@@ -44,7 +41,7 @@ empat kartu itu emang cuma empat, ko tengok aja, gak usah kutafsirin. yang serin
   <img alt="Arsitektur Vaultline, pengguna dan Compose UI lewat DriveEngine ke MtprotoClient dan Telegram Cloud, katalog SQLite, transfer dan sync, serta musik YTM" src=".github/assets/arch-dark.svg">
 </picture>
 
-jangan cari-cari jalur belakang. UI gak pernah ngomong langsung sama jaringan, katalog juga gak nulis langsung ke awan, semua lewat `DriveEngine`. kalau ko ngoprek dan ada yang aneh, mulai dari situ aja, gak usah nebak-nebak. SQLite-nya *offline-first*, sinyal putus? daftar berkas tetap kebaca, gak ngambek, sinkron nyusul pas koneksi balik. musik YTM jalan sendiri buat lirik karaoke dari InnerTube, aturan *clean-room*-nya juga sendiri.
+cak cari-cari jalur belakang kalau ko ngoprek. UI nda pernah ngomong langsung sama jaringan, katalog juga nda nulis langsung ke awan, semua lewat `DriveEngine`. ada yang aneh? mulai dari situ aja, jangan nebak-nebak, nanti makin kaco. SQLite-nya offline-first juga, sinyal putus? daftar berkas tetap kebaca, gak ikut ngambek, sinkron nyusul pas koneksi balik. musik YTM? jalan sendiri buat lirik karaoke dari InnerTube, aturan *clean-room*-nya juga sendiri, jangan disamain sama urusan berkas.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/sync-dark.svg">
@@ -52,7 +49,7 @@ jangan cari-cari jalur belakang. UI gak pernah ngomong langsung sama jaringan, k
   <img alt="Sinkronisasi Vaultline, perangkat, katalog SQLite, dan Telegram Cloud dihubungkan oleh paket delta yang naik turun" src=".github/assets/sync-dark.svg">
 </picture>
 
-delta dua arah, gantian, gak saling tunggu. perubahan sikit dari HP naik duluan, katalog nyatet, baru perubahan dari awan turun lewat paket *sync*. ngapain nunggu satu sesi penuh buat kirim sikit perubahan? tak usah.
+delta dua arah, gantian, nda saling tunggu. ko ubah sikit dari HP, naik duluan, katalog nyatet, baru perubahan dari awan turun lewat paket *sync*. ngapain nunggu satu sesi penuh buat kirim perubahan sikit? pala lah, tak usah.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/flow-dark.svg">
@@ -60,9 +57,9 @@ delta dua arah, gantian, gak saling tunggu. perubahan sikit dari HP naik duluan,
   <img alt="Alur transfer berkas dalam potongan sampai utuh kembali, dan gerbang tulis yang menahan pemanggilan tulis saat mode read-only aktif" src=".github/assets/flow-dark.svg">
 </picture>
 
-baris atas ko baca sendiri — antrean, iris, MTProto, susun balik, hash + ukuran dicek dulu baru ditulis, gak ada yang asal comot. baris bawah? mode *read-only* nyala, tulisan berhenti di gerbang, gak ada yang tembus, aman lah.
+baris atas ko baca sendiri — antrean, iris, MTProto, susun balik, hash + ukuran dicek dulu baru ditulis, nda ada yang asal comot. baris bawah? mode *read-only* nyala, tulisan berhenti di gerbang, nda ada yang tembus. aman aja.
 
-syarat HP-nya, ko cek aja, gausa kujelasin
+cak cek spesifikasi HP ko dulu sebelum ngomong "gak jalan"
 
 | Kebutuhan | Versi atau target |
 | --- | --- |
@@ -74,9 +71,9 @@ syarat HP-nya, ko cek aja, gausa kujelasin
 | Android build tools (dipasang CI) | 37.0.0 |
 | Versi aplikasi | 1.0.22, version code 23 |
 
-`arm64-v8a`, halaman memori 16 KB, kredensial Telegram dijaga aplikasi lewat Android Keystore, gak ditaruh di file biasa. ya udah.
+`arm64-v8a`, halaman memori 16 KB. kredensial Telegram dijaga lewat Android Keystore, nda ditaruh di file biasa. ya udah, seperlunya aja.
 
-jangan main-main sama kunci. Keystore pegang master key 256-bit, nyegel kredensial pakai AES-GCM, rahasia lokal disegel Tink XChaCha20Poly1305, *WriteGate* gagal-tutup, gerbang belum dibuka? tulisan berhenti, dibujuk juga gak jalan. penasaran detailnya? [docs/security.md](docs/security.md), sana baca.
+jangan main-main sama kunci. Keystore pegang master key 256-bit, nyegel kredensial pakai AES-GCM, rahasia lokal disegel Tink XChaCha20Poly1305. *WriteGate* gagal-tutup, gerbang belum dibuka? tulisan berhenti, dibujuk juga nda jalan. penasaran detailnya? sana baca [docs/security.md](docs/security.md), jangan nanya ke ku.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/security-dark.svg">
@@ -96,19 +93,19 @@ jangan main-main sama kunci. Keystore pegang master key 256-bit, nyegel kredensi
 | Telemetri | Tidak memakai Firebase. Tidak memasang analytics. |
 | Lisensi | Apache License 2.0. |
 
-mau bangun sendiri? jdk 21, sdk 37, `platform-tools`, `build-tools;37.0.0`. `debug.keystore` gak ikut dibawa, jadi bikin salinan lokal sementara, CI juga gitu, jangan nanya kenapa file itu gak ada, emang sengaja. jalankan
+mau build sendiri? jdk 21, sdk 37, `platform-tools`, `build-tools;37.0.0`. `debug.keystore` nda ikut dibawa, bikin salinan lokal sementara, CI juga gitu, jangan nanya kenapa file itu gadak, emang sengaja. jalankan aja
 
 ```bash
 ./gradlew :app:assembleDebug
 ```
 
-keluaran di
+keluarannya di
 
 ```text
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-mau rilis? isi tiga variabel ini, keystore di alias `upload`
+mau rilis? isi tiga variabel ini, keystore di alias `upload`, jangan asal comot
 
 ```bash
 export KEYSTORE_PATH=/absolute/path/to/upload.jks
@@ -129,19 +126,19 @@ git tag -a v<version> -m "Release Vaultline v<version>"
 git push origin v<version>
 ```
 
-ada juga skrip pembantu buat alur yang sama plus cek tambahan
+ada skrip pembantu juga buat alur yang sama plus cek tambahan
 
 ```bash
 ./scripts/trigger-release.sh <version> origin
 ```
 
-nambahin awalan `v` otomatis, nolak worktree kotor sama tag yang udah ada, terus ngirim branch + tag sekarang, praktis lah. secret GitHub Actions buat keystore stabil
+awalan `v` ditambahin otomatis, worktree kotor sama tag yang dah ada ditolak, terus branch + tag sekarang dikirim. praktis aja. secret GitHub Actions buat keystore stabil
 
 - `KEYSTORE_BASE64`
 - `STORE_PASSWORD`
 - `KEY_PASSWORD`
 
-aliasnya wajib `upload`. kalau ketiga secret dikosongin, workflow bikin keystore sementara dan nulis terus terang di catatan rilis, jangan kaget ya.
+aliasnya wajib `upload`. ketiga secret dikosongin? workflow bikin keystore sementara dan nulis terus terang di catatan rilis, jangan kaget ya.
 
 cek dulu baru percaya, ini perintah yang sama persis sama CI tiap PR ke `main`, jangan diotak-atik
 
@@ -151,9 +148,9 @@ cek dulu baru percaya, ini perintah yang sama persis sama CI tiap PR ke `main`, 
 ./gradlew :app:assembleDebug --no-daemon --stacktrace
 ```
 
-yang gak di-test? operasi Telegram langsung, kredensial asli, PostgreSQL/Neon beneran, tracker eksternal, biometrik di perangkat fisik, kebiasaan tiap OEM, butuh kredensial atau HP sendiri, gak bisa dipalsuin. sisanya tergantung jaringan, akun, dan perangkat lo.
+yang nda di-test? operasi Telegram langsung, kredensial asli, PostgreSQL/Neon beneran, tracker eksternal, biometrik di HP fisik, kebiasaan tiap OEM. butuh kredensial atau HP sendiri, nda bisa dipalsuin. sisanya tergantung jaringan, akun, sama perangkat ko.
 
-bacaan kalau ko penasaran
+bacaan kalau ko nak ribet
 
 - [Arsitektur dan spesifikasi](docs/SPEC.md)
 - [Progres pengembangan](docs/PROGRESS.md)
@@ -193,26 +190,24 @@ scripts/                 Otomatisasi repository
 <details>
 <summary>izin</summary>
 
-izin diminta seperlunya aja. jaringan + state, `WAKE_LOCK` sama layanan *foreground* biar transfer gak putus pas layar mati, `POST_NOTIFICATIONS`, biometrik, `READ_MEDIA_AUDIO` sama `READ_EXTERNAL_STORAGE` (maks SDK 32). `network_security_config` ngeblok cleartext global kecuali server loopback lokal. konfigurasi rahasia opsional ditarik dari `.env` lewat Secrets Gradle Plugin, contohnya `.env.example`. kredensial Telegram diatur langsung di aplikasi, bukan *build-time* secret. baca pelan-pelan kalau perlu.
+izin diminta seperlunya aja. jaringan + state, `WAKE_LOCK` sama layanan *foreground* biar transfer nda putus pas layar mati, `POST_NOTIFICATIONS`, biometrik, `READ_MEDIA_AUDIO` sama `READ_EXTERNAL_STORAGE` (maks SDK 32). `network_security_config` ngeblok cleartext global kecuali server loopback lokal. konfigurasi rahasia opsional ditarik dari `.env` lewat Secrets Gradle Plugin, contohnya `.env.example`. kredensial Telegram diatur langsung di aplikasi, bukan *build-time* secret. baca kalau perlu, jangan langsung panik.
 
 </details>
 
 <details>
 <summary>nyumbang & jaga README</summary>
 
-boleh nyumbang, asal gak ngarang. kalau perubahan ko nyentuh perilaku, arsitektur, modul, protokol, izin, keamanan, privasi, lisensi, atau perintah build/test, ikut perbarui `README.md` sama figur `.github/assets/*.svg` di PR yang sama. aturannya di `.agents/skills/repo-readme/SKILL.md`, penjaga non-blocking-nya di `.github/workflows/readme-guard.yml`. perubahan kecil gak usah ganggu README, ko paham kan.
+boleh nyumbang, asal jangan ngarang. kalau perubahan ko nyentuh perilaku, arsitektur, modul, protokol, izin, keamanan, privasi, lisensi, atau perintah build/test, ikut perbarui `README.md` sama figur `.github/assets/*.svg` di PR yang sama. aturannya di `.agents/skills/repo-readme/SKILL.md`, penjaga non-blocking-nya di `.github/workflows/readme-guard.yml`. perubahan kecil? nda usah ganggu README, ko paham kan.
 
 </details>
 
 <details>
 <summary>batasan, jangan pura-pura gak tau</summary>
 
-awas kau kalo ngerasa aman terus. telegram bukan backup bergaransi, retensi, batas ukuran, moderasi akun? di luar kendali Vaultline. HP di-root / kena malware, akun diblokir Telegram, juga di luar cakupan. `TDE1` cuma buat unggahan baru yang dipilih pengguna, arsip teldrive lama tetap masuk tanpa enkripsi. impor PostgreSQL/Neon sekali pakai, *read-only*, sumbernya gak diubah. jangan nuntut jaminan yang gak ada.
+awas kau kalo ngerasa aman terus. telegram bukan backup bergaransi, retensi, batas ukuran, moderasi akun? di luar kendali Vaultline. HP di-root / kena malware, akun diblokir Telegram, juga di luar cakupan. `TDE1` cuma buat unggahan baru yang dipilih pengguna, arsip teldrive lama tetap masuk tanpa enkripsi. impor PostgreSQL/Neon sekali pakai, *read-only*, sumbernya gak diubah. jangan nuntut jaminan yang gadak.
 
 </details>
 
-apache license 2.0, aturannya di [LICENSE](LICENSE) dan [NOTICE](NOTICE). dikerjakan *clean-room* Kotlin/Jetpack Compose, skema TL Telegram (`mtproto.tl`, `api.tl`) + kunci RSA publiknya dari spesifikasi protokol resmi Telegram Desktop, kode dari teldrive, gotd/td, TDLib, Telethon, Pyrogram? gak ada, nol, tak usah curiga.
+apache license 2.0, aturannya di [LICENSE](LICENSE) dan [NOTICE](NOTICE). dikerjakan *clean-room* Kotlin/Jetpack Compose, skema TL Telegram (`mtproto.tl`, `api.tl`) + kunci RSA publiknya dari spesifikasi protokol resmi Telegram Desktop, kode dari teldrive, gotd/td, TDLib, Telethon, Pyrogram? gadak, nol, tak usah curiga.
 
----
-
-ya udah segitu, gausa kututup bagus-bagus kali. mau coba? gas build. ada masalah? buka issue atau kirim PR.
+ya udah segitu, tak usah kubungkus lagi. ko mau coba? gas build. kalau masih kerasa aneh, buka issue atau kirim PR, nanti ku tengok.

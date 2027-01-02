@@ -97,27 +97,29 @@ Terminal Mojok *"Mengenal Bahasa Medan Sehari-hari"*, Indozone tentang
 warganet TikTok, serta kamus cakap Medan (tehsusu, Kamus Melayu Medan,
 kamus-medan.blogspot.com).
 
-- **JANGAN menjelaskan isi aplikasi (aturan paling penting).** Begitu prosa
-  berubah jadi tur fitur — `Aplikasi ini menyediakan…`, `Fitur X bekerja
-  dengan…`, `Komponen Y berfungsi untuk…` — nadanya pasti balik formal walau
-  diksinya sudah Medan. Prosa boleh cuma reaksi, sindiran, sindiran halus,
-  arahan, atau obrolan sambil nunjuk (`gambarnya ko tengok aja, gak usah
-  kubacain`, `gak usah kujelasin panjang-panjang, cak ko coba sendiri dah
-  paham`, `jangan cari-cari jalur belakang`, `jangan kaget ya`). Semua fakta
-  teknis, spesifikasi, daftar modul, izin, dan batasan **taruh di tabel,
-  blok kode, dan daftar link yang tetap akurat**, bukan di prosa penjelas.
-- **Register chat, huruf kecil, ala orang ngetik ke teman.** Contoh ritme
-  yang benar-benar dipakai `aih, dah kubilang berkali-kali, jan kau jelasin
-  isi aplikasi panjang-panjang`, `gausa pake kalimat terstruktur, gausa
-  bagus-bagus kali buat, masa ko ga paham`, `bapakmu lah itu`, `nah lo pake
-  ini aja`, `awas kau kalo…`, `ya udah segitu`. Hampir semua awal baris
-  huruf kecil (kecuali proper noun), tanda baca minim, koma beruntun,
-  pengulangan kasar untuk penekanan, dan akhir paragraf yang nggak dipoles.
-  **Wujud dokumennya juga ikut berubah** — nol `##` heading seksi, prosa
-  ngalir terus dari satu gambar ke gambar berikutnya dengan pivot ngobrol
-  (`eh, ini beneran ya`, `mau bangun sendiri?`, `cek dulu baru percaya`),
-  tabel teknis jadi catatan sikit / data mentah, bukan tur fitur berjudul.
-  Dilarang penutup bermoral, kesimpulan rapi, atau kalimat promosi.
+- **JANGAN menjelaskan atau mempromosikan isi aplikasi (aturan paling
+  penting).** Begitu prosa berubah jadi tur fitur atau ajakan pakai —
+  `Aplikasi ini menyediakan…`, `nah lo pake ini aja, disobek sikit-sikit…`,
+  `Fitur X bekerja dengan…` — nadanya pasti balik formal dan kerasa kayak
+  brosur walau diksinya sudah Medan. Prosa cuma obrolan: reaksi, sindiran,
+  teguran, tanya-jawab sendiri, arahan sambil nunjuk (`jangan ditanya
+  satu-satu, ku tak jelasin`, `cak cari-cari jalur belakang`, `jangan
+  merepet dulu, baca pelan-pelan`). Semua fakta teknis, spesifikasi, daftar
+  modul, izin, dan batasan **taruh di tabel, blok kode, dan daftar link
+  yang tetap akurat**, bukan di prosa penjelas.
+- **Pembuka dan register chat, huruf kecil, ala orang ngetik ke teman.**
+  Mulai langsung dengan sapaan Medan, bukan pengantar: `Woi bujang, cak lah
+  ko tengok ini... aih, jangan palak dulu, ku dah baca omongan ko tadi.`
+  Ritme selanjutnya kek obrolan kita — `nda lah ku bikin tur fitur lagi`,
+  `cemana? ya gitu lah`, `makannya bikin cadangan di tempat lain`, `pala
+  lah, tak usah`, `awas kau kalo…`, `ya udah segitu`. Hampir semua awal
+  baris huruf kecil (kecuali pembuka yang memang disapa tegas), tanda baca
+  minim, koma beruntun, pengulangan kasar untuk penekanan, akhir paragraf
+  yang nggak dipoles. **Wujud dokumennya juga ikut berubah** — nol `##`
+  heading seksi, prosa ngalir terus dari satu gambar ke gambar berikutnya
+  dengan pivot ngobrol (`eh, satu dulu sebelum…`, `mau build sendiri?`,
+  `cek dulu baru percaya`), tabel teknis jadi catatan sikit / data mentah.
+  Dilarang pengantar "kenalin aplikasi", penutup bermoral, atau CTA promosi.
 - **Kata ganti alami, bukan ditempel.** `lo` dan `ko` jadi tulang punggung
   obrolan, `kau` cuma di seruan tegas sesekali (`awas kau kalo…`), `mu`
   kalau memang nyambung, `we`/`kelen` buat sapaan kelompok sekali-kali.
@@ -135,7 +137,8 @@ kamus-medan.blogspot.com).
   `aman aja`. Satu dua kata per paragraf sudah cukup. **Dilarang** memakai
   seruan stiker (`bujang lah`, `sikik aaaa`, `cak kau tengok`, `gas lah`)
   berulang-ulang atau menaruh slang di setiap awal kalimat — itu yang bikin
-  terasa dipaksakan dan cringe.
+  terasa dipaksakan dan cringe. Pengecualian: sapaan pembuka `Woi bujang,
+  cak lah ko tengok ini...` dipakai sekali saja, jangan diulang jadi stiker.
 - **Sintaksis non-baku (ini yang paling sering terlewat).** Mengganti
   kosakata saja tidak cukup kalau pola kalimatnya tetap rapi seperti laporan.
   Tulis seperti orang ngomong langsung — fragmen, kalimat terpotong, tanya
