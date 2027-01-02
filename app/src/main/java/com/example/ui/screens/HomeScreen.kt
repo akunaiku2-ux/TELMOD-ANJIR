@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Image
@@ -206,7 +207,9 @@ fun HomeScreen(
             LazyColumn(
                 state = homeListState,
                 modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp),
-                contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
+                // APPLE_FLUID: ruang bawah ekstra supaya catatan footer tidak
+                // ditelan scrim dock klasik (bug legibilitas 15.54).
+                contentPadding = PaddingValues(top = 12.dp, bottom = if (homeIsFluid) 64.dp else 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Header: single clean status pill (no redundant dot beside app name)
@@ -240,21 +243,26 @@ fun HomeScreen(
                         } else {
                             stringResource(R.string.home_sign_in_chip)
                         }
+                        // APPLE_FLUID: kontrol quiet 10.dp rounded-rect (bukan pill hijau
+                        // penuh + dot). MATERIAL_EXPRESSIVE: pill lama persis.
+                        val accountChipShape = if (homeIsFluid) RoundedCornerShape(10.dp) else ExpressiveRadii.control
+                        val accountChipColor = when {
+                            homeIsFluid -> fluidColors.secondaryWell
+                            isSignedIn -> StatusOkColor.copy(alpha = 0.14f)
+                            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                        }
                         Surface(
-                            shape = ExpressiveRadii.control,
-                            color = if (isSignedIn) {
-                                StatusOkColor.copy(alpha = 0.14f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
+                            shape = accountChipShape,
+                            color = accountChipColor,
                             shadowElevation = 0.dp,
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .widthIn(max = 156.dp)
-                                .clip(ExpressiveRadii.control)
+                                .clip(accountChipShape)
                                 .clickable {
                                     onNavigate(if (isSignedIn) AppDestination.ACCOUNTS else AppDestination.AUTH)
                                 }
+                                .fluidPressFeedback()
                                 .testTag("home_account_switcher_button"),
                         ) {
                             Row(
@@ -262,38 +270,61 @@ fun HomeScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isSignedIn) StatusOkColor else StatusWarnColor),
-                                )
+                                if (homeIsFluid) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isSignedIn) MaterialTheme.colorScheme.primary
+                                                else fluidColors.secondaryLabel,
+                                            ),
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isSignedIn) StatusOkColor else StatusWarnColor),
+                                    )
+                                }
                                 Text(
                                     text = accountLabel,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = if (isSignedIn) statusOkForeground() else MaterialTheme.colorScheme.onSurface,
+                                    color = when {
+                                        homeIsFluid -> fluidColors.onCanvas
+                                        isSignedIn -> statusOkForeground()
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
                         Spacer(modifier = Modifier.width(6.dp))
+                        // APPLE_FLUID: kotak quiet 10.dp (bukan tombol bulat penuh).
+                        val refreshShape = if (homeIsFluid) RoundedCornerShape(10.dp) else ExpressiveRadii.control
                         Surface(
-                            shape = ExpressiveRadii.control,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = refreshShape,
+                            color = if (homeIsFluid) fluidColors.secondaryWell else MaterialTheme.colorScheme.surfaceContainerLow,
                             shadowElevation = 0.dp,
+                            modifier = if (homeIsFluid) Modifier.clip(refreshShape) else Modifier,
                         ) {
                             IconButton(
                                 onClick = {
                                     spinTarget += 360f
                                     onRefresh()
                                 },
-                                modifier = Modifier.testTag("home_refresh_button"),
+                                modifier = Modifier
+                                    // 48.dp tetap: target sentuh Android tidak boleh menyusut.
+                                    .size(48.dp)
+                                    .fluidPressFeedback()
+                                    .testTag("home_refresh_button"),
                             ) {
                                 Icon(
                                     imageVector = VaultIcons.Refresh,
                                     contentDescription = stringResource(R.string.action_refresh),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = if (homeIsFluid) fluidColors.onCanvas else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = spinAngle },
                                 )
                             }
@@ -348,16 +379,58 @@ fun HomeScreen(
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 val channelInteraction = remember { MutableInteractionSource() }
+                                if (homeIsFluid) {
+                                    // APPLE_FLUID: satu baris klasik inline di dalam panel
+                                    // (bukan pill biru raksasa + label menggantung di bawah).
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Row(
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable(
+                                                    interactionSource = channelInteraction,
+                                                    indication = null,
+                                                    onClick = { onNavigate(AppDestination.CHANNELS) },
+                                                )
+                                                .padding(horizontal = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Column(horizontalAlignment = Alignment.End) {
+                                                Text(
+                                                    text = stringResource(R.string.home_primary_channel_label),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = fluidColors.secondaryLabel,
+                                                    maxLines = 1,
+                                                )
+                                                Text(
+                                                    text = state.summary.activeChannelTitle ?: stringResource(R.string.home_none),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.widthIn(max = 168.dp),
+                                                )
+                                            }
+                                            Icon(
+                                                imageVector = Icons.Outlined.ChevronRight,
+                                                contentDescription = null,
+                                                tint = fluidColors.secondaryLabel,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        }
+                                    }
+                                } else {
                                 Column(horizontalAlignment = Alignment.End) {
                                     Surface(
                                         color = MaterialTheme.colorScheme.primaryContainer,
-                                        shape = if (homeIsFluid) RoundedCornerShape(12.dp) else ExpressiveRadii.control,
+                                        shape = ExpressiveRadii.control,
                                         shadowElevation = 0.dp,
                                         modifier = Modifier
                                             .heightIn(min = 48.dp)
                                             .widthIn(max = 172.dp)
                                             .pressScale(channelInteraction, pressedScale = 0.96f)
-                                            .clip(if (homeIsFluid) RoundedCornerShape(12.dp) else ExpressiveRadii.control)
+                                            .clip(ExpressiveRadii.control)
                                             .clickable(
                                                 interactionSource = channelInteraction,
                                                 indication = ripple(),
@@ -392,6 +465,7 @@ fun HomeScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(top = 2.dp, end = 6.dp),
                                     )
+                                }
                                 }
                             }
 
@@ -513,7 +587,9 @@ fun HomeScreen(
                                 Text(
                                     text = footerText,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    // APPLE_FLUID: abu sekunder 0.72 (bukan 0.60 redup)
+                                    // agar tetap >= 4.5:1 di atas kanvas #000000.
+                                    color = if (homeIsFluid) fluidColors.onCanvas.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )

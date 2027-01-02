@@ -120,6 +120,7 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.StorageSegment
 import com.example.ui.components.ToolbarActionChip
 import com.example.ui.components.VaultlineConnectedButtonGroup
+import com.example.ui.components.DesignStylePreviewCard
 import com.example.ui.components.FluidSegmentedControl
 import com.example.ui.components.isAppleFluid
 import com.example.ui.theme.DesignStyle
@@ -942,6 +943,31 @@ fun SettingsScreen(
         ) {
             item { SectionHeader(stringResource(R.string.settings_appearance_section)) }
             item { LiveThemePreviewCard(s = s) }
+            // Theme Studio: dua kartu pratinjau skematik berdampingan supaya
+            // beda struktural kedua gaya kelihatan sebelum dipilih.
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    DesignStylePreviewCard(
+                        style = DesignStyle.MATERIAL_EXPRESSIVE,
+                        selected = designStyle == DesignStyle.MATERIAL_EXPRESSIVE,
+                        onSelect = { DesignStyleStore.set(context, DesignStyle.MATERIAL_EXPRESSIVE) },
+                        label = stringResource(R.string.settings_design_material_expressive),
+                        testTag = "design_preview_material",
+                        modifier = Modifier.weight(1f),
+                    )
+                    DesignStylePreviewCard(
+                        style = DesignStyle.APPLE_FLUID,
+                        selected = designStyle == DesignStyle.APPLE_FLUID,
+                        onSelect = { DesignStyleStore.set(context, DesignStyle.APPLE_FLUID) },
+                        label = stringResource(R.string.settings_design_apple_fluid),
+                        testTag = "design_preview_apple_fluid",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
             item {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
