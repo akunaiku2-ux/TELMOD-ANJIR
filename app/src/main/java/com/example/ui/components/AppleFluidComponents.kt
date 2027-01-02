@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +48,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -133,10 +136,10 @@ fun FluidSegmentedControl(
         }
     }
 
-    // WAJIB tinggi PASTI: `heightIn(min)` + anak `fillMaxSize()` membuat kontrol
-    // ini mengembang setinggi constraint maksimum (bug yang sama dengan dock;
-    // di daftar/sheet ia bisa jadi selayar). 48.dp = target sentuh minimum.
-    BoxWithConstraints(modifier = modifier.height(48.dp), contentAlignment = Alignment.Center) {
+    // `max = 64.dp` bukan dekorasi: slot longgar (Scaffold/Dialog) tidak boleh
+    // bisa memanjangkan segmented memenuhi layar — kelas bug yang sama dengan
+    // dock 19.10. 64.dp masih lega untuk Dynamic Type até 2.0x.
+    BoxWithConstraints(modifier = modifier.heightIn(min = 48.dp, max = 64.dp)) {
         val count = labels.size.coerceAtLeast(1)
         val segmentWidthPx = with(density) { (maxWidth / count).toPx() }
 
@@ -297,6 +300,69 @@ fun FluidInsetHairline(
             .height(colors.hairlineWidth)
             .background(colors.hairline),
     )
+}
+
+/**
+ * Hairline tepi bawah untuk bilah atas klasik fluid (TopAppBar viewer/shell):
+ * garis 0.5–1.dp persis di tepi bawah node, tanpa mengubah ukuran layout.
+ * Pemanggil wajib gated `isAppleFluid()` — di M3E modifier ini tidak pernah
+ * dipasang, jadi tampilan M3E nol berubah. Digambar di belakang konten,
+ * bukan blur/scroll-edge fade.
+ */
+@Composable
+fun Modifier.fluidBottomHairline(): Modifier {
+    val colors = LocalAppleFluidColors.current
+    val hairline = colors.hairline
+    val strokePx = with(LocalDensity.current) { colors.hairlineWidth.toPx() }
+    return this.drawBehind {
+        if (size.width > 0f && strokePx > 0f) {
+            val y = size.height - strokePx / 2f
+            drawLine(
+                color = hairline,
+                start = Offset(0f, y),
+                end = Offset(size.width, y),
+                strokeWidth = strokePx,
+            )
+        }
+    }
+}
+
+/**
+ * Pembatas gaya-sadar: APPLE_FLUID memakai hairline token (0.5–1.dp, warna
+ * hairline canvas); MATERIAL_EXPRESSIVE memakai `HorizontalDivider` dengan
+ * `outlineVariant` + alpha + thickness yang sama persis seperti pemanggil
+ * sebelumnya. `darkPanel` untuk sheet di atas artwork gelap (garis putih
+ * transparan di kedua gaya).
+ */
+@Composable
+fun VaultlineStyleDivider(
+    modifier: Modifier = Modifier,
+    alpha: Float = 1f,
+    thickness: Dp = 1.dp,
+    darkPanel: Boolean = false,
+) {
+    if (isAppleFluid()) {
+        val colors = LocalAppleFluidColors.current
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(colors.hairlineWidth)
+                .background(
+                    if (darkPanel) Color.White.copy(alpha = alpha)
+                    else colors.hairline.copy(alpha = alpha),
+                ),
+        )
+    } else {
+        HorizontalDivider(
+            modifier = modifier,
+            thickness = thickness,
+            color = if (darkPanel) {
+                Color.White.copy(alpha = alpha)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = alpha)
+            },
+        )
+    }
 }
 
 /**

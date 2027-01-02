@@ -64,7 +64,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -103,6 +102,7 @@ import com.example.ui.Formatters
 import com.example.ui.components.VaultIcons
 import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.components.fluidCardShape
+import com.example.ui.components.VaultlineStyleDivider
 import com.example.ui.components.fluidControlShape
 import com.example.ui.components.fluidGroupedShape
 import com.example.ui.components.fluidSheetShape
@@ -374,7 +374,7 @@ fun MusicScreen(
                     }
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            VaultlineStyleDivider()
 
             musicSubTabStateHolder.SaveableStateProvider(key = state.activeSubTab.name) {
             when (state.activeSubTab) {

@@ -195,7 +195,7 @@ fun <T> DockedBottomNavBar(
     // Bar navigasi melayang expressive: kapsul tonal mengambang di atas konten,
     // indikator aktif berupa kapsul pill di belakang ikon (bukan garis atas).
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().testTag("dock_bar"),
         color = Color.Transparent,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -326,7 +326,7 @@ fun <T> FluidDockedBottomNavBar(
 ) {
     val colors = LocalAppleFluidColors.current
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().testTag("dock_bar"),
         color = colors.groupedCard,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -342,15 +342,16 @@ fun <T> FluidDockedBottomNavBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    // WAJIB tinggi PASTI (bukan `heightIn(min)`): anak-anak di
-                    // bawah memakai `fillMaxHeight()`, dan `fillMaxHeight()`
-                    // mengambil `constraints.maxHeight`. Di slot
-                    // `Scaffold.bottomBar` maxHeight = tinggi layar, sehingga
-                    // dock mengembang selayar penuh, konten kolaps 0.dp, dan
-                    // ikon tampak melayang di tengah (bug v1.0.28 yang
-                    // dilaporkan lewat screenshot). 60.dp = tinggi dock M3E.
+                    // PENTING (bug screenshot 19.10): tinggi dock wajib DIBATASI
+                    // KERAS. `heightIn(min = 60.dp)` saja tidak cukup — Scaffold
+                    // mengukur slot `bottomBar` dengan constraint longgar
+                    // (maxHeight = tinggi penuh layar), dan `fillMaxHeight()` di
+                    // anak akan memanjangkan dock memenuhi layar, menenggelamkan
+                    // seluruh konten lalu menampilkan ikon-ikon terpusat di
+                    // tengah. `.height(60.dp)` mengunci dock tetap ramping;
+                    // M3E memakai batas tinggi yang sama sejak awal.
                     .height(60.dp)
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 items.forEach { item ->

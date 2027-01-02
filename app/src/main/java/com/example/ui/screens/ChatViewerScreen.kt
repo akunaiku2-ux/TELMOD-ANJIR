@@ -104,7 +104,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -176,6 +175,7 @@ import com.example.ui.VaultlineViewModel
 import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.components.fluidCardShape
+import com.example.ui.components.VaultlineStyleDivider
 import com.example.ui.components.fluidControlShape
 import com.example.ui.components.fluidGroupedShape
 import com.example.ui.components.fluidSheetShape
@@ -1194,6 +1194,9 @@ private fun ChatViewerContent(
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 16.dp)
                         .testTag("chat_scroll_bottom_fab"),
+                    // APPLE_FLUID: FAB kotak satin klasik; M3E tetap default
+                    // tema (`shapes.large`) persis seperti sebelumnya.
+                    shape = if (isAppleFluid()) fluidCardShape() else MaterialTheme.shapes.large,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ) {
@@ -2829,7 +2832,7 @@ fun ChatTopicsScreen(
                 )
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        VaultlineStyleDivider(alpha = 0.45f)
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -3024,7 +3027,7 @@ private fun ChatAutoSaveDialog(
                     }
                     Switch(checked = enabled, onCheckedChange = { enabled = it })
                 }
-                HorizontalDivider()
+                VaultlineStyleDivider()
                 ChatAutoSaveModeRow(
                     label = stringResource(R.string.chat_autosave_mode_local),
                     selected = mode != "FORWARD_IF_DRIVE_UNLOCKED",
