@@ -11,9 +11,9 @@
 
 # Vaultline
 
-Woi bujang, cak lah ko tengok ini... aih, jangan palak dulu, ku dah baca omongan ko tadi. ko bilang jan jelasin isi, jan bagus-bagus kali, jan kek laporan, kan? nda lah ku bikin tur fitur lagi, tak usah. judul seksi juga kubuang semua, ko tengok aja gambar sama tabel di bawah, paham sendiri tanpa ku omongin panjang-panjang. cemana? ya gitu lah. kalau nanti ada yang kaco, jangan merepet dulu, baca pelan-pelan.
+Woi bujang, cak lah ko tengok ini... aih, jangan palak dulu, ku dah baca omongan ko tadi. ko bilang jan jelasin isi, jan bagus-bagus kali, jan kek laporan, jan pala jelasin fitur, kan? bodat lah kau kalau nanti ku paparin satu-satu, bapakmu lah kalau README dibuka terus disuguhi jualan ikan. makannya tak ada tur fitur di sini, tak ada yang ku jual. ko nak tau isinya? tengok gambar, baca perintah, coba sendiri. kalau masih nanya "ini apa", "itu gimana", ya bodat lah kau, jangan merepet, baca terus.
 
-eh, satu dulu sebelum ko gaskeun. ngeri kali kalau ko anggap Telegram itu harddisk ko sendiri. bukan. retensi, batas ukuran, akun kena apa-apa? itu urusan mereka, bukan kita. jangan taruh satu-satunya salinan di situ, makannya bikin cadangan di tempat lain, nanti ilang ko yang gondok sendiri, nda ada yang gantiin.
+eh, satu dulu sebelum ko gaskeun. ngeri kali kalau ko anggap Telegram itu harddisk ko sendiri, bapakmu lah. retensi, batas ukuran, akun kena apa-apa? tanya ke mereka, bukan ke kita. jangan taruh salinan tunggal di situ, makannya bikin cadangan di tempat lain, nanti ilang ko yang gondok sendiri, nda ada yang gantiin. jangan sok aman.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/feature-dark.svg">
@@ -21,19 +21,7 @@ eh, satu dulu sebelum ko gaskeun. ngeri kali kalau ko anggap Telegram itu harddi
   <img alt="Empat kartu fitur Vaultline, Delta Sync, Loopback Stream, Telegram Import, dan Music YTM, semuanya offline-first" src=".github/assets/feature-dark.svg">
 </picture>
 
-empat kartu di gambar itu emang cuma empat, jangan ditanya satu-satu, ku tak jelasin. yang sering ditanya orang cuma satu, sinyal putus gimana? nda apa-apa, daftar berkas tetap kelihatan, santuy. katalog sama antarmukanya offline-first, bukan basa-basi.
-
-| catatan sikit | isi teknisnya |
-| --- | --- |
-| awan | MTProto 2.0, TL Layer 237, pesan di akun sendiri |
-| gerbang tulis | `writeGateStateProvider` di `DriveEngine`, Drive & Chat terpisah, gagal-tutup |
-| chat | tab Chat kedua, `core/chat`, SQLite per akun, celah urutan ditutup, dialog, topik forum, pencarian lokal, viewer baca-saja, indeks referensi media tanpa unduh ulang / forward tanpa kutip ke channel penyimpanan kalau gerbang Drive kebuka |
-| akun | multi-akun, bot-pool, satu tempat |
-| iris | HTTP, HTTPS, BitTorrent tracker, Telegram, bawaan 512 MiB per kepingan, hash + ukuran dicek sebelum disusun balik |
-| pindah lama | teldrive v2 baca SQL, CSV, JSONL; PostgreSQL & Neon *read-only*, sumber gak diubah |
-| buka berkas | media, gambar, PDF, teks, arsip, dokumen Office, galeri di Berkas, trash, cadangan, sinkronisasi, pemindaian channel, penjelajahan dokumen SAF |
-| bahasa | Inggris, Indonesia |
-| rahasia | Android Keystore + Google Tink, gak pakai Firebase, gak ada analytics |
+empat kartu itu ko tengok aja, jangan nanya, tak usah ku jelasin, pala lah kau. cak pake otak sikit, nda susah-susah amat.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/arch-dark.svg">
@@ -41,7 +29,7 @@ empat kartu di gambar itu emang cuma empat, jangan ditanya satu-satu, ku tak jel
   <img alt="Arsitektur Vaultline, pengguna dan Compose UI lewat DriveEngine ke MtprotoClient dan Telegram Cloud, katalog SQLite, transfer dan sync, serta musik YTM" src=".github/assets/arch-dark.svg">
 </picture>
 
-cak cari-cari jalur belakang kalau ko ngoprek. UI nda pernah ngomong langsung sama jaringan, katalog juga nda nulis langsung ke awan, semua lewat `DriveEngine`. ada yang aneh? mulai dari situ aja, jangan nebak-nebak, nanti makin kaco. SQLite-nya offline-first juga, sinyal putus? daftar berkas tetap kebaca, gak ikut ngambek, sinkron nyusul pas koneksi balik. musik YTM? jalan sendiri buat lirik karaoke dari InnerTube, aturan *clean-room*-nya juga sendiri, jangan disamain sama urusan berkas.
+cak cari-cari jalur belakang kalau ko ngoprek, jangan asal ngomong. ada yang aneh? cek `DriveEngine` dulu, jangan nebak-nebak, nanti makin kaco. musik YTM? urusan sendiri, jangan dicampur-aduk, bodat lah kau kalau disamain.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/sync-dark.svg">
@@ -49,7 +37,7 @@ cak cari-cari jalur belakang kalau ko ngoprek. UI nda pernah ngomong langsung sa
   <img alt="Sinkronisasi Vaultline, perangkat, katalog SQLite, dan Telegram Cloud dihubungkan oleh paket delta yang naik turun" src=".github/assets/sync-dark.svg">
 </picture>
 
-delta dua arah, gantian, nda saling tunggu. ko ubah sikit dari HP, naik duluan, katalog nyatet, baru perubahan dari awan turun lewat paket *sync*. ngapain nunggu satu sesi penuh buat kirim perubahan sikit? pala lah, tak usah.
+cak tengok panahnya, naik turun, gantian. ngapain nunggu satu sesi penuh buat kirim perubahan sikit? pala lah, bodat kalau masih nanya juga.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/flow-dark.svg">
@@ -57,9 +45,9 @@ delta dua arah, gantian, nda saling tunggu. ko ubah sikit dari HP, naik duluan, 
   <img alt="Alur transfer berkas dalam potongan sampai utuh kembali, dan gerbang tulis yang menahan pemanggilan tulis saat mode read-only aktif" src=".github/assets/flow-dark.svg">
 </picture>
 
-baris atas ko baca sendiri — antrean, iris, MTProto, susun balik, hash + ukuran dicek dulu baru ditulis, nda ada yang asal comot. baris bawah? mode *read-only* nyala, tulisan berhenti di gerbang, nda ada yang tembus. aman aja.
+baris atas sama baris bawah ko baca sendiri, jangan suruh ku bacain satu-satu. yang jelas nda ada yang asal comot, nda ada yang tembus pas gerbang ditutup. cak pake mata sikit, bujang.
 
-cak cek spesifikasi HP ko dulu sebelum ngomong "gak jalan"
+cak cek spesifikasi HP ko dulu sebelum ngomong "gak jalan", nanti bodat lah kau sendiri
 
 | Kebutuhan | Versi atau target |
 | --- | --- |
@@ -73,7 +61,7 @@ cak cek spesifikasi HP ko dulu sebelum ngomong "gak jalan"
 
 `arm64-v8a`, halaman memori 16 KB. kredensial Telegram dijaga lewat Android Keystore, nda ditaruh di file biasa. ya udah, seperlunya aja.
 
-jangan main-main sama kunci. Keystore pegang master key 256-bit, nyegel kredensial pakai AES-GCM, rahasia lokal disegel Tink XChaCha20Poly1305. *WriteGate* gagal-tutup, gerbang belum dibuka? tulisan berhenti, dibujuk juga nda jalan. penasaran detailnya? sana baca [docs/security.md](docs/security.md), jangan nanya ke ku.
+jangan main-main sama kunci, ngeri kali. Keystore pegang master key 256-bit, nyegel kredensial pakai AES-GCM, rahasia lokal disegel Tink XChaCha20Poly1305. *WriteGate* gagal-tutup, gerbang belum dibuka? tulisan berhenti, dibujuk juga nda jalan. penasaran detailnya? sana baca [docs/security.md](docs/security.md), jangan merepet ke ku.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/security-dark.svg">
@@ -93,7 +81,7 @@ jangan main-main sama kunci. Keystore pegang master key 256-bit, nyegel kredensi
 | Telemetri | Tidak memakai Firebase. Tidak memasang analytics. |
 | Lisensi | Apache License 2.0. |
 
-mau build sendiri? jdk 21, sdk 37, `platform-tools`, `build-tools;37.0.0`. `debug.keystore` nda ikut dibawa, bikin salinan lokal sementara, CI juga gitu, jangan nanya kenapa file itu gadak, emang sengaja. jalankan aja
+mau build sendiri? jdk 21, sdk 37, `platform-tools`, `build-tools;37.0.0`. `debug.keystore` nda ikut dibawa, bikin salinan lokal sementara, CI juga gitu, jangan nanya kenapa file itu gadak, emang sengaja, bodat lah kau kalau masih bingung. jalankan aja
 
 ```bash
 ./gradlew :app:assembleDebug
@@ -204,10 +192,10 @@ boleh nyumbang, asal jangan ngarang. kalau perubahan ko nyentuh perilaku, arsite
 <details>
 <summary>batasan, jangan pura-pura gak tau</summary>
 
-awas kau kalo ngerasa aman terus. telegram bukan backup bergaransi, retensi, batas ukuran, moderasi akun? di luar kendali Vaultline. HP di-root / kena malware, akun diblokir Telegram, juga di luar cakupan. `TDE1` cuma buat unggahan baru yang dipilih pengguna, arsip teldrive lama tetap masuk tanpa enkripsi. impor PostgreSQL/Neon sekali pakai, *read-only*, sumbernya gak diubah. jangan nuntut jaminan yang gadak.
+awas kau kalo ngerasa aman terus. telegram bukan backup bergaransi, retensi, batas ukuran, moderasi akun? di luar kendali Vaultline. HP di-root / kena malware, akun diblokir Telegram, juga di luar cakupan. `TDE1` cuma buat unggahan baru yang dipilih pengguna, arsip teldrive lama tetap masuk tanpa enkripsi. impor PostgreSQL/Neon sekali pakai, *read-only*, sumbernya gak diubah. jangan nuntut jaminan yang gadak, bodat.
 
 </details>
 
 apache license 2.0, aturannya di [LICENSE](LICENSE) dan [NOTICE](NOTICE). dikerjakan *clean-room* Kotlin/Jetpack Compose, skema TL Telegram (`mtproto.tl`, `api.tl`) + kunci RSA publiknya dari spesifikasi protokol resmi Telegram Desktop, kode dari teldrive, gotd/td, TDLib, Telethon, Pyrogram? gadak, nol, tak usah curiga.
 
-ya udah segitu, tak usah kubungkus lagi. ko mau coba? gas build. kalau masih kerasa aneh, buka issue atau kirim PR, nanti ku tengok.
+ya udah segitu, tak usah kubungkus lagi, bapakmu lah kalau ku bikin penutup manis-manis. ko mau coba? gas build. kalau masih kerasa aneh, buka issue atau kirim PR, jangan merepet di kolom kosong, nanti ku tengok.

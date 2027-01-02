@@ -97,16 +97,17 @@ Terminal Mojok *"Mengenal Bahasa Medan Sehari-hari"*, Indozone tentang
 warganet TikTok, serta kamus cakap Medan (tehsusu, Kamus Melayu Medan,
 kamus-medan.blogspot.com).
 
-- **JANGAN menjelaskan atau mempromosikan isi aplikasi (aturan paling
-  penting).** Begitu prosa berubah jadi tur fitur atau ajakan pakai —
-  `Aplikasi ini menyediakan…`, `nah lo pake ini aja, disobek sikit-sikit…`,
-  `Fitur X bekerja dengan…` — nadanya pasti balik formal dan kerasa kayak
-  brosur walau diksinya sudah Medan. Prosa cuma obrolan: reaksi, sindiran,
-  teguran, tanya-jawab sendiri, arahan sambil nunjuk (`jangan ditanya
-  satu-satu, ku tak jelasin`, `cak cari-cari jalur belakang`, `jangan
-  merepet dulu, baca pelan-pelan`). Semua fakta teknis, spesifikasi, daftar
-  modul, izin, dan batasan **taruh di tabel, blok kode, dan daftar link
-  yang tetap akurat**, bukan di prosa penjelas.
+- **JANGAN menjelaskan atau mempromosikan fitur (aturan paling penting).**
+  Tidak boleh ada tur fitur, tabel fitur, paparan mekanisme, atau ajakan
+  pakai — `Aplikasi ini menyediakan…`, `nah lo pake ini aja, disobek
+  sikit-sikit…`, `Fitur X bekerja dengan…` — itu semua kerasa kayak jualan
+  ikan walau diksinya sudah Medan. Prosa cuma obrolan: reaksi, sindiran,
+  teguran, tanya-jawab sendiri, arahan sambil nunjuk (`empat kartu itu ko
+  tengok aja, jangan nanya, pala lah kau`, `cak cari-cari jalur belakang`,
+  `jangan merepet dulu, baca terus`). Yang boleh tetap ada sebagai data
+  mentah: tabel spesifikasi, tabel keamanan, perintah build/test,
+  daftar modul, izin, batasan, lisensi/attribusi, dan link docs — semua
+  harus akurat dan bisa di-copy, tapi **bukan daftar keunggulan**.
 - **Pembuka dan register chat, huruf kecil, ala orang ngetik ke teman.**
   Mulai langsung dengan sapaan Medan, bukan pengantar: `Woi bujang, cak lah
   ko tengok ini... aih, jangan palak dulu, ku dah baca omongan ko tadi.`
@@ -125,8 +126,11 @@ kamus-medan.blogspot.com).
   kalau memang nyambung, `we`/`kelen` buat sapaan kelompok sekali-kali.
   `awak` dihindari (maknanya gampang bergeser dan sering terasa cringe).
   `aku`, `saya`, `kami` dilarang total. Batas aman tetap berlaku — nol
-  makian vulgar berat (`pukimbek`, `bodoh`, dll.), rasisme, SARA, hinaan
-  fisik/personal, pelecehan, ujaran kebencian.
+  makian vulgar berat (`pukimbek`, dll.), rasisme, SARA, hinaan fisik,
+  pelecehan, ujaran kebencian. **Kata agak kasar ala Medan justru dipakai
+  supaya nggak kerasa manis** — `bodat lah kau`, `bapakmu lah`, `palak`,
+  `merepet`, `kaco`, `ngeri`, `bujang`, `sok aman`, `ngarang` — sebagai
+  celoteh bercanda/teguran, bukan serangan pribadi yang sesungguhnya.
 - **Kosakata luas, dipilih sesuai konteks, bukan ditempel bertumpuk.**
   Penguat `kali` (bukan `banget` tiap kalimat), penegas akhir `lah`/`bah`/`we`,
   penyambung `makannya`, `cak` (coba), `tengok` (lihat), `sikit`, `pala`
