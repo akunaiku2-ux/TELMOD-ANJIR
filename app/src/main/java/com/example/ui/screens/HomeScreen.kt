@@ -110,6 +110,7 @@ import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.StatusWarnColor
 import com.example.ui.theme.VaultlineMotion
 import com.example.ui.theme.pressScale
+import com.example.ui.motion.fluidPressFeedback
 import com.example.ui.theme.staggeredEntrance
 import com.example.ui.theme.statusOkForeground
 import vaultline.model.CategoryStorageStat
@@ -345,6 +346,7 @@ fun HomeScreen(
                                                 indication = ripple(),
                                                 onClick = { onNavigate(AppDestination.CHANNELS) },
                                             )
+                                            .fluidPressFeedback()
                                             .testTag("home_channel_pill"),
                                     ) {
                                         Row(
@@ -598,6 +600,7 @@ fun HomeScreen(
                                                 indication = ripple(),
                                                 onClick = { onOpenFile(item) },
                                             )
+                                            .fluidPressFeedback()
                                             .testTag("continue_watching_card"),
                                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                                         shape = ExpressiveRadii.card,

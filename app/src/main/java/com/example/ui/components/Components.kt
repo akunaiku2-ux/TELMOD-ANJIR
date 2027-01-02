@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.MonoNumericStyle
+import com.example.ui.motion.fluidPressFeedback
 import com.example.ui.theme.StatusWarnColor
 import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.theme.VaultlineMotion
@@ -238,6 +239,7 @@ fun <T> DockedBottomNavBar(
                                     indication = null,
                                     onClick = { onSelect(item.route) },
                                 )
+                                .fluidPressFeedback()
                                 .testTag(item.testTag),
                             contentAlignment = Alignment.Center,
                         ) {
