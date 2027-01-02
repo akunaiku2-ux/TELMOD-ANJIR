@@ -91,6 +91,11 @@ import com.example.R
 import com.example.chat.YtmVoiceFocus
 import com.example.ui.Formatters
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.ui.graphics.graphicsLayer
@@ -602,7 +607,7 @@ internal fun ImageMediaBubble(
                         .heightIn(max = 360.dp)
                 },
             )
-            .clip(ExpressiveRadii.card)
+            .clip(fluidCardShape())
             .background(
                 if (isSticker) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
             ),
@@ -619,7 +624,7 @@ internal fun ImageMediaBubble(
             )
             if (isGif) {
                 Surface(
-                    shape = ExpressiveRadii.tag,
+                    shape = fluidTagShape(),
                     color = Color.Black.copy(alpha = 0.55f),
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -817,10 +822,10 @@ fun ChatMediaViewerDialog(
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                             Surface(
-                                shape = ExpressiveRadii.control,
+                                shape = fluidControlShape(),
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier
-                                    .clip(ExpressiveRadii.control)
+                                    .clip(fluidControlShape())
                                     .clickable { openFileExternally(context, file) },
                             ) {
                                 Row(
@@ -1103,7 +1108,7 @@ private fun AttachmentRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(ExpressiveRadii.card)
+            .clip(fluidCardShape())
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .heightIn(min = 48.dp),
@@ -1173,7 +1178,7 @@ internal fun AttachmentPreviewSheet(
                     Box(
                         modifier = Modifier
                             .size(88.dp)
-                            .clip(ExpressiveRadii.card)
+                            .clip(fluidCardShape())
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                     ) {
                         if (att.isPhoto && (att.mimeType.startsWith("image/"))) {
@@ -1235,7 +1240,7 @@ internal fun AttachmentPreviewSheet(
                 onValueChange = { caption = it },
                 placeholder = { Text(stringResource(R.string.chat_s4_preview_caption_hint)) },
                 modifier = Modifier.fillMaxWidth(),
-                shape = ExpressiveRadii.control,
+                shape = fluidControlShape(),
                 maxLines = 4,
             )
             if (hasPhoto) {
@@ -1266,7 +1271,7 @@ internal fun AttachmentPreviewSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp),
-                shape = ExpressiveRadii.control,
+                shape = fluidControlShape(),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Send,
@@ -1292,7 +1297,7 @@ private fun SheetSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(ExpressiveRadii.card)
+            .clip(fluidCardShape())
             .clickable { onCheckedChange(!checked) }
             .padding(horizontal = 4.dp, vertical = 4.dp)
             .heightIn(min = 48.dp),
@@ -1358,7 +1363,7 @@ internal fun VaultlinePickerSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(ExpressiveRadii.card)
+                                .clip(fluidCardShape())
                                 .clickable { onPick(item) }
                                 .padding(horizontal = 8.dp, vertical = 6.dp)
                                 .heightIn(min = 48.dp),
@@ -1452,7 +1457,7 @@ internal fun GifDrawerSheet(
                         Box(
                             modifier = Modifier
                                 .aspectRatio(1f)
-                                .clip(ExpressiveRadii.card)
+                                .clip(fluidCardShape())
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .combinedClickable(
                                     onClick = { onSend(gif) },
@@ -1524,7 +1529,7 @@ internal fun StickerDrawerSheet(
                 ) {
                     items(sets, key = { it.setId }) { set ->
                         Surface(
-                            shape = ExpressiveRadii.tag,
+                            shape = fluidTagShape(),
                             color = if (set.setId == selectedSetId) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
@@ -1563,7 +1568,7 @@ internal fun StickerDrawerSheet(
                             Box(
                                 modifier = Modifier
                                     .aspectRatio(1f)
-                                    .clip(ExpressiveRadii.card)
+                                    .clip(fluidCardShape())
                                     .clickable { onSendDoc(doc) },
                                 contentAlignment = Alignment.Center,
                             ) {

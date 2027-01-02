@@ -81,11 +81,18 @@ import com.example.ui.components.VaultlineSegmentedItem
 import com.example.ui.components.VaultlineTonalBadge
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import com.example.ui.theme.expressiveWriteEnabledTone
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.VaultlineExpressiveShapes
+import com.example.ui.components.fluidSheetTopRadius
+import com.example.ui.components.fluidExpressiveRadius
 import com.example.ui.theme.statusFailForeground
 import com.example.ui.theme.statusOkForeground
 import vaultline.model.BackupRule
@@ -112,7 +119,7 @@ fun SyncInspectorScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(VaultlineExpressiveShapes.cardHero),
+                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp),
@@ -161,7 +168,7 @@ fun SyncInspectorScreen(
                         }
                         Button(
                             onClick = onSyncNow,
-                            shape = ExpressiveRadii.control,
+                            shape = fluidControlShape(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
@@ -177,7 +184,7 @@ fun SyncInspectorScreen(
                         ) {
                             FilledTonalButton(
                                 onClick = onExportSnapshot,
-                                shape = ExpressiveRadii.control,
+                                shape = fluidControlShape(),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -191,7 +198,7 @@ fun SyncInspectorScreen(
                             }
                             FilledTonalButton(
                                 onClick = onImportSnapshot,
-                                shape = ExpressiveRadii.control,
+                                shape = fluidControlShape(),
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -224,7 +231,7 @@ fun SyncInspectorScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = ExpressiveRadii.card,
+                        shape = fluidCardShape(),
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -336,7 +343,7 @@ fun BackupHubScreen(
                     )
                     Button(
                         onClick = { showAddSheet = true },
-                        shape = ExpressiveRadii.control,
+                        shape = fluidControlShape(),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("backup_open_sheet_button"),
@@ -364,7 +371,7 @@ fun BackupHubScreen(
                 item {
                     FilledTonalButton(
                         onClick = onRunNow,
-                        shape = ExpressiveRadii.control,
+                        shape = fluidControlShape(),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
@@ -476,8 +483,8 @@ fun BackupHubScreen(
             sheetState = sheetState,
             sheetMaxWidth = Dp.Unspecified,
             shape = RoundedCornerShape(
-                topStart = VaultlineExpressiveShapes.sheetTop,
-                topEnd = VaultlineExpressiveShapes.sheetTop,
+                topStart = fluidSheetTopRadius(),
+                topEnd = fluidSheetTopRadius(),
             ),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
@@ -500,7 +507,7 @@ fun BackupHubScreen(
                     onValueChange = { uri = it },
                     label = { Text(stringResource(R.string.cd_folder)) },
                     singleLine = true,
-                    shape = ExpressiveRadii.control,
+                    shape = fluidControlShape(),
                     trailingIcon = {
                         IconButton(
                             onClick = onPickFolder,
@@ -519,7 +526,7 @@ fun BackupHubScreen(
                     onValueChange = { exclusions = it },
                     label = { Text(stringResource(R.string.backup_exclusions_hint)) },
                     singleLine = true,
-                    shape = ExpressiveRadii.control,
+                    shape = fluidControlShape(),
                     modifier = Modifier.fillMaxWidth().testTag("backup_exclusions_input"),
                 )
                 Column(
@@ -543,7 +550,7 @@ fun BackupHubScreen(
                                 StatusOkColor.copy(alpha = 0.14f)
                             }
                             val fg = if (skipped) statusFailForeground() else statusOkForeground()
-                            Surface(color = bg, shape = ExpressiveRadii.tag) {
+                            Surface(color = bg, shape = fluidTagShape()) {
                                 Text(
                                     text = if (skipped) "⊘ $name" else "✓ $name",
                                     style = MonoCodeStyle,
@@ -570,12 +577,12 @@ fun BackupHubScreen(
                     },
                     isError = !templateValid,
                     singleLine = true,
-                    shape = ExpressiveRadii.control,
+                    shape = fluidControlShape(),
                     modifier = Modifier.fillMaxWidth().testTag("backup_template_input"),
                 )
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = ExpressiveRadii.card,
+                    shape = fluidCardShape(),
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -606,7 +613,7 @@ fun BackupHubScreen(
                         }
                     },
                     enabled = uri.isNotBlank() && templateValid,
-                    shape = ExpressiveRadii.control,
+                    shape = fluidControlShape(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 50.dp)
@@ -704,7 +711,7 @@ fun TrashAndPinsScreen(
                             }
                             FilledTonalButton(
                                 onClick = { onRestore(item.id) },
-                                shape = ExpressiveRadii.control,
+                                shape = fluidControlShape(),
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.action_restore))
@@ -748,7 +755,7 @@ fun TrashAndPinsScreen(
                             }
                             FilledTonalButton(
                                 onClick = { onCancelPurge(pending.channelId, pending.messageId) },
-                                shape = ExpressiveRadii.control,
+                                shape = fluidControlShape(),
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.action_cancel))
@@ -788,7 +795,7 @@ fun TrashAndPinsScreen(
                             )
                             FilledTonalButton(
                                 onClick = { onUnpin(item) },
-                                shape = ExpressiveRadii.control,
+                                shape = fluidControlShape(),
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.action_remove_pin))

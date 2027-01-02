@@ -86,6 +86,7 @@ import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.components.categoryTint
 import com.example.ui.components.expressiveGroupShape
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidControlShape
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.pressScale
 import vaultline.model.FileCategory
@@ -209,7 +210,7 @@ fun GalleryScreen(
                     }
                     // Compact unified view controls pill
                     Surface(
-                        shape = ExpressiveRadii.control,
+                        shape = fluidControlShape(),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

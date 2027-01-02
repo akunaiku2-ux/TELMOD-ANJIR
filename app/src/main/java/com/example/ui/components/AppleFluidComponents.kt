@@ -13,17 +13,14 @@ package com.example.ui.components
  */
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import com.example.ui.theme.LocalIsDarkTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -216,28 +212,7 @@ fun FluidSegmentedControl(
     }
 }
 
-/**
- * Grup inset klasik: kartu solid 14.dp, baris-baris di dalamnya dipisah
- * hairline inset (bukan kartu terpisah dengan gap). Border mengikuti lebar
- * token (0.5.dp light/dark, 1.dp AMOLED/high-contrast).
- */
-@Composable
-fun FluidInsetGroup(
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val colors = LocalAppleFluidColors.current
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = AppleFluidRadii.grouped,
-        color = colors.groupedCard,
-        border = BorderStroke(colors.hairlineWidth, colors.hairline),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth(), content = content)
-    }
-}
-
-/** Hairline inset: mulai setelah leading icon container (default 56.dp = 40 + padding). */
+/** Hairline inset: mulai setelah leading icon container, tanpa blur atau elevasi. */
 @Composable
 fun FluidInsetHairline(
     modifier: Modifier = Modifier,
@@ -250,46 +225,6 @@ fun FluidInsetHairline(
             .padding(start = leadingInset)
             .height(colors.hairlineWidth)
             .background(colors.hairline),
-    )
-}
-
-/** Hairline full-width sesuai token (0.5.dp, atau 1.dp di AMOLED). */
-@Composable
-fun FluidHairline(modifier: Modifier = Modifier) {
-    val colors = LocalAppleFluidColors.current
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(colors.hairlineWidth)
-            .background(colors.hairline),
-    )
-}
-
-/**
- * Fade tepi scroll vertikal yang bersih: gradien solid→transparan di atas &
- * bawah, tanpa efek blur apa pun. Hanya digambar di APPLE_FLUID; di gaya
- * lain fungsi ini diam total supaya nol pixel M3E berubah.
- */
-@Composable
-fun BoxScope.FluidScrollEdgeFades(
-    fadeColor: Color,
-    topHeight: Dp = 28.dp,
-    bottomHeight: Dp = 28.dp,
-) {
-    if (!isAppleFluid()) return
-    Box(
-        modifier = Modifier
-            .align(Alignment.TopCenter)
-            .fillMaxWidth()
-            .height(topHeight)
-            .background(Brush.verticalGradient(listOf(fadeColor, Color.Transparent))),
-    )
-    Box(
-        modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .fillMaxWidth()
-            .height(bottomHeight)
-            .background(Brush.verticalGradient(listOf(Color.Transparent, fadeColor))),
     )
 }
 
@@ -464,3 +399,94 @@ fun DesignStylePreviewCard(
         )
     }
 }
+
+/**
+ * Helper bentuk sadar-gaya: kembalikan radius klasik Apple Fluid saat aktif,
+ * atau token expressive M3E persis saat tidak. Dipakai di seluruh layar untuk
+ * mengganti `ExpressiveRadii.*` yang sebelumnya hardcoded.
+ */
+@Composable
+private fun resolveFluidDpShape(
+    m3: androidx.compose.ui.unit.Dp,
+    fluid: androidx.compose.ui.unit.Dp,
+): RoundedCornerShape =
+    RoundedCornerShape(resolveFluidCornerDp(m3, fluid, isAppleFluid()))
+
+@Composable
+fun fluidCardShape(): RoundedCornerShape =
+    resolveFluidDpShape(com.example.ui.theme.ExpressiveRadii.md, AppleFluidRadii.card)
+
+@Composable
+fun fluidControlShape(): RoundedCornerShape =
+    resolveFluidDpShape(com.example.ui.theme.ExpressiveRadii.sm, AppleFluidRadii.control)
+
+@Composable
+fun fluidSheetShape(): RoundedCornerShape =
+    resolveFluidDpShape(com.example.ui.theme.ExpressiveRadii.lg, AppleFluidRadii.sheet)
+
+@Composable
+fun fluidTagShape(): RoundedCornerShape =
+    if (isAppleFluid()) RoundedCornerShape(8.dp) else com.example.ui.theme.ExpressiveRadii.tag
+
+@Composable
+fun fluidGroupedShape(): RoundedCornerShape =
+    resolveFluidDpShape(com.example.ui.theme.ExpressiveRadii.groupedOuter, AppleFluidRadii.groupOuter)
+
+/**
+ * Geometri bubble chat klasik Apple Fluid: 18.dp di semua sudut kecuali
+ * sudut ekor 4.dp di sisi pengirim. Di M3E pemanggil tetap memakai
+ * BubbleShapes.tail sehingga nol pixel bubble expressive berubah.
+ */
+@Composable
+fun fluidBubbleShape(outgoing: Boolean, isTail: Boolean): RoundedCornerShape {
+    val tail = if (isTail) 4.dp else 18.dp
+    return if (outgoing) {
+        RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = tail)
+    } else {
+        RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = tail, bottomEnd = 18.dp)
+    }
+}
+
+/**
+ * Token radius M3E sadar-gaya: mengembalikan radius Apple Fluid yang lebih
+ * ketat saat gaya fluid aktif, atau tepat token M3E asli saat tidak. Dipakai
+ * pada pemanggilan `RoundedCornerShape(VaultlineExpressiveShapes.*)` yang
+ * tersebar di dialog, sheet, hero card, dan connected button group supaya
+ * tidak ada lagi sudut M3E yang lolos dari perubahan gaya.
+ */
+@Composable
+fun fluidExpressiveRadius(token: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
+    resolveFluidExpressiveRadius(token, isAppleFluid())
+
+/** Sheet & dialog punya nilai M3E 28.dp yang sama dengan hero, jadi butuh resolver eksplisit. */
+@Composable
+fun fluidSheetTopRadius(): androidx.compose.ui.unit.Dp =
+    resolveFluidCornerDp(com.example.ui.theme.VaultlineExpressiveShapes.sheetTop, AppleFluidRadii.sheet, isAppleFluid())
+
+@Composable
+fun fluidDialogRadius(): androidx.compose.ui.unit.Dp =
+    resolveFluidCornerDp(com.example.ui.theme.VaultlineExpressiveShapes.dialog, AppleFluidRadii.sheet, isAppleFluid())
+
+/** Versi murni dari resolver radius agar bisa diuji JUnit tanpa komposisi. */
+fun resolveFluidExpressiveRadius(
+    token: androidx.compose.ui.unit.Dp,
+    isFluid: Boolean,
+): androidx.compose.ui.unit.Dp {
+    if (!isFluid) return token
+    val e = com.example.ui.theme.VaultlineExpressiveShapes
+    val f = AppleFluidRadii
+    return when (token) {
+        e.cardHero, e.connectedOuter, e.segmentedOuter -> f.groupOuter
+        e.cardStandard -> f.card
+        e.connectedInner, e.segmentedInner -> f.groupInner
+        else -> token
+    }
+}
+
+/** Resolver murni sheet/dialog (28.dp M3E -> 20.dp fluid). */
+fun resolveFluidSheetRadius(isFluid: Boolean): androidx.compose.ui.unit.Dp =
+    if (isFluid) AppleFluidRadii.sheet else com.example.ui.theme.VaultlineExpressiveShapes.sheetTop
+
+/** Resolver murni untuk sudut bentuk 4 varian dasar (card/control/sheet/tag). */
+fun resolveFluidCornerDp(m3: androidx.compose.ui.unit.Dp, fluid: androidx.compose.ui.unit.Dp, isFluid: Boolean): androidx.compose.ui.unit.Dp =
+    if (isFluid) fluid else m3

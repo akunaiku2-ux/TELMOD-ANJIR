@@ -78,9 +78,15 @@ import com.example.ui.components.VaultlineExpandableSection
 import com.example.ui.components.VaultlineWavyLinearProgressIndicator
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import com.example.ui.theme.expressiveWriteEnabledTone
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.VaultlineExpressiveShapes
+import com.example.ui.components.fluidExpressiveRadius
 import vaultline.model.ImportVerdict
 import vaultline.model.SelfCheckStatus
 
@@ -121,7 +127,7 @@ fun ImporterScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(VaultlineExpressiveShapes.cardStandard),
+                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -173,7 +179,7 @@ fun ImporterScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(VaultlineExpressiveShapes.cardHero),
+                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -219,7 +225,7 @@ fun ImporterScreen(
                                 }
                             },
                             singleLine = true,
-                            shape = ExpressiveRadii.control,
+                            shape = fluidControlShape(),
                             modifier = Modifier.fillMaxWidth().testTag("importer_pg_uri_input"),
                         )
                         OutlinedTextField(
@@ -228,7 +234,7 @@ fun ImporterScreen(
                             label = { Text(stringResource(R.string.importer_user_id_optional)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
-                            shape = ExpressiveRadii.control,
+                            shape = fluidControlShape(),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Button(
@@ -238,7 +244,7 @@ fun ImporterScreen(
                                 onConnectPostgres(submitted, userIdFilter)
                             },
                             enabled = !state.isLoading && pgUri.isNotBlank(),
-                            shape = ExpressiveRadii.control,
+                            shape = fluidControlShape(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 50.dp)
@@ -267,7 +273,7 @@ fun ImporterScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(VaultlineExpressiveShapes.cardHero),
+                        shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                     ) {
                         Column(
                             modifier = Modifier.padding(18.dp),
@@ -370,7 +376,7 @@ fun ImporterScreen(
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     color = warnTone.container,
-                                    shape = ExpressiveRadii.card,
+                                    shape = fluidCardShape(),
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(12.dp),
@@ -417,7 +423,7 @@ fun ImporterScreen(
                                     )
                                     FilledTonalButton(
                                         onClick = onOpenChannels,
-                                        shape = ExpressiveRadii.control,
+                                        shape = fluidControlShape(),
                                         modifier = Modifier.heightIn(min = 48.dp).testTag("importer_open_channels_button"),
                                     ) {
                                         Icon(Icons.Outlined.Dns, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -435,7 +441,7 @@ fun ImporterScreen(
                                 FilledTonalButton(
                                     onClick = onBackfillSizes,
                                     enabled = !state.isLoading,
-                                    shape = ExpressiveRadii.control,
+                                    shape = fluidControlShape(),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
@@ -511,7 +517,7 @@ fun ImporterScreen(
                     FilledTonalButton(
                         onClick = onPickDump,
                         enabled = !state.isLoading,
-                        shape = ExpressiveRadii.control,
+                        shape = fluidControlShape(),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
@@ -543,7 +549,7 @@ fun ImporterScreen(
                     ) {
                         FilledTonalButton(
                             onClick = onVerifySamples,
-                            shape = ExpressiveRadii.control,
+                            shape = fluidControlShape(),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -557,7 +563,7 @@ fun ImporterScreen(
                         }
                         FilledTonalButton(
                             onClick = onBackfillSizes,
-                            shape = ExpressiveRadii.control,
+                            shape = fluidControlShape(),
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 contentColor = MaterialTheme.colorScheme.onSurface,
@@ -609,7 +615,7 @@ private fun ImporterMetricTile(
     Surface(
         modifier = modifier,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = ExpressiveRadii.card,
+        shape = fluidCardShape(),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),

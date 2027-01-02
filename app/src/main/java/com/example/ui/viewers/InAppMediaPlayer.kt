@@ -164,6 +164,11 @@ import com.example.ui.components.DiskThumbnail
 import com.example.ui.components.ExtraFileProperty
 import com.example.ui.components.FilePropertiesSheet
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import com.example.ui.theme.MediaPosterCanvas
 import com.example.ui.theme.MonoNumericStyle
 import kotlinx.coroutines.Dispatchers
@@ -1060,7 +1065,7 @@ fun InAppMediaPlayer(
             val isFwd = doubleTapBadge?.first == true
             Surface(
                 color = Color.Black.copy(alpha = 0.65f),
-                shape = ExpressiveRadii.control,
+                shape = fluidControlShape(),
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
@@ -1090,7 +1095,7 @@ fun InAppMediaPlayer(
         ) {
             Surface(
                 color = Color.Black.copy(alpha = 0.72f),
-                shape = ExpressiveRadii.card,
+                shape = fluidCardShape(),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -1116,7 +1121,7 @@ fun InAppMediaPlayer(
         ) {
             Surface(
                 color = Color.Black.copy(alpha = 0.72f),
-                shape = ExpressiveRadii.card,
+                shape = fluidCardShape(),
             ) {
                 when (hudMode) {
                     "brightness", "volume" -> Row(
@@ -1159,7 +1164,7 @@ fun InAppMediaPlayer(
         if (playbackError != null && !isInPipMode) {
             Surface(
                 color = Color.Black.copy(alpha = 0.85f),
-                shape = ExpressiveRadii.sheet,
+                shape = fluidSheetShape(),
                 modifier = Modifier.align(Alignment.Center).padding(24.dp),
             ) {
                 Column(
@@ -1229,7 +1234,7 @@ fun InAppMediaPlayer(
         if (rules.isLocked && controlsVisible && !isInPipMode) {
             Surface(
                 color = Color.Black.copy(alpha = 0.65f),
-                shape = ExpressiveRadii.card,
+                shape = fluidCardShape(),
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .padding(start = 20.dp)

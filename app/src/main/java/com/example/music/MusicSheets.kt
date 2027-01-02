@@ -91,6 +91,11 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.Formatters
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import com.example.ui.theme.MonoNumericStyle
 
 @Composable
@@ -134,7 +139,7 @@ internal fun FeedShimmerPlaceholder() {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(148.dp)
-                .clip(ExpressiveRadii.sheet)
+                .clip(fluidSheetShape())
                 .background(brush),
         )
         Box(
@@ -150,7 +155,7 @@ internal fun FeedShimmerPlaceholder() {
                     Box(
                         modifier = Modifier
                             .size(136.dp)
-                            .clip(ExpressiveRadii.card)
+                            .clip(fluidCardShape())
                             .background(brush),
                     )
                     Box(
@@ -213,13 +218,13 @@ internal fun HeroFeaturedCard(
     val gradEnd = palette.deep
 
     Surface(
-        shape = ExpressiveRadii.sheet,
+        shape = fluidSheetShape(),
         color = gradEnd,
         shadowElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
             .height(148.dp)
-            .clip(ExpressiveRadii.sheet)
+            .clip(fluidSheetShape())
             .clickable(onClick = onClick)
             .testTag("music_hero_card"),
     ) {
@@ -244,7 +249,7 @@ internal fun HeroFeaturedCard(
                     contentDescription = item.title,
                     modifier = Modifier
                         .size(118.dp)
-                        .clip(ExpressiveRadii.card),
+                        .clip(fluidCardShape()),
                     iconSize = 36.dp,
                 )
                 Column(
@@ -317,7 +322,7 @@ internal fun MusicCarouselCard(
     Column(
         modifier = Modifier
             .width(152.dp)
-            .clip(ExpressiveRadii.card)
+            .clip(fluidCardShape())
             .clickable(onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -327,7 +332,7 @@ internal fun MusicCarouselCard(
                 contentDescription = item.title,
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(if (isArtist) CircleShape else ExpressiveRadii.card),
+                    .clip(if (isArtist) CircleShape else fluidCardShape()),
                 iconSize = 36.dp,
             )
             if (!isArtist) {
@@ -533,7 +538,7 @@ internal fun MusicDetailBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(210.dp)
-                        .clip(ExpressiveRadii.card),
+                        .clip(fluidCardShape()),
                 ) {
                     MusicArtwork(
                         url = thumbUrl,
@@ -598,7 +603,7 @@ internal fun MusicDetailBottomSheet(
                         contentDescription = detail.title,
                         modifier = Modifier
                             .size(76.dp)
-                            .clip(ExpressiveRadii.sheet),
+                            .clip(fluidSheetShape()),
                         iconSize = 28.dp,
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -1015,7 +1020,7 @@ internal fun MusicStatsSheet(
 
             if (totalPlays == 0) {
                 Surface(
-                    shape = ExpressiveRadii.card,
+                    shape = fluidCardShape(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -1029,7 +1034,7 @@ internal fun MusicStatsSheet(
             } else {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Surface(
-                        shape = ExpressiveRadii.card,
+                        shape = fluidCardShape(),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.weight(1f),
                     ) {
@@ -1048,7 +1053,7 @@ internal fun MusicStatsSheet(
                         }
                     }
                     Surface(
-                        shape = ExpressiveRadii.card,
+                        shape = fluidCardShape(),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.weight(1f),
                     ) {
@@ -1068,7 +1073,7 @@ internal fun MusicStatsSheet(
                     }
                     if (estimatedListenMs > 0L) {
                         Surface(
-                            shape = ExpressiveRadii.card,
+                            shape = fluidCardShape(),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier.weight(1f),
                         ) {
@@ -1148,14 +1153,14 @@ internal fun MusicStatsSheet(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(4.dp)
-                                            .clip(ExpressiveRadii.tag)
+                                            .clip(fluidTagShape())
                                             .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
                                     ) {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth((count.toFloat() / maxSongPlays.toFloat()).coerceIn(0.06f, 1f))
                                                 .height(4.dp)
-                                                .clip(ExpressiveRadii.tag)
+                                                .clip(fluidTagShape())
                                                 .background(MaterialTheme.colorScheme.primary),
                                         )
                                     }
@@ -1182,7 +1187,7 @@ internal fun MusicStatsSheet(
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(topArtists, key = { it.key }) { (artist, count) ->
                                     Surface(
-                                        shape = ExpressiveRadii.control,
+                                        shape = fluidControlShape(),
                                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                                     ) {
                                         Row(

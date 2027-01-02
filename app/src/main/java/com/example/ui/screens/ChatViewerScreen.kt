@@ -12,6 +12,9 @@ package com.example.ui.screens
  * kirim, tidak ada callback tombol. Satu-satunya tulisan adalah Save.
  */
 
+import com.example.ui.components.fluidBubbleShape
+import com.example.ui.components.isAppleFluid
+import com.example.ui.theme.LocalAppleFluidColors
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -172,6 +175,11 @@ import com.example.ui.MainUiState
 import com.example.ui.VaultlineViewModel
 import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import kotlinx.coroutines.delay
 import vaultline.chat.ChatAutoSaveRule
 import vaultline.chat.ChatJson
@@ -846,7 +854,7 @@ private fun ChatViewerContent(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.Center,
             ) {
-                Surface(shape = ExpressiveRadii.tag, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Surface(shape = fluidTagShape(), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                     Text(
                         text = pillText,
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
@@ -914,7 +922,7 @@ private fun ChatViewerContent(
                     ) {
                         items(results, key = { "search:${it.msgId}" }) { row ->
                             Surface(
-                                shape = ExpressiveRadii.card,
+                                shape = fluidCardShape(),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -983,7 +991,7 @@ private fun ChatViewerContent(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Surface(
-                                        shape = ExpressiveRadii.tag,
+                                        shape = fluidTagShape(),
                                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     ) {
                                         Text(
@@ -1133,7 +1141,7 @@ private fun ChatViewerContent(
 
             pinned?.let { pinnedRow ->
                 Surface(
-                    shape = ExpressiveRadii.card,
+                    shape = fluidCardShape(),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     shadowElevation = 2.dp,
                     modifier = Modifier
@@ -1340,7 +1348,7 @@ private fun ChatViewerContent(
     if (s4Error != null) {
         Surface(
             color = MaterialTheme.colorScheme.errorContainer,
-            shape = ExpressiveRadii.card,
+            shape = fluidCardShape(),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 4.dp),
@@ -1609,7 +1617,7 @@ private fun ChatMessageBubble(
             contentAlignment = Alignment.Center,
         ) {
             Surface(
-                shape = ExpressiveRadii.tag,
+                shape = fluidTagShape(),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Text(
@@ -1648,20 +1656,29 @@ private fun ChatMessageBubble(
         )
     }
     var menuOpen by remember(row.msgId) { mutableStateOf(false) }
+    val chatIsFluid = isAppleFluid()
     val bubbleColor = when {
+        chatIsFluid && row.isOutgoing && !highlighted -> MaterialTheme.colorScheme.primary
+        chatIsFluid && !row.isOutgoing && !highlighted -> LocalAppleFluidColors.current.secondaryWell
         highlighted -> MaterialTheme.colorScheme.primaryContainer
         row.isOutgoing -> MaterialTheme.colorScheme.primaryContainer
         else -> MaterialTheme.colorScheme.surfaceContainerLow
     }
     val bubbleOnColor = when {
+        chatIsFluid && row.isOutgoing && !highlighted -> MaterialTheme.colorScheme.onPrimary
+        chatIsFluid && !row.isOutgoing && !highlighted -> LocalAppleFluidColors.current.onCanvas
         row.isOutgoing || highlighted -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurface
     }
-    val tailShape = BubbleShapes.tail(
-        outgoing = row.isOutgoing,
-        isTail = isGroupTail,
-        isHead = isGroupHead,
-    )
+    val tailShape = if (chatIsFluid) {
+        fluidBubbleShape(outgoing = row.isOutgoing, isTail = isGroupTail)
+    } else {
+        BubbleShapes.tail(
+            outgoing = row.isOutgoing,
+            isTail = isGroupTail,
+            isHead = isGroupHead,
+        )
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1726,7 +1743,7 @@ private fun ChatMessageBubble(
                 }
                 if (row.replyToMsgId > 0) {
                     Surface(
-                        shape = ExpressiveRadii.tag,
+                        shape = fluidTagShape(),
                         color = bubbleColor.copy(alpha = 0.55f),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1834,7 +1851,7 @@ private fun ChatMessageBubble(
                     ) {
                         reactions.forEach { reaction ->
                             Surface(
-                                shape = ExpressiveRadii.tag,
+                                shape = fluidTagShape(),
                                 color = if (reaction.chosen) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
@@ -1860,7 +1877,7 @@ private fun ChatMessageBubble(
                         }
                         if (!chatLocked) {
                             Surface(
-                                shape = ExpressiveRadii.tag,
+                                shape = fluidTagShape(),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier.clickable { onPickReaction() },
                             ) {
@@ -2044,7 +2061,7 @@ private fun ChatPollBlock(poll: ChatPollInfo, outgoing: Boolean, onVote: (ChatPo
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(ExpressiveRadii.control)
+                        .clip(fluidControlShape())
                         .clickable(enabled = !poll.closed) { onVote(option) }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -2165,7 +2182,7 @@ private fun ChatMessageContextMenu(
         properties = androidx.compose.ui.window.PopupProperties(focusable = true),
     ) {
         Surface(
-            shape = ExpressiveRadii.card,
+            shape = fluidCardShape(),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = 6.dp,
             modifier = Modifier.widthIn(max = 300.dp),
@@ -2180,7 +2197,7 @@ private fun ChatMessageContextMenu(
                     ) {
                         reactions.forEach { reaction ->
                             Surface(
-                                shape = ExpressiveRadii.tag,
+                                shape = fluidTagShape(),
                                 color = if (reaction.chosen) {
                                     MaterialTheme.colorScheme.primaryContainer
                                 } else {
@@ -2501,7 +2518,7 @@ private fun ChatMediaCard(
         return
     }
     Surface(
-        shape = ExpressiveRadii.card,
+        shape = fluidCardShape(),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -2510,7 +2527,7 @@ private fun ChatMediaCard(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(ExpressiveRadii.card)
+                        .clip(fluidCardShape())
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2561,7 +2578,7 @@ private fun ChatMediaCard(
                 val savedRef = row.savedToVaultlineRef
                 if (savedRef != null) {
                     Surface(
-                        shape = ExpressiveRadii.tag,
+                        shape = fluidTagShape(),
                         color = MaterialTheme.colorScheme.primaryContainer,
                     ) {
                         Text(
@@ -2641,7 +2658,7 @@ private fun ChatAlbumBubble(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(ExpressiveRadii.card)
+            .clip(fluidCardShape())
             .background(
                 if (highlighted) {
                     MaterialTheme.colorScheme.primaryContainer
@@ -2659,7 +2676,7 @@ private fun ChatAlbumBubble(
                         modifier = Modifier
                             .weight(1f)
                             .height(132.dp)
-                            .clip(ExpressiveRadii.card)
+                            .clip(fluidCardShape())
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             .combinedClickable(
                                 onClick = {
@@ -2910,7 +2927,7 @@ private fun ChatTopicRowItem(
             Spacer(modifier = Modifier.width(6.dp))
         }
         if (unreadCount > 0) {
-            Surface(shape = ExpressiveRadii.tag, color = MaterialTheme.colorScheme.primary) {
+            Surface(shape = fluidTagShape(), color = MaterialTheme.colorScheme.primary) {
                 Text(
                     text = Formatters.formatCount(unreadCount, appLocale),
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
@@ -3292,7 +3309,7 @@ private fun ChatComposerBar(
                             unfocusedIndicatorColor = Color.Transparent,
                             disabledIndicatorColor = Color.Transparent,
                         ),
-                        shape = ExpressiveRadii.control,
+                        shape = fluidControlShape(),
                         maxLines = 6,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(
@@ -3570,7 +3587,7 @@ private fun ReactionPickerSheet(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         chunk.forEach { emoji ->
                             Surface(
-                                shape = ExpressiveRadii.control,
+                                shape = fluidControlShape(),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier
                                     .size(48.dp)

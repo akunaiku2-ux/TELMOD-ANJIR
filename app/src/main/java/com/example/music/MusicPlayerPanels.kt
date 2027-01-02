@@ -10,6 +10,11 @@ package com.example.music
  */
 
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -169,12 +174,12 @@ internal fun TonalPillChip(
         label = "pill_fg",
     )
     Surface(
-        shape = ExpressiveRadii.control,
+        shape = fluidControlShape(),
         color = bg,
         modifier = modifier
             .heightIn(min = 38.dp)
             .minimumInteractiveComponentSize()
-            .clip(ExpressiveRadii.control)
+            .clip(fluidControlShape())
             .clickable(onClick = onClick)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
     ) {
@@ -624,10 +629,10 @@ internal fun LyricsPane(
                 .padding(bottom = if (showSyncBar && !isFullscreen) 136.dp else 72.dp),
         ) {
             Surface(
-                shape = ExpressiveRadii.tag,
+                shape = fluidTagShape(),
                 color = Color(0xFF1A1A20).copy(alpha = 0.92f),
                 modifier = Modifier
-                    .clip(ExpressiveRadii.tag)
+                    .clip(fluidTagShape())
                     .clickable { followActive = true }
                     .testTag("music_lyrics_follow_btn"),
             ) {
@@ -650,7 +655,7 @@ internal fun LyricsPane(
                 .padding(horizontal = 20.dp, vertical = 68.dp),
         ) {
             Surface(
-                shape = ExpressiveRadii.card,
+                shape = fluidCardShape(),
                 color = Color(0xFF1A1A20).copy(alpha = 0.92f),
             ) {
                 Row(
@@ -774,7 +779,7 @@ internal fun LyricsPane(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(ExpressiveRadii.control)
+                            .clip(fluidControlShape())
                             .background(
                                 if (state.library.romanizeLyrics) {
                                     Color.White
@@ -799,7 +804,7 @@ internal fun LyricsPane(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(ExpressiveRadii.control)
+                            .clip(fluidControlShape())
                             .background(
                                 if (showSyncBar) {
                                     Color.White
@@ -1177,7 +1182,7 @@ internal fun MoreOptionsSheet(
                 modifier = Modifier
                     .padding(vertical = 12.dp)
                     .size(width = 38.dp, height = 4.dp)
-                    .clip(ExpressiveRadii.tag)
+                    .clip(fluidTagShape())
                     .background(Color.White.copy(alpha = 0.35f)),
             )
         },
@@ -1366,7 +1371,7 @@ internal fun StatsForNerdsSheet(
                 modifier = Modifier
                     .padding(vertical = 12.dp)
                     .size(width = 38.dp, height = 4.dp)
-                    .clip(ExpressiveRadii.tag)
+                    .clip(fluidTagShape())
                     .background(Color.White.copy(alpha = 0.35f)),
             )
         },
@@ -1525,7 +1530,7 @@ internal fun AudioFxBottomSheet(
                 modifier = Modifier
                     .padding(vertical = 12.dp)
                     .size(width = 38.dp, height = 4.dp)
-                    .clip(ExpressiveRadii.tag)
+                    .clip(fluidTagShape())
                     .background(Color.White.copy(alpha = 0.35f)),
             )
         },
@@ -1839,7 +1844,7 @@ internal fun SleepTimerBottomSheet(
                 modifier = Modifier
                     .padding(vertical = 12.dp)
                     .size(width = 38.dp, height = 4.dp)
-                    .clip(ExpressiveRadii.tag)
+                    .clip(fluidTagShape())
                     .background(Color.White.copy(alpha = 0.35f)),
             )
         },

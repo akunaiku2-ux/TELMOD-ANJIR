@@ -10,6 +10,11 @@ package com.example.music
  */
 
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
@@ -555,7 +560,7 @@ fun MusicAccountSheet(
 
             // Active Account Hero Card
             Surface(
-                shape = ExpressiveRadii.card,
+                shape = fluidCardShape(),
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -620,7 +625,7 @@ fun MusicAccountSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     savedAccounts.forEach { saved ->
                         Surface(
-                            shape = ExpressiveRadii.card,
+                            shape = fluidCardShape(),
                             color = if (saved.isActive) {
                                 MaterialTheme.colorScheme.surfaceContainerHigh
                             } else {
@@ -628,7 +633,7 @@ fun MusicAccountSheet(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(ExpressiveRadii.card)
+                                .clip(fluidCardShape())
                                 .clickable {
                                     if (!saved.isActive) {
                                         onSwitchAccount(saved.id)

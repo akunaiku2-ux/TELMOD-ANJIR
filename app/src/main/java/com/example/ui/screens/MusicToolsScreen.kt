@@ -85,7 +85,14 @@ import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.VaultlineExpressiveShapes
+import com.example.ui.components.fluidDialogRadius
+import com.example.ui.components.fluidExpressiveRadius
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import com.example.ui.theme.staggeredEntrance
 import com.example.ui.theme.statusForegroundFor
 import com.example.ui.theme.statusOkForeground
@@ -189,7 +196,7 @@ fun MusicToolsScreen(
                                     Box(
                                         modifier = Modifier
                                             .size(48.dp)
-                                            .clip(ExpressiveRadii.card)
+                                            .clip(fluidCardShape())
                                             .background(
                                                 if (account.isSignedIn) {
                                                     StatusOkColor.copy(alpha = 0.14f)
@@ -623,7 +630,7 @@ fun MusicToolsScreen(
             onDismissRequest = { confirmClearAllCache = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
+            shape = RoundedCornerShape(fluidDialogRadius()),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.music_tools_clear_all_cache)) },
             text = { Text(stringResource(R.string.music_tools_clear_all_cache_confirm)) },
@@ -655,7 +662,7 @@ fun MusicToolsScreen(
             onDismissRequest = { confirmDeleteAllOffline = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
+            shape = RoundedCornerShape(fluidDialogRadius()),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.music_tools_delete_all_offline)) },
             text = { Text(stringResource(R.string.music_tools_delete_all_offline_confirm)) },

@@ -102,6 +102,11 @@ import com.example.R
 import com.example.ui.Formatters
 import com.example.ui.components.VaultIcons
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import com.example.ui.theme.MonoNumericStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -363,7 +368,7 @@ fun MusicScreen(
                             modifier = Modifier
                                 .fillMaxWidth(if (selected) 0.56f else 0f)
                                 .height(3.dp)
-                                .clip(ExpressiveRadii.tag)
+                                .clip(fluidTagShape())
                                 .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent),
                         )
                     }
@@ -617,7 +622,7 @@ fun MusicScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp),
-            shape = ExpressiveRadii.sheet,
+            shape = fluidSheetShape(),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.music_new_playlist)) },
             text = {
@@ -666,7 +671,7 @@ fun MusicScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp),
-            shape = ExpressiveRadii.sheet,
+            shape = fluidSheetShape(),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.music_playlist_rename)) },
             text = {
@@ -835,7 +840,7 @@ private fun FeedTabContent(
             } else if (error != null && shelves.isEmpty()) {
                 item {
                     Surface(
-                        shape = ExpressiveRadii.card,
+                        shape = fluidCardShape(),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -969,7 +974,7 @@ private fun SearchTabContent(
                 }
             },
             singleLine = true,
-            shape = ExpressiveRadii.card,
+            shape = fluidCardShape(),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
             modifier = Modifier
@@ -1094,7 +1099,7 @@ private fun SearchTabContent(
             } else if (state.searchError != null) {
                 item(key = "search_err") {
                     Surface(
-                        shape = ExpressiveRadii.card,
+                        shape = fluidCardShape(),
                         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1212,11 +1217,11 @@ private fun LibraryTabContent(
         if (!state.account.isSignedIn) {
             item {
                 Surface(
-                    shape = ExpressiveRadii.card,
+                    shape = fluidCardShape(),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(ExpressiveRadii.card)
+                        .clip(fluidCardShape())
                         .clickable(onClick = onOpenAccount),
                 ) {
                     Row(
@@ -1237,7 +1242,7 @@ private fun LibraryTabContent(
                 FilledTonalButton(
                     onClick = onSyncAccount,
                     enabled = !state.isSyncingAccount,
-                    shape = ExpressiveRadii.card,
+                    shape = fluidCardShape(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
@@ -1288,12 +1293,12 @@ private fun LibraryTabContent(
         // Stats / Recap card
         item {
             Surface(
-                shape = ExpressiveRadii.card,
+                shape = fluidCardShape(),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 68.dp)
-                    .clip(ExpressiveRadii.card)
+                    .clip(fluidCardShape())
                     .clickable(onClick = onOpenStats)
                     .testTag("music_stats_card"),
             ) {
@@ -1340,7 +1345,7 @@ private fun LibraryTabContent(
                 }
                 FilledTonalButton(
                     onClick = onNewPlaylist,
-                    shape = ExpressiveRadii.control,
+                    shape = fluidControlShape(),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("music_new_playlist_button"),
@@ -1355,12 +1360,12 @@ private fun LibraryTabContent(
         items(lib.playlists, key = { it.id }) { pl ->
             var menuOpen by remember { mutableStateOf(false) }
             Surface(
-                shape = ExpressiveRadii.card,
+                shape = fluidCardShape(),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 60.dp)
-                    .clip(ExpressiveRadii.card)
+                    .clip(fluidCardShape())
                     .clickable { onOpenLocalPlaylist(pl) },
             ) {
                 Row(
@@ -1469,12 +1474,12 @@ private fun LibraryTabContent(
             item(key = "sync_hist_btn") {
                 val accHistLabel = stringResource(R.string.music_account_history)
                 Surface(
-                    shape = ExpressiveRadii.card,
+                    shape = fluidCardShape(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
-                        .clip(ExpressiveRadii.card)
+                        .clip(fluidCardShape())
                         .clickable { onOpenCollection(LocalCollectionKind.ACCOUNT_HISTORY) },
                 ) {
                     Row(
@@ -1562,12 +1567,12 @@ private fun LibraryTabContent(
         } else if (state.localAudioTracks.isNotEmpty()) {
             item(key = "local_audio_count") {
                 Surface(
-                    shape = ExpressiveRadii.card,
+                    shape = fluidCardShape(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 54.dp)
-                        .clip(ExpressiveRadii.card)
+                        .clip(fluidCardShape())
                         .clickable { onOpenCollection(LocalCollectionKind.LOCAL_AUDIO) },
                 ) {
                     Row(
@@ -1636,7 +1641,7 @@ private fun LibraryTabContent(
         } else if (lib.likedTracks.isEmpty() && lib.playlists.isEmpty() && state.localAudioTracks.isEmpty()) {
             item {
                 Surface(
-                    shape = ExpressiveRadii.card,
+                    shape = fluidCardShape(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -1663,11 +1668,11 @@ private fun LibraryStatCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = ExpressiveRadii.card,
+        shape = fluidCardShape(),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier
             .heightIn(min = 82.dp)
-            .clip(ExpressiveRadii.card)
+            .clip(fluidCardShape())
             .clickable(onClick = onClick),
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

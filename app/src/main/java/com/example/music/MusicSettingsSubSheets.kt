@@ -143,6 +143,9 @@ import com.example.ui.components.VaultlineConnectedButtonGroup
 import com.example.ui.components.VaultlineSegmentedColumn
 import com.example.ui.components.VaultlineSegmentedItem
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.statusForegroundFor
@@ -658,7 +661,7 @@ internal fun LockScreenSettingsPage(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        shape = ExpressiveRadii.sheet,
+        shape = fluidSheetShape(),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Box(
@@ -714,14 +717,14 @@ internal fun LockScreenSettingsPage(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(4.dp)
-                            .clip(ExpressiveRadii.tag)
+                            .clip(fluidTagShape())
                             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)),
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(0.42f)
                                 .height(4.dp)
-                                .clip(ExpressiveRadii.tag)
+                                .clip(fluidTagShape())
                                 .background(MaterialTheme.colorScheme.primary),
                         )
                     }
@@ -742,7 +745,7 @@ internal fun LockScreenSettingsPage(
                     Icon(Icons.Rounded.SkipPrevious, contentDescription = null, modifier = Modifier.size(24.dp))
                     Surface(
                         modifier = Modifier.size(40.dp),
-                        shape = ExpressiveRadii.control,
+                        shape = fluidControlShape(),
                         color = MaterialTheme.colorScheme.primary,
                     ) {
                         Box(contentAlignment = Alignment.Center) {

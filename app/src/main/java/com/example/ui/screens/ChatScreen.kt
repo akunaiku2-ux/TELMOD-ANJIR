@@ -103,6 +103,11 @@ import com.example.ui.components.VaultlineEmptyState
 import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.components.WriteGateConfirmDialog
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import kotlinx.coroutines.delay
 import vaultline.chat.ChatDialogSnapshot
 import vaultline.chat.ChatSyncStep
@@ -305,7 +310,7 @@ fun ChatScreen(
                         Box(
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
-                                .clip(ExpressiveRadii.tag)
+                                .clip(fluidTagShape())
                                 .clickable { onChatFilterChanged(filter) }
                                 .fluidPressFeedback()
                                 .padding(vertical = 4.dp)
@@ -315,7 +320,7 @@ fun ChatScreen(
                             Box(
                                 modifier = Modifier
                                     .height(40.dp)
-                                    .clip(ExpressiveRadii.tag)
+                                    .clip(fluidTagShape())
                                     .background(
                                         if (selected) {
                                             MaterialTheme.colorScheme.primaryContainer
@@ -359,13 +364,13 @@ fun ChatScreen(
                 }
 
                 Surface(
-                    shape = ExpressiveRadii.card,
+                    shape = fluidCardShape(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     shadowElevation = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .clip(ExpressiveRadii.card)
+                        .clip(fluidCardShape())
                         .clickable { toggleScope(WriteScope.CHAT) }
                         .testTag("chat_gate_card"),
                 ) {
@@ -647,12 +652,12 @@ private fun ChatHeader(
         val accountLabel = auth.displayName ?: auth.username
             ?: stringResource(R.string.chat_account_signed_out)
         Surface(
-            shape = ExpressiveRadii.tag,
+            shape = fluidTagShape(),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = 0.dp,
             modifier = Modifier
                 .heightIn(min = 48.dp)
-                .clip(ExpressiveRadii.tag)
+                .clip(fluidTagShape())
                 .clickable {
                     if (auth.isSignedIn) onAccountsTap() else onNavigate(AppDestination.AUTH)
                 }
@@ -983,12 +988,12 @@ private fun ChatStatusRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Surface(
-            shape = ExpressiveRadii.tag,
+            shape = fluidTagShape(),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 48.dp)
-                .clip(ExpressiveRadii.tag)
+                .clip(fluidTagShape())
                 .clickable { onShowDiagnostics() }
                 .testTag("chat_sync_chip"),
         ) {
@@ -1013,12 +1018,12 @@ private fun ChatStatusRow(
             }
         }
         Surface(
-            shape = ExpressiveRadii.tag,
+            shape = fluidTagShape(),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 48.dp)
-                .clip(ExpressiveRadii.tag)
+                .clip(fluidTagShape())
                 .clickable { onToggleDriveGate() }
                 .testTag("chat_drive_gate_chip"),
         ) {
@@ -1197,7 +1202,7 @@ private fun ChatDialogRowItem(
                     if (dialog.unreadCount > 0) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Surface(
-                            shape = ExpressiveRadii.tag,
+                            shape = fluidTagShape(),
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.heightIn(min = 24.dp),
                         ) {
@@ -1279,7 +1284,7 @@ private fun ChatDialogRowItem(
 private fun ChatMiniBadge(label: String) {
     Spacer(modifier = Modifier.width(6.dp))
     Surface(
-        shape = ExpressiveRadii.tag,
+        shape = fluidTagShape(),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Text(
@@ -1380,7 +1385,7 @@ private fun ChatActionButton(
 ) {
     FilledTonalButton(
         onClick = onClick,
-        shape = ExpressiveRadii.control,
+        shape = fluidControlShape(),
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)

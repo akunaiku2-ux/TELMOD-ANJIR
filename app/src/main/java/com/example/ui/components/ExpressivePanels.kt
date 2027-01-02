@@ -70,6 +70,10 @@ import com.example.ui.theme.StatusWarnColor
 import com.example.ui.theme.ExpressiveMetricMedium
 import com.example.ui.theme.ExpressiveMetricSmall
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import com.example.ui.theme.ExpressiveSpacing
 import com.example.ui.theme.expressiveReadOnlyTone
 import com.example.ui.theme.expressiveSourceBtTone
@@ -85,9 +89,10 @@ fun ExpressivePanel(
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val resolvedShape = if (shape === ExpressiveRadii.card) fluidCardShape() else shape
     Surface(
         modifier = modifier,
-        shape = shape,
+        shape = resolvedShape,
         color = color,
         shadowElevation = 0.dp,
     ) {
@@ -117,7 +122,7 @@ fun ExpressiveMetricTile(
     Surface(
         modifier = modifier,
         color = container,
-        shape = ExpressiveRadii.card,
+        shape = fluidCardShape(),
         shadowElevation = 0.dp,
     ) {
         Column(
@@ -279,7 +284,7 @@ fun ExpressiveWriteGateCard(
     val tone = if (readOnly) expressiveReadOnlyTone() else expressiveWriteEnabledTone()
     Surface(
         modifier = modifier,
-        shape = ExpressiveRadii.card,
+        shape = fluidCardShape(),
         color = tone.container,
         shadowElevation = 0.dp,
     ) {
@@ -426,11 +431,12 @@ fun ExpressivePrimaryButton(
     loading: Boolean = false,
     shape: Shape = ExpressiveRadii.control,
 ) {
+    val resolvedShape = if (shape === ExpressiveRadii.control) fluidControlShape() else shape
     Button(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
         enabled = enabled && !loading,
-        shape = shape,
+        shape = resolvedShape,
     ) {
         if (loading) {
             CircularProgressIndicator(
@@ -454,11 +460,12 @@ fun ExpressiveTonalButton(
     loading: Boolean = false,
     shape: Shape = ExpressiveRadii.control,
 ) {
+    val resolvedShape = if (shape === ExpressiveRadii.control) fluidControlShape() else shape
     FilledTonalButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
         enabled = enabled && !loading,
-        shape = shape,
+        shape = resolvedShape,
     ) {
         if (loading) {
             CircularProgressIndicator(
@@ -484,7 +491,7 @@ fun ExpressiveDangerButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
         enabled = enabled,
-        shape = ExpressiveRadii.control,
+        shape = fluidControlShape(),
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.error,
             contentColor = MaterialTheme.colorScheme.onError,
@@ -551,7 +558,7 @@ fun ExpressiveTextField(
         singleLine = singleLine,
         isError = isError,
         supportingText = supportingText?.let { { Text(it) } },
-        shape = ExpressiveRadii.control,
+        shape = fluidControlShape(),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = MaterialTheme.colorScheme.primary,
             unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -588,7 +595,7 @@ fun ExpressiveSearchBar(
                 }
             }
         },
-        shape = ExpressiveRadii.control,
+        shape = fluidControlShape(),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = MaterialTheme.colorScheme.primary,
             unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -617,7 +624,7 @@ fun ExpressiveConfirmDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier,
-        shape = ExpressiveRadii.sheet,
+        shape = fluidSheetShape(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = { Text(text = title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
@@ -630,7 +637,7 @@ fun ExpressiveConfirmDialog(
             if (destructive) {
                 Button(
                     onClick = onConfirm,
-                    shape = ExpressiveRadii.control,
+                    shape = fluidControlShape(),
                     modifier = Modifier.heightIn(min = 48.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
@@ -642,7 +649,7 @@ fun ExpressiveConfirmDialog(
             } else {
                 androidx.compose.material3.TextButton(
                     onClick = onConfirm,
-                    shape = ExpressiveRadii.control,
+                    shape = fluidControlShape(),
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(text = confirmLabel, maxLines = 1)
@@ -653,7 +660,7 @@ fun ExpressiveConfirmDialog(
             if (cancelLabel != null) {
                 androidx.compose.material3.TextButton(
                     onClick = onDismiss,
-                    shape = ExpressiveRadii.control,
+                    shape = fluidControlShape(),
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(text = cancelLabel, maxLines = 1)

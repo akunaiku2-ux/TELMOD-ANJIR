@@ -10,6 +10,11 @@ package com.example.music
  */
 
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import com.example.ui.components.ExpressiveProgressBar
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -196,7 +201,7 @@ fun DockedMusicMiniPlayer(
             // APPLE_FLUID: bilah dock satin selebar layar, nempel tepat di atas
             // tab bar klasik (tanpa margin samping, tanpa kapsul melayang).
             .then(if (isFluidMini) Modifier else Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-            .clip(if (isFluidMini) RectangleShape else ExpressiveRadii.card)
+            .clip(if (isFluidMini) RectangleShape else fluidCardShape())
             .background(
                 if (isFluidMini) {
                     Brush.verticalGradient(listOf(miniFluidColors.groupedCard, miniFluidColors.groupedCard))
@@ -288,7 +293,7 @@ fun DockedMusicMiniPlayer(
                     contentDescription = track.title,
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(ExpressiveRadii.control),
+                        .clip(fluidControlShape()),
                     iconSize = 20.dp,
                 )
                 Spacer(Modifier.width(12.dp))
@@ -973,7 +978,7 @@ private fun SongFullBleedPane(
                 )
                 Spacer(Modifier.weight(1f))
                 Surface(
-                    shape = ExpressiveRadii.sheet,
+                    shape = fluidSheetShape(),
                     shadowElevation = 0.dp,
                     color = Color.Black.copy(alpha = 0.25f),
                     modifier = coverModifier,
@@ -1007,7 +1012,7 @@ private fun SongFullBleedPane(
                     Row(
                         modifier = Modifier
                             .heightIn(min = 32.dp)
-                            .clip(ExpressiveRadii.control)
+                            .clip(fluidControlShape())
                             .background(Color.White.copy(alpha = 0.08f))
                             .clickable(onClick = onOpenStats)
                             .padding(horizontal = 14.dp, vertical = 6.dp)
@@ -1135,7 +1140,7 @@ private fun SongFullBleedPane(
                     Row(
                         modifier = Modifier
                             .heightIn(min = 32.dp)
-                            .clip(ExpressiveRadii.control)
+                            .clip(fluidControlShape())
                             .background(Color.White.copy(alpha = 0.09f))
                             .clickable(onClick = onOpenStats)
                             .padding(horizontal = 14.dp, vertical = 6.dp)
@@ -1354,7 +1359,7 @@ private fun DragPillHeader(
         Box(
             modifier = Modifier
                 .size(width = 40.dp, height = 4.dp)
-                .clip(ExpressiveRadii.tag)
+                .clip(fluidTagShape())
                 .background(Color.White.copy(alpha = 0.45f)),
         )
     }

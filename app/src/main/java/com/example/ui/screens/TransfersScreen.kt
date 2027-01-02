@@ -91,8 +91,14 @@ import com.example.ui.components.ExpressiveLiveSpeedChart
 import com.example.ui.components.expressiveGroupShape
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import com.example.ui.theme.ExpressiveSpacing
 import com.example.ui.theme.VaultlineExpressiveShapes
+import com.example.ui.components.fluidExpressiveRadius
 import vaultline.model.DownloadTaskItem
 import vaultline.model.DownloadTaskState
 import vaultline.model.JobState
@@ -279,7 +285,7 @@ fun HomeTransfersHub(
 
     Surface(
         modifier = modifier.fillMaxWidth().testTag("home_transfers_hub"),
-        shape = RoundedCornerShape(VaultlineExpressiveShapes.cardHero),
+        shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
@@ -312,7 +318,7 @@ fun HomeTransfersHub(
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = onOpenAddDownload,
-                    shape = ExpressiveRadii.control,
+                    shape = fluidControlShape(),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -388,7 +394,7 @@ fun HomeTransfersHub(
             if (isEmpty) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = ExpressiveRadii.sheet,
+                    shape = fluidSheetShape(),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
                     VaultlineEmptyState(
@@ -690,7 +696,7 @@ private fun TorrentCard(
                 )
                 FilledTonalButton(
                     onClick = onOpenFiles,
-                    shape = ExpressiveRadii.control,
+                    shape = fluidControlShape(),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -793,7 +799,7 @@ fun TorrentFilesBottomSheet(
 
             if (torrent.files.isEmpty()) {
                 Surface(
-                    shape = ExpressiveRadii.card,
+                    shape = fluidCardShape(),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {

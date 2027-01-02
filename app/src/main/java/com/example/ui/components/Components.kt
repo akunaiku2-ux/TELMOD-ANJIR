@@ -85,6 +85,10 @@ import com.example.ui.theme.LocalAppleFluidColors
 import com.example.ui.motion.fluidSnapSpring
 import com.example.ui.theme.StatusWarnColor
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.theme.AppleFluidRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidTagShape
+import com.example.ui.components.fluidSheetShape
 import com.example.ui.theme.VaultlineMotion
 import com.example.ui.theme.pressScale
 import com.example.ui.theme.statusForeground
@@ -97,9 +101,11 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import vaultline.model.FileCategory
 import vaultline.model.SelfCheckStatus
 
+@Composable
 fun expressiveGroupShape(index: Int, count: Int): Shape {
-    val outer = ExpressiveRadii.groupedOuter
-    val inner = ExpressiveRadii.groupedInner
+    val fluid = isAppleFluid()
+    val outer = if (fluid) AppleFluidRadii.groupOuter else ExpressiveRadii.groupedOuter
+    val inner = if (fluid) AppleFluidRadii.groupInner else ExpressiveRadii.groupedInner
     return when {
         count <= 1 -> RoundedCornerShape(outer)
         index == 0 -> RoundedCornerShape(topStart = outer, topEnd = outer, bottomStart = inner, bottomEnd = inner)
@@ -119,7 +125,7 @@ fun ExpressiveIconBadge(
     Box(
         modifier = modifier
             .size(sizeDp.dp)
-            .clip(ExpressiveRadii.card)
+            .clip(fluidCardShape())
             .background(containerColor ?: tint.copy(alpha = 0.13f)),
         contentAlignment = Alignment.Center,
     ) {
@@ -436,7 +442,7 @@ fun CategoryBreakdownBar(
         modifier = modifier
             .fillMaxWidth()
             .height(16.dp)
-            .clip(ExpressiveRadii.tag)
+            .clip(fluidTagShape())
             .drawBehind {
                 drawRoundRect(
                     color = trackColor,
@@ -503,7 +509,7 @@ fun StatusPill(text: String, status: SelfCheckStatus, modifier: Modifier = Modif
     Surface(
         modifier = modifier,
         color = bgBase.copy(alpha = 0.14f),
-        shape = ExpressiveRadii.tag,
+        shape = fluidTagShape(),
     ) {
         Text(
             text = text,
@@ -550,7 +556,7 @@ fun QrCodeMatrix(payload: String, description: String, modifier: Modifier = Modi
     Surface(
         modifier = modifier.semantics { contentDescription = description },
         color = if (matrix != null) Color.White else MaterialTheme.colorScheme.errorContainer,
-        shape = ExpressiveRadii.sheet,
+        shape = fluidSheetShape(),
     ) {
         if (matrix != null) {
             Canvas(modifier = Modifier.padding(12.dp).size(220.dp)) {

@@ -107,6 +107,11 @@ import com.example.ui.components.ExpressiveSectionHeader
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.ExpressiveMetricSmall
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.StatusWarnColor
 import com.example.ui.theme.VaultlineMotion
@@ -245,7 +250,7 @@ fun HomeScreen(
                         }
                         // APPLE_FLUID: kontrol quiet 10.dp rounded-rect (bukan pill hijau
                         // penuh + dot). MATERIAL_EXPRESSIVE: pill lama persis.
-                        val accountChipShape = if (homeIsFluid) RoundedCornerShape(10.dp) else ExpressiveRadii.control
+                        val accountChipShape = if (homeIsFluid) RoundedCornerShape(10.dp) else fluidControlShape()
                         val accountChipColor = when {
                             homeIsFluid -> fluidColors.secondaryWell
                             isSignedIn -> StatusOkColor.copy(alpha = 0.14f)
@@ -303,7 +308,7 @@ fun HomeScreen(
                         }
                         Spacer(modifier = Modifier.width(6.dp))
                         // APPLE_FLUID: kotak quiet 10.dp (bukan tombol bulat penuh).
-                        val refreshShape = if (homeIsFluid) RoundedCornerShape(10.dp) else ExpressiveRadii.control
+                        val refreshShape = if (homeIsFluid) RoundedCornerShape(10.dp) else fluidControlShape()
                         Surface(
                             shape = refreshShape,
                             color = if (homeIsFluid) fluidColors.secondaryWell else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -350,7 +355,7 @@ fun HomeScreen(
                                 },
                             )
                             .staggeredEntrance(0),
-                        shape = if (homeIsFluid) RoundedCornerShape(14.dp) else ExpressiveRadii.card,
+                        shape = if (homeIsFluid) RoundedCornerShape(14.dp) else fluidCardShape(),
                         color = if (homeIsFluid) fluidColors.groupedCard else MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         Column(
@@ -424,13 +429,13 @@ fun HomeScreen(
                                 Column(horizontalAlignment = Alignment.End) {
                                     Surface(
                                         color = MaterialTheme.colorScheme.primaryContainer,
-                                        shape = ExpressiveRadii.control,
+                                        shape = fluidControlShape(),
                                         shadowElevation = 0.dp,
                                         modifier = Modifier
                                             .heightIn(min = 48.dp)
                                             .widthIn(max = 172.dp)
                                             .pressScale(channelInteraction, pressedScale = 0.96f)
-                                            .clip(ExpressiveRadii.control)
+                                            .clip(fluidControlShape())
                                             .clickable(
                                                 interactionSource = channelInteraction,
                                                 indication = ripple(),
@@ -472,7 +477,7 @@ fun HomeScreen(
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = if (homeIsFluid) fluidColors.secondaryWell else MaterialTheme.colorScheme.surfaceContainer,
-                                shape = if (homeIsFluid) RoundedCornerShape(10.dp) else ExpressiveRadii.control,
+                                shape = if (homeIsFluid) RoundedCornerShape(10.dp) else fluidControlShape(),
                                 shadowElevation = 0.dp,
                             ) {
                                 Row(
@@ -710,7 +715,7 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .width(236.dp)
                                             .pressScale(cardInteraction, pressedScale = 0.97f)
-                                            .clip(ExpressiveRadii.card)
+                                            .clip(fluidCardShape())
                                             .clickable(
                                                 interactionSource = cardInteraction,
                                                 indication = ripple(),
@@ -719,7 +724,7 @@ fun HomeScreen(
                                             .fluidPressFeedback()
                                             .testTag("continue_watching_card"),
                                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        shape = ExpressiveRadii.card,
+                                        shape = fluidCardShape(),
                                         shadowElevation = 0.dp,
                                     ) {
                                         Column(
@@ -737,7 +742,7 @@ fun HomeScreen(
                                                         targetPx = 128,
                                                         modifier = Modifier
                                                             .size(42.dp)
-                                                            .clip(ExpressiveRadii.control),
+                                                            .clip(fluidControlShape()),
                                                     )
                                                 }
                                                 Spacer(modifier = Modifier.width(10.dp))
@@ -751,7 +756,7 @@ fun HomeScreen(
                                             }
                                             LinearProgressIndicator(
                                                 progress = { progress },
-                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(ExpressiveRadii.tag),
+                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(fluidTagShape()),
                                                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                             )
                                             Text(
@@ -877,7 +882,7 @@ private fun StorageCategoryTile(
         modifier = modifier
             .heightIn(min = 52.dp)
             .pressScale(interaction, pressedScale = 0.98f)
-            .clip(if (isAppleFluid()) RoundedCornerShape(8.dp) else ExpressiveRadii.tag)
+            .clip(if (isAppleFluid()) RoundedCornerShape(8.dp) else fluidTagShape())
             .clickable(
                 interactionSource = interaction,
                 indication = ripple(),
@@ -936,14 +941,14 @@ private fun HomeStatusTile(
         modifier = modifier
             .heightIn(min = 48.dp)
             .pressScale(interactionSource, pressedScale = 0.97f)
-            .clip(ExpressiveRadii.control)
+            .clip(fluidControlShape())
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
                 onClick = onClick,
             ),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = ExpressiveRadii.control,
+        shape = fluidControlShape(),
         shadowElevation = 0.dp,
     ) {
         Row(
@@ -982,7 +987,8 @@ fun CompactFileRow(
     thumbnailVersion: Int = 0,
     shape: androidx.compose.ui.graphics.Shape = ExpressiveRadii.card,
 ) {
-    ExpressiveGroupCard(shape = shape, onClick = onClick, modifier = modifier) {
+    val resolvedShape = if (shape === ExpressiveRadii.card) fluidCardShape() else shape
+    ExpressiveGroupCard(shape = resolvedShape, onClick = onClick, modifier = modifier) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -998,7 +1004,7 @@ fun CompactFileRow(
                     targetPx = 128,
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(ExpressiveRadii.control),
+                        .clip(fluidControlShape()),
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
