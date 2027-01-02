@@ -6,7 +6,6 @@
 package com.example.ui.screens
 
 import android.content.Context
-import androidx.annotation.OptIn
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -247,7 +246,7 @@ internal fun formatClock(ms: Long): String {
 // Bubble media Stage 4
 // ---------------------------------------------------------------------------
 
-@OptIn(UnstableApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 internal fun VoiceNoteBubble(
     row: ChatMessageRow,
@@ -441,7 +440,7 @@ internal fun VoiceNoteBubble(
     }
 }
 
-@OptIn(UnstableApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 internal fun VideoNoteBubble(
     row: ChatMessageRow,
@@ -688,7 +687,8 @@ internal fun formatMediaSize(bytes: Long, locale: Locale): String = Formatters.f
 // Viewer media layar penuh (in-app): gambar/video/audio/dokumen.
 // ---------------------------------------------------------------------------
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, UnstableApi::class)
+@kotlin.OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @androidx.compose.runtime.Composable
 fun ChatMediaViewerDialog(
     file: File,
@@ -849,7 +849,7 @@ fun ChatMediaViewerDialog(
     }
 }
 
-@OptIn(UnstableApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun AudioViewerPlayer(file: File, displayName: String) {
     val context = LocalContext.current
