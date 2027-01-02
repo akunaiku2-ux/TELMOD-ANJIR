@@ -155,7 +155,7 @@ fun FluidSegmentedControl(
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
                             // TRACK 1:1: posisi baru = nilai live + delta jari, lalu rubber-band di ujung.
-                            val raw = thumbOffsetPx.value + dragAmount.x
+                            val raw = thumbOffsetPx.value + dragAmount // detectHorizontalDragGestures: dragAmount sudah Float sumbu-x
                             val maxOffset = labels.lastIndex * segmentWidthPx
                             val bounded = when {
                                 raw < 0f -> rubberbandOffset(raw, segmentWidthPx)
