@@ -79,6 +79,7 @@ import com.example.ui.components.VaultlineWavyLinearProgressIndicator
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.components.fluidCardShape
+import com.example.ui.components.isAppleFluid
 import com.example.ui.components.fluidControlShape
 import com.example.ui.components.fluidGroupedShape
 import com.example.ui.components.fluidSheetShape
@@ -497,7 +498,7 @@ fun ImporterScreen(
                     )
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = if (isAppleFluid()) fluidCardShape() else RoundedCornerShape(14.dp),
                     ) {
                         Row(
                             modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),

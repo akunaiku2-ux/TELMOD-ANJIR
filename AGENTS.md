@@ -73,3 +73,7 @@ Seluruh pekerjaan UI wajib mengikuti `docs/DESIGN.md` (Material 3 Expressive: to
 Pekerjaan apa pun yang menyentuh `README.md` atau `.github/assets/*.svg` wajib memuat skill `.agents/skills/repo-readme/SKILL.md` terlebih dahulu (identitas dari kode hidup, claim ledger, cakap Medan yang lugas, tegas, ngegas tipis, tanpa drama/sastra dan tanpa makian berat atau SARA, SVG murni dark/light dengan reduced-motion). Penjaga non-blocking-nya ada di `.github/workflows/readme-guard.yml`; jangan sentuh kode runtime, build script, atau workflow signing hanya demi README.
 
 Setiap tugas yang mengubah kode wajib mengevaluasi matriks pemicu otomatis di skill `repo-readme` (**MUST UPDATE** vs **SKIP**) sebelum menutup PR. Bila tertrigger, perbarui `README.md` dan figur `.github/assets/*.svg` yang relevan **di PR yang sama**, dan catat `README: Updated (<bagian>)` atau `README: N/A (<alasan>)` di ringkasan PR. Validasi keras readme-guard gagal hanya pada aset yang benar-benar rusak; pemeriksaan suara prosa dan pengingat sinkronisasi bersifat advisori dan tidak memblokir refactor kecil.
+
+Audit bertahap APPLE_FLUID ada di `docs/apple-fluid-stages/`
+(`AF-STAGE-TRACKER.md` sebagai pintu masuk sesi baru; Stage 1 selesai,
+Stage 2 ikon/animasi dan Stage 3 gesture/performa `NOT_STARTED`).

@@ -615,21 +615,21 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ExpressivePrimaryButton(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = if (isAppleFluid()) fluidControlShape() else RoundedCornerShape(8.dp),
                             text = stringResource(R.string.home_quick_import),
                             onClick = { onNavigate(AppDestination.IMPORTER) },
                             modifier = Modifier.weight(1f).testTag("home_import_button"),
                         )
                         if (!isSignedIn) {
                             ExpressiveTonalButton(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = if (isAppleFluid()) fluidControlShape() else RoundedCornerShape(8.dp),
                                 text = stringResource(R.string.home_quick_connect),
                                 onClick = { onNavigate(AppDestination.AUTH) },
                                 modifier = Modifier.weight(1f).testTag("home_auth_button"),
                             )
                         } else {
                             ExpressiveTonalButton(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = if (isAppleFluid()) fluidControlShape() else RoundedCornerShape(8.dp),
                                 text = stringResource(R.string.home_quick_channels),
                                 onClick = { onNavigate(AppDestination.CHANNELS) },
                                 modifier = Modifier.weight(1f).testTag("home_channels_button"),

@@ -11,6 +11,7 @@ package com.example.music
 
 import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.components.fluidCardShape
+import com.example.ui.components.isAppleFluid
 import com.example.ui.components.fluidControlShape
 import com.example.ui.components.fluidGroupedShape
 import com.example.ui.components.fluidSheetShape
@@ -1578,7 +1579,7 @@ internal fun AudioFxBottomSheet(
                 }
             }
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = if (isAppleFluid()) fluidCardShape() else RoundedCornerShape(14.dp),
                 color = Color.White.copy(alpha = 0.08f),
                 modifier = Modifier.fillMaxWidth(),
             ) {

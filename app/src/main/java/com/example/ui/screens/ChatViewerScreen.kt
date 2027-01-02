@@ -1918,7 +1918,7 @@ private fun ChatMessageBubble(
                     if (row.discussionCount > 0) {
                         TextButton(
                             onClick = onOpenDiscussion,
-                            modifier = Modifier.heightIn(min = 36.dp),
+                            modifier = Modifier.heightIn(min = if (isAppleFluid()) 48.dp else 36.dp),
                         ) {
                             Text(
                                 text = stringResource(R.string.chat_discussion_open),
@@ -2504,14 +2504,14 @@ private fun ChatMediaCard(
                 if (savedRefEarly != null) {
                     TextButton(
                         onClick = { onOpenSaved(savedRefEarly) },
-                        modifier = Modifier.heightIn(min = 36.dp),
+                        modifier = Modifier.heightIn(min = if (isAppleFluid()) 48.dp else 36.dp),
                     ) {
                         Text(stringResource(R.string.chat_open_media))
                     }
                 } else {
                     TextButton(
                         onClick = onSaveLocal,
-                        modifier = Modifier.heightIn(min = 36.dp),
+                        modifier = Modifier.heightIn(min = if (isAppleFluid()) 48.dp else 36.dp),
                     ) {
                         Text(stringResource(R.string.chat_save_to_vaultline))
                     }
@@ -3170,7 +3170,7 @@ private fun ChatComposerBar(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    TextButton(onClick = onCancelReplyEdit, modifier = Modifier.heightIn(min = 36.dp)) {
+                    TextButton(onClick = onCancelReplyEdit, modifier = Modifier.heightIn(min = if (isAppleFluid()) 48.dp else 36.dp)) {
                         Text(stringResource(R.string.chat_cancel_edit))
                     }
                 }
@@ -3199,7 +3199,7 @@ private fun ChatComposerBar(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    TextButton(onClick = onCancelReplyEdit, modifier = Modifier.heightIn(min = 36.dp)) {
+                    TextButton(onClick = onCancelReplyEdit, modifier = Modifier.heightIn(min = if (isAppleFluid()) 48.dp else 36.dp)) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
                             contentDescription = stringResource(R.string.chat_clear_selection_cd),
@@ -3503,7 +3503,7 @@ private fun ReplyKeyboardTray(
                     }
                 }
             }
-            TextButton(onClick = onHide, modifier = Modifier.heightIn(min = 36.dp)) {
+            TextButton(onClick = onHide, modifier = Modifier.heightIn(min = if (isAppleFluid()) 48.dp else 36.dp)) {
                 Text(stringResource(R.string.chat_bot_keyboard_hide))
             }
         }
