@@ -98,6 +98,7 @@ import com.example.ui.VaultlineViewModel
 import com.example.ui.components.ExpressiveIconBadge
 import com.example.ui.components.VaultIcons
 import com.example.ui.components.VaultPullToRefreshBox
+import com.example.ui.motion.fluidPressFeedback
 import com.example.ui.components.VaultlineEmptyState
 import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.components.WriteGateConfirmDialog
@@ -306,6 +307,7 @@ fun ChatScreen(
                                 .heightIn(min = 48.dp)
                                 .clip(ExpressiveRadii.tag)
                                 .clickable { onChatFilterChanged(filter) }
+                                .fluidPressFeedback()
                                 .padding(vertical = 4.dp)
                                 .testTag("chat_filter_${filter.name.lowercase(appLocale)}"),
                             contentAlignment = Alignment.Center,
@@ -1097,6 +1099,7 @@ private fun ChatDialogRowItem(
                     onClick = onClick,
                     onLongClick = { onMenuOpenChange(true) },
                 )
+                .fluidPressFeedback()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .testTag("chat_dialog_${dialog.peerKey}"),
             verticalAlignment = Alignment.CenterVertically,

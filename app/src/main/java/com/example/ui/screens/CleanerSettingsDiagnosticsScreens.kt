@@ -120,6 +120,12 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.StorageSegment
 import com.example.ui.components.ToolbarActionChip
 import com.example.ui.components.VaultlineConnectedButtonGroup
+import com.example.ui.components.FluidSegmentedControl
+import com.example.ui.components.isAppleFluid
+import com.example.ui.theme.DesignStyle
+import com.example.ui.theme.DesignStyleStore
+import com.example.ui.theme.LocalDesignStyle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.VaultlineEmptyState
 import com.example.ui.components.ExpressiveWriteGateCard
 import com.example.ui.components.VaultIcons
@@ -902,6 +908,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val resources = LocalResources.current
     val haptic = LocalHapticFeedback.current
+    val designStyle by DesignStyleStore.style.collectAsStateWithLifecycle()
     var pendingUnlockScope by remember { mutableStateOf<WriteScope?>(null) }
 
     fun applyScopeLocked(scope: WriteScope, locked: Boolean) {
@@ -945,6 +952,43 @@ fun SettingsScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                stringResource(R.string.settings_design_style),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            if (isAppleFluid()) {
+                                FluidSegmentedControl(
+                                    labels = listOf(
+                                        stringResource(R.string.settings_design_material_expressive),
+                                        stringResource(R.string.settings_design_apple_fluid),
+                                    ),
+                                    selectedIndex = if (designStyle == DesignStyle.APPLE_FLUID) 1 else 0,
+                                    onSelect = { idx ->
+                                        DesignStyleStore.set(
+                                            context,
+                                            if (idx == 1) DesignStyle.APPLE_FLUID else DesignStyle.MATERIAL_EXPRESSIVE,
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("design_style_fluid_segmented"),
+                                )
+                            } else {
+                                VaultlineConnectedButtonGroup(
+                                    options = listOf(
+                                        ConnectedOption(DesignStyle.MATERIAL_EXPRESSIVE, stringResource(R.string.settings_design_material_expressive), testTag = "design_style_material"),
+                                        ConnectedOption(DesignStyle.APPLE_FLUID, stringResource(R.string.settings_design_apple_fluid), testTag = "design_style_apple"),
+                                    ),
+                                    selected = designStyle,
+                                    onSelect = { style -> DesignStyleStore.set(context, style) },
+                                )
+                            }
+                            Text(
+                                text = stringResource(R.string.settings_design_style_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ExpressiveIconBadge(
                                 icon = Icons.Outlined.Palette,
@@ -1682,9 +1726,16 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                     )
                     ExpressiveStatusPill(
                         text = stringResource(
-                            R.string.theme_summary_label,
+                            R.string.theme_summary_design_label,
                             stringResource(paletteLabelRes(s.accentPalette)),
                             stringResource(themeModeLabelRes(s.themeMode)),
+                            stringResource(
+                                if (LocalDesignStyle.current == DesignStyle.APPLE_FLUID) {
+                                    R.string.settings_design_apple_fluid
+                                } else {
+                                    R.string.settings_design_material_expressive
+                                },
+                            ),
                         ),
                         toneKind = ExpressiveBadgeTone.INFO,
                     )

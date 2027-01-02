@@ -174,6 +174,7 @@ import com.example.ui.screens.TransfersScreen
 import com.example.ui.screens.TrashAndPinsScreen
 import com.example.ui.theme.VaultlineMotion
 import com.example.ui.theme.VaultlineTheme
+import com.example.ui.theme.DesignStyleStore
 import vaultline.model.AccountSummary
 import vaultline.model.ThemeMode
 import vaultline.model.FileItem
@@ -209,6 +210,8 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Gaya desain dual (M3E vs Apple Fluid) dipersist di layer app, nol sentuhan core/*.
+        DesignStyleStore.init(applicationContext)
         captureIncomingIntent(intent)
         val app = application as VaultlineApp
         app.accountManager.beforeSwitchHook = {
@@ -360,11 +363,13 @@ class MainActivity : FragmentActivity() {
                     LocalActivityResultRegistryOwner provides this@MainActivity,
                     LocalOnBackPressedDispatcherOwner provides this@MainActivity,
                 ) {
+                    val designStyle by DesignStyleStore.style.collectAsStateWithLifecycle()
                     VaultlineTheme(
                         themeMode = state.settings.themeMode,
                         accentPalette = state.settings.accentPalette,
                         colorStyle = state.settings.colorStyle,
                         dynamicColor = state.settings.dynamicColor,
+                        designStyle = designStyle,
                     ) {
                         if (isLocked && state.settings.biometricLockEnabled) {
                             LockedScreen(
