@@ -19,7 +19,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,7 +38,6 @@ import com.example.ui.theme.LocalDesignStyle
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sign
-import kotlin.math.sqrt
 
 // ---------------------------------------------------------------------------
 // Konstanta respons (detik) — Classic WWDC: gerak 0.40, snap 0.30, momentum 0.35.
@@ -55,9 +53,6 @@ const val FLUID_MIN_RESPONSE_SECONDS = 0.05f
 /** Laju deselerasi bawaan proyeksi momentum (per milidetik, ala scroll fisik). */
 const val FLUID_DEFAULT_DECELERATION_RATE = 0.998f
 
-/** Varian snappier untuk snap point pendek. */
-const val FLUID_SNAPPY_DECELERATION_RATE = 0.99f
-
 /** Rubber-band constant. */
 const val FLUID_RUBBERBAND_CONSTANT = 0.55f
 
@@ -69,12 +64,6 @@ const val FLUID_GESTURE_DISAMBIGUATION_DP = 10f
 
 /** Skala press pointer-down Apple Fluid. */
 const val FLUID_PRESS_SCALE = 0.97f
-
-/** Skala parent saat sheet/modal turun (push-back). */
-const val FLUID_PUSH_BACK_SCALE = 0.96f
-
-/** Radius parent saat push-back penuh. */
-const val FLUID_PUSH_BACK_RADIUS_DP = 16f
 
 /**
  * Konversi respons (detik) ke stiffness spring dengan massa = 1:
@@ -118,9 +107,6 @@ val FluidSheetCurve = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
 /** Durasi sheet penuh yang nempel tepi layar. */
 const val FLUID_SHEET_FULL_DURATION_MS = 500
-
-/** Durasi sheet/dialog mengambang & popover. */
-const val FLUID_SHEET_FLOATING_DURATION_MS = 200
 
 /**
  * Proyeksi momentum: seberapa jauh offset akan berjalan kalau dilepas dengan
@@ -215,26 +201,10 @@ fun decideFluidRelease(
     return FluidReleaseDecision(outcome, effectiveVelocity, projected)
 }
 
-/**
- * Progress hold asimetris versi murni: selama hold, progress naik linear;
- * pointer keluar bounds langsung 0 (cancel kilat dieksekusi composable-nya
- * dengan tween EaseOut cepat terpisah). Dipakai test & logika UI sederhana.
- */
-fun holdProgress(holdElapsedMs: Long, holdDurationMs: Long, pointerInBounds: Boolean): Float {
-    if (!pointerInBounds || holdDurationMs <= 0L) return 0f
-    return (holdElapsedMs.toFloat() / holdDurationMs.toFloat()).coerceIn(0f, 1f)
-}
-
 /** Stagger untuk permukaan: frekuensi tinggi (list/tab/chat) SELALU 0 ms. */
 fun fluidStaggerDelayMs(index: Int, isHighFrequencySurface: Boolean, stepMs: Long = 36L, maxDelayMs: Long = 220L): Long {
     if (isHighFrequencySurface || index <= 0) return 0L
     return (index.toLong() * stepMs).coerceAtMost(maxDelayMs)
-}
-
-/** Durasi transisi diskalakan delta perubahan tinggi, di-clamp 150–270 ms. */
-fun fluidDeltaScaledDurationMs(deltaPx: Float): Int {
-    val scaled = (abs(deltaPx) / 500f * 1000f).toInt()
-    return scaled.coerceIn(150, 270)
 }
 
 /** Reduced-motion murni: animator scale 0 = animasi sistem mati. */
@@ -256,27 +226,19 @@ fun rememberFluidReducedMotion(): Boolean {
     }
 }
 
-/** Durasi crossfade pengganti saat reduced-motion aktif. */
-const val FLUID_REDUCED_MOTION_FADE_MS = 180
-
-/**
- * Lerp float kecil untuk graphicsLayer (hindari import math berlebih di
- * tempat panas). Hasil di-clamp aman dari NaN.
- */
-fun fluidLerp(start: Float, stop: Float, fraction: Float): Float {
-    val f = if (fraction.isNaN()) 0f else fraction.coerceIn(0f, 1f)
-    return start + (stop - start) * f
-}
-
 /**
  * Pointer-down press feedback khas Apple Fluid — aktif HANYA saat
  * `LocalDesignStyle.current == APPLE_FLUID`; di MATERIAL_EXPRESSIVE modifier
  * ini no-op total (skala tidak pernah berubah).
  *
- * Mengamati pointer di `PointerEventPass.Initial` (tidak mengonsumsi event,
- * jadi aman berdampingan dengan `clickable`), skala ke [FLUID_PRESS_SCALE]
- * dengan snap spring, dan membatalkan bersih bila pointer bergeser > ~10.dp
- * dari titik turun. Cancel (`pointercancel`/up di luar) selalu reset ke 1f.
+ * Mengamati pointer di `PointerEventPass.Initial` TANPA mengonsumsi event apa
+ * pun: `clickable`, `scrollable`, dan gesture drag anak harus tetap menerima
+ * perubahan pointer yang sama. (Versi sebelumnya memanggil
+ * `change.consume()` di dalam toleransi 10.dp, yang membuat `scrollable`
+ * menganggap drag sudah diklaim pihak lain lalu membatalkan scroll — bug
+ * nyata di daftar panjang.) Skala ke [FLUID_PRESS_SCALE] dengan snap spring
+ * dan membatalkan bersih bila pointer bergeser > ~10.dp dari titik turun.
+ * Saat reduced-motion aktif, skala langsung 1f tanpa animasi.
  */
 fun Modifier.fluidPressFeedback(pressedScale: Float = FLUID_PRESS_SCALE): Modifier = composed {
     val isFluid = LocalDesignStyle.current == DesignStyle.APPLE_FLUID
@@ -285,10 +247,16 @@ fun Modifier.fluidPressFeedback(pressedScale: Float = FLUID_PRESS_SCALE): Modifi
     } else {
         val density = androidx.compose.ui.platform.LocalDensity.current
         val tolerancePx = with(density) { FLUID_GESTURE_DISAMBIGUATION_DP.dp.toPx() }
+        val reducedMotion = rememberFluidReducedMotion()
         var pressed by remember { mutableStateOf(false) }
         val scale = remember { Animatable(1f) }
-        LaunchedEffect(pressed) {
-            scale.animateTo(if (pressed) pressedScale else 1f, animationSpec = fluidSnapSpring())
+        LaunchedEffect(pressed, reducedMotion) {
+            val target = if (pressed && !reducedMotion) pressedScale else 1f
+            if (reducedMotion) {
+                scale.snapTo(target)
+            } else {
+                scale.animateTo(target, animationSpec = fluidSnapSpring())
+            }
         }
         Modifier
             .graphicsLayer {
@@ -309,11 +277,13 @@ fun Modifier.fluidPressFeedback(pressedScale: Float = FLUID_PRESS_SCALE): Modifi
                             break
                         }
                         val moved = (change.position - downPos).getDistance()
+
                         if (moved > tolerancePx) {
+
                             pressed = false
+
                             tracking = false
-                        } else {
-                            change.consume()
+
                         }
                     }
                     pressed = false
@@ -321,28 +291,3 @@ fun Modifier.fluidPressFeedback(pressedScale: Float = FLUID_PRESS_SCALE): Modifi
             }
     }
 }
-
-/**
- * Parent push-back terikat progress untuk sheet/modal: satu `progress`
- * menggerakkan skala parent ke 0.96 DAN radius sudut ke 16.dp. Scrim alpha
- * digerakkan pemanggil dengan progress yang sama. Di MATERIAL_EXPRESSIVE,
- * radius & skala tetap dari pemanggil — helper ini sendiri hanya membaca
- * lambda, tanpa menyentuh visual apa pun di luar nilai yang diberikan.
- */
-fun Modifier.fluidPushBack(progress: () -> Float): Modifier = composed {
-    Modifier.graphicsLayer {
-        val p = progress()
-        val scale = fluidLerp(1f, FLUID_PUSH_BACK_SCALE, p)
-        scaleX = scale
-        scaleY = scale
-        clip = true
-        shape = RoundedCornerShape(fluidLerp(0f, FLUID_PUSH_BACK_RADIUS_DP, p).dp)
-    }
-}
-
-/** Jarak proyeksi absolut untuk keperluan log/debug test (px). */
-fun projectedMagnitudePx(offsetPx: Float, velocityPxPerSec: Float, decelerationRate: Float = FLUID_DEFAULT_DECELERATION_RATE): Float =
-    abs(offsetPx + projectMomentum(velocityPxPerSec, decelerationRate))
-
-/** Akar kuadrat helper stiffness dokumentasi (dipakai test rasio). */
-fun responseOmega(responseSeconds: Float): Float = sqrt(responseToStiffness(responseSeconds))

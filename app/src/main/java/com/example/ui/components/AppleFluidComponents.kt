@@ -12,9 +12,9 @@ package com.example.ui.components
  * menyentuh komponen ini, jadi nol pixel M3E berubah.
  */
 
-import androidx.compose.animation.core.Animatable
+import android.os.SystemClock
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
-import com.example.ui.theme.LocalIsDarkTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -33,13 +33,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -60,15 +61,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.example.ui.motion.FluidReleaseOutcome
+import com.example.ui.motion.decideFluidRelease
+import com.example.ui.motion.fluidMomentumSpring
 import com.example.ui.motion.fluidSnapSpring
-import com.example.ui.motion.projectMomentum
 import com.example.ui.motion.rubberbandOffset
 import com.example.ui.theme.AppleFluidRadii
 import com.example.ui.theme.DesignStyle
 import com.example.ui.theme.LocalAppleFluidColors
 import com.example.ui.theme.LocalDesignStyle
-import kotlinx.coroutines.launch
+import com.example.ui.theme.LocalIsDarkTheme
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** Gerbang satu baris: true hanya saat gaya aktif APPLE_FLUID. */
 @Composable
@@ -76,9 +82,18 @@ fun isAppleFluid(): Boolean = LocalDesignStyle.current == DesignStyle.APPLE_FLUI
 
 /**
  * Segmented control klasik Apple: thumb putih solid meluncur 1:1 mengikuti
- * jari (nilai live Animatable, bisa di-regrab di tengah jalan), rubber-band
- * di kedua ujung, snap dengan FluidSnapSpring + proyeksi momentum saat lepas.
- * Haptic detent menyertai selesainya snap. Target sentuh minimal 48.dp.
+ * jari, rubber-band di kedua ujung, dan pelepasan yang diputuskan oleh otak
+ * murni [decideFluidRelease] (COMMIT / CANCEL / SNAP_HOME) supaya flick cepat
+ * dan flick balik berperilaku sama seperti sheet iOS.
+ *
+ * Implementasi sengaja memakai SATU sumber nilai (`thumbPx` mutable state)
+ * untuk fase TRACK maupun fase RELEASE: setiap event drag hanya menulis state
+ * (tanpa `scope.launch` per frame seperti versi sebelumnya, yang bisa
+ * mengantre koroutine dan membuat thumb terasa tertinggal), dan hanya satu
+ * koroutine animasi yang hidup pada satu waktu.
+ *
+ * Target sentuh minimal 48.dp, semantik Role.Tab, dan detent haptic
+ * dipertahankan.
  */
 @Composable
 fun FluidSegmentedControl(
@@ -92,23 +107,52 @@ fun FluidSegmentedControl(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val thumbOffsetPx = remember { Animatable(0f) }
+    var thumbPx by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    var measured by remember { mutableStateOf(false) }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
     var dragVelocityPxPerSec by remember { mutableFloatStateOf(0f) }
-    var lastMoveTimeMs by remember { mutableLongStateOf(0L) }
+    var lastMoveTimeMs by remember { mutableLongStateOf(-1L) }
     var lastMoveOffsetPx by remember { mutableFloatStateOf(0f) }
-    var hasMeasured by remember { mutableFloatStateOf(0f) }
+    var lastNonZeroMoveAtMs by remember { mutableLongStateOf(0L) }
+
+    /**
+     * Satu-satunya jalur animasi thumb: batalkan animasi sebelumnya, lalu
+     * tulis `thumbPx` per frame lewat `animate()`. Aman dipanggil dari
+     * gesture maupun dari efek rekomposisi.
+     */
+    fun animateThumbTo(targetPx: Float, velocityPxPerSec: Float, momentum: Boolean) {
+        settleJob?.cancel()
+        settleJob = scope.launch {
+            animate(
+                initialValue = thumbPx,
+                targetValue = targetPx,
+                initialVelocity = velocityPxPerSec,
+                animationSpec = if (momentum) fluidMomentumSpring() else fluidSnapSpring(),
+            ) { value, _ -> thumbPx = value }
+        }
+    }
 
     BoxWithConstraints(modifier = modifier.heightIn(min = 48.dp)) {
         val count = labels.size.coerceAtLeast(1)
         val segmentWidthPx = with(density) { (maxWidth / count).toPx() }
 
-        LaunchedEffect(segmentWidthPx, selectedIndex) {
-            if (hasMeasured == 0f) {
-                thumbOffsetPx.snapTo(selectedIndex * segmentWidthPx)
-                hasMeasured = segmentWidthPx
+        LaunchedEffect(segmentWidthPx, selectedIndex, dragging) {
+            if (dragging) return@LaunchedEffect
+            // Release animation yang masih berjalan sudah menuju indeks yang
+            // baru dikomit; biarkan selesai agar momentum tidak terpotong.
+            if (settleJob?.isActive == true) return@LaunchedEffect
+            val targetPx = selectedIndex * segmentWidthPx
+            if (!measured) {
+                measured = true
+                thumbPx = targetPx
             } else {
-                thumbOffsetPx.animateTo(selectedIndex * segmentWidthPx, animationSpec = fluidSnapSpring())
+                animateThumbTo(targetPx, velocityPxPerSec = 0f, momentum = false)
             }
+        }
+
+        DisposableEffect(Unit) {
+            onDispose { settleJob?.cancel() }
         }
 
         Box(
@@ -119,54 +163,77 @@ fun FluidSegmentedControl(
                 .pointerInput(labels.size, segmentWidthPx) {
                     detectHorizontalDragGestures(
                         onDragStart = {
-                            // Re-grab mid-flight: snapTo/animateTo berikutnya mengambil
-                            // alih dari presentation value live (tanpa lompatan).
-                            // onDragStart memberi Offset (bukan PointerInputChange),
-                            // jadi baseline waktu di-seed pada event drag pertama.
+                            // Ambil alih thumb di tengah animasi tanpa lompatan:
+                            // TRACK dimulai dari nilai live saat ini.
+                            settleJob?.cancel()
+                            dragging = true
                             dragVelocityPxPerSec = 0f
                             lastMoveTimeMs = -1L
-                            lastMoveOffsetPx = thumbOffsetPx.value
+                            lastMoveOffsetPx = thumbPx
+                            lastNonZeroMoveAtMs = 0L
                         },
                         onDragEnd = {
-                            val projected = thumbOffsetPx.value + projectMomentum(dragVelocityPxPerSec)
-                            val targetIndex = (projected / segmentWidthPx).roundToInt()
-                                .coerceIn(0, labels.lastIndex)
-                            scope.launch {
-                                thumbOffsetPx.animateTo(
-                                    targetIndex * segmentWidthPx,
-                                    animationSpec = fluidSnapSpring<Float>(),
-                                    initialVelocity = dragVelocityPxPerSec,
-                                )
-                                if (targetIndex != selectedIndex) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
+                            val nowMs = SystemClock.uptimeMillis()
+                            val restAgeMs = if (lastNonZeroMoveAtMs <= 0L) {
+                                Long.MAX_VALUE
+                            } else {
+                                (nowMs - lastNonZeroMoveAtMs).coerceAtLeast(0L)
                             }
-                            if (targetIndex != selectedIndex) onSelect(targetIndex)
+                            val decision = decideFluidRelease(
+                                offsetPx = thumbPx,
+                                velocityPxPerSec = dragVelocityPxPerSec,
+                                commitThresholdPx = segmentWidthPx * 0.5f,
+                                cancelThresholdPx = segmentWidthPx * 0.15f,
+                                lastNonZeroMoveAgeMs = restAgeMs,
+                            )
+                            val targetIndex = when (decision.outcome) {
+                                FluidReleaseOutcome.CANCEL -> selectedIndex
+                                // Berhenti di tengah: menempel ke segmen terdekat.
+                                FluidReleaseOutcome.SNAP_HOME ->
+                                    (thumbPx / segmentWidthPx).roundToInt().coerceIn(0, labels.lastIndex)
+                                FluidReleaseOutcome.COMMIT ->
+                                    (decision.projectedOffsetPx / segmentWidthPx)
+                                        .roundToInt()
+                                        .coerceIn(0, labels.lastIndex)
+                            }
+                            dragging = false
+                            animateThumbTo(
+                                targetPx = targetIndex * segmentWidthPx,
+                                velocityPxPerSec = decision.effectiveVelocityPxPerSec,
+                                momentum = decision.outcome == FluidReleaseOutcome.COMMIT,
+                            )
+                            if (targetIndex != selectedIndex) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(targetIndex)
+                            }
                         },
                         onDragCancel = {
-                            scope.launch {
-                                thumbOffsetPx.animateTo(
-                                    selectedIndex * segmentWidthPx,
-                                    animationSpec = fluidSnapSpring(),
-                                )
-                            }
+                            dragging = false
+                            animateThumbTo(
+                                targetPx = selectedIndex * segmentWidthPx,
+                                velocityPxPerSec = 0f,
+                                momentum = false,
+                            )
                         },
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
-                            // TRACK 1:1: posisi baru = nilai live + delta jari, lalu rubber-band di ujung.
-                            val raw = thumbOffsetPx.value + dragAmount // detectHorizontalDragGestures: dragAmount sudah Float sumbu-x
+                            // TRACK 1:1: nilai baru = nilai live + delta jari, lalu
+                            // rubber-band di kedua ujung agar tidak pernah melewati
+                            // lebar track.
+                            val raw = thumbPx + dragAmount
                             val maxOffset = labels.lastIndex * segmentWidthPx
                             val bounded = when {
                                 raw < 0f -> rubberbandOffset(raw, segmentWidthPx)
                                 raw > maxOffset -> maxOffset + rubberbandOffset(raw - maxOffset, segmentWidthPx)
                                 else -> raw
                             }
-                            scope.launch { thumbOffsetPx.snapTo(bounded) }
+                            thumbPx = bounded
                             val now = change.uptimeMillis
-                            if (lastMoveTimeMs >= 0L) {
+                            if (lastMoveTimeMs >= 0L && abs(dragAmount) > 0.01f) {
                                 val dt = (now - lastMoveTimeMs).coerceAtLeast(1L)
                                 dragVelocityPxPerSec =
                                     ((bounded - lastMoveOffsetPx) / dt.toFloat()) * 1000f
+                                lastNonZeroMoveAtMs = now
                             }
                             lastMoveTimeMs = now
                             lastMoveOffsetPx = bounded
@@ -177,7 +244,7 @@ fun FluidSegmentedControl(
         ) {
             Box(
                 modifier = Modifier
-                    .offset { IntOffset(thumbOffsetPx.value.roundToInt(), 0) }
+                    .offset { IntOffset(thumbPx.roundToInt(), 0) }
                     .width(with(density) { segmentWidthPx.toDp() })
                     .fillMaxHeight()
                     .padding(2.dp)

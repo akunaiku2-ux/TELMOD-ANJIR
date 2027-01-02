@@ -50,3 +50,28 @@ Selected-mode switch: Settings → Penampilan → **two side-by-side schematic p
 
 - Local JDK/Android SDK are **not installed** in this workspace, so compilation, unit tests, lint and APK assembly are verified exclusively by GitHub Actions CI on the pushed branch and post-merge commit. No fabricated local build or rendered screenshot claims.
 - Real-device test checklist is provided in the PR description and final report.
+
+## 7. Audit total 2027-01-02 — lapisan penjaga setelah v1.0.27
+
+Audit menyeluruh menambah lapisan verifikasi yang sebelumnya tidak ada, supaya
+klaim "100% permukaan" bisa diuji, bukan dijanjikan:
+
+- **Structural guards** (`AppleFluidSurfaceCoverageTest`, 10 test): seluruh
+  token radius M3E dilarang bocor (bukan hanya 5 bentuk), pembaca
+  `LocalAppleFluidColors` wajib berada di balik gerbang gaya, press feedback
+  dilarang menelan pointer, otak `decideFluidRelease` wajib yang benar-benar
+  dipakai segmented control, dan `FluidMotion.kt` bebas API mati.
+- **Composition guards** (`AppleFluidComposeSmokeTest`, 13 test): Compose
+  dijalankan di Robolectric untuk 10 layar utama × 2 gaya, ditambah verifikasi
+  token tema, penggantian gaya live dari Theme Studio, serta interaksi
+  clique/drag segmented control.
+- **Single source of truth motion**: `FluidMotion.kt` hanya menyimpan helper
+  yang benar-benar dipakai produksi (`fluidMoveSpring`, `fluidSnapSpring`,
+  `fluidMomentumSpring`, `FluidSheetCurve`, `decideFluidRelease`,
+  `projectMomentum`, `rubberbandOffset`, `rememberFluidReducedMotion`,
+  `fluidStaggerDelayMs`, `isReducedMotionScale`).
+
+Konsekuensi arsitektural: sheet pengaturan musik, tile galeri, daftar
+inset-grouped, dan dock sekarang membaca geometri dari sumber yang sama
+(`fluid*Shape()` / resolver murni), sehingga menambah permukaan baru tidak bisa
+lagi "lupa" ikut berganti gaya tanpa membuat CI merah.

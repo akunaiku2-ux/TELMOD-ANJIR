@@ -9,11 +9,8 @@ package com.example.music
  * Hub pengaturan utama YTM Client bergaya BitChord di atas komponen Vaultline M3 Expressive: dibungkus Dialog penuh ber-scrim dengan tumpukan pageBackStack biar gestur swipe back kiri/kanan balik mulus ke sub-menu sebelumnya, ScrollState per halaman di-hoist di luar AnimatedContent biar posisi scroll ROOT nggak reset pas balik dari sub-menu, plus pencarian real-time yang di-memoize.
  */
 
-import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.components.fluidCardShape
-import com.example.ui.components.fluidControlShape
-import com.example.ui.components.fluidGroupedShape
-import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidSheetTopRadius
 import com.example.ui.components.fluidTagShape
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -43,7 +40,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -203,7 +199,7 @@ fun MusicSettingsSheet(
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(topStart = ExpressiveRadii.lg, topEnd = ExpressiveRadii.lg),
+                    shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
                     color = MaterialTheme.colorScheme.background,
                     tonalElevation = 0.dp,
                     modifier = Modifier

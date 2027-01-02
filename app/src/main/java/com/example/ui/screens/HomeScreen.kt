@@ -248,9 +248,8 @@ fun HomeScreen(
                         } else {
                             stringResource(R.string.home_sign_in_chip)
                         }
-                        // APPLE_FLUID: kontrol quiet 10.dp rounded-rect (bukan pill hijau
-                        // penuh + dot). MATERIAL_EXPRESSIVE: pill lama persis.
-                        val accountChipShape = if (homeIsFluid) RoundedCornerShape(10.dp) else fluidControlShape()
+                        // Satu resolver sadar-gaya: APPLE_FLUID 12.dp, M3E tetap 16.dp.
+                        val accountChipShape = fluidControlShape()
                         val accountChipColor = when {
                             homeIsFluid -> fluidColors.secondaryWell
                             isSignedIn -> StatusOkColor.copy(alpha = 0.14f)
@@ -307,8 +306,8 @@ fun HomeScreen(
                             }
                         }
                         Spacer(modifier = Modifier.width(6.dp))
-                        // APPLE_FLUID: kotak quiet 10.dp (bukan tombol bulat penuh).
-                        val refreshShape = if (homeIsFluid) RoundedCornerShape(10.dp) else fluidControlShape()
+                        // Satu resolver sadar-gaya: APPLE_FLUID 12.dp, M3E tetap 16.dp.
+                        val refreshShape = fluidControlShape()
                         Surface(
                             shape = refreshShape,
                             color = if (homeIsFluid) fluidColors.secondaryWell else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -345,17 +344,20 @@ fun HomeScreen(
                             .padding(horizontal = 4.dp)
                             .then(
                                 if (homeIsFluid) {
+                                    // Hairline kartu klasik mengikuti bentuk kartu
+                                    // yang sama supaya border tidak menyimpang dari
+                                    // radius permukaannya.
                                     Modifier.border(
                                         fluidColors.hairlineWidth,
                                         fluidColors.hairline,
-                                        RoundedCornerShape(14.dp),
+                                        fluidCardShape(),
                                     )
                                 } else {
                                     Modifier
                                 },
                             )
                             .staggeredEntrance(0),
-                        shape = if (homeIsFluid) RoundedCornerShape(14.dp) else fluidCardShape(),
+                        shape = fluidCardShape(),
                         color = if (homeIsFluid) fluidColors.groupedCard else MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         Column(
@@ -477,7 +479,7 @@ fun HomeScreen(
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = if (homeIsFluid) fluidColors.secondaryWell else MaterialTheme.colorScheme.surfaceContainer,
-                                shape = if (homeIsFluid) RoundedCornerShape(10.dp) else fluidControlShape(),
+                                shape = fluidControlShape(),
                                 shadowElevation = 0.dp,
                             ) {
                                 Row(
