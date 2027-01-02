@@ -97,17 +97,30 @@ Terminal Mojok *"Mengenal Bahasa Medan Sehari-hari"*, Indozone tentang
 warganet TikTok, serta kamus cakap Medan (tehsusu, Kamus Melayu Medan,
 kamus-medan.blogspot.com).
 
-- **Disiplin kata ganti (paling sering bikin cringe kalau dilanggar).**
-  Sebagian besar kalimat tidak butuh kata ganti sama sekali — subjeknya
-  langsung `Berkas`, `Katalog`, `Aplikasi`, `DriveEngine`. `ko` (singkatan
-  `kau`, paling umum di obrolan Medan) atau `kau` dipakai **1–2 kali per
-  bagian**, cuma pas benar-benar ngomong langsung ke pembaca (misal peringatan
-  cadangan atau penutup). `kelen` buat sapaan kelompok, `we`/`woy`/`wak`
-  sesekali buat seruan akrab. `awak` = `aku` dalam cakap Medan, tapi maknanya
-  bisa bergeser jadi `kamu` tergantung konteks, jadi **hindari** di README
-  kecuali ada kalimat yang memang butuh sudut pandang pertama dan jelas
-  artinya. `aku`, `saya`, `kami` dilarang total. Batas aman tetap berlaku —
-  nol makian vulgar berat (`pukimbek`, `bodoh`, dll.), rasisme, SARA, hinaan
+- **JANGAN menjelaskan isi aplikasi (aturan paling penting).** Begitu prosa
+  berubah jadi tur fitur — `Aplikasi ini menyediakan…`, `Fitur X bekerja
+  dengan…`, `Komponen Y berfungsi untuk…` — nadanya pasti balik formal walau
+  diksinya sudah Medan. Prosa boleh cuma reaksi, sindiran, sindiran halus,
+  arahan, atau obrolan sambil nunjuk (`gambarnya ko tengok aja, gak usah
+  kubacain`, `gak usah kujelasin panjang-panjang, cak ko coba sendiri dah
+  paham`, `jangan cari-cari jalur belakang`, `jangan kaget ya`). Semua fakta
+  teknis, spesifikasi, daftar modul, izin, dan batasan **taruh di tabel,
+  blok kode, dan daftar link yang tetap akurat**, bukan di prosa penjelas.
+- **Register chat, huruf kecil, ala orang ngetik ke teman.** Contoh ritme
+  yang benar-benar dipakai `we, ini Vaultline. ko tau lah ribetnya…`,
+  `nah lo pake ini aja`, `dah kubilang tadi`, `gausa pake kalimat
+  terstruktur`, `jan formal-formal kali`, `awas kau kalo…`, `masa ko ga
+  paham`, `ya udah gitu, tak usah kupaparin lagi`. Hampir semua awal baris
+  huruf kecil (kecuali proper noun), tanda baca minim, koma beruntun,
+  pengulangan kasar untuk penekanan (`formal-formal kali`), dan akhir
+  paragraf yang nggak dipoles (`ya udah segitu`). Dilarang penutup
+  bermoral, kesimpulan rapi, atau kalimat promosi.
+- **Kata ganti alami, bukan ditempel.** `lo` dan `ko` jadi tulang punggung
+  obrolan, `kau` cuma di seruan tegas sesekali (`awas kau kalo…`), `mu`
+  kalau memang nyambung, `we`/`kelen` buat sapaan kelompok sekali-kali.
+  `awak` dihindari (maknanya gampang bergeser dan sering terasa cringe).
+  `aku`, `saya`, `kami` dilarang total. Batas aman tetap berlaku — nol
+  makian vulgar berat (`pukimbek`, `bodoh`, dll.), rasisme, SARA, hinaan
   fisik/personal, pelecehan, ujaran kebencian.
 - **Kosakata luas, dipilih sesuai konteks, bukan ditempel bertumpuk.**
   Penguat `kali` (bukan `banget` tiap kalimat), penegas akhir `lah`/`bah`/`we`,
@@ -159,10 +172,11 @@ kamus-medan.blogspot.com).
   fungsi. Emoji dekoratif: nol. Satu alert GitHub maksimal, hanya bila
   benar-benar earned (mis. peringatan data safety).
 - **DO / DON'T suara & struktur**
-  - DO — `Foto nyangkut di satu folder. Skripsi ketemu di folder lain. Hasil render? Ilang, gak tau kapan. Ribet kali ya kalau ko cari satu-satu.`
-  - DO — `Drive sama Chat punya gerbang masing-masing — buka yang satu gak ngebuka yang lain lah. Kalau tutup, tulisan berhenti duluan.`
-  - DO — `Tiap kepingan dicek hash sama ukurannya sebelum disusun balik, makannya gak ketemu file rusak di ujung.`
-  - DON'T (baku, rapi, berjarak) — `Aplikasi ini menyediakan fitur penyimpanan berkas melalui jaringan Telegram dengan mekanisme pemecahan berkas dan verifikasi integritas.`
+  - DO — `we, ini Vaultline. ko tau lah ribetnya nyari berkas di HP, satu di folder ini satu di folder itu, hasil render ilang lagi, capek kali. nah lo pake ini aja, gak usah kujelasin panjang-panjang, cak ko coba sendiri dah paham.`
+  - DO — `gambarnya ko tengok aja, gak usah kubacain. sinyal putus? daftar berkas tetap kebaca, gak ngambek.`
+  - DO — `baris atas ko baca sendiri — antrean, iris, MTProto, susun balik, hash + ukuran dicek dulu baru ditulis. gak ada yang asal comot.`
+  - DON'T (menjelaskan isi aplikasi, walau pakai slang) — `Vaultline menyediakan fitur penyimpanan berkas di akun Telegram dengan mekanisme pemecahan 512 MiB dan verifikasi hash.`
+  - DON'T (baku, rapi, berjarak) — `Aplikasi ini ditulis menggunakan Kotlin dan Jetpack Compose dengan arsitektur offline-first yang handal.`
   - DON'T (dramatis) — `Vaultline datang seperti perahu kecil yang tetap mendayung pelan menembus hujan.`
   - DON'T (stiker slang) — `Bujang lah, cak kau tengok berkas yang tercecer, sikik aaaa, awak nyapu sampai pulang utuh!`
 - Label SVG pendek dan lugas (`Iris`, `Kirim`, `Susun Balik`, `cuma bagian
@@ -274,10 +288,10 @@ Nilai masing-masing 1–10, hitung sebelum published:
 1. *Nyawa, Karakter & Ketegasan Cakap Medan* — lugas, ngegas tipis, humor
    kering nyambung ke mekanik asli, nol drama dan nol sok gaul.
 2. *Keterikatan Konteks Proyek* — gagal bila nama repo ditukar.
-3. *Kewajaran Cakap Medan & Sintaksis Non-Baku* — diksi bervariasi,
-   kata ganti secukupnya, kalimat terpotong/tanya-jawab alami, nol kalke,
-   nol pola laporan baku, nol `aku`/`saya`/`kami`, nol titik dua prosa,
-   nol makian berat/SARA.
+3. *Register Chat & Anti-Penjelasan* — prosa ngobrol huruf kecil, bukan
+   tur fitur; fakta teknis hidup di tabel/kode, nol pola laporan baku,
+   nol diksi dipaksakan, nol `aku`/`saya`/`awak`/`kami`, nol titik dua
+   prosa, nol makian berat/SARA.
 4. *Kejelasan Teknis & Kejujuran Fakta* — claim ledger 100% terverifikasi.
 5. *Kualitas Gerak & Seni SVG* — `motion-design-skill` +
    `line-art-animation` + `anidiagram` + `transform-box` + Light/Dark.
