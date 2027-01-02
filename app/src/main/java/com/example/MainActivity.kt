@@ -141,8 +141,12 @@ import com.example.ui.components.VaultIcons
 import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.screens.MusicToolsScreen
 import com.example.ui.theme.VaultlineExpressiveShapes
+import com.example.ui.components.fluidControlShape
 import com.example.ui.components.fluidDialogRadius
 import com.example.ui.components.fluidExpressiveRadius
+import com.example.ui.components.fluidBottomHairline
+import com.example.ui.components.isAppleFluid
+import com.example.ui.theme.LocalAppleFluidColors
 import com.example.ui.viewers.InAppArchiveAndDocPreview
 import com.example.ui.viewers.InAppImageViewer
 import com.example.ui.viewers.InAppMediaPlayer
@@ -962,8 +966,15 @@ private fun VaultlineRoot(
                 } else if (!isTopLevel && topBarTitleRes != null) {
                     TopAppBar(
                         title = { Text(stringResource(topBarTitleRes)) },
+                        // APPLE_FLUID: bar klasik groupedCard + hairline bawah;
+                        // M3E tetap container background persis tanpa hairline.
+                        modifier = if (isAppleFluid()) Modifier.fluidBottomHairline() else Modifier,
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.background,
+                            containerColor = if (isAppleFluid()) {
+                                LocalAppleFluidColors.current.groupedCard
+                            } else {
+                                MaterialTheme.colorScheme.background
+                            },
                         ),
                         navigationIcon = {
                             IconButton(
@@ -1532,7 +1543,8 @@ private fun VaultlineRoot(
         ) { data ->
             Snackbar(
                 snackbarData = data,
-                shape = RoundedCornerShape(14.dp),
+                // APPLE_FLUID: kotak satin 12.dp; M3E tetap 14.dp persis.
+                shape = if (isAppleFluid()) fluidControlShape() else RoundedCornerShape(14.dp),
                 containerColor = MaterialTheme.colorScheme.inverseSurface,
                 contentColor = MaterialTheme.colorScheme.inverseOnSurface,
             )

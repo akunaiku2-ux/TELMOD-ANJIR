@@ -14,6 +14,7 @@ import com.example.ui.components.fluidCardShape
 import com.example.ui.components.fluidControlShape
 import com.example.ui.components.fluidGroupedShape
 import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidSheetTopRadius
 import com.example.ui.components.fluidTagShape
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
@@ -227,6 +228,7 @@ fun MusicLoginWebViewSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
         sheetMaxWidth = Dp.Unspecified,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
@@ -540,6 +542,7 @@ fun MusicAccountSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
         sheetMaxWidth = Dp.Unspecified,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {

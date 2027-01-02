@@ -14,6 +14,8 @@ import com.example.ui.components.fluidCardShape
 import com.example.ui.components.fluidControlShape
 import com.example.ui.components.fluidGroupedShape
 import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.VaultlineStyleDivider
+import com.example.ui.components.fluidSheetTopRadius
 import com.example.ui.components.fluidTagShape
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
@@ -85,7 +87,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -1175,6 +1176,7 @@ internal fun MoreOptionsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
         containerColor = bg,
         contentColor = Color.White,
         dragHandle = {
@@ -1227,10 +1229,7 @@ internal fun MoreOptionsSheet(
                     )
                 }
             }
-            HorizontalDivider(
-                color = Color.White.copy(alpha = 0.10f),
-                modifier = Modifier.padding(vertical = 6.dp),
-            )
+            VaultlineStyleDivider(alpha = 0.10f, darkPanel = true, modifier = Modifier.padding(vertical = 6.dp))
             MoreSheetRow(
                 icon = Icons.AutoMirrored.Outlined.PlaylistAdd,
                 label = stringResource(R.string.music_add_to_playlist),
@@ -1364,6 +1363,7 @@ internal fun StatsForNerdsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
         containerColor = bg,
         contentColor = Color.White,
         dragHandle = {
@@ -1523,6 +1523,7 @@ internal fun AudioFxBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
         containerColor = bg,
         contentColor = Color.White,
         dragHandle = {
@@ -1837,6 +1838,7 @@ internal fun SleepTimerBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
         containerColor = bg,
         contentColor = Color.White,
         dragHandle = {

@@ -95,6 +95,7 @@ import com.example.ui.components.fluidCardShape
 import com.example.ui.components.fluidControlShape
 import com.example.ui.components.fluidGroupedShape
 import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidSheetTopRadius
 import com.example.ui.components.fluidTagShape
 import com.example.ui.theme.ExpressiveSpacing
 import com.example.ui.theme.VaultlineExpressiveShapes
@@ -763,6 +764,7 @@ fun TorrentFilesBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = fluidSheetTopRadius(), topEnd = fluidSheetTopRadius()),
         sheetMaxWidth = Dp.Unspecified,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
