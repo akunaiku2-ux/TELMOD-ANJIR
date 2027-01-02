@@ -3,6 +3,8 @@
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
  * SPDX-License-Identifier: Apache-2.0
  */
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.example.ui.screens
 
 import android.content.Context
