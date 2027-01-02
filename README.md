@@ -57,7 +57,7 @@ cak cek spesifikasi HP ko dulu sebelum ngomong "gak jalan", nanti bodat lah kau 
 | JDK | 21 |
 | Gradle Wrapper | 9.3.1 |
 | Android build tools (dipasang CI) | 37.0.0 |
-| Versi aplikasi | 1.0.24, version code 25 |
+| Versi aplikasi | 1.0.25, version code 26 |
 
 `arm64-v8a`, halaman memori 16 KB. kredensial Telegram dijaga lewat Android Keystore, nda ditaruh di file biasa. ya udah, seperlunya aja, jangan nanya panjang-panjang.
 

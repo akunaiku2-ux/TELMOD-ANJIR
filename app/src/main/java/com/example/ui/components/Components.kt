@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -80,6 +81,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.motion.fluidPressFeedback
+import com.example.ui.theme.LocalAppleFluidColors
+import com.example.ui.motion.fluidSnapSpring
 import com.example.ui.theme.StatusWarnColor
 import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.theme.VaultlineMotion
@@ -180,6 +183,10 @@ fun <T> DockedBottomNavBar(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (isAppleFluid()) {
+        FluidDockedBottomNavBar(items = items, selected = selected, onSelect = onSelect, modifier = modifier)
+        return
+    }
     // Bar navigasi melayang expressive: kapsul tonal mengambang di atas konten,
     // indikator aktif berupa kapsul pill di belakang ikon (bukan garis atas).
     Surface(
@@ -298,6 +305,98 @@ fun <T> DockedBottomNavBar(
     }
 }
 
+
+
+/**
+ * Varian APPLE_FLUID untuk dock bawah: bilah solid klasik nempel bawah dengan
+ * hairline atas 0.5.dp, tanpa kapsul pill melayang. Semantik Role.Tab,
+ * testTag, badge, dan target 48.dp dipertahankan persis dari varian M3E.
+ */
+@Composable
+fun <T> FluidDockedBottomNavBar(
+    items: List<DockedNavItem<T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalAppleFluidColors.current
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = colors.groupedCard,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(colors.hairlineWidth)
+                    .background(colors.hairline),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .heightIn(min = 60.dp)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items.forEach { item ->
+                    val active = item.route == selected
+                    val fg by animateColorAsState(
+                        targetValue = if (active) MaterialTheme.colorScheme.primary else colors.secondaryLabel,
+                        animationSpec = fluidSnapSpring(),
+                        label = "fluid_dock_fg",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .semantics {
+                                this.role = Role.Tab
+                                this.selected = active
+                            }
+                            .clickable(onClick = { onSelect(item.route) })
+                            .fluidPressFeedback()
+                            .testTag(item.testTag),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.TopEnd) {
+                                Icon(
+                                    imageVector = if (active) item.selectedIcon else item.icon,
+                                    contentDescription = item.label,
+                                    tint = fg,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                                if (item.badgeCount > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = 6.dp, y = (-1).dp)
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary),
+                                    )
+                                }
+                            }
+                            Text(
+                                text = item.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = fg,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun AnimatedMetricText(

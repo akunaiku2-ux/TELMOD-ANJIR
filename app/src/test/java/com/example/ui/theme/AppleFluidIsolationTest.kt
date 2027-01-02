@@ -149,6 +149,31 @@ class AppleFluidIsolationTest {
     }
 
     @Test
+    fun fluidChromeVariantsExistAndAreGated() {
+        // Regresi screenshot v1.0.24: dock/mini-player/katalog harus punya
+        // varian fluid nyata yang digerbang isAppleFluid(), bukan sekadar
+        // recolor theme di atas komponen M3E.
+        val components = File("src/main/java/com/example/ui/components/Components.kt").readText()
+        assertTrue(components.contains("fun <T> FluidDockedBottomNavBar"))
+        assertTrue(components.contains("if (isAppleFluid())"))
+        val home = File("src/main/java/com/example/ui/screens/HomeScreen.kt").readText()
+        assertTrue(home.contains("FluidInsetHairline(leadingInset = 32.dp)"))
+        assertTrue(home.contains("RoundedCornerShape(14.dp)"))
+        val mini = File("src/main/java/com/example/music/MusicPlayerSheet.kt").readText()
+        assertTrue(mini.contains("miniFluidColors.groupedCard"))
+        assertTrue(mini.contains("RoundedCornerShape(12.dp)"))
+    }
+
+    @Test
+    fun materialPreviewPillKeepsOriginalTwoPartLabel() {
+        val settings = File(
+            "src/main/java/com/example/ui/screens/CleanerSettingsDiagnosticsScreens.kt",
+        ).readText()
+        assertTrue(settings.contains("R.string.theme_summary_label"))
+        assertTrue(settings.contains("R.string.theme_summary_design_label"))
+    }
+
+    @Test
     fun themeStudioStringKeysExistInBothLocales() {
         val keys = listOf(
             "settings_design_style",

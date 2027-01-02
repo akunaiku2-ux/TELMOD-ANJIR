@@ -1725,18 +1725,22 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     ExpressiveStatusPill(
-                        text = stringResource(
-                            R.string.theme_summary_design_label,
-                            stringResource(paletteLabelRes(s.accentPalette)),
-                            stringResource(themeModeLabelRes(s.themeMode)),
+                        // MATERIAL_EXPRESSIVE: label lama dua bagian persis seperti sebelum
+                        // gaya kedua ada. Segmen gaya hanya muncul di APPLE_FLUID.
+                        text = if (LocalDesignStyle.current == DesignStyle.APPLE_FLUID) {
                             stringResource(
-                                if (LocalDesignStyle.current == DesignStyle.APPLE_FLUID) {
-                                    R.string.settings_design_apple_fluid
-                                } else {
-                                    R.string.settings_design_material_expressive
-                                },
-                            ),
-                        ),
+                                R.string.theme_summary_design_label,
+                                stringResource(paletteLabelRes(s.accentPalette)),
+                                stringResource(themeModeLabelRes(s.themeMode)),
+                                stringResource(R.string.settings_design_apple_fluid),
+                            )
+                        } else {
+                            stringResource(
+                                R.string.theme_summary_label,
+                                stringResource(paletteLabelRes(s.accentPalette)),
+                                stringResource(themeModeLabelRes(s.themeMode)),
+                            )
+                        },
                         toneKind = ExpressiveBadgeTone.INFO,
                     )
                 }
