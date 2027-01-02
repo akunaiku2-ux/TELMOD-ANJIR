@@ -92,6 +92,7 @@ import com.example.ui.components.expressiveGroupShape
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.components.fluidCardShape
+import com.example.ui.components.isAppleFluid
 import com.example.ui.components.fluidControlShape
 import com.example.ui.components.fluidGroupedShape
 import com.example.ui.components.fluidSheetShape
@@ -868,7 +869,7 @@ fun TorrentFilesBottomSheet(
                     items(torrent.files, key = { it.fileIndex }) { f ->
                         val isSelected = f.priority != TorrentFilePriority.SKIP
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = if (isAppleFluid()) fluidCardShape() else RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             modifier = Modifier
                                 .fillMaxWidth()

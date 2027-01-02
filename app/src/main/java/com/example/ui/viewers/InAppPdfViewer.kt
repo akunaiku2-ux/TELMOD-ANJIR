@@ -122,6 +122,8 @@ import com.example.platform.PdfRenderLock
 import com.example.platform.ThumbnailPipeline
 import com.example.ui.Formatters
 import com.example.ui.components.ExtraFileProperty
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.isAppleFluid
 import com.example.ui.components.FilePropertiesSheet
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.PdfViewerCanvas
@@ -762,7 +764,7 @@ fun InAppPdfViewer(
                 ) {
                     Surface(
                         color = Color.White.copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = if (isAppleFluid()) fluidControlShape() else RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .clickable {
                                 jumpInput = (currentPage + 1).toString()
@@ -793,7 +795,7 @@ fun InAppPdfViewer(
                     if (uiZoom > 1.05f) {
                         Surface(
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = if (isAppleFluid()) fluidControlShape() else RoundedCornerShape(12.dp),
                             modifier = Modifier.clickable { resetZoomSmooth() },
                         ) {
                             Text(

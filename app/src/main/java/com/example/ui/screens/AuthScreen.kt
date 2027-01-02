@@ -77,6 +77,7 @@ import com.example.ui.components.VaultlineTonalBadge
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.components.fluidCardShape
+import com.example.ui.components.isAppleFluid
 import com.example.ui.components.fluidControlShape
 import com.example.ui.components.fluidGroupedShape
 import com.example.ui.components.fluidSheetShape
@@ -648,7 +649,7 @@ fun AuthScreen(
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     color = MaterialTheme.colorScheme.surfaceContainer,
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = if (isAppleFluid()) fluidCardShape() else RoundedCornerShape(14.dp),
                                 ) {
                                     Text(
                                         text = deliveryText,

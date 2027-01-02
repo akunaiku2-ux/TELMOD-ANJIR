@@ -102,6 +102,7 @@ import com.example.ui.components.ExpressiveDangerButton
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.components.fluidCardShape
+import com.example.ui.components.isAppleFluid
 import com.example.ui.components.fluidControlShape
 import com.example.ui.components.fluidGroupedShape
 import com.example.ui.components.fluidSheetShape
@@ -794,7 +795,7 @@ fun ChannelsScreen(
                             }
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceContainer,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = if (isAppleFluid()) fluidControlShape() else RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(

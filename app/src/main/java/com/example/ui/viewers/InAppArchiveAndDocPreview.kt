@@ -341,7 +341,7 @@ fun InAppArchiveAndDocPreview(
                     Text(stringResource(R.string.archive_text_preview), style = MaterialTheme.typography.labelLarge)
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = if (isAppleFluid()) fluidCardShape() else RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(

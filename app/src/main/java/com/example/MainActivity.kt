@@ -1026,7 +1026,7 @@ private fun VaultlineRoot(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(min = 64.dp)
+                                            .heightIn(min = 64.dp, max = 88.dp)
                                             .semantics {
                                                 this.role = Role.Tab
                                                 this.selected = selected
@@ -1608,7 +1608,7 @@ private fun ChatRoomSlimMusicBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp)
+                    .heightIn(min = 48.dp, max = 72.dp)
                     .clickable(onClick = onExpand)
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,

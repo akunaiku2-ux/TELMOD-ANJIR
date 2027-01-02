@@ -286,7 +286,7 @@ fun DockedMusicMiniPlayer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 60.dp)
+                    .heightIn(min = 60.dp, max = 84.dp)
                     .padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -664,6 +664,7 @@ fun NowPlayingSheet(
                                 textDecoration = TextDecoration.Underline,
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = if (isAppleFluid()) 48.dp else 12.dp)
                                     .clip(RoundedCornerShape(6.dp))
                                     .clickable {
                                         vm.setNowPlayingOpen(false)
@@ -1020,7 +1021,7 @@ private fun SongFullBleedPane(
                     Spacer(Modifier.height(4.dp))
                     Row(
                         modifier = Modifier
-                            .heightIn(min = 32.dp)
+                            .heightIn(min = if (isAppleFluid()) 48.dp else 32.dp)
                             .clip(fluidControlShape())
                             .background(Color.White.copy(alpha = 0.08f))
                             .clickable(onClick = onOpenStats)
@@ -1148,7 +1149,7 @@ private fun SongFullBleedPane(
                     Spacer(Modifier.height(4.dp))
                     Row(
                         modifier = Modifier
-                            .heightIn(min = 32.dp)
+                            .heightIn(min = if (isAppleFluid()) 48.dp else 32.dp)
                             .clip(fluidControlShape())
                             .background(Color.White.copy(alpha = 0.09f))
                             .clickable(onClick = onOpenStats)
@@ -1215,20 +1216,20 @@ private fun SongFullBleedPane(
                                     containerColor = Color.White,
                                     contentColor = Color(0xFF141418),
                                 ),
-                                modifier = Modifier.heightIn(min = 40.dp).testTag("music_error_retry_btn"),
+                                modifier = Modifier.heightIn(min = if (isAppleFluid()) 48.dp else 40.dp).testTag("music_error_retry_btn"),
                             ) {
                                 Text(stringResource(R.string.music_retry), fontSize = 12.sp)
                             }
                             OutlinedButton(
                                 onClick = onOpenStats,
-                                modifier = Modifier.heightIn(min = 40.dp).testTag("music_error_diag_btn"),
+                                modifier = Modifier.heightIn(min = if (isAppleFluid()) 48.dp else 40.dp).testTag("music_error_diag_btn"),
                             ) {
                                 Text(stringResource(R.string.music_diagnostics_button), color = Color.White, fontSize = 12.sp)
                             }
                             if (state.isBotCheckError && !state.account.isSignedIn) {
                                 OutlinedButton(
                                     onClick = onSignIn,
-                                    modifier = Modifier.heightIn(min = 40.dp),
+                                    modifier = Modifier.heightIn(min = if (isAppleFluid()) 48.dp else 40.dp),
                                 ) {
                                     Text(stringResource(R.string.music_sign_in), color = Color.White, fontSize = 12.sp)
                                 }
@@ -1351,7 +1352,7 @@ private fun DragPillHeader(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 24.dp)
+            .heightIn(min = if (isAppleFluid()) 48.dp else 24.dp)
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragEnd = onDragReset,

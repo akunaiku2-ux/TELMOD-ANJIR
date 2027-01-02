@@ -165,6 +165,7 @@ import com.example.ui.components.ExtraFileProperty
 import com.example.ui.components.FilePropertiesSheet
 import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.components.fluidCardShape
+import com.example.ui.components.isAppleFluid
 import com.example.ui.components.fluidControlShape
 import com.example.ui.components.fluidGroupedShape
 import com.example.ui.components.fluidSheetShape
@@ -766,7 +767,7 @@ fun InAppMediaPlayer(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(32.dp),
+                    shape = if (isAppleFluid()) fluidSheetShape() else RoundedCornerShape(32.dp),
                     color = MediaPosterCanvas,
                     modifier = Modifier.size(188.dp),
                 ) {

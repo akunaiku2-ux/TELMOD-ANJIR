@@ -1575,7 +1575,7 @@ fun DiagnosticsAboutScreen(
                     }
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = if (isAppleFluid()) fluidCardShape() else RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(

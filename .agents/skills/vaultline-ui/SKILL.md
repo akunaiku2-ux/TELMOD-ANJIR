@@ -96,3 +96,7 @@ allowed-tools: Read, Write, Edit, Glob, Grep
 - Skill bersama yang berlaku untuk kedua gaya:
   `compose-choreography`, `compose-gestures`,
   `compose-layout-stability` (+CATALOG), `ui-research-protocol`.
+
+- Audit bertahap APPLE_FLUID: `docs/apple-fluid-stages/AF-STAGE-TRACKER.md`
+  (Stage 1 UI/UX/layout selesai; Stage 2 ikon/animasi dan Stage 3
+  gesture/performa masih `NOT_STARTED`).

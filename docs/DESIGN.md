@@ -238,3 +238,15 @@ Text("...")                       // hardcode: wajib stringResource EN/ID
 Koreografi: stagger 0ms di permukaan frekuensi tinggi; durasi delta
 `clamp(150ms, Δ/500, 270ms)`; `ANIMATOR_DURATION_SCALE == 0` → crossfade
 180ms. Edge swipe-back Android, target ≥48.dp, dan TalkBack tetap utuh.
+
+## APPLE_FLUID — Bagian Terpisah (Stage 1, tidak mengubah M3E di atas)
+
+Gaya kedua `DesignStyle.APPLE_FLUID` hidup di belakang `LocalDesignStyle`
+dengan kontrak struktural klasik (kanvas solid/satin, grup inset hairline,
+dock penuh selebar layar tanpa kapsul, sheet sudut atas 20.dp, kontrol
+12.dp, kartu/grup 14.dp, tipografi tracking optik + `tnum`, spring
+critically-damped). Nol Liquid Glass, nol aset Apple proprietary.
+Audit & perbaikan bertahap ada di `docs/apple-fluid-stages/` (Stage 1 =
+UI/UX/layout/aksesibilitas; Stage 2 ikon/animasi dan Stage 3 gesture belum
+dimulai). Setiap perubahan fluid wajib bercabang di `isAppleFluid()` dengan
+nilai M3E lama persis di cabang else.
