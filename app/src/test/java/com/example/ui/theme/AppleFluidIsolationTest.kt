@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -158,7 +159,8 @@ class AppleFluidIsolationTest {
         assertTrue(components.contains("if (isAppleFluid())"))
         val home = File("src/main/java/com/example/ui/screens/HomeScreen.kt").readText()
         assertTrue(home.contains("FluidInsetHairline(leadingInset = 32.dp)"))
-        assertTrue(home.contains("RoundedCornerShape(14.dp)"))
+        // Kartu hero memakai bentuk sadar-gaya, bukan literal 14.dp (audit 2027-01-02).
+        assertTrue(home.contains("shape = fluidCardShape(),"))
         val mini = File("src/main/java/com/example/music/MusicPlayerSheet.kt").readText()
         assertTrue(mini.contains("miniFluidColors.groupedCard"))
         assertTrue(mini.contains("RoundedCornerShape(12.dp)"))
@@ -202,9 +204,12 @@ class AppleFluidIsolationTest {
         // bukan pill biru + label menggantung di bawahnya.
         assertTrue(home.contains("// APPLE_FLUID: satu baris klasik inline di dalam panel"))
         assertTrue(home.contains("home_primary_channel_label"))
-        // Kontrol header memakai rounded-rect 10.dp saat fluid, pill M3E tetap ada.
-        assertTrue(home.contains("val accountChipShape = if (homeIsFluid) RoundedCornerShape(10.dp) else fluidControlShape()"))
-        assertTrue(home.contains("val refreshShape = if (homeIsFluid) RoundedCornerShape(10.dp) else fluidControlShape()"))
+        // Kontrol header memakai resolver sadar-gaya (fluid 12.dp, M3E 16.dp);
+        // literal 10/14.dp dihapus pada audit 2027-01-02 supaya tak ada dua
+        // sumber kebenaran radius di layar yang sama.
+        assertTrue(home.contains("val accountChipShape = fluidControlShape()"))
+        assertTrue(home.contains("val refreshShape = fluidControlShape()"))
+        assertFalse(home.contains("RoundedCornerShape(14.dp)"))
         // Catatan footer tidak lagi 0.60 alpha yang redup di kanvas hitam,
         // dan ada ruang bawah ekstra supaya tidak tertelan scrim dock.
         assertTrue(home.contains("fluidColors.onCanvas.copy(alpha = 0.72f)"))

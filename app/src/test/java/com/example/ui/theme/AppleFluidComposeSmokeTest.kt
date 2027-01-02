@@ -25,15 +25,13 @@ package com.example.ui.theme
  */
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -94,46 +92,34 @@ class AppleFluidComposeSmokeTest {
     // 1. Tema: token benar-benar berbeda per gaya di dalam komposisi.
     // ---------------------------------------------------------------------
 
+    private var capturedStyle: DesignStyle? = null
+    private var capturedCard: RoundedCornerShape? = null
+    private var capturedControl: RoundedCornerShape? = null
+    private var capturedSurface: Color? = null
+
     @Test
-    fun themeResolvesDifferentShapesAndSurfacesPerStyle() {
-        val card = mutableMapOf<DesignStyle, RoundedCornerShape>()
-        val control = mutableMapOf<DesignStyle, RoundedCornerShape>()
-        val surface = mutableMapOf<DesignStyle, Color>()
-        renderInBothStyles { style ->
-            // Dibaca DI DALAM komposisi: nilai yang benar-benar dipakai UI.
-            val cardShape = fluidCardShape()
-            val controlShape = fluidControlShape()
-            val schemeSurface = MaterialTheme.colorScheme.surface
-            SideEffect {
-                card[style] = cardShape
-                control[style] = controlShape
-                surface[style] = schemeSurface
-            }
-        }
-        assertEquals(
-            "M3E card radius must stay 20.dp",
-            RoundedCornerShape(20.dp),
-            card.getValue(DesignStyle.MATERIAL_EXPRESSIVE),
-        )
-        assertEquals(
-            "Apple Fluid card radius must be 14.dp",
-            RoundedCornerShape(14.dp),
-            card.getValue(DesignStyle.APPLE_FLUID),
-        )
-        assertEquals(
-            "M3E control radius must stay 16.dp",
-            RoundedCornerShape(16.dp),
-            control.getValue(DesignStyle.MATERIAL_EXPRESSIVE),
-        )
-        assertEquals(
-            "Apple Fluid control radius must be 12.dp",
-            RoundedCornerShape(12.dp),
-            control.getValue(DesignStyle.APPLE_FLUID),
-        )
+    fun themeTokensMaterialExpressiveStayExactlyAsBefore() {
+        renderSingleStyle(DesignStyle.MATERIAL_EXPRESSIVE)
+        assertEquals(DesignStyle.MATERIAL_EXPRESSIVE, capturedStyle)
+        assertEquals("M3E card radius must stay 20.dp", RoundedCornerShape(20.dp), capturedCard)
+        assertEquals("M3E control radius must stay 16.dp", RoundedCornerShape(16.dp), capturedControl)
         assertNotEquals(
-            "surface colors must diverge",
-            surface.getValue(DesignStyle.MATERIAL_EXPRESSIVE),
-            surface.getValue(DesignStyle.APPLE_FLUID),
+            "M3E surface must not be the classic canvas",
+            AppleFluidColors.dark.canvas,
+            capturedSurface,
+        )
+    }
+
+    @Test
+    fun themeTokensAppleFluidDivergeStructurally() {
+        renderSingleStyle(DesignStyle.APPLE_FLUID)
+        assertEquals(DesignStyle.APPLE_FLUID, capturedStyle)
+        assertEquals("Apple Fluid card radius must be 14.dp", RoundedCornerShape(14.dp), capturedCard)
+        assertEquals("Apple Fluid control radius must be 12.dp", RoundedCornerShape(12.dp), capturedControl)
+        assertEquals(
+            "Apple Fluid surface must be the classic canvas",
+            AppleFluidColors.dark.canvas,
+            capturedSurface,
         )
     }
 
@@ -313,18 +299,20 @@ class AppleFluidComposeSmokeTest {
         )
     }
 
-    /** Menjalankan satu blok di M3E lalu di Apple Fluid dalam satu komposisi. */
-    private fun renderInBothStyles(block: @Composable (DesignStyle) -> Unit) {
+    /** Render satu gaya, lalu tangkap token yang benar-benar dipakai UI. */
+    private fun renderSingleStyle(style: DesignStyle) {
+        DesignStyleStore.set(RuntimeEnvironment.getApplication(), style)
         compose.mainClock.autoAdvance = false
-        var style by mutableStateOf(DesignStyle.MATERIAL_EXPRESSIVE)
         compose.setContent {
-            VaultlineTheme(themeMode = ThemeMode.DARK, dynamicColor = false, designStyle = style) {
-                block(style)
+            val live by DesignStyleStore.style.collectAsState()
+            VaultlineTheme(themeMode = ThemeMode.DARK, dynamicColor = false, designStyle = live) {
+                // Dibaca DI DALAM komposisi: nilai yang benar-benar dipakai UI.
+                capturedStyle = LocalDesignStyle.current
+                capturedCard = fluidCardShape()
+                capturedControl = fluidControlShape()
+                capturedSurface = MaterialTheme.colorScheme.surface
             }
         }
-        repeat(2) { compose.mainClock.advanceTimeByFrame() }
-        compose.waitForIdle()
-        style = DesignStyle.APPLE_FLUID
         repeat(2) { compose.mainClock.advanceTimeByFrame() }
         compose.waitForIdle()
     }
