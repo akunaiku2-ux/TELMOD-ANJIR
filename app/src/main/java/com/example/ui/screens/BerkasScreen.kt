@@ -23,8 +23,8 @@ import com.example.R
 import com.example.ui.BerkasMode
 import com.example.ui.MainUiState
 import com.example.ui.VaultlineViewModel
-import com.example.ui.components.ConnectedOption
-import com.example.ui.components.VaultlineConnectedButtonGroup
+import com.example.ui.components.FilterPillItem
+import com.example.ui.components.VaultSegmentedFilter
 import vaultline.model.FileItem
 import java.io.File
 
@@ -45,14 +45,14 @@ fun BerkasScreen(
 ) {
     val holder = rememberSaveableStateHolder()
     Column(modifier = modifier.fillMaxSize()) {
-        VaultlineConnectedButtonGroup(
-            options = listOf(
-                ConnectedOption(
+        VaultSegmentedFilter(
+            items = listOf(
+                FilterPillItem(
                     value = BerkasMode.FOLDER,
                     label = stringResource(R.string.berkas_mode_folder),
                     testTag = "berkas_mode_folder",
                 ),
-                ConnectedOption(
+                FilterPillItem(
                     value = BerkasMode.GALERI,
                     label = stringResource(R.string.nav_gallery),
                     testTag = "berkas_mode_gallery",

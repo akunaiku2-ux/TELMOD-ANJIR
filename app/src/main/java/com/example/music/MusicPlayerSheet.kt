@@ -599,13 +599,13 @@ fun NowPlayingSheet(
                                 textDecoration = TextDecoration.Underline,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 12.dp)
+                                    .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(6.dp))
                                     .clickable {
                                         vm.setNowPlayingOpen(false)
                                         vm.setMusicSettingsSheetOpen(true)
                                     }
-                                    .padding(vertical = 4.dp)
+                                    .padding(vertical = 12.dp)
                                     .testTag("music_lyrics_source_caption"),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -953,11 +953,11 @@ private fun SongFullBleedPane(
                     Spacer(Modifier.height(4.dp))
                     Row(
                         modifier = Modifier
-                            .heightIn(min = 32.dp)
+                            .heightIn(min = 48.dp)
                             .clip(vaultControlShape())
                             .background(Color.White.copy(alpha = 0.08f))
                             .clickable(onClick = onOpenStats)
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
                             .testTag("music_source_badge"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -1081,11 +1081,11 @@ private fun SongFullBleedPane(
                     Spacer(Modifier.height(4.dp))
                     Row(
                         modifier = Modifier
-                            .heightIn(min = 32.dp)
+                            .heightIn(min = 48.dp)
                             .clip(vaultControlShape())
                             .background(Color.White.copy(alpha = 0.09f))
                             .clickable(onClick = onOpenStats)
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
                             .testTag("music_source_badge"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -1148,20 +1148,20 @@ private fun SongFullBleedPane(
                                     containerColor = Color.White,
                                     contentColor = Color(0xFF141418),
                                 ),
-                                modifier = Modifier.heightIn(min = 40.dp).testTag("music_error_retry_btn"),
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("music_error_retry_btn"),
                             ) {
                                 Text(stringResource(R.string.music_retry), fontSize = 12.sp)
                             }
                             OutlinedButton(
                                 onClick = onOpenStats,
-                                modifier = Modifier.heightIn(min = 40.dp).testTag("music_error_diag_btn"),
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("music_error_diag_btn"),
                             ) {
                                 Text(stringResource(R.string.music_diagnostics_button), color = Color.White, fontSize = 12.sp)
                             }
                             if (state.isBotCheckError && !state.account.isSignedIn) {
                                 OutlinedButton(
                                     onClick = onSignIn,
-                                    modifier = Modifier.heightIn(min = 40.dp),
+                                    modifier = Modifier.heightIn(min = 48.dp),
                                 ) {
                                     Text(stringResource(R.string.music_sign_in), color = Color.White, fontSize = 12.sp)
                                 }
@@ -1284,7 +1284,7 @@ private fun DragPillHeader(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 24.dp)
+            .heightIn(min = 48.dp)
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragEnd = onDragReset,

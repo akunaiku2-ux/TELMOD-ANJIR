@@ -9,6 +9,7 @@ allowed-tools: Read, Write, Edit, Glob, Grep
 > Skill permanen proyek Vaultline. Berlaku untuk **semua** pekerjaan UI di `app/`.
 > Sumber kebenaran desain: `docs/DESIGN.md`. Kontrak fitur: `docs/UI-FEATURE-PARITY.md`.
 > Peta layar: `docs/UI-AUDIT-MATRIX.md`. Audit overhaul: `docs/M3E-TOTAL-AUDIT.md`.
+> Status Stage 1/2 M3E: `docs/m3e-stages/M3E-STAGE-TRACKER.md`.
 > Aturan header lisensi file: `AGENTS.md` §1–5.
 
 ## Wajib sebelum menulis kode UI

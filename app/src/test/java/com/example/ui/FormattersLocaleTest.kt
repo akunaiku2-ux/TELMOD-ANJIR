@@ -28,9 +28,11 @@ class FormattersLocaleTest {
     }
 
     @Test
-    fun percentUsesLocaleDecimalAndTrimsWholeNumbers() {
+    fun percentUsesLocaleDecimalAndKeepsOneDecimalForIntermediateValues() {
         assertEquals("70,1%", Formatters.formatPercent(70.14, id))
         assertEquals("70.1%", Formatters.formatPercent(70.14, Locale.US))
+        assertEquals("23,0%", Formatters.formatPercent(23.0, id))
+        assertEquals("23.0%", Formatters.formatPercent(23.0, Locale.US))
         assertEquals("100%", Formatters.formatPercent(100.0, id))
         assertEquals("100%", Formatters.formatPercent(100.0, Locale.US))
         assertEquals("0%", Formatters.formatPercent(0.0, id))

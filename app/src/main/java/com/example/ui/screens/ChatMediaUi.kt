@@ -56,6 +56,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -315,7 +316,7 @@ internal fun VoiceNoteBubble(
         val exo = player
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primary),
             contentAlignment = Alignment.Center,
@@ -337,7 +338,6 @@ internal fun VoiceNoteBubble(
                             isPlaying = true
                         }
                     },
-                    modifier = Modifier.size(44.dp),
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
@@ -356,7 +356,6 @@ internal fun VoiceNoteBubble(
                 )
                 else -> IconButton(
                     onClick = onEnsureDownload,
-                    modifier = Modifier.size(44.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Download,
@@ -432,12 +431,13 @@ internal fun VoiceNoteBubble(
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(CircleShape)
                         .clickable {
                             speedIndex = (speedIndex + 1) % speeds.size
                             player?.setPlaybackSpeed(speeds[speedIndex])
                         }
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                 )
             }
         }
@@ -512,6 +512,7 @@ internal fun VideoNoteBubble(
             ) {
                 Box(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .size(36.dp)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.45f))
@@ -567,9 +568,10 @@ internal fun VideoNoteBubble(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(CircleShape)
                         .clickable(onClick = onEnsureDownload)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                 )
             }
         }

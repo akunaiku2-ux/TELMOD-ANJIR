@@ -1,8 +1,7 @@
 /**
  * @license
  * Copyright 2027 Sikik AAAA x CPPxCBBxADB
- * Apache-2.0
- * AMAN AAAA KETUAAA
+ * SPDX-License-Identifier: Apache-2.0
  */
 package com.example.ui.components
 
@@ -575,8 +574,8 @@ object VaultIcons {
                 quadTo(5f, 10.6f, 6.6f, 10.6f)
                 close()
                 moveTo(8.4f, 10.6f)
-                verticalLineTo(7.8f)
-                arcTo(3.6f, 3.6f, 0f, false, true, 15f, 5.8f)
+                verticalLineTo(7.0f)
+                arcTo(3.6f, 3.6f, 0f, false, true, 15.2f, 5.2f)
             }
         }
     }

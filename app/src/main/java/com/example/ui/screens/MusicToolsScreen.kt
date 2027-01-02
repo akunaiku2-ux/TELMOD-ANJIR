@@ -147,7 +147,7 @@ fun MusicToolsScreen(
                 .fillMaxSize()
                 .widthIn(max = 1000.dp)
                 .testTag("music_tools_list"),
-            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             // 1. Google Account Access

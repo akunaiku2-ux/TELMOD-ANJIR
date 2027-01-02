@@ -157,19 +157,19 @@ fun HomeScreen(
     }
     val otherColor = MaterialTheme.colorScheme.outline
     val ladderPrimary = MaterialTheme.colorScheme.primary
+    val ladderSecondary = MaterialTheme.colorScheme.secondary
+    val ladderTertiary = MaterialTheme.colorScheme.tertiary
     val ladderVariant = MaterialTheme.colorScheme.onSurfaceVariant
-    val segments = remember(breakdown, breakdownTotalBytes, otherColor, ladderPrimary, ladderVariant) {
+    val segments = remember(breakdown, breakdownTotalBytes, otherColor, ladderPrimary, ladderSecondary, ladderTertiary, ladderVariant) {
         val denom = breakdownTotalBytes.coerceAtLeast(1L).toFloat()
         breakdown.map { stat ->
-            // Tangga monokrom satu aksen: makna dibaca dari baris berlabel di bawahnya,
-            // bukan dari warna pelangi per kategori.
             val color = when (stat.category) {
                 FileCategory.VIDEO -> ladderPrimary
-                FileCategory.IMAGE -> ladderVariant.copy(alpha = 0.8f)
-                FileCategory.AUDIO -> ladderVariant.copy(alpha = 0.6f)
-                FileCategory.DOCUMENT -> ladderVariant.copy(alpha = 0.45f)
-                FileCategory.ARCHIVE -> otherColor.copy(alpha = 0.8f)
-                FileCategory.OTHER -> otherColor.copy(alpha = 0.55f)
+                FileCategory.IMAGE -> ladderTertiary
+                FileCategory.AUDIO -> ladderSecondary
+                FileCategory.DOCUMENT -> ladderVariant.copy(alpha = 0.72f)
+                FileCategory.ARCHIVE -> ladderSecondary.copy(alpha = 0.58f)
+                FileCategory.OTHER -> otherColor.copy(alpha = 0.42f)
             }
             StorageSegment((stat.totalBytes.toFloat() / denom).coerceIn(0f, 1f), color)
         }
@@ -201,7 +201,7 @@ fun HomeScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp),
+                            .padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -301,7 +301,7 @@ fun HomeScreen(
                     ExpressivePanel(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 4.dp)
+                            .padding(horizontal = 16.dp)
                             .staggeredEntrance(0),
                         shape = vaultCardShape(),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -373,7 +373,7 @@ fun HomeScreen(
                                         text = stringResource(R.string.home_primary_channel_label),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(top = 2.dp, end = 6.dp),
+                                        modifier = Modifier.padding(top = 6.dp, end = 4.dp),
                                     )
                                 }
                             }
@@ -488,26 +488,26 @@ fun HomeScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 4.dp)
+                            .padding(horizontal = 16.dp)
                             .staggeredEntrance(1),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         ExpressivePrimaryButton(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = vaultControlShape(),
                             text = stringResource(R.string.home_quick_import),
                             onClick = { onNavigate(AppDestination.IMPORTER) },
                             modifier = Modifier.weight(1f).testTag("home_import_button"),
                         )
                         if (!isSignedIn) {
                             ExpressiveTonalButton(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = vaultControlShape(),
                                 text = stringResource(R.string.home_quick_connect),
                                 onClick = { onNavigate(AppDestination.AUTH) },
                                 modifier = Modifier.weight(1f).testTag("home_auth_button"),
                             )
                         } else {
                             ExpressiveTonalButton(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = vaultControlShape(),
                                 text = stringResource(R.string.home_quick_channels),
                                 onClick = { onNavigate(AppDestination.CHANNELS) },
                                 modifier = Modifier.weight(1f).testTag("home_channels_button"),
@@ -521,7 +521,7 @@ fun HomeScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 4.dp)
+                            .padding(horizontal = 16.dp)
                             .staggeredEntrance(3),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -569,7 +569,7 @@ fun HomeScreen(
                         onPauseTorrent = onPauseTorrent,
                         onResumeTorrent = onResumeTorrent,
                         onCancelTorrent = onCancelTorrent,
-                        modifier = Modifier.padding(horizontal = 4.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
 
@@ -578,10 +578,10 @@ fun HomeScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             ExpressiveSectionHeader(
                                 title = stringResource(R.string.home_continue_watching),
-                                modifier = Modifier.padding(horizontal = 8.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp),
                             )
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = 4.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 items(state.continueWatching, key = { it.id }) { item ->
@@ -655,7 +655,7 @@ fun HomeScreen(
                     ExpressiveSectionHeader(
                         title = stringResource(R.string.home_recent),
                         countText = recentSlice.size.toString(),
-                        modifier = Modifier.padding(horizontal = 8.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
 
@@ -679,7 +679,7 @@ fun HomeScreen(
                 } else {
                     item(key = "recent_group") {
                         Column(
-                            modifier = Modifier.padding(horizontal = 4.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             recentSlice.forEachIndexed { index, item ->

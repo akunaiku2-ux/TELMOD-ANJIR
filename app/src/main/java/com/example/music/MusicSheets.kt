@@ -320,7 +320,6 @@ internal fun MusicCarouselCard(
     Column(
         modifier = Modifier
             .width(152.dp)
-            .clip(vaultCardShape())
             .clickable(onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -340,7 +339,7 @@ internal fun MusicCarouselCard(
                         .padding(8.dp)
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.62f)),
+                        .background(Color.Black.copy(alpha = 0.78f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -360,7 +359,9 @@ internal fun MusicCarouselCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = if (isArtist) TextAlign.Center else TextAlign.Start,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp),
         )
         if (item.subtitle.isNotBlank() && !isArtist) {
             Text(
@@ -370,7 +371,9 @@ internal fun MusicCarouselCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Start,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp),
             )
         }
     }

@@ -261,7 +261,7 @@ fun MusicScreen(
                             modifier = Modifier
                                 .size(30.dp)
                                 .clip(CircleShape)
-                                .border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape),
+                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), CircleShape),
                             iconSize = 18.dp,
                         )
                     } else if (state.account.isSignedIn) {
@@ -274,8 +274,7 @@ fun MusicScreen(
                             modifier = Modifier
                                 .size(30.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape),
+                                .background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (!initial.isNullOrBlank()) {
@@ -283,7 +282,7 @@ fun MusicScreen(
                                     text = initial,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
                             } else {
                                 Icon(
@@ -819,7 +818,7 @@ private fun FeedTabContent(
             if (moods.isNotEmpty()) {
                 item {
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(moods, key = { it.params }) { mood ->
@@ -842,7 +841,7 @@ private fun FeedTabContent(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp),
+                            .padding(horizontal = 16.dp),
                     ) {
                         Column(
                             modifier = Modifier.padding(22.dp),
@@ -867,7 +866,7 @@ private fun FeedTabContent(
                     HeroFeaturedCard(
                         item = featuredItem,
                         onClick = { onItemClick(featuredItem) },
-                        modifier = Modifier.padding(horizontal = 8.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
             }
@@ -880,12 +879,12 @@ private fun FeedTabContent(
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 10.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }
                     if (shelf.isHorizontal) {
                         LazyRow(
-                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             items(shelf.items, key = { "${it.kind}_${it.id}" }) { item ->
@@ -894,7 +893,7 @@ private fun FeedTabContent(
                         }
                     } else {
                         Column(
-                            modifier = Modifier.padding(horizontal = 8.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             shelf.items.forEach { item ->
@@ -977,12 +976,12 @@ private fun SearchTabContent(
             keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp)
                 .testTag("music_search_input"),
         )
 
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val filters = listOf(
@@ -1006,7 +1005,7 @@ private fun SearchTabContent(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             // Live suggestions when typing
@@ -1209,7 +1208,7 @@ private fun LibraryTabContent(
     ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (!state.account.isSignedIn) {

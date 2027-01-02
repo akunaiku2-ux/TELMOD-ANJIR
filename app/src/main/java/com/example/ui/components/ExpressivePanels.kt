@@ -26,8 +26,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material3.AlertDialog
@@ -291,7 +289,7 @@ fun ExpressiveWriteGateCard(
             horizontalArrangement = Arrangement.spacedBy(ExpressiveSpacing.sm),
         ) {
             Icon(
-                imageVector = if (readOnly) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                imageVector = if (readOnly) VaultIcons.Lock else VaultIcons.Unlock,
                 contentDescription = null,
                 tint = tone.foreground,
                 modifier = Modifier.size(18.dp),

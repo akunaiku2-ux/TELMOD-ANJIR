@@ -38,7 +38,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1289,20 +1288,6 @@ private fun VaultlineRoot(
                                 }
                             }
                         }
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .height(36.dp)
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            Color.Transparent,
-                                            MaterialTheme.colorScheme.background.copy(alpha = 0.80f),
-                                        ),
-                                    ),
-                                ),
-                        )
                         if (useRail && !chatRoomOpen && musicState.currentTrack != null && !musicState.isNowPlayingOpen) {
                             DockedMusicMiniPlayer(
                                 state = musicState,
@@ -1603,7 +1588,6 @@ private fun ChatRoomSlimMusicBar(
                 Spacer(modifier = Modifier.width(8.dp))
                 IconButton(
                     onClick = onTogglePlayPause,
-                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         imageVector = if (state.isPlaying) {
@@ -1615,11 +1599,11 @@ private fun ChatRoomSlimMusicBar(
                             if (state.isPlaying) R.string.action_pause else R.string.action_resume,
                         ),
                         tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
                 IconButton(
                     onClick = onClose,
-                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Close,

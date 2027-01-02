@@ -335,7 +335,7 @@ fun FilesScreen(
             // Full-bleed breadcrumbs
             if (state.breadcrumbs.size > 1 || state.filesQuickMode == FilesQuickMode.FOLDER) {
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -444,7 +444,7 @@ fun FilesScreen(
                             LazyVerticalGrid(
                                 state = fileGridState,
                                 columns = GridCells.Adaptive(minSize = 156.dp),
-                                contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 104.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.fillMaxSize(),
@@ -511,7 +511,7 @@ fun FilesScreen(
                         } else {
                             LazyColumn(
                                 state = fileListState,
-                                contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 104.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                                 modifier = Modifier.fillMaxSize(),
                             ) {
@@ -587,8 +587,8 @@ fun FilesScreen(
                                                 Icon(
                                                     imageVector = Icons.Outlined.Info,
                                                     contentDescription = stringResource(R.string.action_info),
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(20.dp),
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                                    modifier = Modifier.size(18.dp),
                                                 )
                                             }
                                         }

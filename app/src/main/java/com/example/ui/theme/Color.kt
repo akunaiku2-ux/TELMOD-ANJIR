@@ -312,15 +312,15 @@ val DarkError = Color(0xFFF08A81)
 val DarkErrorContainer = Color(0xFF4F1D1A)
 val DarkOnErrorContainer = Color(0xFFFEE4E2)
 
-// Pure black AMOLED matte surfaces
+// Pure black AMOLED matte surfaces (stepped tonal ladder for OLED legibility)
 val AmoledBackground = Color(0xFF000000)
 val AmoledSurface = Color(0xFF000000)
 val AmoledSurfaceContainerLowest = Color(0xFF000000)
-val AmoledSurfaceContainerLow = Color(0xFF0D0F13)
-val AmoledSurfaceContainer = Color(0xFF15181F)
-val AmoledSurfaceContainerHigh = Color(0xFF1E222B)
-val AmoledSurfaceContainerHighest = Color(0xFF272C37)
-val AmoledOutlineVariant = Color(0xFF424C66)
+val AmoledSurfaceContainerLow = Color(0xFF12151C)
+val AmoledSurfaceContainer = Color(0xFF191D26)
+val AmoledSurfaceContainerHigh = Color(0xFF222733)
+val AmoledSurfaceContainerHighest = Color(0xFF2B3140)
+val AmoledOutlineVariant = Color(0xFF4B5570)
 
 // Restrained semantic status & subtle category accents
 val StatusOkColor = Color(0xFF1F9D68)

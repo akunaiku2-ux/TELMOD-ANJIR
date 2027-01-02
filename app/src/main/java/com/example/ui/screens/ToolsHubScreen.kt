@@ -240,7 +240,7 @@ fun ToolsHubScreen(
         LazyColumn(
             state = toolsListState,
             modifier = Modifier.fillMaxSize().widthIn(max = 1000.dp),
-            contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             item {
@@ -248,7 +248,6 @@ fun ToolsHubScreen(
                     text = stringResource(R.string.tools_title),
                     style = MaterialTheme.typography.headlineLarge,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
 
@@ -343,11 +342,10 @@ fun ToolsHubScreen(
                             modifier = Modifier.padding(bottom = 4.dp),
                         )
                         entries.forEachIndexed { idx, entry ->
-                            // Hanya dua pasangan container yang dijamin kontras oleh skema;
-                            // tertiaryContainer sengaja tak dipakai di sini biar ikon tak pernah gelap-di-gelap.
-                            val (tonalContainer, tonalContent) = when ((secIndex + idx) % 2) {
+                            val (tonalContainer, tonalContent) = when ((secIndex * 3 + idx) % 3) {
                                 0 -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-                                else -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+                                1 -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+                                else -> MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.primary
                             }
                             ExpressiveGroupCard(
                                 shape = expressiveGroupShape(idx, entries.size),
@@ -355,7 +353,7 @@ fun ToolsHubScreen(
                                 modifier = Modifier.testTag(entry.tag),
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     ExpressiveIconBadge(
@@ -408,7 +406,7 @@ fun ToolsHubScreen(
                                     Icon(
                                         imageVector = VaultIcons.ChevronRight,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }

@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -356,7 +357,7 @@ fun <T> VaultlineFilterChipRow(
     selected: T,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
-    horizontalPadding: Dp = 6.dp,
+    horizontalPadding: Dp = 16.dp,
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
@@ -368,7 +369,7 @@ fun <T> VaultlineFilterChipRow(
             val isSelected = item.value == selected
             val bg by animateColorAsState(
                 targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.surfaceContainerHighest
+                    MaterialTheme.colorScheme.primaryContainer
                 } else {
                     MaterialTheme.colorScheme.surfaceContainerLow
                 },
@@ -377,7 +378,7 @@ fun <T> VaultlineFilterChipRow(
             )
             val fg by animateColorAsState(
                 targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.onSurface
+                    MaterialTheme.colorScheme.onPrimaryContainer
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
@@ -385,17 +386,16 @@ fun <T> VaultlineFilterChipRow(
                 label = "pill_fg",
             )
             val interactionSource = remember { MutableInteractionSource() }
-            Surface(
-                shape = vaultControlShape(),
-                color = bg,
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .pressScale(interactionSource, pressedScale = 0.96f)
-                    .clip(vaultControlShape())
                     .semantics {
                         this.role = Role.Tab
                         this.selected = isSelected
                     }
+                    .clip(CircleShape)
                     .clickable(
                         interactionSource = interactionSource,
                         indication = ripple(),
@@ -403,34 +403,41 @@ fun <T> VaultlineFilterChipRow(
                     )
                     .then(if (item.testTag != null) Modifier.testTag(item.testTag) else Modifier),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Surface(
+                    shape = CircleShape,
+                    color = bg,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier.heightIn(min = 38.dp),
                 ) {
-                    if (item.icon != null) {
-                        Icon(
-                            imageVector = item.icon,
-                            contentDescription = null,
-                            tint = fg,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    Text(
-                        text = item.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = fg,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (item.count != null) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (item.icon != null) {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = null,
+                                tint = fg,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                         Text(
-                            text = "${item.count}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = fg.copy(alpha = 0.78f),
-                            fontWeight = FontWeight.SemiBold,
+                            text = item.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = fg,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
+                        if (item.count != null) {
+                            Text(
+                                text = "${item.count}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = fg.copy(alpha = 0.8f),
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }

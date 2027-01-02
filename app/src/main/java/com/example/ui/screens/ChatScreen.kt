@@ -44,8 +44,6 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Refresh
@@ -80,6 +78,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
@@ -128,17 +127,6 @@ private fun chatFilterLabelRes(filter: ChatFilter): Int = when (filter) {
     ChatFilter.BOTS -> R.string.chat_filter_bots
     ChatFilter.UNREAD -> R.string.chat_filter_unread
     ChatFilter.FAVORITES -> R.string.chat_filter_favorites
-}
-
-private fun chatFilterDescRes(filter: ChatFilter): Int = when (filter) {
-    ChatFilter.ALL -> R.string.chat_filter_desc_all
-    ChatFilter.DM -> R.string.chat_filter_desc_dm
-    ChatFilter.GROUPS -> R.string.chat_filter_desc_groups
-    ChatFilter.SUPERGROUPS -> R.string.chat_filter_desc_supergroups
-    ChatFilter.CHANNELS -> R.string.chat_filter_desc_channels
-    ChatFilter.BOTS -> R.string.chat_filter_desc_bots
-    ChatFilter.UNREAD -> R.string.chat_filter_desc_unread
-    ChatFilter.FAVORITES -> R.string.chat_filter_desc_favorites
 }
 
 private fun matchesFilter(snapshot: ChatDialogSnapshot, filter: ChatFilter): Boolean {
@@ -317,7 +305,7 @@ fun ChatScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .height(40.dp)
+                                    .height(36.dp)
                                     .clip(vaultTagShape())
                                     .background(
                                         when {
@@ -325,7 +313,7 @@ fun ChatScreen(
                                             else -> MaterialTheme.colorScheme.surfaceContainerLow
                                         },
                                     )
-                                    .padding(horizontal = 16.dp),
+                                    .padding(horizontal = 14.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
@@ -343,13 +331,6 @@ fun ChatScreen(
                     }
                 }
 
-                Text(
-                    text = stringResource(chatFilterDescRes(state.chatFilter)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-                )
-
                 if (isSignedIn) {
                     ChatStatusRow(
                         state = state,
@@ -366,17 +347,17 @@ fun ChatScreen(
                     shadowElevation = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
                         .clip(vaultCardShape())
                         .clickable { toggleScope(WriteScope.CHAT) }
                         .testTag("chat_gate_card"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ExpressiveIconBadge(
-                            icon = if (settings.chatWriteLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                            icon = if (settings.chatWriteLocked) VaultIcons.Lock else VaultIcons.Unlock,
                             tint = if (settings.chatWriteLocked) {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             } else {
@@ -433,7 +414,7 @@ fun ChatScreen(
                     }
                 }
 
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                     when {
                         !isSignedIn -> {
                             Column(
@@ -447,7 +428,7 @@ fun ChatScreen(
                                     title = stringResource(R.string.chat_signed_out_title),
                                     body = stringResource(R.string.chat_signed_out_body),
                                     actionLabel = stringResource(R.string.chat_login_cta),
-                                    actionIcon = Icons.Outlined.LockOpen,
+                                    actionIcon = VaultIcons.Unlock,
                                     onAction = { onNavigate(AppDestination.AUTH) },
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                                 )
@@ -565,7 +546,7 @@ fun ChatScreen(
                                                     onPinned = { vm.setChatDialogPinned(snapshot.dialog.peerKey, it) },
                                                     onMuted = { vm.setChatDialogMuted(snapshot.dialog.peerKey, it) },
                                                 )
-                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), modifier = Modifier.padding(start = 72.dp))
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f), modifier = Modifier.padding(start = 72.dp))
                                             }
                                         }
                                     }
@@ -710,6 +691,7 @@ private fun ChatGlobalSearchBar(
         TextField(
             value = query,
             onValueChange = onQueryChange,
+            shape = vaultTagShape(),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
@@ -744,8 +726,9 @@ private fun ChatGlobalSearchBar(
                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                unfocusedIndicatorColor = MaterialTheme.colorScheme.outlineVariant,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent,
             ),
         )
         if (query.trim().length >= 2) {
@@ -973,8 +956,7 @@ private fun ChatStatusRow(
         !sync.online -> stringResource(R.string.chat_offline)
         sync.lastSyncMs > 0 -> stringResource(
             R.string.chat_synced_at,
-            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, appLocale)
-                .format(Date(sync.lastSyncMs)),
+            chatDateLabel((sync.lastSyncMs / 1000L).toInt(), appLocale),
         )
         else -> stringResource(R.string.chat_never_synced)
     }
@@ -1029,9 +1011,9 @@ private fun ChatStatusRow(
             ) {
                 Icon(
                     imageVector = if (state.settings.readOnlyMode) {
-                        Icons.Outlined.Lock
+                        VaultIcons.Lock
                     } else {
-                        Icons.Outlined.LockOpen
+                        VaultIcons.Unlock
                     },
                     contentDescription = null,
                     tint = if (state.settings.readOnlyMode) {

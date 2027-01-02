@@ -20,8 +20,11 @@ import com.example.ui.theme.ExpressiveMetricMedium
 import com.example.ui.theme.ExpressiveMetricSmall
 import com.example.ui.theme.ExpressiveRadii
 import com.example.ui.theme.VaultlineExpressiveShapes
+import com.example.ui.theme.AmoledBackground
 import com.example.ui.theme.AmoledOutlineVariant
 import com.example.ui.theme.AmoledSurfaceContainer
+import com.example.ui.theme.AmoledSurfaceContainerHigh
+import com.example.ui.theme.AmoledSurfaceContainerHighest
 import com.example.ui.theme.AmoledSurfaceContainerLow
 import com.example.ui.theme.DarkOutlineVariant
 import com.example.ui.theme.DarkSurfaceContainer
@@ -73,6 +76,19 @@ class ExpressiveThemeDefaultsTest {
         assertTrue(contrast(DarkOutlineVariant, DarkSurfaceContainer) >= 1.6)
         assertTrue(contrast(AmoledOutlineVariant, AmoledSurfaceContainerLow) >= 1.6)
         assertTrue(contrast(AmoledOutlineVariant, AmoledSurfaceContainer) >= 1.6)
+    }
+
+    @Test
+    fun amoledTonalLadderStepsClearlyAbovePureBlack() {
+        val bg = luminance(AmoledBackground)
+        val low = luminance(AmoledSurfaceContainerLow)
+        val base = luminance(AmoledSurfaceContainer)
+        val high = luminance(AmoledSurfaceContainerHigh)
+        val highest = luminance(AmoledSurfaceContainerHighest)
+        assertTrue(low > bg)
+        assertTrue(base > low)
+        assertTrue(high > base)
+        assertTrue(highest > high)
     }
 
     @Test

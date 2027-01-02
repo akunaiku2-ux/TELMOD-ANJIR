@@ -37,19 +37,20 @@ object Formatters {
         formatCount(value.toLong(), locale)
 
     /**
-     * Persen 1 desimal locale-aware, tanpa desimal nol yang berisik:
-     * `70.1%` (EN) / `70,1%` (ID), `<0.1%` / `<0,1%` untuk nilai mungil positif.
+     * Persen 1 desimal locale-aware agar kolom persentase tetap sejajar:
+     * `70.1%` / `23.0%` (EN) atau `70,1%` / `23,0%` (ID), `0%` & `100%` ringkas,
+     * dan `<0.1%` / `<0,1%` untuk nilai mungil positif.
      */
     fun formatPercent(sharePercent: Double, locale: Locale = Locale.getDefault()): String {
         if (sharePercent.isNaN() || sharePercent <= 0.0) return "0%"
+        if (sharePercent >= 99.95) return "100%"
         val rounded = kotlin.math.round(sharePercent * 10.0) / 10.0
         if (rounded < 0.1) {
             val tiny = String.format(locale, "%.1f", 0.05)
             return "<$tiny%"
         }
         val formatted = String.format(locale, "%.1f", rounded)
-        val trimmed = formatted.removeSuffix(".0").removeSuffix(",0")
-        return "$trimmed%"
+        return "$formatted%"
     }
 
     fun formatDateTime(epochMs: Long): String {

@@ -287,7 +287,7 @@ fun GalleryScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth().widthIn(max = 1000.dp),
-                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 28.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     grouped.forEach { (date, items) ->
@@ -323,7 +323,7 @@ fun GalleryScreen(
                     state = gridState,
                     columns = GridCells.Fixed(gridColumns),
                     modifier = Modifier.weight(1f).fillMaxWidth().widthIn(max = 1000.dp),
-                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 28.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
                     horizontalArrangement = Arrangement.spacedBy(spacing),
                     verticalArrangement = Arrangement.spacedBy(spacing),
                 ) {
@@ -332,7 +332,7 @@ fun GalleryScreen(
                             SectionHeader(
                                 title = date,
                                 trailing = Formatters.formatCount(items.size, galleryLocale),
-                                modifier = Modifier.padding(top = 12.dp, start = 4.dp, end = 4.dp, bottom = 4.dp),
+                                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
                             )
                         }
                         items(items, key = { it.id }, contentType = { "media" }) { item ->

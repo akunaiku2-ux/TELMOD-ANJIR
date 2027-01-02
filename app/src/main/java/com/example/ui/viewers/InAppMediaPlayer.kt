@@ -72,7 +72,6 @@ import androidx.compose.material.icons.outlined.FastRewind
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Refresh
@@ -1461,7 +1460,7 @@ fun InAppMediaPlayer(
                             rules = rules.copy(isLocked = true)
                             controlsVisible = true
                         }, modifier = Modifier.testTag("player_lock_button")) {
-                            Icon(Icons.Outlined.LockOpen, contentDescription = stringResource(R.string.player_lock), tint = Color.White)
+                            Icon(com.example.ui.components.VaultIcons.Unlock, contentDescription = stringResource(R.string.player_lock), tint = Color.White)
                         }
                         IconButton(onClick = { showSpeedDialog = true }, modifier = Modifier.testTag("player_speed_button")) {
                             Icon(Icons.Outlined.Speed, contentDescription = stringResource(R.string.player_speed), tint = Color.White)
