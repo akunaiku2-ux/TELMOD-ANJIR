@@ -20,10 +20,21 @@ Stage 3 = gestures/momentum/back/performance — neither has started.
   73 VERIFIED_CLEAN, 0 PENDING/SKIPPED/PARTIAL), scorecard AF1-R01..R28.
 - Master prompt: `AF-STAGE-01-MASTER-PROMPT.md` — 443 lines / 32756 bytes /
   sha256 `67d63f2297ca536035941eb04ef5027999e40cfce22e5f311ac5c2d071b70906`.
-- PR: _(filled after Phase 6)_ · Merge commit: _(filled after merge)_
-- CI: _(filled after Phase 6)_ · Release/tag: `v1.0.30` _(filled after release)_
-- APK: _(filled after release — filename, size, SHA-256, signing mode)_
+- PR: https://github.com/akunaiku2-ux/TELMOD-ANJIR/pull/54 ·
+  Merge commit: `460a27e579cbdb5ee74958a377f9bb6cb4c29054` (2027-01-02T13:27:45Z)
+- CI (PR, first run green): https://github.com/akunaiku2-ux/TELMOD-ANJIR/actions/runs/53303306353
+  (Build, Test & Lint SUCCESS incl. Robolectric bounds tests + lint + assembleDebug);
+  README Guard https://github.com/akunaiku2-ux/TELMOD-ANJIR/actions/runs/53303306325 SUCCESS;
+  post-merge `main` README Guard SUCCESS on `460a27e`.
+- Release: https://github.com/akunaiku2-ux/TELMOD-ANJIR/releases/tag/v1.0.30 ·
+  run https://github.com/akunaiku2-ux/TELMOD-ANJIR/actions/runs/53303876247 (success,
+  signature verified; target commitish = merge SHA above)
+- APK: `Vaultline-v1.0.30-release.apk` — 11,633,461 bytes, sha256
+  `3a7e04736f3e377eaf8e43a5074f8399b93783ce3da57573b091cbfa686ab6ac`, signing=release.
+- `/tmp/vaultline-af-s1-refs/` deleted at close-out (R28).
 
-> Phase-6 outcome links are appended by the post-merge tracker follow-up so this
-> file never claims CI evidence before it exists. Until then, treat R18/R20/R22/
-> R26/R27/R28 in the audit scorecard as pending, per their own evidence column.
+> Scorecard resolution: AF1-R18/R20/R22/R26/R27/R28 → **PASS** by the evidence above.
+> AF1-R21 remains **BLOCKED (environment)**: no per-screen screenshots exist —
+> `couldn't check`, substituted by Robolectric layout-bounds tests in CI.
+> Reminder: **Stage 1 of 3 is COMPLETE; Stages 2 (icons/animations/choreography)
+> and 3 (gestures/momentum/back/perf) remain `NOT_STARTED`.**
