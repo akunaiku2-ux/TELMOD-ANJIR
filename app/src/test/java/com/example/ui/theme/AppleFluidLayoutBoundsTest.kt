@@ -6,7 +6,7 @@
 package com.example.ui.theme
 
 /**
- * BUKTI BATAAS TATA LETAK NYATA (bukan grep, bukan klaim visual).
+ * BUKTI BATAS TATA LETAK NYATA (bukan grep, bukan klaim visual).
  *
  * Screenshot 19.10: tab `Alat` di gaya Apple Fluid jadi layar gelap polos
  * dengan bilah 5-tab melayang di tengah, menenggelamkan semua konten. Akar
@@ -22,6 +22,11 @@ package com.example.ui.theme
  * 4. kelima tab akar punya dock yang sama rapi di kedua gaya.
  *
  * Cara tahu: *verified via tests/CI* untuk semua angka di file ini.
+ *
+ * Catatan harness: `createComposeRule` hanya mengizinkan SATU `setContent`
+ * per test, jadi shell dipasang sekali dan variasi tab/gaya/mini-player
+ * digerakkan lewat state (pola yang sama dengan
+ * `AppleFluidComposeSmokeTest`).
  */
 
 import androidx.compose.foundation.background
@@ -34,9 +39,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -86,6 +92,16 @@ class AppleFluidLayoutBoundsTest {
         )
     }
 
+    /** State shell yang bisa diganti antar-assert tanpa setContent ulang. */
+    private class ShellState(
+        initialSelected: AppDestination = AppDestination.HOME,
+        initialWithMiniPlayer: Boolean = false,
+    ) {
+        var selected by mutableStateOf(initialSelected)
+        var withMiniPlayer by mutableStateOf(initialWithMiniPlayer)
+        var label by mutableStateOf("tab")
+    }
+
     @Before
     fun resetStyle() {
         DesignStyleStore.resetForTest()
@@ -97,16 +113,10 @@ class AppleFluidLayoutBoundsTest {
     }
 
     /**
-     * Render shell yang meniru chrome asli: Scaffold + bottomBar berisi
-     * (opsional) mini-player semu + dock. Konten diberi tag sendiri.
+     * Pasang shell SATU KALI (meniru chrome asli: Scaffold + bottomBar berisi
+     * mini-player opsional + dock). Variasi berikutnya lewat [uiState].
      */
-    private fun renderShell(
-        style: DesignStyle,
-        selected: AppDestination,
-        withMiniPlayer: Boolean,
-        content: @Composable () -> Unit,
-    ) {
-        setStyle(style)
+    private fun renderShellOnce(uiState: ShellState) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             val live by DesignStyleStore.style.collectAsState()
@@ -116,7 +126,7 @@ class AppleFluidLayoutBoundsTest {
                     containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            if (withMiniPlayer) {
+                            if (uiState.withMiniPlayer) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -127,8 +137,8 @@ class AppleFluidLayoutBoundsTest {
                             }
                             DockedBottomNavBar(
                                 items = navItems(),
-                                selected = selected,
-                                onSelect = {},
+                                selected = uiState.selected,
+                                onSelect = { uiState.selected = it },
                             )
                         }
                     },
@@ -139,7 +149,7 @@ class AppleFluidLayoutBoundsTest {
                             .padding(inner)
                             .testTag("shell_content"),
                     ) {
-                        content()
+                        Text(uiState.label)
                     }
                 }
             }
@@ -148,12 +158,16 @@ class AppleFluidLayoutBoundsTest {
         compose.waitForIdle()
     }
 
+    /** Ganti variasi shell yang sudah terpasang, lalu tunggu layout selesai. */
+    private fun updateShell(block: () -> Unit) {
+        compose.runOnIdle { block() }
+        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        compose.waitForIdle()
+    }
+
     private fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
-    private fun assertDockIsFlushCompactAndContentVisible(
-        selected: AppDestination,
-        withMiniPlayer: Boolean,
-    ) {
+    private fun assertDockIsFlushCompactAndContentVisible(withMiniPlayer: Boolean) {
         val shell = bounds("shell")
         val content = bounds("shell_content")
         // Ukur badan dock (Surface), bukan itemnya: item punya padding 6.dp +
@@ -210,49 +224,68 @@ class AppleFluidLayoutBoundsTest {
 
     @Test
     fun fluidDockIsFlushCompactNotCenteredForEveryTab() {
+        setStyle(DesignStyle.APPLE_FLUID)
+        val uiState = ShellState()
+        renderShellOnce(uiState)
         tabs.forEachIndexed { index, dest ->
-            renderShell(DesignStyle.APPLE_FLUID, dest, withMiniPlayer = false) {
-                Text("tab $index")
+            updateShell {
+                uiState.selected = dest
+                uiState.label = "tab $index"
             }
-            assertDockIsFlushCompactAndContentVisible(dest, withMiniPlayer = false)
+            assertDockIsFlushCompactAndContentVisible(withMiniPlayer = false)
         }
     }
 
     @Test
     fun fluidDockStaysFlushWhenMiniPlayerIsPresent() {
+        setStyle(DesignStyle.APPLE_FLUID)
+        val uiState = ShellState(initialWithMiniPlayer = true)
+        renderShellOnce(uiState)
         tabs.forEach { dest ->
-            renderShell(DesignStyle.APPLE_FLUID, dest, withMiniPlayer = true) {
-                Text("tab ${dest.name}")
+            updateShell {
+                uiState.selected = dest
+                uiState.label = "tab ${dest.name}"
             }
-            assertDockIsFlushCompactAndContentVisible(dest, withMiniPlayer = true)
+            assertDockIsFlushCompactAndContentVisible(withMiniPlayer = true)
         }
     }
 
     @Test
     fun materialDockIsAlsoFlushCompactAndContentVisible() {
         // M3E tidak boleh ikut berubah: dock kapsul tetap di bawah & konten terlihat.
+        setStyle(DesignStyle.MATERIAL_EXPRESSIVE)
+        val uiState = ShellState()
+        renderShellOnce(uiState)
         tabs.forEachIndexed { index, dest ->
-            renderShell(DesignStyle.MATERIAL_EXPRESSIVE, dest, withMiniPlayer = false) {
-                Text("tab $index")
+            updateShell {
+                uiState.selected = dest
+                uiState.label = "tab $index"
             }
-            assertDockIsFlushCompactAndContentVisible(dest, withMiniPlayer = false)
+            assertDockIsFlushCompactAndContentVisible(withMiniPlayer = false)
         }
     }
 
     @Test
     fun materialDockStaysFlushWhenMiniPlayerIsPresent() {
+        setStyle(DesignStyle.MATERIAL_EXPRESSIVE)
+        val uiState = ShellState(initialWithMiniPlayer = true)
+        renderShellOnce(uiState)
         tabs.forEach { dest ->
-            renderShell(DesignStyle.MATERIAL_EXPRESSIVE, dest, withMiniPlayer = true) {
-                Text("tab ${dest.name}")
+            updateShell {
+                uiState.selected = dest
+                uiState.label = "tab ${dest.name}"
             }
-            assertDockIsFlushCompactAndContentVisible(dest, withMiniPlayer = true)
+            assertDockIsFlushCompactAndContentVisible(withMiniPlayer = true)
         }
     }
 
     @Test
     fun dockSelectionTracksActiveTab() {
+        setStyle(DesignStyle.APPLE_FLUID)
+        val uiState = ShellState()
+        renderShellOnce(uiState)
         tabs.forEach { dest ->
-            renderShell(DesignStyle.APPLE_FLUID, dest, withMiniPlayer = false) {}
+            updateShell { uiState.selected = dest }
             val node = compose.onNodeWithTag("nav_${dest.name.lowercase()}")
                 .fetchSemanticsNode()
             val selected = runCatching { node.config[SemanticsProperties.Selected] }
@@ -264,7 +297,9 @@ class AppleFluidLayoutBoundsTest {
     /** Regresi langsung bug 19.10: dock tidak boleh punya tinggi mendekati layar. */
     @Test
     fun fluidDockNeverExpandsToFullScreenHeight() {
-        renderShell(DesignStyle.APPLE_FLUID, AppDestination.TOOLS, withMiniPlayer = false) {}
+        setStyle(DesignStyle.APPLE_FLUID)
+        val uiState = ShellState(initialSelected = AppDestination.TOOLS)
+        renderShellOnce(uiState)
         val shell = bounds("shell")
         val dock = bounds("nav_tools")
         assertTrue(
