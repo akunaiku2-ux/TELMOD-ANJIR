@@ -121,6 +121,12 @@ kamus-medan.blogspot.com).
   dengan pivot ngobrol (`eh, satu dulu sebelum…`, `mau build sendiri?`,
   `cek dulu baru percaya`), tabel teknis jadi catatan sikit / data mentah.
   Dilarang pengantar "kenalin aplikasi", penutup bermoral, atau CTA promosi.
+- **JANGAN masukin isi percakapan atau riwayat suntingan ke README.** Nggak
+  boleh ada `ko bilang jan…`, `ku dah baca omongan ko tadi`, `tak ada tur
+  fitur di sini`, `tak ada yang ku jual`, `jangan suruh ku bacain`, atau
+  komentar meta soal cara README ditulis. Register obrolan itu dipakai
+  buat ngomongin **repo dan pemakaiannya**, bukan buat ngulang instruksi
+  atau drama proses edit.
 - **Kata ganti alami, bukan ditempel.** `lo` dan `ko` jadi tulang punggung
   obrolan, `kau` cuma di seruan tegas sesekali (`awas kau kalo…`), `mu`
   kalau memang nyambung, `we`/`kelen` buat sapaan kelompok sekali-kali.

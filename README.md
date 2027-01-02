@@ -11,9 +11,9 @@
 
 # Vaultline
 
-Woi bujang, cak lah ko tengok ini... aih, jangan palak dulu, ku dah baca omongan ko tadi. ko bilang jan jelasin isi, jan bagus-bagus kali, jan kek laporan, jan pala jelasin fitur, kan? bodat lah kau kalau nanti ku paparin satu-satu, bapakmu lah kalau README dibuka terus disuguhi jualan ikan, dasar ko suka ngarang. makannya tak ada tur fitur di sini, tak ada yang ku jual. ko nak tau isinya? tengok gambar, baca perintah, coba sendiri. kalau masih nanya "ini apa", "itu gimana", ya bodat lah kau, jangan merepet, jangan sok tau, baca terus, we.
+Woi bujang, cak lah ko tengok ini... aih, berkas kaco sana-sini, hasil render ilang lagi, capek kali nyari satu-satu, bapakmu lah. ini Vaultline. dilempar ke Telegram ko sendiri, dipotong-potong dulu, nanti disusun balik. cak pake otak sikit, nda ribet-ribet amat.
 
-eh, satu dulu sebelum ko gaskeun. ngeri kali kalau ko anggap Telegram itu harddisk ko sendiri, gila kali kau, bapakmu lah. retensi, batas ukuran, akun kena apa-apa? tanya ke mereka, jangan nanya ke ku, ku bukan tukang jamin. jangan taruh salinan tunggal di situ, makannya bikin cadangan di tempat lain, nanti ilang ko yang gondok sendiri, nda ada yang gantiin. jangan sok aman, dasar.
+eh, satu lagi, jangan sok aman. Telegram itu punya orang lain, bukan harddisk ko, bodat lah kau kalau anggap bergaransi. retensi, batas ukuran, akun kena apa-apa? tanya ke mereka, ku bukan tukang jamin. makannya cadangan tetep bikin di tempat lain, nanti ilang ko yang gondok sendiri, nda ada yang gantiin, dasar.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/feature-dark.svg">
@@ -21,7 +21,7 @@ eh, satu dulu sebelum ko gaskeun. ngeri kali kalau ko anggap Telegram itu harddi
   <img alt="Empat kartu fitur Vaultline, Delta Sync, Loopback Stream, Telegram Import, dan Music YTM, semuanya offline-first" src=".github/assets/feature-dark.svg">
 </picture>
 
-empat kartu itu ko tengok aja, jangan nanya, tak usah ku jelasin, pala lah kau, bodat. cak pake otak sikit, nda susah-susah amat, jangan kekeh nunggu ku paparin.
+empat kartu itu ko tengok aja, jangan merepet nanya satu-satu. sinyal putus? santuy, daftar berkas tetap kebaca, nda ikut ngambek, katalog sama antarmukanya offline-first. pala lah kau kalau panik duluan.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/arch-dark.svg">
@@ -45,7 +45,7 @@ cak tengok panahnya, naik turun, gantian. ngapain nunggu satu sesi penuh buat ki
   <img alt="Alur transfer berkas dalam potongan sampai utuh kembali, dan gerbang tulis yang menahan pemanggilan tulis saat mode read-only aktif" src=".github/assets/flow-dark.svg">
 </picture>
 
-baris atas sama baris bawah ko baca sendiri, jangan suruh ku bacain satu-satu, ku bukan tukang bacain bodat. yang jelas nda ada yang asal comot, nda ada yang tembus pas gerbang ditutup. cak pake mata sikit, bujang, jangan bapakmu.
+baris atas sama baris bawah ko baca sendiri. hash + ukuran dicek dulu baru ditulis, nda ada yang asal comot; gerbang ditutup? tulisan berhenti, nda ada yang tembus. cak pake mata sikit, bujang, jangan kekeh.
 
 cak cek spesifikasi HP ko dulu sebelum ngomong "gak jalan", nanti bodat lah kau sendiri, jangan bikin malu sendiri
 
@@ -198,6 +198,6 @@ awas kau kalo ngerasa aman terus. telegram bukan backup bergaransi, retensi, bat
 
 apache license 2.0, aturannya di [LICENSE](LICENSE) dan [NOTICE](NOTICE). dikerjakan *clean-room* Kotlin/Jetpack Compose, skema TL Telegram (`mtproto.tl`, `api.tl`) + kunci RSA publiknya dari spesifikasi protokol resmi Telegram Desktop, kode dari teldrive, gotd/td, TDLib, Telethon, Pyrogram? gadak, nol, tak usah curiga.
 
-ya udah segitu, tak usah kubungkus lagi, bapakmu lah kalau ku bikin penutup manis-manis. ko mau coba? gas build, jangan berdiri di situ aja bodat. kalau masih kerasa aneh, buka issue atau kirim PR, jangan merepet di kolom kosong, nanti ku tengok.
+ya udah segitu. ko mau coba? gas build, jangan berdiri di situ aja bodat. ada masalah? buka issue atau kirim PR, jangan merepet di kolom kosong, nanti ku tengok.
 
 | Stage 4 | Parallel chunk-aligned CDN media engine, attachments/albums, zero-reupload, voice/video notes, GIF/stickers, Firebase-free push, cache manager | IMPLEMENTATION_COMPLETE; CI-PENDING |
