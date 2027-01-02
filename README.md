@@ -11,28 +11,12 @@
 
 # Vaultline
 
-we, ini Vaultline. ko tau lah ribetnya nyari berkas di HP, satu di folder ini satu di folder itu, hasil render ilang lagi, capek kali. nah lo pake ini aja, berkas disobek sikit-sikit ditaruh di akun Telegram lo sendiri, pas mau dibuka disusun balik, nama file tetep gak berubah. gak usah kujelasin panjang-panjang, cak ko coba sendiri dah paham.
+aih, dah kubilang berkali-kali, jan kau jelasin isi aplikasi panjang-panjang. gausa pake kalimat terstruktur, gausa bagus-bagus kali buat, masa ko ga paham. bapakmu lah itu kalau README dibuka terus disuguhi tur fitur satu-satu. jadi begini aja: berkas di HP ko nyangkut sana-sini, hasil render ilang, nah lo pake ini aja, disobek sikit-sikit ditaruh di akun Telegram lo sendiri, pas dibuka disusun balik, nama file tetep. gak usah kutafsirin, cak ko coba sendiri dah paham.
 
-soal kodenya? Kotlin, Jetpack Compose, clean-room dari spesifikasi Telegram Desktop, gak ada nyontek kode orang lain. gak usah dibanggain juga sih, cuma emang gitu. yang penting katalog SQLite-nya offline-first, sinyal putus pun daftar berkas masih kelihatan, jadi gak panik. ada impor teldrive sama PostgreSQL, ada streaming buat buka tengah file tanpa nunggu kelar turun. ya udah gitu, tak usah kupaparin lagi.
+kodenya Kotlin, Jetpack Compose, clean-room dari spesifikasi Telegram Desktop, gak ada nyontek proyek lain. gak usah nanya soal Firebase sama analytics, emang gak dipasang. sisanya ko baca tabel sama gambar di bawah aja, gausa kubacain, nanti balik formal lagi kan.
 
 > [!IMPORTANT]
-> eh ini beneran ya, jan anggap remeh. Telegram punya orang lain, bukan harddisk lo. batas ukuran, retensi, kebijakan akun? semua di tangan mereka. jangan taruh satu-satunya salinan di situ, bikin cadangan di tempat lain, nanti kalau ilang ko gondok sendiri. Vaultline ngurus kirim sama rakit berkas doang, soal jaminan Telegram jangan nanya ke sini, tak ada urusannya.
-
-## nih, yang ada
-
-gausa kubacain satu-satu, ko tengok sendiri aja.
-
-| ada apa | gimana jadinya |
-| --- | --- |
-| akun Telegram sendiri | MTProto 2.0, TL Layer 237. berkas jadi pesan di akun lo sendiri, bukan server orang lain. |
-| gerbang tulis | *write gate* nahan tulis ke Telegram. Drive sama Chat punya gerbang sendiri lewat `writeGateStateProvider` di `DriveEngine`, buka yang satu gak ngebuka yang lain. kalau tutup, tulisan berhenti duluan sebelum ngubah apa-apa. |
-| tab Chat | di urutan kedua dock, pembaca riwayat *offline-first*. `core/chat` nyimpen katalog chat per akun di SQLite sendiri, celah urutan pesan ditutup, keluar daftar dialog, topik forum, pencarian lokal, viewer baca-saja dari data nyata. media? boleh disimpen ke katalog Vaultline jadi indeks referensi tanpa unduh ulang, atau diterusin tanpa kutip ke channel penyimpanan kalau gerbang Drive kebuka. |
-| multi-akun & bot-pool | satu tempat buat semua akun sama bot-pool. pindah berkas antaridentitas gak usah pindah aplikasi. |
-| berkas gede | HTTP, HTTPS, BitTorrent tracker, Telegram. diiris per *part*, bawaan 512 MiB per kepingan. tiap kepingan dicek hash sama ukuran sebelum disusun balik, makannya gak ketemu rusak di ujung. |
-| impor lama | teldrive v2 baca SQL, CSV, JSONL. PostgreSQL sama Neon ditarik *read-only*, sumbernya gak diubah. |
-| buka berkas | media, gambar, PDF, teks, arsip, dokumen Office kebuka langsung dari tempatnya. galeri di Berkas, trash, cadangan, sinkronisasi, pemindaian channel, penjelajahan dokumen SAF, ada semua. |
-| bahasa | Inggris sama Indonesia. |
-| kredensial | Android Keystore + Google Tink. Firebase? gak. analytics? gak. |
+> eh ini beneran ya, jan anggap remeh. Telegram punya orang lain, bukan harddisk lo. batas ukuran, retensi, kebijakan akun? di tangan mereka. jangan taruh satu-satunya salinan di situ, bikin cadangan di tempat lain, nanti kalau ilang ko gondok sendiri. Vaultline ngurus kirim sama rakit berkas doang, soal jaminan Telegram jangan nanya ke sini.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/feature-dark.svg">
@@ -40,11 +24,19 @@ gausa kubacain satu-satu, ko tengok sendiri aja.
   <img alt="Empat kartu fitur Vaultline, Delta Sync, Loopback Stream, Telegram Import, dan Music YTM, semuanya offline-first" src=".github/assets/feature-dark.svg">
 </picture>
 
-empat kartu itu emang cuma empat, gak usah kutafsirin lagi. yang sering ditanya orang: sinyal putus gimana? daftar berkas tetap kelihatan, santuy. katalog dan antarmukanya *offline-first* lah.
+empat kartu itu emang cuma empat, ko tengok aja, gak usah kutafsirin. yang sering ditanya orang: sinyal putus gimana? daftar berkas tetap kelihatan, santuy, katalog dan antarmukanya *offline-first* lah.
 
-## eh, soal DriveEngine
-
-jangan cari-cari jalur belakang. UI gak pernah ngomong langsung sama jaringan, katalog juga gak nulis langsung ke awan, semua lewat `DriveEngine`. kalau ko ngoprek dan ada yang aneh, mulai dari situ aja, gak usah nebak-nebak.
+| catatan sikit | isi teknisnya |
+| --- | --- |
+| awan | MTProto 2.0, TL Layer 237, pesan di akun sendiri |
+| gerbang tulis | `writeGateStateProvider` di `DriveEngine`, Drive & Chat terpisah, gagal-tutup |
+| chat | tab Chat kedua, `core/chat`, SQLite per akun, celah urutan ditutup, dialog, topik forum, pencarian lokal, viewer baca-saja, indeks referensi media tanpa unduh ulang / forward tanpa kutip ke channel penyimpanan kalau gerbang Drive kebuka |
+| akun | multi-akun, bot-pool, satu tempat |
+| iris | HTTP, HTTPS, BitTorrent tracker, Telegram, bawaan 512 MiB per kepingan, hash + ukuran dicek sebelum disusun balik |
+| pindah lama | teldrive v2 baca SQL, CSV, JSONL; PostgreSQL & Neon *read-only*, sumber gak diubah |
+| buka berkas | media, gambar, PDF, teks, arsip, dokumen Office, galeri di Berkas, trash, cadangan, sinkronisasi, pemindaian channel, penjelajahan dokumen SAF |
+| bahasa | Inggris, Indonesia |
+| rahasia | Android Keystore + Google Tink, gak pakai Firebase, gak ada analytics |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/arch-dark.svg">
@@ -52,7 +44,7 @@ jangan cari-cari jalur belakang. UI gak pernah ngomong langsung sama jaringan, k
   <img alt="Arsitektur Vaultline, pengguna dan Compose UI lewat DriveEngine ke MtprotoClient dan Telegram Cloud, katalog SQLite, transfer dan sync, serta musik YTM" src=".github/assets/arch-dark.svg">
 </picture>
 
-gambarnya ko tengok aja, gak usah kubacain. SQLite-nya *offline-first*, sinyal putus? daftar berkas tetap kebaca, gak ngambek. sinkron nyusul pas koneksi balik. musik YTM jalan sendiri buat lirik karaoke dari InnerTube, aturan *clean-room*-nya juga sendiri.
+jangan cari-cari jalur belakang. UI gak pernah ngomong langsung sama jaringan, katalog juga gak nulis langsung ke awan, semua lewat `DriveEngine`. kalau ko ngoprek dan ada yang aneh, mulai dari situ aja, gak usah nebak-nebak. SQLite-nya *offline-first*, sinyal putus? daftar berkas tetap kebaca, gak ngambek, sinkron nyusul pas koneksi balik. musik YTM jalan sendiri buat lirik karaoke dari InnerTube, aturan *clean-room*-nya juga sendiri.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/sync-dark.svg">
@@ -62,19 +54,15 @@ gambarnya ko tengok aja, gak usah kubacain. SQLite-nya *offline-first*, sinyal p
 
 delta dua arah, gantian, gak saling tunggu. perubahan sikit dari HP naik duluan, katalog nyatet, baru perubahan dari awan turun lewat paket *sync*. ngapain nunggu satu sesi penuh buat kirim sikit perubahan? tak usah.
 
-## iris, kirim, susun balik
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/flow-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset=".github/assets/flow-light.svg">
   <img alt="Alur transfer berkas dalam potongan sampai utuh kembali, dan gerbang tulis yang menahan pemanggilan tulis saat mode read-only aktif" src=".github/assets/flow-dark.svg">
 </picture>
 
-baris atas ko baca sendiri — antrean, iris, MTProto, susun balik, hash + ukuran dicek dulu baru ditulis. gak ada yang asal comot.
+baris atas ko baca sendiri — antrean, iris, MTProto, susun balik, hash + ukuran dicek dulu baru ditulis, gak ada yang asal comot. baris bawah? mode *read-only* nyala, tulisan berhenti di gerbang, gak ada yang tembus, aman lah.
 
-baris bawah? mode *read-only* nyala, tulisan berhenti di gerbang. gak ada yang tembus, aman lah.
-
-## syarat HP-nya
+syarat HP-nya, ko cek aja, gausa kujelasin
 
 | Kebutuhan | Versi atau target |
 | --- | --- |
@@ -86,11 +74,9 @@ baris bawah? mode *read-only* nyala, tulisan berhenti di gerbang. gak ada yang t
 | Android build tools (dipasang CI) | 37.0.0 |
 | Versi aplikasi | 1.0.22, version code 23 |
 
-`arm64-v8a`, halaman memori 16 KB. kredensial Telegram dijaga aplikasi lewat Android Keystore, gak ditaruh di file biasa. ya udah, tak usah ribet.
+`arm64-v8a`, halaman memori 16 KB, kredensial Telegram dijaga aplikasi lewat Android Keystore, gak ditaruh di file biasa. ya udah.
 
-## jangan main-main sama kunci
-
-ini bukan bagian buat dicoba-coba. Keystore pegang master key 256-bit, nyegel kredensial pakai AES-GCM. rahasia lokal disegel Tink XChaCha20Poly1305. *WriteGate* gagal-tutup, gerbang belum dibuka? tulisan berhenti, dibujuk juga gak jalan. penasaran detailnya? [docs/security.md](docs/security.md), sana baca.
+jangan main-main sama kunci. Keystore pegang master key 256-bit, nyegel kredensial pakai AES-GCM, rahasia lokal disegel Tink XChaCha20Poly1305, *WriteGate* gagal-tutup, gerbang belum dibuka? tulisan berhenti, dibujuk juga gak jalan. penasaran detailnya? [docs/security.md](docs/security.md), sana baca.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/security-dark.svg">
@@ -110,9 +96,7 @@ ini bukan bagian buat dicoba-coba. Keystore pegang master key 256-bit, nyegel kr
 | Telemetri | Tidak memakai Firebase. Tidak memasang analytics. |
 | Lisensi | Apache License 2.0. |
 
-## mau bangun sendiri?
-
-jdk 21, sdk 37, `platform-tools`, `build-tools;37.0.0`. `debug.keystore` gak ikut dibawa, jadi bikin salinan lokal sementara, CI juga gitu. jangan nanya kenapa file itu gak ada, emang sengaja.
+mau bangun sendiri? jdk 21, sdk 37, `platform-tools`, `build-tools;37.0.0`. `debug.keystore` gak ikut dibawa, jadi bikin salinan lokal sementara, CI juga gitu, jangan nanya kenapa file itu gak ada, emang sengaja. jalankan
 
 ```bash
 ./gradlew :app:assembleDebug
@@ -124,9 +108,7 @@ keluaran di
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## rilis
-
-isi tiga variabel ini, keystore di alias `upload`
+mau rilis? isi tiga variabel ini, keystore di alias `upload`
 
 ```bash
 export KEYSTORE_PATH=/absolute/path/to/upload.jks
@@ -140,9 +122,7 @@ terus
 ./gradlew :app:assembleRelease
 ```
 
-`KEYSTORE_PATH` kosong? Gradle nyawang `my-upload-key.jks` di root repo. salah satu harus ada, jangan ditebak-tebak.
-
-tag `v*` buat jalanin `.github/workflows/release-apk.yml` — build debug/rilis, cek tanda tangan, checksum, unggah artifact, GitHub Release kalau diminta
+`KEYSTORE_PATH` kosong? Gradle nyawang `my-upload-key.jks` di root repo, salah satu harus ada, jangan ditebak-tebak. tag `v*` buat jalanin `.github/workflows/release-apk.yml` — build debug/rilis, cek tanda tangan, checksum, unggah artifact, GitHub Release kalau diminta
 
 ```bash
 git tag -a v<version> -m "Release Vaultline v<version>"
@@ -155,19 +135,15 @@ ada juga skrip pembantu buat alur yang sama plus cek tambahan
 ./scripts/trigger-release.sh <version> origin
 ```
 
-nambahin awalan `v` otomatis, nolak worktree kotor sama tag yang udah ada, terus ngirim branch + tag sekarang. praktis lah, tak usah ngetik tag manual.
-
-secret GitHub Actions buat keystore stabil
+nambahin awalan `v` otomatis, nolak worktree kotor sama tag yang udah ada, terus ngirim branch + tag sekarang, praktis lah. secret GitHub Actions buat keystore stabil
 
 - `KEYSTORE_BASE64`
 - `STORE_PASSWORD`
 - `KEY_PASSWORD`
 
-aliasnya wajib `upload`. kalau ketiga secret dikosongin, workflow bikin keystore sementara dan nulis terus terang di catatan rilis. jangan kaget ya.
+aliasnya wajib `upload`. kalau ketiga secret dikosongin, workflow bikin keystore sementara dan nulis terus terang di catatan rilis, jangan kaget ya.
 
-## cek dulu baru percaya
-
-ini perintah yang sama persis sama CI tiap PR ke `main`, jangan diotak-atik
+cek dulu baru percaya, ini perintah yang sama persis sama CI tiap PR ke `main`, jangan diotak-atik
 
 ```bash
 ./gradlew :core:model:test :core:tl:test :core:tl-codegen:test :core:mtproto:test :core:client:test :core:transfer:test :core:botpool:test :core:sync:test :core:importer:test :core:stream:test :app:testDebugUnitTest --no-daemon --stacktrace
@@ -175,9 +151,9 @@ ini perintah yang sama persis sama CI tiap PR ke `main`, jangan diotak-atik
 ./gradlew :app:assembleDebug --no-daemon --stacktrace
 ```
 
-yang gak di-test? operasi Telegram langsung, kredensial asli, PostgreSQL/Neon beneran, tracker eksternal, biometrik di perangkat fisik, kebiasaan tiap OEM. butuh kredensial atau HP sendiri, gak bisa dipalsuin. sisanya tergantung jaringan, akun, dan perangkat lo.
+yang gak di-test? operasi Telegram langsung, kredensial asli, PostgreSQL/Neon beneran, tracker eksternal, biometrik di perangkat fisik, kebiasaan tiap OEM, butuh kredensial atau HP sendiri, gak bisa dipalsuin. sisanya tergantung jaringan, akun, dan perangkat lo.
 
-## bacaan kalau ko penasaran
+bacaan kalau ko penasaran
 
 - [Arsitektur dan spesifikasi](docs/SPEC.md)
 - [Progres pengembangan](docs/PROGRESS.md)
@@ -186,8 +162,6 @@ yang gak di-test? operasi Telegram langsung, kredensial asli, PostgreSQL/Neon be
 - [Catatan keamanan](docs/security.md)
 - [Format sinkronisasi](docs/sync-format.md)
 - [Format impor teldrive](docs/teldrive-import.md)
-
-## isi repo
 
 <details>
 <summary>modul Gradle</summary>
@@ -212,7 +186,7 @@ docs/                    Spesifikasi, keputusan, audit, dan format
 scripts/                 Otomatisasi repository
 ```
 
-15 modul, satu aplikasi 14 core, sama persis sama `settings.gradle.kts`. tak usah dihafalin.
+15 modul, satu aplikasi 14 core, sama persis sama `settings.gradle.kts`, tak usah dihafalin.
 
 </details>
 
@@ -233,15 +207,11 @@ boleh nyumbang, asal gak ngarang. kalau perubahan ko nyentuh perilaku, arsitektu
 <details>
 <summary>batasan, jangan pura-pura gak tau</summary>
 
-awas kau kalo ngerasa aman terus. telegram bukan backup bergaransi. retensi, batas ukuran, moderasi akun? di luar kendali Vaultline. HP di-root / kena malware, akun diblokir Telegram, juga di luar cakupan. `TDE1` cuma buat unggahan baru yang dipilih pengguna, arsip teldrive lama tetap masuk tanpa enkripsi. impor PostgreSQL/Neon sekali pakai, *read-only*, sumbernya gak diubah. jangan nuntut jaminan yang gak ada.
+awas kau kalo ngerasa aman terus. telegram bukan backup bergaransi, retensi, batas ukuran, moderasi akun? di luar kendali Vaultline. HP di-root / kena malware, akun diblokir Telegram, juga di luar cakupan. `TDE1` cuma buat unggahan baru yang dipilih pengguna, arsip teldrive lama tetap masuk tanpa enkripsi. impor PostgreSQL/Neon sekali pakai, *read-only*, sumbernya gak diubah. jangan nuntut jaminan yang gak ada.
 
 </details>
 
-## lisensi
-
-apache license 2.0, aturannya di [LICENSE](LICENSE) dan [NOTICE](NOTICE).
-
-dikerjakan *clean-room* Kotlin/Jetpack Compose. skema TL Telegram (`mtproto.tl`, `api.tl`) + kunci RSA publiknya dari spesifikasi protokol resmi Telegram Desktop. kode dari teldrive, gotd/td, TDLib, Telethon, Pyrogram? gak ada, nol. tak usah curiga.
+apache license 2.0, aturannya di [LICENSE](LICENSE) dan [NOTICE](NOTICE). dikerjakan *clean-room* Kotlin/Jetpack Compose, skema TL Telegram (`mtproto.tl`, `api.tl`) + kunci RSA publiknya dari spesifikasi protokol resmi Telegram Desktop, kode dari teldrive, gotd/td, TDLib, Telethon, Pyrogram? gak ada, nol, tak usah curiga.
 
 ---
 
