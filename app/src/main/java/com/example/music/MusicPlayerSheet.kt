@@ -22,6 +22,7 @@ import androidx.compose.animation.core.Animatable
 import com.example.ui.components.isAppleFluid
 import com.example.ui.motion.fluidMoveSpring
 import com.example.ui.motion.fluidPressFeedback
+import com.example.ui.theme.LocalAppleFluidColors
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.activity.compose.BackHandler
@@ -177,6 +178,9 @@ fun DockedMusicMiniPlayer(
     val haptic = LocalHapticFeedback.current
     val miniScope = rememberCoroutineScope()
     val isFluidMini = isAppleFluid()
+    val miniFluidColors = LocalAppleFluidColors.current
+    val miniFg = if (isFluidMini) miniFluidColors.onCanvas else Color.White
+    val miniFgSecondary = if (isFluidMini) miniFluidColors.secondaryLabel else Color.White.copy(alpha = 0.65f)
     val miniDragOffsetY = remember { Animatable(0f) }
     var dragAccumPx by remember { mutableFloatStateOf(0f) }
     var dragAccumYPx by remember { mutableFloatStateOf(0f) }
@@ -188,8 +192,21 @@ fun DockedMusicMiniPlayer(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 6.dp)
-            .clip(ExpressiveRadii.card)
-            .background(Brush.verticalGradient(listOf(bgTop, bgBot)))
+            .clip(if (isFluidMini) RoundedCornerShape(12.dp) else ExpressiveRadii.card)
+            .background(
+                if (isFluidMini) {
+                    Brush.verticalGradient(listOf(miniFluidColors.groupedCard, miniFluidColors.groupedCard))
+                } else {
+                    Brush.verticalGradient(listOf(bgTop, bgBot))
+                },
+            )
+            .then(
+                if (isFluidMini) {
+                    Modifier.border(miniFluidColors.hairlineWidth, miniFluidColors.hairline, RoundedCornerShape(12.dp))
+                } else {
+                    Modifier
+                },
+            )
             .graphicsLayer { translationY = if (isFluidMini) miniDragOffsetY.value else 0f }
             .pointerInput(track.videoId, isFluidMini) {
                 // Satu detektor dua sumbu: horizontal = next/prev (hormati zona tepi sistem
@@ -268,7 +285,7 @@ fun DockedMusicMiniPlayer(
                         text = track.title,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
+                        color = miniFg,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         onTextLayout = { miniTitleOverflow = it.hasVisualOverflow },
@@ -280,7 +297,7 @@ fun DockedMusicMiniPlayer(
                         color = if (state.playbackError != null) {
                             MaterialTheme.colorScheme.error
                         } else {
-                            Color.White.copy(alpha = 0.65f)
+                            miniFgSecondary
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -293,14 +310,14 @@ fun DockedMusicMiniPlayer(
                     if (state.isBuffering) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
-                            color = Color.White,
+                            color = miniFg,
                             strokeWidth = 2.dp,
                         )
                     } else {
                         Icon(
                             imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = stringResource(if (state.isPlaying) R.string.action_pause else R.string.action_resume),
-                            tint = Color.White,
+                            tint = miniFg,
                             modifier = Modifier.size(28.dp),
                         )
                     }
@@ -312,7 +329,7 @@ fun DockedMusicMiniPlayer(
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
                         contentDescription = stringResource(R.string.music_action_next),
-                        tint = Color.White.copy(alpha = 0.90f),
+                        tint = miniFg.copy(alpha = 0.90f),
                         modifier = Modifier.size(26.dp),
                     )
                 }
@@ -323,7 +340,7 @@ fun DockedMusicMiniPlayer(
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.action_close),
-                        tint = Color.White.copy(alpha = 0.90f),
+                        tint = miniFg.copy(alpha = 0.90f),
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -337,8 +354,8 @@ fun DockedMusicMiniPlayer(
                         0f
                     }
                 },
-                color = Color.White.copy(alpha = 0.88f),
-                trackColor = Color.White.copy(alpha = 0.12f),
+                color = if (isFluidMini) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.88f),
+                trackColor = if (isFluidMini) miniFluidColors.secondaryWell else Color.White.copy(alpha = 0.12f),
             )
             }
         }

@@ -111,6 +111,10 @@ import com.example.ui.theme.StatusWarnColor
 import com.example.ui.theme.VaultlineMotion
 import com.example.ui.theme.pressScale
 import com.example.ui.motion.fluidPressFeedback
+import com.example.ui.components.isAppleFluid
+import com.example.ui.components.FluidInsetHairline
+import com.example.ui.theme.LocalAppleFluidColors
+import androidx.compose.foundation.border
 import com.example.ui.theme.staggeredEntrance
 import com.example.ui.theme.statusOkForeground
 import vaultline.model.CategoryStorageStat
@@ -144,6 +148,8 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val appLocale = LocalConfiguration.current.locales.get(0)
+    val homeIsFluid = isAppleFluid()
+    val fluidColors = LocalAppleFluidColors.current
     val isSignedIn = state.authState.isSignedIn
     val recentSlice = state.recentFiles.take(12)
     val orderedCategories = remember {
@@ -301,9 +307,20 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 4.dp)
+                            .then(
+                                if (homeIsFluid) {
+                                    Modifier.border(
+                                        fluidColors.hairlineWidth,
+                                        fluidColors.hairline,
+                                        RoundedCornerShape(14.dp),
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .staggeredEntrance(0),
-                        shape = ExpressiveRadii.card,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = if (homeIsFluid) RoundedCornerShape(14.dp) else ExpressiveRadii.card,
+                        color = if (homeIsFluid) fluidColors.groupedCard else MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -334,13 +351,13 @@ fun HomeScreen(
                                 Column(horizontalAlignment = Alignment.End) {
                                     Surface(
                                         color = MaterialTheme.colorScheme.primaryContainer,
-                                        shape = ExpressiveRadii.control,
+                                        shape = if (homeIsFluid) RoundedCornerShape(12.dp) else ExpressiveRadii.control,
                                         shadowElevation = 0.dp,
                                         modifier = Modifier
                                             .heightIn(min = 48.dp)
                                             .widthIn(max = 172.dp)
                                             .pressScale(channelInteraction, pressedScale = 0.96f)
-                                            .clip(ExpressiveRadii.control)
+                                            .clip(if (homeIsFluid) RoundedCornerShape(12.dp) else ExpressiveRadii.control)
                                             .clickable(
                                                 interactionSource = channelInteraction,
                                                 indication = ripple(),
@@ -380,8 +397,8 @@ fun HomeScreen(
 
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                shape = ExpressiveRadii.control,
+                                color = if (homeIsFluid) fluidColors.secondaryWell else MaterialTheme.colorScheme.surfaceContainer,
+                                shape = if (homeIsFluid) RoundedCornerShape(10.dp) else ExpressiveRadii.control,
                                 shadowElevation = 0.dp,
                             ) {
                                 Row(
@@ -393,13 +410,13 @@ fun HomeScreen(
                                         label = stringResource(R.string.home_storage_files),
                                         modifier = Modifier.weight(1f),
                                     )
-                                    Box(modifier = Modifier.width(1.dp).height(40.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                                    Box(modifier = Modifier.width(if (homeIsFluid) fluidColors.hairlineWidth else 1.dp).height(40.dp).background(if (homeIsFluid) fluidColors.hairline else MaterialTheme.colorScheme.outlineVariant))
                                     HeroStatTile(
                                         value = Formatters.formatCount(state.summary.totalFolders, appLocale),
                                         label = stringResource(R.string.home_storage_folders),
                                         modifier = Modifier.weight(1f),
                                     )
-                                    Box(modifier = Modifier.width(1.dp).height(40.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                                    Box(modifier = Modifier.width(if (homeIsFluid) fluidColors.hairlineWidth else 1.dp).height(40.dp).background(if (homeIsFluid) fluidColors.hairline else MaterialTheme.colorScheme.outlineVariant))
                                     HeroStatTile(
                                         value = Formatters.formatCount(state.summary.totalParts, appLocale),
                                         label = stringResource(R.string.home_storage_parts),
@@ -431,24 +448,47 @@ fun HomeScreen(
                                     segments = segments,
                                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                 )
-                                ExpressiveGroupedList(modifier = Modifier.fillMaxWidth()) {
-                                    breakdown.forEachIndexed { idx, stat ->
-                                        val pct = if (breakdownTotalBytes > 0L) {
-                                            (stat.totalBytes.toDouble() / breakdownTotalBytes.toDouble()) * 100.0
-                                        } else {
-                                            0.0
-                                        }
-                                        ExpressiveGroupedItem(
-                                            index = idx,
-                                            count = breakdown.size,
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
+                                if (homeIsFluid) {
+                                    // APPLE_FLUID: baris inset datar dipisah hairline 0.5.dp
+                                    // yang mulai setelah ikon (32.dp), bukan kartu tonal terpisah.
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        breakdown.forEachIndexed { idx, stat ->
+                                            val pct = if (breakdownTotalBytes > 0L) {
+                                                (stat.totalBytes.toDouble() / breakdownTotalBytes.toDouble()) * 100.0
+                                            } else {
+                                                0.0
+                                            }
                                             StorageCategoryTile(
                                                 stat = stat,
                                                 sharePercent = pct,
                                                 onClick = { onOpenCategory(stat.category) },
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
+                                            if (idx < breakdown.lastIndex) {
+                                                FluidInsetHairline(leadingInset = 32.dp)
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    ExpressiveGroupedList(modifier = Modifier.fillMaxWidth()) {
+                                        breakdown.forEachIndexed { idx, stat ->
+                                            val pct = if (breakdownTotalBytes > 0L) {
+                                                (stat.totalBytes.toDouble() / breakdownTotalBytes.toDouble()) * 100.0
+                                            } else {
+                                                0.0
+                                            }
+                                            ExpressiveGroupedItem(
+                                                index = idx,
+                                                count = breakdown.size,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                StorageCategoryTile(
+                                                    stat = stat,
+                                                    sharePercent = pct,
+                                                    onClick = { onOpenCategory(stat.category) },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -761,7 +801,7 @@ private fun StorageCategoryTile(
         modifier = modifier
             .heightIn(min = 52.dp)
             .pressScale(interaction, pressedScale = 0.98f)
-            .clip(ExpressiveRadii.tag)
+            .clip(if (isAppleFluid()) RoundedCornerShape(8.dp) else ExpressiveRadii.tag)
             .clickable(
                 interactionSource = interaction,
                 indication = ripple(),
