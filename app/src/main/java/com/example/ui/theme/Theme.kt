@@ -42,7 +42,7 @@ private fun rememberFluidHighContrast(context: android.content.Context): Boolean
         runCatching {
             android.provider.Settings.Secure.getInt(
                 context.contentResolver,
-                android.provider.Settings.Secure.HIGH_TEXT_CONTRAST_ENABLED,
+                "high_text_contrast_enabled", // Settings.Secure.HIGH_TEXT_CONTRAST_ENABLED (hidden API)
                 0,
             ) == 1
         }.getOrDefault(false)
