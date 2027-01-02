@@ -25,6 +25,7 @@ package com.example.ui.theme
  */
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -45,6 +46,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.dp
 import com.example.ui.MainUiState
 import com.example.ui.components.FluidSegmentedControl
 import com.example.ui.components.fluidCardShape
@@ -94,23 +96,40 @@ class AppleFluidComposeSmokeTest {
 
     @Test
     fun themeResolvesDifferentShapesAndSurfacesPerStyle() {
-        val card = mutableMapOf<DesignStyle, Float>()
-        val control = mutableMapOf<DesignStyle, Float>()
+        val card = mutableMapOf<DesignStyle, RoundedCornerShape>()
+        val control = mutableMapOf<DesignStyle, RoundedCornerShape>()
         val surface = mutableMapOf<DesignStyle, Color>()
         renderInBothStyles { style ->
+            // Dibaca DI DALAM komposisi: nilai yang benar-benar dipakai UI.
             val cardShape = fluidCardShape()
             val controlShape = fluidControlShape()
             val schemeSurface = MaterialTheme.colorScheme.surface
             SideEffect {
-                card[style] = cardShape.topStart.value
-                control[style] = controlShape.topStart.value
+                card[style] = cardShape
+                control[style] = controlShape
                 surface[style] = schemeSurface
             }
         }
-        assertEquals("M3E card radius must stay 20.dp", 20f, card.getValue(DesignStyle.MATERIAL_EXPRESSIVE), 0.01f)
-        assertEquals("Apple Fluid card radius must be 14.dp", 14f, card.getValue(DesignStyle.APPLE_FLUID), 0.01f)
-        assertEquals("M3E control radius must stay 16.dp", 16f, control.getValue(DesignStyle.MATERIAL_EXPRESSIVE), 0.01f)
-        assertEquals("Apple Fluid control radius must be 12.dp", 12f, control.getValue(DesignStyle.APPLE_FLUID), 0.01f)
+        assertEquals(
+            "M3E card radius must stay 20.dp",
+            RoundedCornerShape(20.dp),
+            card.getValue(DesignStyle.MATERIAL_EXPRESSIVE),
+        )
+        assertEquals(
+            "Apple Fluid card radius must be 14.dp",
+            RoundedCornerShape(14.dp),
+            card.getValue(DesignStyle.APPLE_FLUID),
+        )
+        assertEquals(
+            "M3E control radius must stay 16.dp",
+            RoundedCornerShape(16.dp),
+            control.getValue(DesignStyle.MATERIAL_EXPRESSIVE),
+        )
+        assertEquals(
+            "Apple Fluid control radius must be 12.dp",
+            RoundedCornerShape(12.dp),
+            control.getValue(DesignStyle.APPLE_FLUID),
+        )
         assertNotEquals(
             "surface colors must diverge",
             surface.getValue(DesignStyle.MATERIAL_EXPRESSIVE),
