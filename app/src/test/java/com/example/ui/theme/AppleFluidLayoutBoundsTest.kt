@@ -117,7 +117,6 @@ class AppleFluidLayoutBoundsTest {
      * mini-player opsional + dock). Variasi berikutnya lewat [uiState].
      */
     private fun renderShellOnce(uiState: ShellState) {
-        compose.mainClock.autoAdvance = false
         compose.setContent {
             val live by DesignStyleStore.style.collectAsState()
             VaultlineTheme(themeMode = ThemeMode.DARK, dynamicColor = false, designStyle = live) {
@@ -154,14 +153,12 @@ class AppleFluidLayoutBoundsTest {
                 }
             }
         }
-        repeat(3) { compose.mainClock.advanceTimeByFrame() }
         compose.waitForIdle()
     }
 
     /** Ganti variasi shell yang sudah terpasang, lalu tunggu layout selesai. */
     private fun updateShell(block: () -> Unit) {
         compose.runOnIdle { block() }
-        repeat(3) { compose.mainClock.advanceTimeByFrame() }
         compose.waitForIdle()
     }
 
