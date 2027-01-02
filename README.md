@@ -200,4 +200,4 @@ apache license 2.0, aturannya di [LICENSE](LICENSE) dan [NOTICE](NOTICE). dikerj
 
 ya udah segitu. ko mau coba? gas build, jangan berdiri di situ aja bodat. ada masalah? buka issue atau kirim PR, jangan merepet di kolom kosong, nanti ku tengok.
 
-| Stage 4 | Parallel chunk-aligned CDN media engine, attachments/albums, zero-reupload, voice/video notes, GIF/stickers, Firebase-free push, cache manager | IMPLEMENTATION_COMPLETE; CI-PENDING |
+| Stage 4 | Parallel chunk-aligned CDN media engine, attachments/albums, zero-reupload, voice/video notes, GIF/stickers, Firebase-free push, cache manager | COMPLETE |

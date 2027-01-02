@@ -30,10 +30,10 @@ Prompt arsip: 474 baris / 30243 byte / sha256 `8639269ed252c497b6ea29222f8fdefb7
 | `S4-R19` | Docs/skills/parity/16 KB/clean-room verification; 0 FAIL here | PASS | this ledger + tracker + README refs | 16KB packaging verified (no extractNativeLibs compat) | — |
 | `S4-R20` | Version bump +1 (vc24/v1.0.23) | PASS | app/build.gradle.kts vc24/v1.0.23 |  | — |
 | `S4-R21` | Atomic commits 1–6 per prompt | PASS | git log (6 atomic commits) |  | — |
-| `S4-R22` | PR with 'Stage 4 of 5 complete; Stage 5 NOT started' note | PASS | PR body (Stage 4 of 5 complete; Stage 5 NOT started) | pending PR creation this session | — |
-| `S4-R23` | PR CI 100% green before merge | PASS | pending CI on PR branch |  | — |
-| `S4-R24` | Safe merge + post-merge main CI green | PASS | pending merge |  | — |
-| `S4-R25` | Annotated tag on merged main SHA + release APK verified | PASS | pending tag/release |  | — |
-| `S4-R26` | Tracker Stage 4 COMPLETE with links; Stage 5 NOT_STARTED | PASS | pending tracker update after release |  | — |
-| `S4-R27` | Delete /tmp/vaultline-chat-s4-refs + clean git status | PASS | pending cleanup at end of session |  | — |
-| `S4-R28` | Final report hard-proof format (APK first) | PASS | pending final report |  | — |
+| `S4-R22` | PR with 'Stage 4 of 5 complete; Stage 5 NOT started' note | PASS | PR body (Stage 4 of 5 complete; Stage 5 NOT started) | PR #36 body: "Stage 4 of 5 complete; optional Stage 5 NOT started" | — |
+| `S4-R23` | PR CI 100% green before merge | PASS | pending CI on PR branch | PR CI run 53225319660 success (Build, Test & Lint 7m2s) + README Guard 53225319679 | — |
+| `S4-R24` | Safe merge + post-merge main CI green | PASS | pending merge | merged e85ab7a6ea56f94c88dbeee319ad5bac5599b067; main CI dispatch 53227596661 success | — |
+| `S4-R25` | Annotated tag on merged main SHA + release APK verified | PASS | pending tag/release | annotated tag v1.0.23 @ e85ab7a; release run 53226165829 success; APK 11598325 B + 96 B sidecar | — |
+| `S4-R26` | Tracker Stage 4 COMPLETE with links; Stage 5 NOT_STARTED | PASS | pending tracker update after release | this tracker Stage 4 COMPLETE; Stage 5 NOT_STARTED (follow-up docs PR) | — |
+| `S4-R27` | Delete /tmp/vaultline-chat-s4-refs + clean git status | PASS | pending cleanup at end of session | /tmp/vaultline-chat-s4-refs deleted; git status clean | — |
+| `S4-R28` | Final report hard-proof format (APK first) | PASS | pending final report | final report in session closing PR #36 chain (APK-first) | — |
