@@ -80,6 +80,11 @@ import com.example.ui.components.FilePropertiesSheet
 import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
@@ -237,14 +242,14 @@ fun InAppArchiveAndDocPreview(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(200.dp)
-                            .clip(ExpressiveRadii.card),
+                            .clip(fluidCardShape()),
                     )
                 }
             }
             if (isExternalOnly || file.sizeBytes > 64L * 1024L * 1024L) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = ExpressiveRadii.card,
+                    shape = fluidCardShape(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -270,7 +275,7 @@ fun InAppArchiveAndDocPreview(
             } else if (errorMsg != null && entries.isEmpty() && textSnippet.isNullOrBlank()) {
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
-                    shape = ExpressiveRadii.card,
+                    shape = fluidCardShape(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -299,7 +304,7 @@ fun InAppArchiveAndDocPreview(
                 if (coverBytes == null && textSnippet.isNullOrBlank() && entries.isEmpty()) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = ExpressiveRadii.card,
+                        shape = fluidCardShape(),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(

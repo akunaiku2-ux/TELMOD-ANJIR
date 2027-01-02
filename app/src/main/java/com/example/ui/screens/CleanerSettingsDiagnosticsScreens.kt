@@ -139,10 +139,16 @@ import com.example.ui.components.ExpressiveTonalButton
 import com.example.ui.components.ExpressiveStatusPill
 import com.example.ui.components.ExpressiveBadgeTone
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusWarnColor
 import com.example.ui.theme.VaultlineExpressiveShapes
+import com.example.ui.components.fluidExpressiveRadius
 import com.example.ui.theme.swatchesFor
 import vaultline.model.AccentPalette
 import vaultline.model.AppSettingsSnapshot
@@ -215,7 +221,7 @@ fun CleanerPermissionsScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(VaultlineExpressiveShapes.cardHero),
+                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -321,7 +327,7 @@ fun CleanerPermissionsScreen(
 
                         Button(
                             onClick = { showClearAllConfirm = true },
-                            shape = ExpressiveRadii.control,
+                            shape = fluidControlShape(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 50.dp)
@@ -337,7 +343,7 @@ fun CleanerPermissionsScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(VaultlineExpressiveShapes.cardStandard),
+                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -387,7 +393,7 @@ fun CleanerPermissionsScreen(
                                     label = { Text(stringResource(R.string.cache_custom_mib)) },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
-                                    shape = ExpressiveRadii.control,
+                                    shape = fluidControlShape(),
                                     modifier = Modifier.weight(1f),
                                 )
                                 Text(
@@ -547,7 +553,7 @@ fun CleanerPermissionsScreen(
                                             runCatching { context.startActivity(fallback) }
                                         }
                                 },
-                                shape = ExpressiveRadii.control,
+                                shape = fluidControlShape(),
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.perm_open_settings))
@@ -593,7 +599,7 @@ fun CleanerPermissionsScreen(
                                                 runCatching { context.startActivity(fallback) }
                                             }
                                     },
-                                    shape = ExpressiveRadii.control,
+                                    shape = fluidControlShape(),
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) {
                                     Text(stringResource(R.string.perm_open_settings))
@@ -616,7 +622,7 @@ fun CleanerPermissionsScreen(
             onDismissRequest = { showClearAllConfirm = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
+            shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.dialog)),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.cache_clear_all_title)) },
             text = { Text(stringResource(R.string.cache_clear_all_body)) },
@@ -626,7 +632,7 @@ fun CleanerPermissionsScreen(
                         showClearAllConfirm = false
                         onClearAllCache()
                     },
-                    shape = ExpressiveRadii.control,
+                    shape = fluidControlShape(),
                     modifier = Modifier.testTag("cache_clear_all_confirm"),
                 ) {
                     Text(stringResource(R.string.cache_clear_all))
@@ -699,7 +705,7 @@ fun ProxiesScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(VaultlineExpressiveShapes.cardHero),
+                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -731,7 +737,7 @@ fun ProxiesScreen(
                             onValueChange = { label = it },
                             label = { Text(stringResource(R.string.proxy_label_field)) },
                             singleLine = true,
-                            shape = ExpressiveRadii.control,
+                            shape = fluidControlShape(),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -740,7 +746,7 @@ fun ProxiesScreen(
                                 onValueChange = { host = it },
                                 label = { Text(stringResource(R.string.proxy_host_field)) },
                                 singleLine = true,
-                                shape = ExpressiveRadii.control,
+                                shape = fluidControlShape(),
                                 modifier = Modifier.weight(2f).testTag("proxy_host_input"),
                             )
                             OutlinedTextField(
@@ -749,7 +755,7 @@ fun ProxiesScreen(
                                 label = { Text(stringResource(R.string.proxy_port_field)) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
-                                shape = ExpressiveRadii.control,
+                                shape = fluidControlShape(),
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -758,7 +764,7 @@ fun ProxiesScreen(
                             onValueChange = { username = it },
                             label = { Text(stringResource(R.string.proxy_username_label)) },
                             singleLine = true,
-                            shape = ExpressiveRadii.control,
+                            shape = fluidControlShape(),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
@@ -766,7 +772,7 @@ fun ProxiesScreen(
                             onValueChange = { secret = it },
                             label = { Text(stringResource(R.string.proxy_secret_label)) },
                             singleLine = true,
-                            shape = ExpressiveRadii.control,
+                            shape = fluidControlShape(),
                             visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = if (showSecret) KeyboardType.Text else KeyboardType.Password,
@@ -806,7 +812,7 @@ fun ProxiesScreen(
                                 }
                             },
                             enabled = host.isNotBlank(),
-                            shape = ExpressiveRadii.control,
+                            shape = fluidControlShape(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 50.dp)
@@ -823,7 +829,7 @@ fun ProxiesScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = ExpressiveRadii.card,
+                        shape = fluidCardShape(),
                     ) {
                         Row(
                             modifier = Modifier.padding(14.dp),
@@ -881,7 +887,7 @@ fun ProxiesScreen(
                             }
                             FilledTonalButton(
                                 onClick = { onProbe(proxy) },
-                                shape = ExpressiveRadii.control,
+                                shape = fluidControlShape(),
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.action_probe))
@@ -972,7 +978,7 @@ fun SettingsScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(VaultlineExpressiveShapes.cardHero),
+                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -1070,11 +1076,11 @@ fun SettingsScreen(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .heightIn(min = 48.dp)
-                                                .clip(ExpressiveRadii.card)
+                                                .clip(fluidCardShape())
                                                 .clickable { onUpdate { it.copy(accentPalette = palette, dynamicColor = false) } }
                                                 .semantics { contentDescription = label }
                                                 .testTag("accent_${palette.name.lowercase()}"),
-                                            shape = ExpressiveRadii.card,
+                                            shape = fluidCardShape(),
                                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         ) {
                                             Row(
@@ -1181,7 +1187,7 @@ fun SettingsScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(VaultlineExpressiveShapes.cardStandard),
+                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -1248,7 +1254,7 @@ fun SettingsScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(VaultlineExpressiveShapes.cardStandard),
+                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -1363,7 +1369,7 @@ fun DiagnosticsAboutScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(VaultlineExpressiveShapes.cardHero),
+                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -1380,7 +1386,7 @@ fun DiagnosticsAboutScreen(
                         ) {
                             Button(
                                 onClick = onRunSelfCheck,
-                                shape = ExpressiveRadii.control,
+                                shape = fluidControlShape(),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -1394,7 +1400,7 @@ fun DiagnosticsAboutScreen(
                             }
                             FilledTonalButton(
                                 onClick = onExportLogs,
-                                shape = ExpressiveRadii.control,
+                                shape = fluidControlShape(),
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1440,7 +1446,7 @@ fun DiagnosticsAboutScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(VaultlineExpressiveShapes.cardStandard),
+                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -1480,7 +1486,7 @@ fun DiagnosticsAboutScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(VaultlineExpressiveShapes.cardStandard),
+                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -1538,7 +1544,7 @@ fun DiagnosticsAboutScreen(
                                 onCopyNotice()
                             },
                             enabled = state.logLines.isNotEmpty(),
-                            shape = ExpressiveRadii.control,
+                            shape = fluidControlShape(),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -1551,7 +1557,7 @@ fun DiagnosticsAboutScreen(
                         FilledTonalButton(
                             onClick = onClearLogs,
                             enabled = state.logLines.isNotEmpty(),
-                            shape = ExpressiveRadii.control,
+                            shape = fluidControlShape(),
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1617,14 +1623,14 @@ fun NoteEditorScreen(
                 onValueChange = { onDraftChange(it, state.activeNoteContent) },
                 label = { Text(stringResource(R.string.note_filename_label)) },
                 singleLine = true,
-                shape = ExpressiveRadii.control,
+                shape = fluidControlShape(),
                 modifier = Modifier.fillMaxWidth().testTag("note_filename_input"),
             )
             if (state.isNotePreviewMode) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = ExpressiveRadii.sheet,
+                    shape = fluidSheetShape(),
                 ) {
                     Text(
                         state.activeNoteContent,
@@ -1637,7 +1643,7 @@ fun NoteEditorScreen(
                     value = state.activeNoteContent,
                     onValueChange = { onDraftChange(state.activeNoteName, it) },
                     label = { Text(stringResource(R.string.note_content_label)) },
-                    shape = ExpressiveRadii.sheet,
+                    shape = fluidSheetShape(),
                     modifier = Modifier.fillMaxWidth().weight(1f).testTag("note_content_input"),
                 )
             }
@@ -1659,7 +1665,7 @@ fun NoteEditorScreen(
             Button(
                 onClick = onSave,
                 enabled = state.activeNoteName.isNotBlank(),
-                shape = ExpressiveRadii.control,
+                shape = fluidControlShape(),
                 modifier = Modifier.heightIn(min = 48.dp).testTag("note_save_button"),
             ) {
                 Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1728,7 +1734,7 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(VaultlineExpressiveShapes.cardHero),
+        shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(modifier = Modifier.fillMaxWidth().height(4.dp)) {
@@ -1792,14 +1798,14 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                                 modifier = Modifier
                                     .fillMaxWidth(0.7f)
                                     .height(6.dp)
-                                    .clip(ExpressiveRadii.tag)
+                                    .clip(fluidTagShape())
                                     .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)),
                             )
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(0.45f)
                                     .height(5.dp)
-                                    .clip(ExpressiveRadii.tag)
+                                    .clip(fluidTagShape())
                                     .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
                             )
                         }
@@ -1807,7 +1813,7 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                             modifier = Modifier
                                 .width(44.dp)
                                 .height(16.dp)
-                                .clip(ExpressiveRadii.tag)
+                                .clip(fluidTagShape())
                                 .background(MaterialTheme.colorScheme.primary),
                         )
                     }
@@ -1826,7 +1832,7 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                             modifier = Modifier
                                 .weight(1f)
                                 .height(10.dp)
-                                .clip(ExpressiveRadii.tag)
+                                .clip(fluidTagShape())
                                 .background(chipColor),
                         )
                     }
@@ -1844,7 +1850,7 @@ private fun LiveThemePreviewCard(s: AppSettingsSnapshot) {
                     modifier = Modifier
                         .width(36.dp)
                         .height(14.dp)
-                        .clip(ExpressiveRadii.tag)
+                        .clip(fluidTagShape())
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 ) {
                     Box(

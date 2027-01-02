@@ -65,6 +65,11 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.VaultIcons
 import com.example.ui.components.expressiveGroupShape
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.StatusOkColor
@@ -284,7 +289,7 @@ fun ToolsHubScreen(
                         Box(
                             modifier = Modifier
                                 .size(46.dp)
-                                .clip(ExpressiveRadii.card)
+                                .clip(fluidCardShape())
                                 .background(
                                     if (isAuthed) MaterialTheme.colorScheme.primaryContainer
                                     else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -389,7 +394,7 @@ fun ToolsHubScreen(
                                         val bTint = entry.badgeTint
                                         Surface(
                                             color = bTint?.copy(alpha = 0.14f) ?: MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            shape = ExpressiveRadii.tag,
+                                            shape = fluidTagShape(),
                                         ) {
                                             Text(
                                                 text = badgeText,

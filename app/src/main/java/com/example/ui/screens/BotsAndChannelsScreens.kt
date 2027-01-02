@@ -101,8 +101,14 @@ import com.example.ui.components.ExpressiveSearchBar
 import com.example.ui.components.ExpressiveDangerButton
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.VaultlineExpressiveShapes
+import com.example.ui.components.fluidExpressiveRadius
 import vaultline.model.BotItem
 import vaultline.model.BotPreset
 import vaultline.model.BotStatus
@@ -168,7 +174,7 @@ fun BotsScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(VaultlineExpressiveShapes.cardHero),
+                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -275,7 +281,7 @@ fun BotsScreen(
                             onUpdateRate(iv, br, mp)
                         },
                         enabled = isRateDirty,
-                        shape = ExpressiveRadii.control,
+                        shape = fluidControlShape(),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) {
                         Text(stringResource(R.string.action_save))
@@ -287,7 +293,7 @@ fun BotsScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(VaultlineExpressiveShapes.cardStandard),
+                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -303,7 +309,7 @@ fun BotsScreen(
                                 autoCorrectEnabled = false,
                             ),
                             singleLine = true,
-                            shape = ExpressiveRadii.control,
+                            shape = fluidControlShape(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("bot_token_input"),
@@ -320,7 +326,7 @@ fun BotsScreen(
                                     }
                                 },
                                 enabled = token.isNotBlank(),
-                                shape = ExpressiveRadii.control,
+                                shape = fluidControlShape(),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -334,7 +340,7 @@ fun BotsScreen(
                             }
                             FilledTonalButton(
                                 onClick = onHealthCheck,
-                                shape = ExpressiveRadii.control,
+                                shape = fluidControlShape(),
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -419,7 +425,7 @@ fun BotsScreen(
             onDismissRequest = { pendingRemove = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
+            shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.dialog)),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.dialog_remove_bot_title)) },
             text = { Text(stringResource(R.string.dialog_remove_bot_body, bot.username ?: "bot_${bot.botId}")) },
@@ -496,7 +502,7 @@ fun ChannelsScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(VaultlineExpressiveShapes.cardHero),
+                    shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -534,7 +540,7 @@ fun ChannelsScreen(
                             Button(
                                 onClick = onSyncChannels,
                                 enabled = !isBusy,
-                                shape = ExpressiveRadii.control,
+                                shape = fluidControlShape(),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -552,7 +558,7 @@ fun ChannelsScreen(
                             FilledTonalButton(
                                 onClick = onScanAllChannels,
                                 enabled = !isBusy,
-                                shape = ExpressiveRadii.control,
+                                shape = fluidControlShape(),
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -574,7 +580,7 @@ fun ChannelsScreen(
                         }
                         FilledTonalButton(
                             onClick = { showCreateSheet = true },
-                            shape = ExpressiveRadii.control,
+                            shape = fluidControlShape(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
@@ -596,7 +602,7 @@ fun ChannelsScreen(
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = MaterialTheme.colorScheme.errorContainer,
-                                shape = ExpressiveRadii.card,
+                                shape = fluidCardShape(),
                             ) {
                                 Text(
                                     text = err,
@@ -615,7 +621,7 @@ fun ChannelsScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(VaultlineExpressiveShapes.cardStandard),
+                        shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -814,7 +820,7 @@ fun ChannelsScreen(
                                                 onSelectChannel(ch.channelId)
                                             }
                                         },
-                                        shape = ExpressiveRadii.control,
+                                        shape = fluidControlShape(),
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 48.dp)
@@ -830,7 +836,7 @@ fun ChannelsScreen(
                                 if (!ch.isIndexChannel) {
                                     FilledTonalButton(
                                         onClick = { onSetIndexChannel(ch.channelId) },
-                                        shape = ExpressiveRadii.control,
+                                        shape = fluidControlShape(),
                                         colors = ButtonDefaults.filledTonalButtonColors(
                                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -849,7 +855,7 @@ fun ChannelsScreen(
                                 }
                                 Button(
                                     onClick = { onOpenScanner(ch.channelId) },
-                                    shape = ExpressiveRadii.control,
+                                    shape = fluidControlShape(),
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 48.dp)
@@ -909,7 +915,7 @@ fun ChannelsScreen(
             onDismissRequest = { pendingIndexAsPrimary = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
+            shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.dialog)),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.channels_confirm_index_as_primary_title)) },
             text = { Text(stringResource(R.string.channels_confirm_index_as_primary_body)) },
@@ -938,8 +944,8 @@ fun ChannelsScreen(
             sheetState = sheetState,
             sheetMaxWidth = Dp.Unspecified,
             shape = RoundedCornerShape(
-                topStart = VaultlineExpressiveShapes.sheetTop,
-                topEnd = VaultlineExpressiveShapes.sheetTop,
+                topStart = fluidExpressiveRadius(VaultlineExpressiveShapes.sheetTop),
+                topEnd = fluidExpressiveRadius(VaultlineExpressiveShapes.sheetTop),
             ),
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
@@ -962,7 +968,7 @@ fun ChannelsScreen(
                     onValueChange = { title = it },
                     label = { Text(stringResource(R.string.channels_title_label)) },
                     singleLine = true,
-                    shape = ExpressiveRadii.control,
+                    shape = fluidControlShape(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -970,7 +976,7 @@ fun ChannelsScreen(
                     onValueChange = { prefix = it },
                     label = { Text(stringResource(R.string.channels_prefix_label)) },
                     singleLine = true,
-                    shape = ExpressiveRadii.control,
+                    shape = fluidControlShape(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
@@ -1009,7 +1015,7 @@ fun ChannelsScreen(
                         }
                     },
                     enabled = title.isNotBlank(),
-                    shape = ExpressiveRadii.control,
+                    shape = fluidControlShape(),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                 ) {
                     Text(stringResource(R.string.action_add_channel))
@@ -1037,7 +1043,7 @@ fun SharesScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = ExpressiveRadii.sheet,
+                    shape = fluidSheetShape(),
                 ) {
                     Text(
                         stringResource(R.string.shares_v1_notice),

@@ -203,8 +203,8 @@ class AppleFluidIsolationTest {
         assertTrue(home.contains("// APPLE_FLUID: satu baris klasik inline di dalam panel"))
         assertTrue(home.contains("home_primary_channel_label"))
         // Kontrol header memakai rounded-rect 10.dp saat fluid, pill M3E tetap ada.
-        assertTrue(home.contains("val accountChipShape = if (homeIsFluid) RoundedCornerShape(10.dp) else ExpressiveRadii.control"))
-        assertTrue(home.contains("val refreshShape = if (homeIsFluid) RoundedCornerShape(10.dp) else ExpressiveRadii.control"))
+        assertTrue(home.contains("val accountChipShape = if (homeIsFluid) RoundedCornerShape(10.dp) else fluidControlShape()"))
+        assertTrue(home.contains("val refreshShape = if (homeIsFluid) RoundedCornerShape(10.dp) else fluidControlShape()"))
         // Catatan footer tidak lagi 0.60 alpha yang redup di kanvas hitam,
         // dan ada ruang bawah ekstra supaya tidak tertelan scrim dock.
         assertTrue(home.contains("fluidColors.onCanvas.copy(alpha = 0.72f)"))
@@ -218,7 +218,7 @@ class AppleFluidIsolationTest {
         val mini = File("src/main/java/com/example/music/MusicPlayerSheet.kt").readText()
         // Fluid: tanpa margin samping, tanpa radius kartu, hairline atas saja.
         assertTrue(mini.contains(".then(if (isFluidMini) Modifier else Modifier.padding(horizontal = 10.dp, vertical = 6.dp))"))
-        assertTrue(mini.contains(".clip(if (isFluidMini) RectangleShape else ExpressiveRadii.card)"))
+        assertTrue(mini.contains(".clip(if (isFluidMini) RectangleShape else fluidCardShape())"))
         assertTrue(mini.contains("drawLine("))
         // Gaya M3E tidak berubah: gradien artwork + kartu melayang tetap utuh.
         assertTrue(mini.contains("Brush.verticalGradient(listOf(bgTop, bgBot))"))

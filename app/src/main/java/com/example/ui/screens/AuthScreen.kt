@@ -76,6 +76,11 @@ import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.components.VaultlineTonalBadge
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import com.example.ui.theme.expressiveWriteEnabledTone
 import com.example.ui.theme.MonoNumericStyle
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -84,6 +89,7 @@ import androidx.compose.ui.semantics.semantics
 import com.example.ui.theme.StatusFailColor
 import com.example.ui.theme.StatusOkColor
 import com.example.ui.theme.VaultlineExpressiveShapes
+import com.example.ui.components.fluidExpressiveRadius
 import com.example.ui.theme.statusFailForeground
 import com.example.ui.theme.statusOkForeground
 import kotlinx.coroutines.delay
@@ -155,7 +161,7 @@ fun AuthScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth().testTag("auth_connected_card"),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(VaultlineExpressiveShapes.cardHero),
+                        shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                     ) {
                         Column(
                             modifier = Modifier.padding(20.dp),
@@ -195,7 +201,7 @@ fun AuthScreen(
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
-                                shape = ExpressiveRadii.card,
+                                shape = fluidCardShape(),
                             ) {
                                 Column(
                                     modifier = Modifier.padding(16.dp),
@@ -255,7 +261,7 @@ fun AuthScreen(
 
                             Button(
                                 onClick = onGoHome,
-                                shape = ExpressiveRadii.control,
+                                shape = fluidControlShape(),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 50.dp)
@@ -266,7 +272,7 @@ fun AuthScreen(
 
                             FilledTonalButton(
                                 onClick = onManageAccounts,
-                                shape = ExpressiveRadii.control,
+                                shape = fluidControlShape(),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
@@ -300,7 +306,7 @@ fun AuthScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(VaultlineExpressiveShapes.cardHero),
+                        shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardHero)),
                     ) {
                         Column(
                             modifier = Modifier.padding(18.dp),
@@ -363,7 +369,7 @@ fun AuthScreen(
                             .semantics { liveRegion = LiveRegionMode.Polite }
                             .testTag("auth_busy_banner"),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = ExpressiveRadii.card,
+                        shape = fluidCardShape(),
                     ) {
                         Row(
                             modifier = Modifier.padding(14.dp),
@@ -389,7 +395,7 @@ fun AuthScreen(
                             .semantics { liveRegion = LiveRegionMode.Polite }
                             .testTag("auth_error_banner"),
                         color = StatusFailColor.copy(alpha = 0.12f),
-                        shape = ExpressiveRadii.card,
+                        shape = fluidCardShape(),
                     ) {
                         Row(
                             modifier = Modifier.padding(14.dp),
@@ -419,7 +425,7 @@ fun AuthScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(VaultlineExpressiveShapes.cardStandard),
+                        shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
                     ) {
                         Column(
                             modifier = Modifier.padding(18.dp),
@@ -480,7 +486,7 @@ fun AuthScreen(
                                         label = { Text(stringResource(R.string.auth_api_id)) },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         singleLine = true,
-                                        shape = ExpressiveRadii.control,
+                                        shape = fluidControlShape(),
                                         modifier = Modifier.fillMaxWidth().testTag("auth_api_id_input"),
                                     )
                                     OutlinedTextField(
@@ -490,7 +496,7 @@ fun AuthScreen(
                                         visualTransformation = PasswordVisualTransformation(),
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                                         singleLine = true,
-                                        shape = ExpressiveRadii.control,
+                                        shape = fluidControlShape(),
                                         modifier = Modifier.fillMaxWidth().testTag("auth_api_hash_input"),
                                     )
                                     Text(
@@ -501,7 +507,7 @@ fun AuthScreen(
                                     Button(
                                         onClick = { onSaveCredentials(apiId, apiHash, auth.useTestDc) },
                                         enabled = apiId.isNotBlank() && apiHash.isNotBlank() && !isBusy,
-                                        shape = ExpressiveRadii.control,
+                                        shape = fluidControlShape(),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .heightIn(min = 48.dp)
@@ -519,7 +525,7 @@ fun AuthScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(VaultlineExpressiveShapes.cardStandard),
+                        shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.cardStandard)),
                     ) {
                         Column(
                             modifier = Modifier.padding(18.dp),
@@ -546,7 +552,7 @@ fun AuthScreen(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                 singleLine = true,
                                 enabled = !isBusy,
-                                shape = ExpressiveRadii.control,
+                                shape = fluidControlShape(),
                                 modifier = Modifier.fillMaxWidth().testTag("auth_phone_input"),
                             )
                             Row(
@@ -556,7 +562,7 @@ fun AuthScreen(
                                 Button(
                                     onClick = { onSendCode(phone) },
                                     enabled = phone.isNotBlank() && !isBusy,
-                                    shape = ExpressiveRadii.control,
+                                    shape = fluidControlShape(),
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 48.dp)
@@ -567,7 +573,7 @@ fun AuthScreen(
                                 FilledTonalButton(
                                     onClick = onStartQr,
                                     enabled = !isBusy,
-                                    shape = ExpressiveRadii.control,
+                                    shape = fluidControlShape(),
                                     colors = ButtonDefaults.filledTonalButtonColors(
                                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -608,7 +614,7 @@ fun AuthScreen(
                                         FilledTonalButton(
                                             onClick = onStartQr,
                                             enabled = !isBusy,
-                                            shape = ExpressiveRadii.control,
+                                            shape = fluidControlShape(),
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .heightIn(min = 48.dp)
@@ -658,13 +664,13 @@ fun AuthScreen(
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
                                     enabled = !isBusy,
-                                    shape = ExpressiveRadii.control,
+                                    shape = fluidControlShape(),
                                     modifier = Modifier.fillMaxWidth().testTag("auth_otp_input"),
                                 )
                                 Button(
                                     onClick = { onSubmitOtp(otp) },
                                     enabled = otp.isNotBlank() && !isBusy,
-                                    shape = ExpressiveRadii.control,
+                                    shape = fluidControlShape(),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
@@ -676,7 +682,7 @@ fun AuthScreen(
                                 FilledTonalButton(
                                     onClick = onResendCode,
                                     enabled = !isBusy && resendRemainSec == 0L,
-                                    shape = ExpressiveRadii.control,
+                                    shape = fluidControlShape(),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
@@ -708,13 +714,13 @@ fun AuthScreen(
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                                     singleLine = true,
                                     enabled = !isBusy,
-                                    shape = ExpressiveRadii.control,
+                                    shape = fluidControlShape(),
                                     modifier = Modifier.fillMaxWidth().testTag("auth_2fa_input"),
                                 )
                                 Button(
                                     onClick = { onSubmit2fa(password); password = "" },
                                     enabled = password.isNotEmpty() && !isBusy,
-                                    shape = ExpressiveRadii.control,
+                                    shape = fluidControlShape(),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
@@ -727,7 +733,7 @@ fun AuthScreen(
                             if (auth.step == AuthStep.CHANNEL_SETUP) {
                                 Button(
                                     onClick = onFinishSetup,
-                                    shape = ExpressiveRadii.control,
+                                    shape = fluidControlShape(),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)

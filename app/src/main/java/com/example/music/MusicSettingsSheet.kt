@@ -10,6 +10,11 @@ package com.example.music
  */
 
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -243,7 +248,7 @@ fun MusicSettingsSheet(
                             Box(
                                 modifier = Modifier
                                     .size(width = 36.dp, height = 4.dp)
-                                    .clip(ExpressiveRadii.tag)
+                                    .clip(fluidTagShape())
                                     .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                             )
                         }
@@ -689,7 +694,7 @@ fun MusicSettingsSheet(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp, vertical = 4.dp),
-                                    shape = ExpressiveRadii.card,
+                                    shape = fluidCardShape(),
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 ) {
                                     Row(

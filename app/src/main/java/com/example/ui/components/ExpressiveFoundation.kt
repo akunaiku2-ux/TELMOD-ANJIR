@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.theme.AppleFluidRadii
 import com.example.ui.theme.MonoNumericStyle
 
 /**
@@ -74,7 +75,7 @@ fun ExpressiveHeroCard(
     Surface(
         modifier = modifier,
         color = containerColor,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(ExpressiveRadii.heroCard),
+        shape = if (isAppleFluid()) AppleFluidRadii.grouped else androidx.compose.foundation.shape.RoundedCornerShape(ExpressiveRadii.heroCard),
         shadowElevation = 0.dp,
     ) {
         Column(

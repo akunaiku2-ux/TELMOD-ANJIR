@@ -101,6 +101,7 @@ object AppleFluidRadii {
     val card: Dp = 14.dp
     val control: Dp = 12.dp
     val sheet: Dp = 20.dp
+    val groupInner: Dp = 0.dp
     val grouped: RoundedCornerShape = RoundedCornerShape(groupOuter)
     val controlShape: RoundedCornerShape = RoundedCornerShape(control)
     val sheetShape: RoundedCornerShape = RoundedCornerShape(sheet)

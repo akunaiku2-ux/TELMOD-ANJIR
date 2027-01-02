@@ -58,6 +58,11 @@ import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.VaultlineExpressiveShapes
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidCardShape
+import com.example.ui.components.fluidControlShape
+import com.example.ui.components.fluidGroupedShape
+import com.example.ui.components.fluidSheetShape
+import com.example.ui.components.fluidTagShape
 import vaultline.engine.DriveEngine
 import vaultline.model.ChannelItem
 import vaultline.model.FileDetail
@@ -99,8 +104,8 @@ fun FilePropertiesSheet(
         sheetState = sheetState,
         sheetMaxWidth = Dp.Unspecified,
         shape = RoundedCornerShape(
-            topStart = VaultlineExpressiveShapes.sheetTop,
-            topEnd = VaultlineExpressiveShapes.sheetTop,
+            topStart = fluidExpressiveRadius(VaultlineExpressiveShapes.sheetTop),
+            topEnd = fluidExpressiveRadius(VaultlineExpressiveShapes.sheetTop),
         ),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
@@ -173,7 +178,7 @@ fun FilePropertiesSheet(
 
             // General metadata card
             Surface(
-                shape = ExpressiveRadii.card,
+                shape = fluidCardShape(),
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -235,7 +240,7 @@ fun FilePropertiesSheet(
             // Viewer-supplied live technical specs (resolution, codec, HDR, pages, etc.)
             if (extraProperties.isNotEmpty()) {
                 Surface(
-                    shape = ExpressiveRadii.card,
+                    shape = fluidCardShape(),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -258,7 +263,7 @@ fun FilePropertiesSheet(
 
             // Storage & Integrity card
             Surface(
-                shape = ExpressiveRadii.card,
+                shape = fluidCardShape(),
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {

@@ -58,6 +58,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import com.example.ui.theme.ExpressiveRadii
+import com.example.ui.components.fluidTagShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -140,6 +141,7 @@ import com.example.ui.components.VaultIcons
 import com.example.ui.components.VaultlineLoadingIndicator
 import com.example.ui.screens.MusicToolsScreen
 import com.example.ui.theme.VaultlineExpressiveShapes
+import com.example.ui.components.fluidExpressiveRadius
 import com.example.ui.viewers.InAppArchiveAndDocPreview
 import com.example.ui.viewers.InAppImageViewer
 import com.example.ui.viewers.InAppMediaPlayer
@@ -1030,7 +1032,7 @@ private fun VaultlineRoot(
                                                 modifier = Modifier
                                                     .width(if (selected) 24.dp else 0.dp)
                                                     .height(2.dp)
-                                                    .clip(ExpressiveRadii.tag)
+                                                    .clip(fluidTagShape())
                                                     .background(MaterialTheme.colorScheme.primary),
                                             )
                                             Box(contentAlignment = Alignment.TopEnd) {
@@ -1355,7 +1357,7 @@ private fun VaultlineRoot(
             onDismissRequest = vm::dismissOpenChooser,
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(VaultlineExpressiveShapes.dialog),
+            shape = RoundedCornerShape(fluidExpressiveRadius(VaultlineExpressiveShapes.dialog)),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.open_chooser_title, item.name)) },
             confirmButton = {
